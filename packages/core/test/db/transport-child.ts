@@ -9,6 +9,9 @@
 // `guard`: one guard by a person after another person's, a fault at each of
 //   its requests in turn, on a handle of its own each time.
 //
+// `logged`: failing statements on an embedded server of its own, whose log this
+//   process, busy asking, never reads.
+//
 // and without --import, since nothing is injected:
 //
 //   node packages/core/test/db/transport-child.ts soak [seconds]
@@ -210,6 +213,25 @@ async function guard(): Promise<void> {
   say({ own: Object.fromEntries(PEOPLE.map((p) => [p, own(p)])), clean, trials });
 }
 
+async function logged(): Promise<void> {
+  const { startEmbeddedPostgres } = await import("./embedded-postgres.ts");
+  const server = await startEmbeddedPostgres();
+  let failed = 0;
+  let stopped: string | null = null;
+  try {
+    const db = openPostgres(server.url, { timeoutMs: 5000 });
+    for (let i = 0; i < 1000 && stopped === null; i++) {
+      const error = quiet(() => db.prepare("SELECT CAST(? AS bigint) AS n").get("NaN"));
+      if (/invalid input syntax/.test(error ?? "")) failed++;
+      else stopped = error ?? "no error";
+    }
+    quiet(() => db.close());
+  } finally {
+    await server.stop();
+  }
+  say({ failed, stopped });
+}
+
 async function soak(seconds: number): Promise<void> {
   const { startEmbeddedPostgres } = await import("./embedded-postgres.ts");
   const server = await startEmbeddedPostgres();
@@ -241,6 +263,10 @@ else if (what === "sleep") await sleep();
 else if (what === "throws") await throws();
 else if (what === "clock") await clock();
 else if (what === "guard") await guard();
+else if (what === "logged") await logged();
 else if (what === "soak") await soak(Number(url || 60));
-else throw new Error("usage: transport-child.ts series | sleep | throws | clock | guard | soak");
+else
+  throw new Error(
+    "usage: transport-child.ts series | sleep | throws | clock | guard | logged | soak",
+  );
 process.exit(0);

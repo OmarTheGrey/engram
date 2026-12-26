@@ -103,6 +103,14 @@ describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
     });
   });
 
+  test("a server whose log nobody reads goes on answering: failed statements do not fill its pipe", async () => {
+    // The process that starts an embedded server holds the pipe of its log, and
+    // a synchronous run never reads it: about 260 logged errors filled it, and
+    // the server then waited to log before it answered.
+    const r = await child<{ failed: number; stopped: string | null }>("logged", {}, 80_000);
+    expect(r).toEqual({ failed: 1000, stopped: null });
+  }, 90_000);
+
   test("early wakes do not extend the wait: a statement nothing answers still ends at its deadline", async () => {
     const r = await child<{
       first: number;
