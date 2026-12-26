@@ -21,4 +21,4 @@ supersedes: none
 
 **Result.** Reached by `POST /items` and the SDK client, `engram write --file`, an interview answer in other words (command line, console, `twin_interview_answer`) and a store file whose label was edited out. Closed on each. The card's table holds every path run. No registered preset has labels.
 
-**Consequence.** Still open, card GV64's: anyone who may update an item may state a lower label; a replacement, a keyed profile write and a confirmed profile fact take none; a move loses what a default gave.
+**Consequence.** Still open until card GV11: anyone who may update an item may state a lower label; a replacement, a keyed profile write and a confirmed profile fact take none; a move loses what a default gave.

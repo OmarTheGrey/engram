@@ -22,4 +22,4 @@ supersedes: none
 
 **Result.** Each was seen to fail first. Pilot-run code edited: `plane/write.ts`, `plane/adopt.ts`, `oracle.ts`. Registered bytes: a version of an item with no label is returned as it came, and no registered run names a lineage; the replays are reported with the card's gates.
 
-**Consequence.** The review judged the card by commit. The rule of who may change a label needed two more fixes, so it became card GV64 and these three merge without it.
+**Consequence.** The review judged the card by commit. The rule of who may change a label was split off as card GV64, whose last review found two defects, so it waits for card GV11 and these three merge without it.
