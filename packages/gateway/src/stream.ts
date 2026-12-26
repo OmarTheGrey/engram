@@ -2,16 +2,17 @@
 // one at a time (sse.ts) and passed through the mode's filter, and a whole
 // reply the same way. One event is read only when the caller has taken what
 // came before it, so a slow caller slows the upstream, and a caller that is
-// gone ends it (app.ts).
+// gone ends it (out.ts).
 //
-// annotate passes what the upstream wrote but for these: a field named
-// `engram`, which only the gateway may write, is taken out; the upstream's
-// key is taken out wherever it is written as it is (redact.ts); a line ends
-// in LF, and a character some clients take for a line end is escaped; and an
-// error's words come in the gateway's own error. An event none of them
-// touches is passed line for line. strict writes every chunk itself, from
-// the filtered text, the caller's own model name and an id of the gateway's,
-// so nothing else an upstream sends (a tool call, reasoning, a log
+// Both filters give values, never text: out.ts alone writes them, with the
+// upstream's key taken out and every line end escaped, so neither has to.
+//
+// annotate passes every chunk the upstream sent but for these: a field named
+// `engram`, which only the gateway may write, is taken out; a comment, or an
+// event's name or id, comes as the gateway's own comment; and an error's
+// words come in the gateway's own error. strict writes every chunk itself,
+// from the filtered text, the caller's own model name and an id of the
+// gateway's, so nothing else an upstream sends (a tool call, reasoning, a log
 // probability, an id, a field no one has heard of) carries prose past the
 // filter.
 //
@@ -27,16 +28,17 @@
 import { type CitationEvidence, checkCitations } from "@engram/core";
 import { errorBody } from "./errors.ts";
 import type { Meta } from "./meta.ts";
-import type { FieldRedactor, Redactor } from "./redact.ts";
-import { dataLine, type SseEvent, sseEvents, writeEvent } from "./sse.ts";
+import { heldTexts, type OutEvent } from "./out.ts";
+import type { Redactor } from "./redact.ts";
+import { sseEvents } from "./sse.ts";
 import type { ReplyFilter } from "./strict.ts";
 import { MAX_REPLY_CHARS, UpstreamCut } from "./upstream.ts";
 
-const sse = (value: unknown) => writeEvent([dataLine(JSON.stringify(value))]);
-const DONE = "data: [DONE]\n\n";
-/** A comment, which every client skips: it says the reply is still coming. */
-const WAITING = ": waiting\n\n";
-/** How long strict shows nothing before it says so, in ms. */
+/**
+ * How long strict may show nothing, in ms, before the next event the upstream
+ * sends makes it say that the reply still comes. An upstream that sends
+ * nothing at all is ended by its own timeout.
+ */
 export const WAITING_MS = 10_000;
 
 type Json = Record<string, unknown>;
@@ -69,8 +71,11 @@ function choicesOf(v: Json, n: number): { index: number; choice: Json }[] {
 
 /** An item id written whole or to its second group, as a citation of a memory is. */
 const ITEM_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}(?:-[0-9a-f-]*)?|[0-9a-f]{32})$/i;
-/** The most unreleased ids a reply's metadata lists. */
+/** The most unreleased ids a reply's metadata lists, and the most brackets of one text that are read. */
 const MAX_UNVERIFIED = 50;
+export const MAX_BRACKETS = 5_000;
+/** The longest bracket read as a citation, as core's. */
+const MAX_INNER = 800;
 
 /** One citation of a reply, and whether what it names was released for this request. */
 export interface CheckedCitation {
@@ -82,26 +87,40 @@ export interface CheckedCitation {
  * The citations of a reply as it streams (annotate): each bracket read by
  * core's citation check against what was released. A bracket that names a
  * released item, exactly or loosely, is verified; one that looks like an
- * item id and names none is not. Any other bracket is prose.
+ * item id and names none is not. Any other bracket is prose, and so is every
+ * one past the MAX_BRACKETS-th.
  */
 export function citationScan(evidence: CitationEvidence) {
-  let held = "";
+  /** What a bracket holds so far; undefined outside one. */
+  let inner: string | undefined;
+  let read = 0;
   const verified = new Set<string>();
   const unverified = new Set<string>();
+  function bracket(text: string) {
+    if (text === "" || text.length > MAX_INNER || read >= MAX_BRACKETS) return;
+    read++;
+    const check = checkCitations(evidence, `[${text}]`);
+    for (const id of check.cited_item_ids) verified.add(id);
+    for (const { written } of check.uncited) {
+      const id = written.replace(/^(?:item|id|ref|source)\s*[:#]?\s*|^#\s*/i, "");
+      if (ITEM_ID.test(id) && unverified.size < MAX_UNVERIFIED) unverified.add(id);
+    }
+  }
   return {
     push(piece: string): void {
-      held += piece;
-      for (const m of held.matchAll(/\[([^[\]\n]{1,800})\]/g)) {
-        const check = checkCitations(evidence, m[0]);
-        for (const id of check.cited_item_ids) verified.add(id);
-        for (const { written } of check.uncited) {
-          const id = written.replace(/^(?:item|id|ref|source)\s*[:#]?\s*|^#\s*/i, "");
-          if (ITEM_ID.test(id) && unverified.size < MAX_UNVERIFIED) unverified.add(id);
-        }
+      let from = 0;
+      const upTo = (at: number) => {
+        // One character past the longest is enough to know it is no citation.
+        if (inner !== undefined && inner.length <= MAX_INNER)
+          inner += piece.slice(from, Math.min(at, from + MAX_INNER + 1));
+        from = at + 1;
+      };
+      for (const m of piece.matchAll(/[[\]\n]/g)) {
+        upTo(m.index);
+        if (m[0] === "]" && inner !== undefined) bracket(inner);
+        inner = m[0] === "[" ? "" : undefined;
       }
-      const open = held.lastIndexOf("[");
-      const rest = open < 0 ? "" : held.slice(open);
-      held = /[\]\n]/.test(rest) || rest.length > 802 ? "" : rest;
+      upTo(piece.length);
     },
     result: (): CheckedCitation[] => [
       ...[...verified].map((item_id) => ({ item_id, verified: true })),
@@ -111,7 +130,7 @@ export function citationScan(evidence: CitationEvidence) {
 }
 
 /** What the gateway adds to a reply: its metadata, given how the reply went. */
-export type MetaOf = (reply: Pick<Meta, "complete" | "citations" | "withheld_sentences">) => Meta;
+export type MetaOf = (reply: Pick<Meta, "complete" | "citations" | "withheld_parts">) => Meta;
 
 /** What names a chunk: its id, its time and its model. */
 interface Envelope {
@@ -158,137 +177,66 @@ class Finishes {
 }
 
 /** Each citation once, across a reply's choices; verified when any of them was. */
-const once = (all: readonly CheckedCitation[]): CheckedCitation[] => [
-  ...new Map(all.map((c) => [c.item_id, c])).values(),
-];
-
-/** Where the text of a delta lies: a field of its own, a tool call's or a function call's. */
-interface Slot {
-  /** What names it among its choice's. */
-  name: string;
-  text: string;
-  /** Puts other text in its place. */
-  set(text: string): void;
-  /** A delta holding this field alone. */
-  alone(text: string): Json;
+function once(all: readonly CheckedCitation[]): CheckedCitation[] {
+  const out = new Map<string, CheckedCitation>();
+  for (const c of all) if (c.verified || !out.has(c.item_id)) out.set(c.item_id, c);
+  return [...out.values()];
 }
 
-/** The text fields of a delta, each of which streams on its own. */
-function* slots(delta: Json): Generator<Slot> {
-  for (const [key, v] of Object.entries(delta)) {
-    if (key === "role") continue;
-    if (typeof v === "string")
-      yield {
-        name: key,
-        text: v,
-        set: (text) => {
-          delta[key] = text;
-        },
-        alone: (text) => ({ [key]: text }),
-      };
-  }
-  const call = (holder: Json | undefined, name: string, wrap: (f: Json) => Json) =>
-    ["name", "arguments"].flatMap((key): Slot[] => {
-      const v = holder?.[key];
-      return typeof v !== "string" || holder === undefined
-        ? []
-        : [
-            {
-              name: `${name}.${key}`,
-              text: v,
-              set: (text) => {
-                holder[key] = text;
-              },
-              alone: (text) => wrap({ [key]: text }),
-            },
-          ];
-    });
-  yield* call(object(delta.function_call), "function_call", (f) => ({ function_call: f }));
-  if (Array.isArray(delta.tool_calls))
-    for (const [i, c] of (delta.tool_calls as unknown[]).entries()) {
-      const tool = object(c);
-      const index = tool?.index ?? i;
-      yield* call(object(tool?.function), `tool_calls.${String(index)}`, (f) => ({
-        tool_calls: [{ index, function: f }],
-      }));
-    }
+/** The last events of a stream: what the gateway says of it, and how it ended. */
+function* ending(chunk: Json, whole: boolean, failure: Failure | undefined): Generator<OutEvent> {
+  yield { chunk: { ...chunk, choices: [{ index: 0, delta: {}, finish_reason: null }] } };
+  if (whole) yield "done";
+  else yield { chunk: failure ?? cutError(undefined) };
 }
-
-/** The key taken out of a stream's text fields, which it may be split across the events of. */
-function streamRedactor(redactor: Redactor) {
-  const fields = new Map<string, { field: FieldRedactor; index: number; slot: Slot }>();
-  return {
-    /** Redacts the choice's delta in place; true when it changed. */
-    delta(index: number, choice: Json): boolean {
-      const delta = object(choice.delta);
-      if (delta === undefined) return false;
-      let changed = false;
-      for (const slot of slots(delta)) {
-        const name = `${index}.${slot.name}`;
-        let held = fields.get(name);
-        if (held === undefined) {
-          held = { field: redactor.field(), index, slot };
-          fields.set(name, held);
-        }
-        const out = held.field.push(slot.text);
-        if (out === slot.text) continue;
-        slot.set(out);
-        changed = true;
-      }
-      return changed;
-    },
-    /** What is still held back of `index`'s fields, or of every choice's, as deltas of its own. */
-    *rest(index?: number): Generator<{ index: number; delta: Json }> {
-      for (const [name, held] of fields) {
-        if (index !== undefined && held.index !== index) continue;
-        const text = held.field.end();
-        fields.delete(name);
-        if (text !== "") yield { index: held.index, delta: held.slot.alone(text) };
-      }
-    },
-  };
-}
-
-/** An event's lines, its data in place of the ones it had when given. */
-const eventLines = (event: SseEvent, redactor: Redactor, data?: string) => {
-  const lines = event.lines
-    .filter((l) => data === undefined || !/^data(?::|$)/.test(l))
-    .map((l) => redactor.text(l));
-  return writeEvent(data === undefined ? lines : [...lines, dataLine(data)]);
-};
 
 export async function* annotateStream(
   pieces: AsyncIterable<string>,
   evidence: CitationEvidence,
   ctx: ReplyContext,
-): AsyncGenerator<string, void, undefined> {
+): AsyncGenerator<OutEvent, void, undefined> {
   const { redactor } = ctx;
   const scans = new Map<number, ReturnType<typeof citationScan>>();
   const finishes = new Finishes();
-  const keys = streamRedactor(redactor);
-  let named: Json = ctx.envelope as unknown as Json;
+  const texts = heldTexts(redactor);
+  let named: Json = {};
   let whole = false;
   let failure: Failure | undefined;
-  const own = (index: number, delta: Json) =>
-    sse({
-      ...envelopeOf(named, ctx.envelope),
-      object: "chat.completion.chunk",
-      choices: [{ index, delta, finish_reason: null }],
-    });
+  /** The citations are read from what the caller is sent, never from what the upstream wrote. */
+  const scan = (index: number, delta: Json | undefined) => {
+    if (typeof delta?.content !== "string") return;
+    let s = scans.get(index);
+    if (s === undefined) {
+      s = citationScan(evidence);
+      scans.set(index, s);
+    }
+    s.push(delta.content);
+  };
+  const own = (index: number, delta: Json): OutEvent => {
+    scan(index, delta);
+    return {
+      chunk: {
+        ...envelopeOf(named, ctx.envelope),
+        object: "chat.completion.chunk",
+        choices: [{ index, delta, finish_reason: null }],
+      },
+    };
+  };
   try {
-    for await (const event of sseEvents(pieces)) {
-      if (event.data === "[DONE]") {
+    for await (const { data } of sseEvents(pieces)) {
+      if (data === "[DONE]") {
         whole = true;
         break;
       }
-      if (event.data === undefined) {
-        yield eventLines(event, redactor);
+      if (data === undefined) {
+        yield "waiting";
         continue;
       }
-      const chunk = parsed(event.data);
+      const chunk = parsed(data);
       if (chunk === undefined) throw malformed("an event that is not JSON");
       if (chunk.error !== undefined && chunk.error !== null) {
         const said = object(chunk.error)?.message;
+        // Redacted before it is shortened, or the cut could leave the key's half.
         failure = errorBody(
           502,
           "upstream_error",
@@ -296,43 +244,32 @@ export async function* annotateStream(
         );
         break;
       }
-      let changed = Object.hasOwn(chunk, "engram");
-      if (changed) delete chunk.engram;
+      delete chunk.engram;
+      named = chunk;
       for (const { index, choice } of choicesOf(chunk, ctx.n)) {
-        const content = object(choice.delta)?.content;
-        if (typeof content === "string") {
-          let scan = scans.get(index);
-          if (scan === undefined) {
-            scan = citationScan(evidence);
-            scans.set(index, scan);
-          }
-          scan.push(content);
-        }
-        if (keys.delta(index, choice)) changed = true;
+        const delta = object(choice.delta);
+        const last = typeof choice.finish_reason === "string";
+        for (const held of texts.pass(index, delta, last)) yield own(index, held);
+        scan(index, delta);
         finishes.see(index, choice);
-        // A choice that ends lets go of what was held of it, before it ends.
-        if (typeof choice.finish_reason === "string")
-          for (const r of keys.rest(index)) yield own(r.index, r.delta);
       }
-      const clean = redactor.value(chunk);
-      named = clean;
-      yield changed || clean !== chunk || /[\u0085\u2028\u2029]/.test(event.data)
-        ? eventLines(event, redactor, JSON.stringify(clean))
-        : eventLines(event, redactor);
+      yield { chunk };
     }
     whole ||= failure === undefined && finishes.all();
   } catch (e) {
     failure = cutError(e);
   }
-  for (const r of keys.rest()) yield own(r.index, r.delta);
-  const citations = [...scans.values()].flatMap((s) => s.result());
-  yield sse({
-    ...envelopeOf(named, ctx.envelope),
-    object: "chat.completion.chunk",
-    choices: [{ index: 0, delta: {}, finish_reason: null }],
-    engram: ctx.meta({ complete: whole, citations: once(citations) }),
-  });
-  yield whole ? DONE : sse(failure ?? cutError(undefined));
+  for (const r of texts.rest()) yield own(r.index, r.delta);
+  const citations = once([...scans.values()].flatMap((s) => s.result()));
+  yield* ending(
+    {
+      ...envelopeOf(named, ctx.envelope),
+      object: "chat.completion.chunk",
+      engram: ctx.meta({ complete: whole, citations }),
+    },
+    whole,
+    failure,
+  );
 }
 
 /** An id or a model's name, as any upstream writes one. */
@@ -359,12 +296,12 @@ function usageOf(v: unknown): Json | undefined {
   return counts.length === 0 ? undefined : Object.fromEntries(counts.map((k) => [k, u[k]]));
 }
 
-/** strict's filter with the key taken out of what it reads, and of what it shows. */
+/** strict's filter with the key taken out of what it reads, however it was split. */
 function guarded(filter: ReplyFilter, redactor: Redactor): ReplyFilter {
   const field = redactor.field();
   return {
-    push: (piece) => redactor.text(filter.push(field.push(piece))),
-    end: (whole) => redactor.text(filter.push(field.end()) + filter.end(whole)),
+    push: (piece) => filter.push(field.push(piece)),
+    end: (whole) => filter.push(field.end()) + filter.end(whole),
     report: () => filter.report(),
   };
 }
@@ -373,7 +310,7 @@ export async function* strictStream(
   pieces: AsyncIterable<string>,
   filterOf: () => ReplyFilter,
   ctx: ReplyContext,
-): AsyncGenerator<string, void, undefined> {
+): AsyncGenerator<OutEvent, void, undefined> {
   const timer = ctx.timer ?? (() => performance.now());
   const filters = new Map<number, ReplyFilter>([[0, guarded(filterOf(), ctx.redactor)]]);
   const reasons = new Map<number, string>();
@@ -381,29 +318,30 @@ export async function* strictStream(
   let usage: Json | undefined;
   let whole = false;
   let failure: Failure | undefined;
-  const chunk = (index: number, delta: Json, finish: string | null) =>
-    sse({
+  const chunk = (index: number, delta: Json, finish: string | null): OutEvent => ({
+    chunk: {
       ...ctx.envelope,
       object: "chat.completion.chunk",
       choices: [{ index, delta, finish_reason: finish }],
-    });
+    },
+  });
   const begun = new Set<number>();
-  const say = (index: number, content: string) => {
-    if (content === "") return "";
+  const say = (index: number, content: string): OutEvent[] => {
+    if (content === "") return [];
     const role = begun.has(index) ? {} : { role: "assistant" };
     begun.add(index);
-    return chunk(index, { ...role, content }, null);
+    return [chunk(index, { ...role, content }, null)];
   };
   let said = timer();
   try {
-    for await (const event of sseEvents(pieces)) {
-      if (event.data === "[DONE]") {
+    for await (const { data } of sseEvents(pieces)) {
+      if (data === "[DONE]") {
         whole = true;
         break;
       }
-      let out = "";
-      if (event.data !== undefined) {
-        const from = parsed(event.data);
+      const out: OutEvent[] = [];
+      if (data !== undefined) {
+        const from = parsed(data);
         if (from === undefined) throw malformed("an event that is not JSON");
         if (from.error !== undefined && from.error !== null) {
           failure = errorBody(502, "upstream_error", "the upstream failed during its reply");
@@ -420,33 +358,32 @@ export async function* strictStream(
           if (typeof choice.finish_reason === "string")
             reasons.set(index, finishOf(choice.finish_reason));
           const content = object(choice.delta)?.content;
-          if (typeof content === "string") out += say(index, filter.push(content));
+          if (typeof content === "string") out.push(...say(index, filter.push(content)));
         }
       }
       // Prose is being withheld, or not yet there: the caller is told only that the reply goes on.
-      if (out === "" && timer() - said >= WAITING_MS) out = WAITING;
-      if (out !== "") {
-        said = timer();
-        yield out;
-      }
+      if (out.length === 0 && timer() - said >= WAITING_MS) out.push("waiting");
+      if (out.length > 0) said = timer();
+      yield* out;
     }
     whole ||= failure === undefined && finishes.all();
   } catch (e) {
     failure = cutError(e);
   }
   for (const [index, filter] of filters) {
-    const out = say(index, filter.end(whole));
-    if (out !== "") yield out;
+    yield* say(index, filter.end(whole));
     if (whole) yield chunk(index, {}, reasons.get(index) ?? "stop");
   }
-  yield sse({
-    ...ctx.envelope,
-    object: "chat.completion.chunk",
-    choices: [{ index: 0, delta: {}, finish_reason: null }],
-    ...(usage === undefined ? {} : { usage }),
-    engram: ctx.meta({ complete: whole, ...reportOf(filters.values()) }),
-  });
-  yield whole ? DONE : sse(failure ?? cutError(undefined));
+  yield* ending(
+    {
+      ...ctx.envelope,
+      object: "chat.completion.chunk",
+      ...(usage === undefined ? {} : { usage }),
+      engram: ctx.meta({ complete: whole, ...reportOf(filters.values()) }),
+    },
+    whole,
+    failure,
+  );
 }
 
 /** What the filters of a reply's choices did, together. */
@@ -456,14 +393,12 @@ function reportOf(filters: Iterable<ReplyFilter>) {
     citations: once(
       reports.flatMap((r) => r.cited.map((item_id) => ({ item_id, verified: true }))),
     ),
-    withheld_sentences: reports.reduce((n, r) => n + r.withheld, 0),
+    withheld_parts: reports.reduce((n, r) => n + r.withheld, 0),
   };
 }
 
 /** A whole reply read to its end; UpstreamCut when it is cut, too large or not a completion. */
-export async function readReply(
-  pieces: AsyncIterable<string>,
-): Promise<{ text: string; value: Json }> {
+export async function readReply(pieces: AsyncIterable<string>): Promise<Json> {
   const all: string[] = [];
   let length = 0;
   for await (const piece of pieces) {
@@ -472,43 +407,37 @@ export async function readReply(
     if (length > MAX_REPLY_CHARS)
       throw new UpstreamCut("upstream_too_large", "the upstream's reply is too large");
   }
-  const text = all.join("");
-  const value = parsed(text);
+  const value = parsed(all.join(""));
   if (value === undefined || !Array.isArray(value.choices))
     throw new UpstreamCut("upstream_cut", "the upstream's reply is not a whole chat completion");
-  return { text, value };
+  return value;
 }
 
-/** The upstream's reply with the gateway's `engram` field added: its own text where nothing had to be taken out. */
+/** The upstream's reply with the gateway's `engram` field in place of any of its own. */
 export function annotateReply(
-  reply: { text: string; value: Json },
+  reply: Json,
   evidence: CitationEvidence,
   ctx: Pick<ReplyContext, "meta" | "n" | "redactor">,
-): string {
-  const citations = choicesOf(reply.value, ctx.n).flatMap(({ choice }) => {
+): Json {
+  const clean = ctx.redactor.value(reply);
+  const citations = choicesOf(clean, ctx.n).flatMap(({ choice }) => {
     const content = object(choice.message)?.content;
     const scan = citationScan(evidence);
     if (typeof content === "string") scan.push(content);
     return scan.result();
   });
-  const { engram: _forged, ...rest } = reply.value;
-  const clean = ctx.redactor.value(rest);
-  const text =
-    clean === rest && !Object.hasOwn(reply.value, "engram") ? reply.text : JSON.stringify(clean);
-  const engram = JSON.stringify(ctx.meta({ complete: true, citations: once(citations) }));
-  // The reply is an object with choices in it, so its last brace closes it after a member.
-  const at = text.lastIndexOf("}");
-  return `${text.slice(0, at)},"engram":${engram}${text.slice(at)}`;
+  const { engram: _forged, ...rest } = clean;
+  return { ...rest, engram: ctx.meta({ complete: true, citations: once(citations) }) };
 }
 
 /** A reply of the gateway's own, its prose filtered. */
 export function strictReply(
-  reply: { value: Json },
+  reply: Json,
   filterOf: () => ReplyFilter,
   ctx: Pick<ReplyContext, "meta" | "envelope" | "n" | "redactor">,
-): string {
+): Json {
   const filters: ReplyFilter[] = [];
-  const from = choicesOf(reply.value, ctx.n);
+  const from = choicesOf(reply, ctx.n);
   const choices = (from.length === 0 ? [{ index: 0, choice: {} as Json }] : from).map(
     ({ index, choice }) => {
       const filter = guarded(filterOf(), ctx.redactor);
@@ -522,12 +451,12 @@ export function strictReply(
       };
     },
   );
-  const usage = usageOf(reply.value.usage);
-  return JSON.stringify({
+  const usage = usageOf(reply.usage);
+  return {
     ...ctx.envelope,
     object: "chat.completion",
     choices,
     ...(usage === undefined ? {} : { usage }),
     engram: ctx.meta({ complete: true, ...reportOf(filters) }),
-  });
+  };
 }

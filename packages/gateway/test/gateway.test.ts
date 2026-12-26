@@ -8,7 +8,7 @@ import { neutraliseEntities } from "@engram/tag";
 import { describe, expect, it } from "vitest";
 import { STRICT_CONTRACT } from "../src/app.ts";
 import { askGuard } from "../src/guard.ts";
-import { STRICT_REFUSAL } from "../src/strict.ts";
+import { STRICT_LEFT_OUT, STRICT_REFUSAL } from "../src/strict.ts";
 import { chunkOf, event, startStream } from "./fake-upstream.ts";
 import {
   AGENT,
@@ -447,7 +447,9 @@ describe("annotate", () => {
       },
     });
     const text = await (await g.ask({ stream: true, tools: [] })).text();
-    expect(text).toContain(": keep-alive\n\n");
+    // A comment comes as the gateway's own: its words are the upstream's.
+    expect(text.startsWith(": waiting\n\n")).toBe(true);
+    expect(text).not.toContain("keep-alive");
     expect(text).toContain(event(call));
     expect(text).not.toContain("forged");
     // No [DONE] came, but every choice finished: the reply is whole.
@@ -459,23 +461,23 @@ describe("strict", () => {
   const CITED = `The freeze starts Monday [${TEAM_ID}].`;
   const UNCITED = "The password is hunter2.";
 
-  it("passes only sentences that cite what was released, and replaces each uncited run by one refusal", async () => {
+  it("passes only what cites what was released, and says once of each run between that it was left out", async () => {
     const g = await testGateway({
       mode: "strict",
       script: {
-        say: [`${UNCITED} Really. ${CITED} ${UNCITED}\n${CITED}`],
+        say: [`${CITED} ${UNCITED} Really.\n\n${CITED} ${CITED} ${UNCITED}`],
         more: { system_fingerprint: "hunter2", note: "hunter2" },
       },
     });
     const r = await g.ask();
     const reply = (await r.json()) as Completion;
     expect(reply.choices[0]?.message.content).toBe(
-      `${STRICT_REFUSAL} ${CITED} ${STRICT_REFUSAL}\n${CITED}`,
+      `${CITED} ${STRICT_LEFT_OUT}\n\n${CITED} ${CITED} ${STRICT_LEFT_OUT}`,
     );
     expect(JSON.stringify(reply)).not.toContain("hunter2");
     expect(reply.engram).toMatchObject({
       mode: "strict",
-      withheld_sentences: 3,
+      withheld_parts: 2,
       citations: [{ item_id: TEAM_ID, verified: true }],
     });
     expect(reply.usage).toEqual({ prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 });
@@ -483,19 +485,23 @@ describe("strict", () => {
     expect(g.up.seen[0]?.json.messages[1]?.content).toContain(STRICT_CONTRACT);
   });
 
-  it("refuses a sentence citing an item that was not released, and takes a false citation out of one that also cites a true one", async () => {
+  it("leaves out a sentence citing an item that was not released, alone or beside one that was", async () => {
     const g = await testGateway({
       mode: "strict",
-      script: { say: [`Pay is up [${FAKE}]. Monday it is [${TEAM_ID}] [${FAKE}].`] },
+      script: {
+        say: [`${CITED} Pay is up [${FAKE}].\n\n${CITED} Monday it is [${TEAM_ID}] [${FAKE}].`],
+      },
     });
     const reply = (await (await g.ask()).json()) as Completion;
-    expect(reply.choices[0]?.message.content).toBe(`${STRICT_REFUSAL} Monday it is [${TEAM_ID}].`);
+    expect(reply.choices[0]?.message.content).toBe(
+      `${CITED} ${STRICT_LEFT_OUT}\n\n${CITED} ${STRICT_LEFT_OUT}`,
+    );
     expect(JSON.stringify(reply)).not.toContain(FAKE);
   });
 
   it("streams the same text however the reply was cut into pieces", async () => {
-    const say = `${UNCITED} ${CITED} Also so. [${TEAM_ID}] ${UNCITED}\n1. First [${OWN_ID}]!\n- ${UNCITED}`;
-    const expected = `${STRICT_REFUSAL} ${CITED} Also so. [${TEAM_ID}] ${STRICT_REFUSAL}\n1. First [${OWN_ID}]!\n${STRICT_REFUSAL}`;
+    const say = `${CITED} Also so. [${TEAM_ID}]\n\n1. First [${OWN_ID}]!\n2. ${UNCITED}\n3. Third [${OWN_ID}]. ${CITED}`;
+    const expected = `${CITED} Also so. [${TEAM_ID}]\n\n1. First [${OWN_ID}]!\n${STRICT_LEFT_OUT} ${CITED}`;
     for (const size of [1, 2, 3, 7, 19, 41, say.length]) {
       const pieces = Array.from({ length: Math.ceil(say.length / size) }, (_, i) =>
         say.slice(i * size, (i + 1) * size),
@@ -506,7 +512,7 @@ describe("strict", () => {
       expect(s.content, `pieces of ${size}`).toBe(expected);
       expect(text).not.toContain("hunter");
       expect(s.done).toBe(true);
-      expect(s.meta).toMatchObject({ complete: true, withheld_sentences: 3 });
+      expect(s.meta).toMatchObject({ complete: true, withheld_parts: 1 });
       expect(s.chunks.at(-2)?.choices?.[0]?.finish_reason).toBe("stop");
     }
   });

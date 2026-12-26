@@ -8,6 +8,7 @@ export * from "./errors.ts";
 export * from "./guard.ts";
 export * from "./main.ts";
 export * from "./meta.ts";
+export * from "./out.ts";
 export * from "./probe.ts";
 export * from "./redact.ts";
 export {
@@ -26,10 +27,9 @@ export {
   evidenceOf,
   type FilterReport,
   type FilterSteps,
-  MAX_SENTENCE,
+  MAX_PART,
   type ReplyFilter,
-  type SentenceScan,
-  sentenceEnd,
+  STRICT_LEFT_OUT,
   strictFilter,
 } from "./strict.ts";
 export * from "./upstream.ts";

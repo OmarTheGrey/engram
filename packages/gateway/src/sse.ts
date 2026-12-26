@@ -3,16 +3,15 @@
 // wherever the text was cut into pieces, as every client that follows the
 // standard reads it: a reader that knew two of the three would pass a line
 // it never saw, and an upstream could write the gateway's own field in it.
-// Events are handed on as their lines, and written out again with LF alone,
-// so what the gateway judged is what a client reads.
+// Only an event's data is handed on: no comment, name or id of an upstream's
+// goes further, and out.ts writes every event a client reads.
 //
 // Each character is looked at once: a piece is searched for line ends as it
 // comes, and what is kept of an unfinished line is not searched again.
 import { MAX_REPLY_CHARS, UpstreamCut } from "./upstream.ts";
 
-/** One event: its lines as they were written, and its data when it has any. */
+/** One event: its data, when it has any that is not blank. */
 export interface SseEvent {
-  lines: string[];
   data: string | undefined;
 }
 
@@ -28,7 +27,8 @@ function eventOf(lines: string[]): SseEvent {
     if (l === "data") data.push("");
     else if (l.startsWith("data:")) data.push(l.slice(l[5] === " " ? 6 : 5));
   }
-  return { lines, data: data.length === 0 ? undefined : data.join("\n") };
+  const said = data.join("\n").trim();
+  return { data: said === "" ? undefined : said };
 }
 
 /**
@@ -70,10 +70,10 @@ export async function* sseEvents(
         lines.push(whole);
         continue;
       }
-      const event = eventOf(lines);
+      const block = lines;
       lines = [];
       held = 0;
-      if (event.lines.length > 0) yield event;
+      if (block.length > 0) yield eventOf(block);
     }
     if (from < text.length) line.push(text.slice(from));
     held += text.length;
@@ -81,13 +81,3 @@ export async function* sseEvents(
       throw new UpstreamCut("upstream_too_large", "the upstream sent an event without an end");
   }
 }
-
-/** An event as it is written out: its lines, each ended by LF, and a blank one. */
-export const writeEvent = (lines: readonly string[]) => `${lines.join("\n")}\n\n`;
-
-/** Line ends some clients split on beside the standard's; in JSON text they are written as escapes. */
-const OTHER_LINE_ENDS = /[\u0085\u2028\u2029]/g;
-
-/** JSON text as one event's data line: what a client could take for a line end is escaped, its value unchanged. */
-export const dataLine = (json: string) =>
-  `data: ${json.replace(OTHER_LINE_ENDS, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}`;

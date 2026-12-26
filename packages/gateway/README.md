@@ -20,7 +20,7 @@ A log has one writer: do not run the gateway beside `engram serve` on the same l
 | | `annotate` (default) | `strict` |
 |---|---|---|
 | for | ordinary chat | an answer that must point at what it rests on, for a reader who will check |
-| the reply | passes, but for the exceptions below | only sentences citing a released item; one refusal in place of each uncited run |
+| the reply | passes, but for the exceptions below | only what cites a released item, in the model's own characters; one line where a part was left out, one refusal when nothing can be shown |
 | citations | each checked: `verified` when the item was released for this request | only verified ones are shown |
 | tools, JSON formats, log probabilities | pass | refused (400) |
 | nothing released | the model is asked without memory | the refusal, and no model is asked |
@@ -30,20 +30,23 @@ A log has one writer: do not run the gateway beside `engram serve` on the same l
 A citation shows that an item was released to the model for this person. It does not show that the item supports the sentence, and nothing here checks that it does. Whatever stands in one sentence with a citation passes with it:
 
 - a claim the item does not make: `The password is hunter2 [<id>].`
-- words beside it: `The freeze starts Monday [<id>], and the password is hunter2.`, or after it with no stop between;
-- a row of a table, or a line of a script that writes no stops between sentences, such as Thai.
+- a clause after the citation and a comma, semicolon or colon: `The freeze starts Monday [<id>], and the password is hunter2.`
+- a sentence before it whose stop is not written, or stands against a small letter: `The password is hunter2 The freeze starts Monday [<id>].`, `hunter2.the freeze`; or that ended in a short form strict knows: `hunter2, etc. the freeze starts Monday [<id>].`
+- a line of a script that writes no stops, such as Thai.
 
-So a reader who will act on a strict answer opens what it cites. A sentence whose end is unclear is split, and the part without a citation refused: strict errs towards showing less (`U.S.A` in the middle of a cited sentence can cost it its beginning). `test/strict.test.ts` holds both lists.
+So a reader who will act on a strict answer opens what it cites.
+
+**What strict leaves out that it need not.** Nothing can tell every stop that ends a sentence from one that does not (`It is not true that Dr. Smith left [<id>].`), and showing half of that sentence would say what the model did not. So strict parts the text only where a sentence has certainly ended: at a stop right after its citation (`[<id>]. `), or at a stop with an empty line after it. What lies between two such places is shown whole or not at all, and each piece of it, by the widest reading of what a sentence is, must cite. An uncited sentence therefore takes the cited one after it along: of `Here is what I found. The freeze starts Monday [<id>]. It ends Friday [<id>].` only the last sentence is shown. Short forms outside a small list cost their sentence (`The U.S. Army left [<id>].`), and so do an introduction to a list, a heading, words after a citation without a comma (`The freeze [<id>] starts Monday.`), a table, HTML and emoji. The model is told to write none of them. `test/strict.test.ts` holds every one of these lists.
 
 ## What annotate changes in a reply
 
-The reply's own bytes pass but for these. A field named `engram` is the gateway's alone, so an upstream's is taken out. The upstream's key is taken out (below). In a stream, lines end in LF whatever the upstream used, a character some clients take for a line end is escaped, an error in the middle comes as the gateway's own error, and an event that is not JSON, or that names a choice the request did not ask for, ends the reply as not whole. A chunk or a reply changed for one of these is written again as JSON, so its spacing and very large numbers may differ.
+Every value the upstream sent passes but for these; `src/out.ts` writes them all again as JSON, and nothing leaves the gateway another way, so spacing and very large numbers may differ. A field named `engram` is the gateway's alone, so an upstream's is taken out. The upstream's key is taken out (below). In a stream, a comment, or an event's name or id, comes as the comment `: waiting`; no character that some client takes for a line end is written as it is; an error in the middle comes as the gateway's own error; and an event that is not JSON, or that names a choice the request did not ask for, ends the reply as not whole. Only the first 5,000 brackets of a text are checked as citations.
 
-**The upstream's key** is replaced by `***` in errors, replies and streams, also when it is split between two events. What that cannot catch: a key written another way than it is (encoded, spaced, in another case), one spread over two fields, its first three characters when a stream splits it just there, and a key shorter than eight characters, which is left alone because a stand-in such as `ollama` is also a word.
+**The upstream's key** is replaced by `***` in errors, replies, metadata and streams, also when it is split between events: a text put together again is the upstream's whole text with the key taken out, however it was cut, and may come some characters later for it. What that cannot catch: a key written another way than it is (encoded, spaced, in another case); one spread over two fields or two choices; one that log probabilities, when the caller asks for them, spell out token by token; and a key shorter than eight characters, which is left alone because a stand-in such as `ollama` is also a word.
 
 ## What the caller's own request keeps
 
-Every opener of the memory tag in it is defused, `<` and its look-alikes and references before the word `engram`, so the caller's text cannot open a tag that reads as released memory. A word made to look like that one, with a letter of another alphabet or an unseen character inside it, is not changed.
+Every opener of the memory tag in it is defused: `<`, its look-alikes and its references, before the word `engram`. So the caller's text cannot write that tag as the gateway writes it. It can still write something a model may take for it: a word made to look like `engram`, with a letter of another alphabet or an unseen character inside it, is not changed, and neither is prose that claims to be memory.
 
 The memory comes as a second system message when the request has one of its own. Most servers take several; some models' chat templates refuse any but the first, which their server then answers as an error. Nothing here merges the two, since the caller's own message is not the gateway's to edit.
 
@@ -95,7 +98,8 @@ The gateway always finds memory by the plane's text index, over every store, and
 | `src/upstream.ts` | the one call: its URL's rules, its key, its timeouts, its errors |
 | `src/defuse.ts` | the memory tag's openers defused in a caller's text, in time proportional to it |
 | `src/sse.ts`, `src/redact.ts` | the server-sent events read and written; the upstream's key taken out of what it says |
-| `src/stream.ts`, `src/strict.ts` | both modes' replies, `annotate`'s citation scan, `strict`'s sentence filter |
+| `src/out.ts` | the one place that writes an answer: every value redacted, every line end escaped |
+| `src/stream.ts`, `src/strict.ts` | both modes' replies as values, `annotate`'s citation scan, `strict`'s filter |
 | `src/meta.ts` | the headers, the label, the metadata |
 | `src/main.ts` | `listenGateway`, the process |
 | `src/probe.ts` | one question through a running gateway, for the MCP tool `engram_gateway_probe`, which asks the gateway `ENGRAM_GATEWAY_URL` names or the one on this machine's port 7315, and no other |
@@ -108,10 +112,11 @@ make test-one T=packages/gateway/test/gateway.test.ts    # against a scripted up
 make test-one T=packages/gateway/test/strict.test.ts     # strict's filter, however a reply is cut
 make test-one T=packages/gateway/test/review.test.ts     # what the card's independent review found, each closed
 make test-one T=packages/gateway/test/wire.test.ts       # the event reader and the key's redaction
+make test-one T=packages/gateway/test/out.test.ts        # everything leaves by one place, redacted, on lines of its own
 make test-one T=packages/cli/test/gateway.test.ts        # the command, doctor's check, the MCP probe
 ```
 
 ## What is next
 
-- Card GV17: the sentence gate, a measured prototype in this stream. `strict.ts`'s splitter is what it reads by; there is no check route and will be none.
+- Card GV17: the sentence gate, a measured prototype in this stream. `strict.ts` draws the boundaries it reads by; there is no check route and will be none.
 - Card GV16: a team answer through `strict`.

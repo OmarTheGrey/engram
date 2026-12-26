@@ -84,8 +84,7 @@ describe("B3: the upstream's key in a reply it calls good", () => {
       const text = await (await g.ask({ stream: true })).text();
       const { content, done } = readStream(text);
       expect(done).toBe(true);
-      expect(content, `split at ${at}`).not.toContain(UPSTREAM_KEY.slice(3));
-      expect(content).toMatch(/^Monday (?:s|sk|sk-)?\*\*\* \[/);
+      expect(content, `split at ${at}`).toBe(`Monday *** [${TEAM_ID}].`);
     }
   });
 
@@ -331,7 +330,7 @@ describe("strict names a reply itself", () => {
       }
       yield "data: [DONE]\n\n";
     }
-    const out: string[] = [];
+    const out: unknown[] = [];
     for await (const s of strictStream(pieces(), () => strictFilter(evidenceOf({ evidence: [] })), {
       meta: (r) => r as never,
       envelope: { id: "i", created: 0, model: "m" },
@@ -340,8 +339,8 @@ describe("strict names a reply itself", () => {
       timer: () => now,
     }))
       out.push(s);
-    // The refusal is shown six seconds in, and then nothing for thirty.
-    expect(out.filter((s) => s === ": waiting\n\n")).toHaveLength(2);
-    expect(out.join("")).not.toMatch(/cite\.|none\./);
+    // Thirty-six seconds in which nothing may be shown, an event every six.
+    expect(out.filter((s) => s === "waiting")).toHaveLength(3);
+    expect(JSON.stringify(out)).not.toMatch(/cite\.|none\./);
   });
 });

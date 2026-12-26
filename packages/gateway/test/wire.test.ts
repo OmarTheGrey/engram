@@ -4,15 +4,15 @@
 // text however it is cut.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { HOLD, REDACTED, redactorOf } from "../src/redact.ts";
-import { dataLine, type ReadSteps, type SseEvent, sseEvents, writeEvent } from "../src/sse.ts";
+import { REDACTED, redactorOf } from "../src/redact.ts";
+import { type ReadSteps, sseEvents } from "../src/sse.ts";
 
 async function* from(pieces: readonly string[]) {
   yield* pieces;
 }
 async function read(pieces: readonly string[], steps?: ReadSteps) {
-  const out: SseEvent[] = [];
-  for await (const e of sseEvents(from(pieces), steps)) out.push(e);
+  const out: (string | undefined)[] = [];
+  for await (const e of sseEvents(from(pieces), steps)) out.push(e.data);
   return out;
 }
 /** `text` cut into pieces of the sizes given, in turn. */
@@ -53,23 +53,23 @@ describe("server-sent events", () => {
               return body + (body.endsWith("\r") && gap === "\n" ? "\r" : gap);
             })
             .join("");
-          const want = blocks.map((b) => b.map(([l]) => l));
-          expect((await read(cut(text, at))).map((e) => e.lines)).toEqual(want);
+          const want = blocks.map((b) => {
+            const data = b.flatMap(([l]) => /^data:? ?(.*)$/.exec(l)?.[1] ?? []);
+            return data.join("\n").trim() || undefined;
+          });
+          expect(await read(cut(text, at))).toEqual(want);
         },
       ),
       { seed: 36, numRuns: 1000 },
     );
   });
 
-  it("sees a field written after a lone CR, and writes it out as the line it is", async () => {
-    const [e] = await read(['data: {"a":1}\rdata: {"engram":{}}\r\r']);
-    expect(e?.data).toBe('{"a":1}\n{"engram":{}}');
-    expect(writeEvent(e?.lines ?? [])).toBe('data: {"a":1}\ndata: {"engram":{}}\n\n');
-    expect(await read(["\ufeffdata: x\n\n"])).toEqual([{ lines: ["data: x"], data: "x" }]);
+  it("sees a field written after a lone CR, a byte order mark, and an event cut off", async () => {
+    expect(await read(['data: {"a":1}\rdata: {"engram":{}}\r\r'])).toEqual([
+      '{"a":1}\n{"engram":{}}',
+    ]);
+    expect(await read(["\ufeffdata: x\n\n"])).toEqual(["x"]);
     expect(await read(["data: cut off\n"])).toEqual([]);
-    const other = dataLine(JSON.stringify("a\u2028b\u2029c\u0085d"));
-    expect(other).toMatch(/^[\x20-\x7e]+$/);
-    expect(JSON.parse(other.slice(6))).toBe("a\u2028b\u2029c\u0085d");
   });
 
   it("reads each character once, a long event in small pieces included", async () => {
@@ -98,7 +98,7 @@ describe("the upstream's key", () => {
     "é😀 ",
   );
 
-  it("is taken out of a field whatever pieces it comes in, all but what is too short to hold", () => {
+  it("is taken out of a field whatever pieces it comes in, as it is out of the whole text", () => {
     fc.assert(
       fc.property(
         fc.array(piece, { maxLength: 12 }).map((p) => p.join("")),
@@ -109,13 +109,8 @@ describe("the upstream's key", () => {
             cut(text, at)
               .map((p) => f.push(p))
               .join("") + f.end();
+          expect(out).toBe(r.text(text));
           expect(out).not.toContain(KEY);
-          expect(out).not.toContain(KEY.slice(HOLD - 1));
-          // Nothing else is lost: with the shown beginnings put back, it is the whole text's redaction.
-          const bare = (s: string) => s.replace(new RegExp(`s?k?-?${"\\*".repeat(3)}`, "g"), "#");
-          if (!text.includes(KEY)) expect(out).toBe(text);
-          else expect(bare(out).length).toBeLessThanOrEqual(bare(r.text(text)).length + 3);
-          expect(r.text(text)).not.toContain(KEY);
         },
       ),
       { seed: 36, numRuns: 5000 },

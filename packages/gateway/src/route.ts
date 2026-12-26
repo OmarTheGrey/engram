@@ -21,7 +21,7 @@ import {
   splice,
 } from "./json.ts";
 
-/** `annotate` passes the reply with its citations checked; `strict` passes only sentences citing released context. */
+/** `annotate` passes the reply with its citations checked; `strict` shows only parts whose every sentence cites a released item. */
 export const MODES = ["annotate", "strict"] as const;
 export type Mode = (typeof MODES)[number];
 

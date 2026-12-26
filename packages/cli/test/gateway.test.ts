@@ -275,7 +275,7 @@ describe("engram_gateway_probe", () => {
     for (const s of ["own words", "nonce-gw-31", dana, KEY]) expect(all).not.toContain(s);
     expect(up.seen).toHaveLength(1);
     const strict = await runTool(GATEWAY_PROBE, { ...args, mode: "strict" }, context(DANA, env));
-    expect(strict.structured).toMatchObject({ mode: "strict", withheld_sentences: 1 });
+    expect(strict.structured).toMatchObject({ mode: "strict", withheld_parts: 1 });
   });
 
   it("answers nothing of a question the gateway guarded as someone else", async () => {

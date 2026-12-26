@@ -3,7 +3,7 @@
 // the model, by id. In headers before the reply (GUARD_HEADERS), and in the
 // field `engram` of a whole reply or of a stream's last chunk, which adds what
 // only the finished reply can tell: its citations, checked, and in strict
-// mode how many sentences were withheld. No content, no count of what was
+// mode how many parts were withheld. No content, no count of what was
 // filtered and no time: none of them is the caller's to know (ADR 0073,
 // decision 3; card GV31).
 import type { GuardState, Release, ReleasedItem } from "./guard.ts";
@@ -37,8 +37,8 @@ export interface Meta {
   released: ReleasedItem[];
   /** The reply's citations of memory: verified when the item was released for this request. */
   citations: { item_id: string; verified: boolean }[];
-  /** strict: sentences replaced by the refusal. */
-  withheld_sentences?: number;
+  /** strict: parts of the reply left out, each a sentence or more. */
+  withheld_parts?: number;
   /** Whether the reply is whole; false when the upstream stopped short. */
   complete: boolean;
 }

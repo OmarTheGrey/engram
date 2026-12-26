@@ -4,19 +4,17 @@
 // operator's key to whoever asked.
 //
 // In a stream the key can come in pieces, one text field of one choice at a
-// time. A redactor keeps such a field's text apart, holds back what could be
-// the key's beginning, and lets it go when what follows says it is not.
-// Fewer than HOLD characters are not held, since most words end in some
-// letter a key starts with; they are remembered, so the rest of a key begun
-// there is still taken out, and at most its first HOLD - 1 characters, the
-// part a provider's keys share, are shown.
+// time. A field's redactor holds back whatever could be the key's beginning,
+// down to one character, and lets it go when what follows says it is not. So
+// a field's text, put together again, is its whole text redacted, however it
+// was cut.
 //
 // What it cannot catch, said in the README: a key written any other way than
 // it is (another case, encoded, spaced, reversed), one spread over two fields
-// or two choices, and one shorter than MIN_KEY, which is left alone since
-// taking out a stand-in such as `ollama` would take out a word.
+// or two choices, one that log probabilities spell out token by token, and
+// one shorter than MIN_KEY, which is left alone since taking out a stand-in
+// such as `ollama` would take out a word.
 
-export const HOLD = 4;
 export const MIN_KEY = 8;
 export const REDACTED = "***";
 
@@ -75,20 +73,17 @@ export function redactorOf(key: string | undefined): Redactor {
   };
 
   const field = (): FieldRedactor => {
-    /** How much of the key the text so far ends in, and how much of that is already shown. */
+    /** How much of the key the text so far ends in: what is held back. */
     let matched = 0;
-    let shown = 0;
     return {
       push(piece) {
         let out = "";
         for (const c of piece) {
           // A key is ASCII, so a character of two units matches nothing in it.
-          while (matched > 0 && (c !== key[matched] || matched === key.length)) {
+          while (matched > 0 && c !== key[matched]) {
             // Not the key after all: what no longer begins it is let go.
             const keep = fail[matched - 1] as number;
-            const gone = matched - keep;
-            out += key.slice(Math.min(shown, gone), gone);
-            shown = Math.max(0, shown - gone);
+            out += key.slice(0, matched - keep);
             matched = keep;
           }
           if (c === key[matched]) matched++;
@@ -96,20 +91,13 @@ export function redactorOf(key: string | undefined): Redactor {
           if (matched === key.length) {
             out += REDACTED;
             matched = 0;
-            shown = 0;
           }
-        }
-        // Too little to hold back: shown, and remembered as shown.
-        if (matched < HOLD) {
-          out += key.slice(shown, matched);
-          shown = Math.max(shown, matched);
         }
         return out;
       },
       end() {
-        const rest = key.slice(shown, matched);
+        const rest = key.slice(0, matched);
         matched = 0;
-        shown = 0;
         return rest;
       },
     };

@@ -41,10 +41,3 @@ export const errorBody = (
 ) => ({
   error: { message, type: typeOf(status), param, code },
 });
-
-/** A GatewayError as a response, with `headers` beside its own. */
-export const errorResponse = (e: GatewayError, headers: Readonly<Record<string, string>> = {}) =>
-  Response.json(errorBody(e.status, e.code, e.message, e.param), {
-    status: e.status,
-    headers: { ...headers, ...e.headers },
-  });
