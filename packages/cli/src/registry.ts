@@ -1725,7 +1725,7 @@ export const OPTIONS = {
       "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation (term:<word>, or term#<n>, the word's place in the question, for an item whose content may be sealed); reads are unchanged",
     ),
     durability: DURABILITY(
-      "how the log commits: full (the default) survives a power loss; normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) survives an application crash, not a power loss; engram doctor states the mode",
+      "how the log commits: full (the default) survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on); normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) survives an application crash, not a power loss; engram doctor states the mode",
     ),
     "guard-batch": GUARD_BATCH(
       "on, <max_wait_ms> or <max_wait_ms>,<max_size> (defaults 2 and 32): guards that arrive together are decided on one read snapshot outside the log's lock and committed in one transaction, each answered only once its read event has committed; reads are unchanged",
