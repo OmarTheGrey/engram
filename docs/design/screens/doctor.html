@@ -16,6 +16,8 @@ font-variant-ligatures:none}
   <span style="color:#00a67a">✓</span> ok    log             sqlite ~/demo/engram.db: opens; up to date                                                    
   <span style="color:#00a67a">✓</span> ok    digest key      keyed: key 5cd570cc, held in the log unwrapped; 0 keyed notes; no plain sha256 notes          
   <span style="color:#00a67a">✓</span> ok    text index      11 rows, one per projected item; engram serve, mcp and guard use it with --retrieval index    
+  <span style="color:#00a67a">✓</span> ok    writer lease    SQLite 3.51.2; epoch 0: no server has served this log; local handles share it under the log's 
+                          lock                                                                                          
   <span style="color:#00a67a">✓</span> ok    durability      full (synchronous=FULL, journal_mode=WAL): a committed decision survives an application crash 
                           and a power loss                                                                              
   <span style="color:#00a67a">✓</span> ok    operator key    none configured (ENGRAM_OPERATOR_KEY unset); needed only under erasure.mode shred             
@@ -38,9 +40,7 @@ font-variant-ligatures:none}
                           installed copies match docs/deps.md                                                           
   · skip  local model     no local model in ~/demo/models; make local-model fetches qwen3-4b-instruct-2507-q4_k_m (2.5  
                           GB, once, with the network on)                                                                
-  <span style="color:#00a67a">✓</span> ok    node            Node 24.14.0                                                                                  
-  <span style="color:#00a67a">✓</span> ok    harness memory  no harness memory file outside every store root; 0 inside one                                 
- ▾ 3 more lines: pgdn                                                                                                   
+ ▾ 5 more lines: pgdn                                                                                                   
 $ engram doctor --db engram.db --policy policy.yaml --root mem   exit 0                                                 
  ? help  r rerun  enter details  v plain  J json  ; commands  esc back                                                  </pre>
 </body></html>
