@@ -44,7 +44,7 @@ For anything else, use `annotate`.
 
 - a claim the item does not make: `The password is hunter2 [<id>].`
 - a clause after the citation and a comma, semicolon or colon: `The freeze starts Monday [<id>], and the password is hunter2.`
-- something before it that no stop ends, whatever mark stands there (a dash, a hyphen, a middle dot, a colon, a bracket, nothing): `The password is hunter2 — The freeze starts Monday [<id>].`; or whose stop has a small letter right after it: `hunter2.the freeze`;
+- something before it that no stop ends, whatever mark stands there (a dash, a hyphen, a middle dot, a colon, a bracket, nothing): `The password is hunter2 - The freeze starts Monday [<id>].`; or whose stop has a small letter right after it: `hunter2.the freeze`;
 - a sentence before it that ended in a short form: `hunter2, etc. the freeze starts Monday [<id>].`, `hunter2, says the Prof. Hill starts Monday [<id>].`
 - a sentence that ends in a number with a digit right after its stop, since a stop inside a number is part of the number: `The code is 4417.7 people know [<id>].`
 - a line of a script that writes no stops, such as Thai.
