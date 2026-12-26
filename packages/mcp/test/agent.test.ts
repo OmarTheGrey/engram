@@ -733,6 +733,37 @@ describe("the agent profile's tools, each through an MCP client", () => {
     ).toEqual(["write", "read", "promote"]);
   });
 
+  it("card GV35: memory_guard says where a deadline cut the rank, after the memory it did return", async () => {
+    // Each look at the clock costs 1 ms, so a longer deadline gets further.
+    let now = 0;
+    const { call } = await agentClient(await agentWorkspace(undefined, { timer: () => now++ }));
+    let text = "";
+    for (let deadline_ms = 1; deadline_ms < 200 && !text.includes("at the rank"); deadline_ms++) {
+      const r = await call("memory_guard", { question: "the", deadline_ms });
+      expect(r.isError, r.text).toBe(false);
+      text = r.text;
+    }
+    expect(text).toMatch(/^<engram:memory read_id="/);
+    expect(text).toMatch(
+      /^engram: cut short at the rank \(engram\/guard\/deadline\): \d+ admitted items ranked of \d+ candidates fetched; every fetched candidate was checked$/m,
+    );
+  });
+
+  it("card GV35: memory_simulate replays this session's guards as the reads they are", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    await call("memory_write", { scope: "person:dana", content: "Dana deploys on Tuesdays." });
+    const guarded = await call("memory_guard", { question: "deploys", k: 3 });
+    expect(guarded.structured.decision_id).toEqual(expect.any(String));
+    const r = await call("memory_simulate", {});
+    expect(r.isError).toBe(false);
+    const outcomes = (
+      r.structured.baseline as { outcomes: { op: string; reason: string; returned: string[] }[] }
+    ).outcomes;
+    expect(outcomes.map((o) => o.op)).toEqual(["write", "read"]);
+    expect(outcomes[1]?.reason).toMatch(/; guard$/);
+    expect(outcomes[1]?.returned).toHaveLength(1);
+  });
+
   it("memory_lint, memory_findings and memory_resolve_finding: a finding found, listed and resolved", async () => {
     const ws = await agentWorkspace();
     const { call, act } = await agentClient(ws);

@@ -5104,6 +5104,21 @@ export interface components {
                 /** Format: date-time */
                 at: string;
                 text?: string;
+                purpose?: string;
+            } | {
+                /** @constant */
+                op: "guard";
+                /** @description A key of the workload's actors. */
+                as: string;
+                /** Format: date-time */
+                at: string;
+                question: string;
+                k?: number;
+                purpose?: string;
+                deadline_ms?: number;
+                candidates?: string[];
+                /** @constant */
+                retrieval?: "index";
             } | {
                 /** @constant */
                 op: "retain";

@@ -41,7 +41,8 @@ export function createFakeSimulator({ baseline, decide }: FakeSimulatorOptions):
           : scripted;
       return {
         step: i,
-        op: step.op,
+        // A guard's outcome is a read's, as the plane's simulator reports it (card GV35).
+        op: step.op === "guard" ? "read" : step.op,
         actor: actors[step.as]?.id ?? step.as,
         item_id: step.op === "promote" ? step.item_id : null,
         ...outcome,

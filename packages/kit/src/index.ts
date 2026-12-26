@@ -22,13 +22,29 @@
 //     escaped), the shape the pi extension and the MCP server show a model;
 //     given options, through the guard (POST /guard, card GV1), capped at k
 //     and, with `candidates`, over the ids a team's own retriever proposes
-//     (card GV40: bring your own retriever; the plane admits a subset).
+//     (card GV40: bring your own retriever; the plane admits a subset);
+//   - the guard before every model call (card GV35): built with `guard`
+//     (a deadline, a cap, a purpose), every recall is a guard with that
+//     deadline. A cut guard is a shorter context, or with nothing decided an
+//     empty one; the kit never reads again without the guard, on a cut or an
+//     error. Without the option every request is what it was, byte for byte;
+//   - a write's decision before it is made (`check`, POST /items/check) and a
+//     read's explanations (`explain`, POST /explain/{readId}), card GV50's
+//     proposal 17.
 //
 // Like ADR 0022 says of MCP, an adapter governs what passes through its seam,
 // not state the framework keeps elsewhere (graph state, checkpointers, chat
 // history), and not other tools that write elsewhere.
 
-import type { Actor, EngramClient, MemoryEvent, MemoryItem } from "@engram/sdk";
+import type {
+  Actor,
+  CheckResponse,
+  EngramClient,
+  ExplainResponse,
+  GuardResponse,
+  MemoryEvent,
+  MemoryItem,
+} from "@engram/sdk";
 import { type RecallDetails, recallDetails, tagRecall } from "@engram/tag";
 
 /**
@@ -176,6 +192,22 @@ function refusalMessage(
   return `the client's credential is of ${holder ?? "no actor"}, but the kit acts as ${actor}; the server refuses every call made as another actor than its credential's (ADR 0042): ${MODEL_KEY}`;
 }
 
+/**
+ * The guard before every model call (card GV35): with it, `recall(text)`
+ * calls POST /guard instead of POST /read, with this deadline, cap and
+ * purpose, and per-call options (candidates, a cap) take the same deadline.
+ * A cut recall is a shorter context, or with nothing decided an empty one;
+ * the kit never falls back to an unguarded read, on a cut or on an error.
+ */
+export interface KitGuard {
+  /** The time the whole guard may take, in milliseconds (0 to 60,000): POST /guard's deadline_ms. */
+  deadline_ms: number;
+  /** How many admitted items to return: 1 to 100, the guard's default (10) when absent. */
+  k?: number;
+  /** One of the policy's purposes.list (card GV10), selecting the actor's clearance for it. */
+  purpose?: string;
+}
+
 export interface KitOptions {
   /** The client every call goes through (createEngramClient). */
   client: EngramClient;
@@ -185,6 +217,17 @@ export interface KitOptions {
   now: () => string;
   /** A fresh UUIDv7 for each item written. */
   newId: () => string;
+  /**
+   * Card GV35: guard every recall (POST /guard with a deadline) instead of
+   * reading (POST /read). Absent, every request is what it was.
+   */
+  guard?: KitGuard;
+  /**
+   * A monotonic clock in milliseconds, for a guarded recall's `elapsed_ms`
+   * (the time the kit waited for the guard's answer); performance.now when
+   * absent. Never sent: the server's own stage times stay the operator's.
+   */
+  clock?: () => number;
 }
 
 /** What an adapter asks the kit to remember; only these fields reach the item. */
@@ -208,22 +251,84 @@ export interface RememberInput {
 export interface RecallOptions {
   /** Item ids an external retriever proposes, in its order (POST /guard's candidates). */
   candidates?: readonly string[];
-  /** How many admitted items to return: 1 to 100, default 10. */
+  /** How many admitted items to return: 1 to 100, default 10 (or the kit's guard's k). */
   k?: number;
+  /**
+   * The guard's deadline in milliseconds (card GV35); the kit's guard's when
+   * absent. With one, the guard may answer an undecided, empty recall.
+   */
+  deadline_ms?: number;
+  /** One of the policy's purposes.list (card GV10); the kit's guard's when absent. */
+  purpose?: string;
+}
+
+/**
+ * Where and why a guard did not run every stage in full (card GV7): POST
+ * /guard's cut, with its rule, its stage (lock, fetch or rank, or admission
+ * for a guard the server refused unrun, card GV22), the
+ * candidates fetched and the admitted ones ranked.
+ */
+export type GuardCut = NonNullable<GuardResponse["cut"]>;
+
+/**
+ * What a guarded recall says of its time (card GV35). The guard's own stage
+ * times are not served (card GV1's fix pass), so `elapsed_ms` is the kit's:
+ * the wait for the answer on the kit's clock.
+ */
+export interface GuardTiming {
+  /** The deadline sent; null when none was. */
+  deadline_ms: number | null;
+  /** The time from sending the guard to its answer, on the kit's clock. */
+  elapsed_ms: number;
+  /** Whether the guard ran every stage in full: false exactly when `cut` is set. */
+  complete: boolean;
+  /** Where and why it did not, or null. */
+  cut: GuardCut | null;
 }
 
 /**
  * A guarded recall (POST /guard): the details and tagged text as a read's,
  * and the id of the read event the guard recorded in place of the event,
- * which a guard's answer never carries (ADR 0073, decision 3).
+ * which a guard's answer never carries (ADR 0073, decision 3). A cut at the
+ * fetch or the rank is a shorter context, `complete` false.
  */
-export interface GuardedRecall {
+export interface GuardedRecall extends GuardTiming {
   details: RecallDetails;
   /** The memory tag (tagRecall): what a model may be shown. */
   text: string;
   /** The read event the guard appended; POST /explain/{readId} takes it. */
   decision_id: string;
 }
+
+/**
+ * A guard whose deadline passed before it took the log's lock (card GV7), or
+ * that the server's admission control refused before it ran (card GV22:
+ * `cut.stage` is `admission`): nothing was decided or recorded, so there are
+ * no details, no decision and nothing to show the model (`text` is empty).
+ * Card GV35: the kit never reads again without the guard; the caller goes on
+ * with no memory. `undecidedReason(policy_id)` says why in words.
+ */
+export interface UndecidedRecall extends GuardTiming {
+  details: null;
+  text: "";
+  decision_id: null;
+  /** `engram/guard/deadline`, or a refusal's `engram/guard/overloaded` or `engram/guard/rate` (card GV22). */
+  policy_id: string;
+}
+
+/** What a guard with a deadline answers: a decided recall, or an undecided one. */
+export type DeadlineRecall = GuardedRecall | UndecidedRecall;
+
+/**
+ * A read's explanations (POST /explain/{readId}, card GV50's proposal 17):
+ * the application's audit record. Its `counts` are those the read event's
+ * reason records as its reader is shown them, or null; like a Recall's
+ * event, they are the application's and never shown to a model.
+ */
+export type Explained = ExplainResponse;
+
+/** The decision a write would get now (POST /items/check): nothing stored, no event. */
+export type CheckedWrite = CheckResponse;
 
 /** A governed recall: the read's details, its tagged text for the model, and its event. */
 export interface Recall {
@@ -239,24 +344,53 @@ export interface VisibleScope {
   via: "membership" | "grant";
 }
 
-export interface EngramKit {
+/**
+ * The kit. `Plain` is what `recall(text)` answers: a read (Recall) for a kit
+ * built without `guard`, a guarded recall with a deadline (DeadlineRecall)
+ * for one built with it (card GV35). `Guarded` is what `recall(text,
+ * options)` answers when the options name no deadline: a decided recall,
+ * unless the kit's guard brings its deadline.
+ */
+export interface EngramKit<Plain = Recall, Guarded = GuardedRecall> {
   /** The actor every call is made as: fixed at construction, frozen, source `model`. */
   readonly actor: Readonly<Actor>;
+  /** The kit's guard option (card GV35), or undefined: what `recall(text)` sends. */
+  readonly guard: Readonly<KitGuard> | undefined;
   /** Writes one item through the write gate; EngramRejected when the plane does not store it. */
   remember(input: RememberInput): Promise<MemoryItem>;
-  /** Reads through the plane's read filter (POST /read). */
-  recall(text: string): Promise<Recall>;
+  /**
+   * The decision `remember` would get for the same input now (POST
+   * /items/check, card GV50's proposal 17): nothing stored, no event.
+   */
+  check(input: RememberInput): Promise<CheckedWrite>;
+  /**
+   * Reads through the plane's read filter (POST /read), or, on a kit built
+   * with `guard` (card GV35), through the guard with its deadline (POST
+   * /guard): never both, and never a read after a cut guard.
+   */
+  recall(text: string): Promise<Plain>;
   /**
    * Reads through the guard (POST /guard): the first k admitted items for
    * the text, or, with `candidates` (card GV40), the subset of a team's own
-   * retriever's ids the actor may read, in the retriever's order.
+   * retriever's ids the actor may read, in the retriever's order. The kit's
+   * guard option supplies what the options leave out.
    */
-  recall(text: string, options: RecallOptions): Promise<GuardedRecall>;
+  recall(text: string, options: RecallOptions & { deadline_ms?: undefined }): Promise<Guarded>;
+  recall(text: string, options: RecallOptions): Promise<DeadlineRecall>;
+  /**
+   * A read's explanations, for the actor who made it (POST
+   * /explain/{readId}); a read's event id or a guard's decision id.
+   * Another actor's read is EngramCallError 404, as an id no read holds.
+   */
+  explain(readId: string): Promise<Explained>;
   /** Reads one item by its id (POST /read/{itemId}): null when the actor may not read it. */
   get(itemId: string): Promise<{ item: MemoryItem | null; event: MemoryEvent }>;
   /** The scopes the actor can see (POST /scopes). */
   scopes(): Promise<{ scopes: VisibleScope[]; event: MemoryEvent }>;
 }
+
+/** A kit built with `guard` (card GV35): every recall is a guard with its deadline. */
+export type GuardedKit = EngramKit<DeadlineRecall, DeadlineRecall>;
 
 /** The failure of a client call, as EngramCallError. */
 function callError(answer: { error?: unknown; response: Response }): EngramCallError {
@@ -297,6 +431,11 @@ const UNDECIDED: Readonly<Record<string, string>> = {
   "engram/guard/deadline": "its deadline passed before the log's lock was taken",
 };
 
+/** Why a guard answered with no decision, in words, by the rule its answer names (cards GV22 and GV35). */
+export function undecidedReason(policyId: string): string {
+  return UNDECIDED[policyId] ?? "the server refused it";
+}
+
 /**
  * Whether the kit may call through its client (card KITSRC), from the server's
  * answer to GET /viewer, read as `engram mcp --server`'s modelSourced reads it
@@ -324,9 +463,35 @@ async function checkCredential(client: EngramClient, actor: Readonly<Actor>): Pr
     throw new EngramCredentialRefused("actor", actor.id, viewer.source, viewer.id);
 }
 
-export function createKit(options: KitOptions): EngramKit {
+/** The kit's guard option, checked for shape (the plane checks the values) and frozen. */
+function fixGuard(guard: KitGuard | undefined): Readonly<KitGuard> | undefined {
+  if (guard === undefined) return undefined;
+  if (guard === null || typeof guard !== "object" || typeof guard.deadline_ms !== "number")
+    throw new TypeError(
+      "engram: the kit's guard option needs deadline_ms, a time in milliseconds (card GV35)",
+    );
+  return Object.freeze({
+    deadline_ms: guard.deadline_ms,
+    ...(guard.k === undefined ? {} : { k: guard.k }),
+    ...(guard.purpose === undefined ? {} : { purpose: guard.purpose }),
+  });
+}
+
+/** The clock a guarded recall's elapsed_ms is read on: the given one, else performance.now. */
+const monotonic = (): number => globalThis.performance.now();
+
+export function createKit(options: KitOptions & { guard: KitGuard }): GuardedKit;
+export function createKit(options: KitOptions & { guard?: undefined }): EngramKit;
+export function createKit(
+  options: KitOptions,
+): EngramKit<Recall | DeadlineRecall, GuardedRecall | DeadlineRecall>;
+export function createKit(
+  options: KitOptions,
+): EngramKit<Recall | DeadlineRecall, GuardedRecall | DeadlineRecall> {
   const { client, now, newId } = options;
   const actor = fixActor(options.actor);
+  const kitGuard = fixGuard(options.guard);
+  const clock = options.clock ?? monotonic;
   /** A fresh, mutable copy per request, so nothing downstream can reach the frozen one. */
   const caller = (): Actor => structuredClone(actor) as Actor;
   /**
@@ -347,40 +512,69 @@ export function createKit(options: KitOptions): EngramKit {
     return checked;
   };
 
-  /** A read (POST /read), or with options a guard (POST /guard, card GV40). */
-  function recall(text: string): Promise<Recall>;
-  function recall(text: string, options: RecallOptions): Promise<GuardedRecall>;
-  async function recall(text: string, options?: RecallOptions): Promise<Recall | GuardedRecall> {
-    await ready();
-    if (options !== undefined) {
-      const guarded = await client.POST("/api/v1/guard", {
-        body: {
-          actor: caller(),
-          question: text,
-          ...(options.k === undefined ? {} : { k: options.k }),
-          ...(options.candidates === undefined ? {} : { candidates: [...options.candidates] }),
-        },
-      });
-      if (guarded.data === undefined) throw callError(guarded);
-      const g = guarded.data;
-      // No decision, so never a silent empty recall: a server's admission
-      // control refused the guard (card GV22), or its deadline passed before
-      // the log's lock was taken (card GV7; the kit sends none until card GV35).
-      if (g.decision_id === null)
+  /**
+   * A guard (POST /guard): card GV40's cap and candidates, card GV35's
+   * deadline and purpose, each from the call's options, else the kit's guard.
+   */
+  async function guarded(text: string, options: RecallOptions): Promise<DeadlineRecall> {
+    const k = options.k ?? kitGuard?.k;
+    const deadline = options.deadline_ms ?? kitGuard?.deadline_ms;
+    const purpose = options.purpose ?? kitGuard?.purpose;
+    const sent = clock();
+    const answer = await client.POST("/api/v1/guard", {
+      body: {
+        actor: caller(),
+        question: text,
+        ...(k === undefined ? {} : { k }),
+        ...(deadline === undefined ? {} : { deadline_ms: deadline }),
+        ...(purpose === undefined ? {} : { purpose }),
+        ...(options.candidates === undefined ? {} : { candidates: [...options.candidates] }),
+      },
+    });
+    const elapsed = clock() - sent;
+    // Card GV35: a guard that failed is an error, never a read in its place.
+    if (answer.data === undefined) throw callError(answer);
+    const g = answer.data;
+    const timing: GuardTiming = {
+      deadline_ms: deadline ?? null,
+      elapsed_ms: elapsed,
+      complete: g.complete,
+      cut: g.cut,
+    };
+    if (g.decision_id === null) {
+      // No decision: the deadline passed before the log's lock was taken (card
+      // GV7), or a server's admission control refused the guard (card GV22). A
+      // caller that sent no deadline has not said it takes an empty recall, so
+      // it is thrown as what it was, never a silent empty recall.
+      if (deadline === undefined)
         throw new EngramCallError(
-          guarded.response.status,
-          `the guard decided nothing: ${UNDECIDED[g.policy_id] ?? "the server refused it"}`,
+          answer.response.status,
+          `the guard decided nothing: ${undecidedReason(g.policy_id)}`,
           g.policy_id,
         );
-      const details = recallDetails(
-        g.decision_id,
-        g.policy_id,
-        g.filtered,
-        g.items as never,
-        g.explanations as never,
-      );
-      return { details, text: tagShown(details), decision_id: g.decision_id };
+      // Card GV35: its deadline passed before the lock, or the server refused
+      // it unrun (card GV22, plan rule 4: a refused guard is an empty context
+      // with its reason, in policy_id and cut); nothing decided, nothing to
+      // show, and no read in its place.
+      return { ...timing, details: null, text: "", decision_id: null, policy_id: g.policy_id };
     }
+    const details = recallDetails(
+      g.decision_id,
+      g.policy_id,
+      g.filtered,
+      g.items as never,
+      g.explanations as never,
+    );
+    return { ...timing, details, text: tagShown(details), decision_id: g.decision_id };
+  }
+
+  /** A read (POST /read), or with options or the kit's guard a guard (POST /guard, cards GV40 and GV35). */
+  async function recall(
+    text: string,
+    options?: RecallOptions,
+  ): Promise<Recall | GuardedRecall | DeadlineRecall> {
+    await ready();
+    if (options !== undefined || kitGuard !== undefined) return guarded(text, options ?? {});
     const answer = await client.POST("/api/v1/read", { body: { actor: caller(), text } });
     if (answer.data === undefined) throw callError(answer);
     const r = answer.data;
@@ -394,36 +588,42 @@ export function createKit(options: KitOptions): EngramKit {
     return { details, text: tagShown(details), event: r.event };
   }
 
+  /** The item `remember` writes and `check` asks about, built from the named fields only. */
+  async function itemOf(input: RememberInput): Promise<Record<string, unknown>> {
+    const at = now();
+    // The plane sets provenance from the actor's source.
+    return {
+      id: newId(),
+      class: input.class ?? "semantic",
+      scope: input.scope,
+      owner: actor.id,
+      content: input.content,
+      provenance: {
+        kind: "model",
+        ref: input.ref,
+        hash: await sha256(JSON.stringify({ scope: input.scope, content: input.content })),
+        actor: actor.id,
+      },
+      confidence: input.confidence ?? 0.5,
+      valid_from: at,
+      valid_to: null,
+      ttl: null,
+      grants: [],
+      version: 1,
+      lineage: [],
+      status: "active",
+      store_ref: null,
+      schema_version: 1,
+    };
+  }
+
   return {
     actor,
-    recall,
+    guard: kitGuard,
+    recall: recall as EngramKit<Recall | DeadlineRecall, GuardedRecall | DeadlineRecall>["recall"],
     async remember(input) {
       await ready();
-      const at = now();
-      // Built from the named fields only; the plane sets provenance from the actor's source.
-      const item: Record<string, unknown> = {
-        id: newId(),
-        class: input.class ?? "semantic",
-        scope: input.scope,
-        owner: actor.id,
-        content: input.content,
-        provenance: {
-          kind: "model",
-          ref: input.ref,
-          hash: await sha256(JSON.stringify({ scope: input.scope, content: input.content })),
-          actor: actor.id,
-        },
-        confidence: input.confidence ?? 0.5,
-        valid_from: at,
-        valid_to: null,
-        ttl: null,
-        grants: [],
-        version: 1,
-        lineage: [],
-        status: "active",
-        store_ref: null,
-        schema_version: 1,
-      };
+      const item = await itemOf(input);
       const answer = await client.POST("/api/v1/items", {
         body: { actor: caller(), item: item as never },
       });
@@ -431,6 +631,24 @@ export function createKit(options: KitOptions): EngramKit {
       const { item: stored, event } = answer.data;
       if (stored === null) throw new EngramRejected(event);
       return stored;
+    },
+    async check(input) {
+      await ready();
+      const item = await itemOf(input);
+      const answer = await client.POST("/api/v1/items/check", {
+        body: { actor: caller(), item: item as never },
+      });
+      if (answer.data === undefined) throw callError(answer);
+      return answer.data;
+    },
+    async explain(readId) {
+      await ready();
+      const answer = await client.POST("/api/v1/explain/{readId}", {
+        params: { path: { readId } },
+        body: { actor: caller() },
+      });
+      if (answer.data === undefined) throw callError(answer);
+      return answer.data;
     },
     async get(itemId) {
       await ready();

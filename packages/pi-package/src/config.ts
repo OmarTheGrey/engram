@@ -2,6 +2,7 @@
 // takes no flags, so the same names the engram CLI reads are environment
 // variables here; every default keeps the store inside the project and the
 // log where the CLI keeps it.
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type Actor, Scope } from "@engram/core";
 
@@ -24,6 +25,86 @@ export interface PackageConfig {
   twinAnswer?: true;
   /** Card TW19: the extension's voice tools (ENGRAM_VOICE=on); absent otherwise. */
   voice?: true;
+  /**
+   * Card GV35: what ENGRAM_GUARD and ENGRAM_GUARD_K say of the guard before
+   * each prompt: `off`, or a deadline and cap (each absent when not named,
+   * so the profile's or the default fills it). Absent when neither is set,
+   * so the profile's own setting holds (sessionGuard).
+   */
+  guard?: "off" | { deadline_ms?: number; k?: number };
+}
+
+/** The guard's deadline in ms when the guard is on and nothing names another (card GV35; ADR 0073 decision 5's budget). */
+export const GOVERN_DEADLINE_MS = 50;
+
+/** What the guard before each prompt is given (the pi extension's `guard` option). */
+export interface SessionGuard {
+  deadline_ms: number;
+  k?: number;
+  /** Always the plane's text index (card GV5), so a prompt in a person's own words finds what it asks about. */
+  retrieval: "index";
+}
+
+/** profiles/session.json: the session's options per profile, by policy id (card GV35). */
+export type SessionProfiles = Record<string, { guard?: SessionGuard } | undefined>;
+
+/** Reads profiles/session.json, the session options each profile turns on (card GV35). */
+export function loadSessionProfiles(): SessionProfiles {
+  const parsed = JSON.parse(
+    readFileSync(new URL("../profiles/session.json", import.meta.url), "utf8"),
+  ) as Record<string, unknown>;
+  const { $comment: _comment, ...profiles } = parsed;
+  return profiles as SessionProfiles;
+}
+
+/**
+ * The guard before each prompt for a session under the policy `policyId`
+ * (card GV35): the profile's own (profiles/session.json; the Govern profile,
+ * profile.knowledge, at 50 ms), changed by ENGRAM_GUARD and ENGRAM_GUARD_K:
+ * `off` none; a deadline or cap named takes the place of the profile's, and
+ * one left unnamed is the profile's, else GOVERN_DEADLINE_MS and the guard's
+ * default cap. Every such guard matches by the plane's text index. Undefined: the session reads before each prompt, as before.
+ * Which session options a profile turns on is wiring, not policy: the plane
+ * decides every guard the same way whatever turned it on.
+ */
+export function sessionGuard(
+  configured: PackageConfig["guard"],
+  policyId: string,
+  profiles: SessionProfiles,
+): SessionGuard | undefined {
+  if (configured === "off") return undefined;
+  const own = profiles[policyId]?.guard;
+  if (configured === undefined) return own === undefined ? undefined : { ...own };
+  const k = configured.k ?? own?.k;
+  return {
+    deadline_ms: configured.deadline_ms ?? own?.deadline_ms ?? GOVERN_DEADLINE_MS,
+    ...(k === undefined ? {} : { k }),
+    retrieval: "index",
+  };
+}
+
+/** ENGRAM_GUARD and ENGRAM_GUARD_K read (card GV35): undefined when neither is set. */
+function guardOf(env: Readonly<Record<string, string | undefined>>): PackageConfig["guard"] {
+  const raw = (env.ENGRAM_GUARD ?? "").trim().toLowerCase();
+  const rawK = (env.ENGRAM_GUARD_K ?? "").trim();
+  if (raw === "" && rawK === "") return undefined;
+  let k: number | undefined;
+  if (rawK !== "") {
+    k = /^\d+$/.test(rawK) ? Number(rawK) : Number.NaN;
+    if (!Number.isInteger(k) || k < 1 || k > 100)
+      throw new Error(`ENGRAM_GUARD_K: ${rawK} is not a cap from 1 to 100`);
+  }
+  if (raw === "off") {
+    if (k !== undefined) throw new Error("ENGRAM_GUARD_K: set, but ENGRAM_GUARD is off");
+    return "off";
+  }
+  if (raw === "" || raw === "on") return k === undefined ? {} : { k };
+  const deadline = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isFinite(deadline) || deadline > 60_000)
+    throw new Error(
+      `ENGRAM_GUARD: ${raw} is neither off, on nor a deadline in milliseconds from 0 to 60000`,
+    );
+  return { deadline_ms: deadline, ...(k === undefined ? {} : { k }) };
 }
 
 /** ENGRAM_TWIN_ANSWER's words: on or off, and their usual spellings. */
@@ -39,7 +120,9 @@ export function ownerFromLogin(login: string): string {
 /**
  * Reads ENGRAM_ROOT, ENGRAM_STORE, ENGRAM_POLICY, ENGRAM_OWNER, ENGRAM_AS,
  * ENGRAM_MEMBER (comma separated scopes), ENGRAM_TWIN_ANSWER (on or off,
- * card TW17) and ENGRAM_VOICE (on turns the voice tools on, card TW19).
+ * card TW17), ENGRAM_VOICE (on turns the voice tools on, card TW19), and
+ * ENGRAM_GUARD (off, on, or a deadline in ms) with ENGRAM_GUARD_K (a cap,
+ * 1 to 100), card GV35.
  * Throws on a member that is not a scope, or a switch that is neither on
  * nor off, so a bad setting fails the extension load instead of a later
  * call.
@@ -62,6 +145,7 @@ export function packageConfig(
   const twin = (env.ENGRAM_TWIN_ANSWER ?? "").trim().toLowerCase();
   if (!SWITCH_ON.has(twin) && !SWITCH_OFF.has(twin))
     throw new Error(`ENGRAM_TWIN_ANSWER: ${twin} is neither on nor off`);
+  const guard = guardOf(env);
   // An actor reads at its own scope's level, as the CLI's buildActor does.
   const level = (
     ownScope ? (ownScope === "org" ? "org" : ownScope.split(":")[0]) : "person"
@@ -74,6 +158,7 @@ export function packageConfig(
     actor: { id, level, memberships },
     ...(SWITCH_ON.has(twin) ? { twinAnswer: true as const } : {}),
     ...(env.ENGRAM_VOICE === "on" ? { voice: true as const } : {}),
+    ...(guard === undefined ? {} : { guard }),
   };
 }
 

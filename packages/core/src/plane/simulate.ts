@@ -19,6 +19,7 @@ import { migrate } from "../db/migrate.ts";
 import { openSqlite } from "../db/sqlite.ts";
 import { allEvents, currentItems } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
+import { CLEARANCE_ID, purposeProblem } from "../policy/clearance.ts";
 import { notBuiltOptions } from "../policy/options.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../schema.ts";
 import {
@@ -31,6 +32,7 @@ import {
   type WorkloadStep,
 } from "../simulate.ts";
 import { recordBypass } from "./bypass.ts";
+import { guard } from "./guard.ts";
 import { promote } from "./promote.ts";
 import { filteredRead } from "./read.ts";
 import { retain } from "./retention.ts";
@@ -112,13 +114,43 @@ function retirements(events: MemoryEvent[]) {
   };
 }
 
+/**
+ * The outcome of a read or a guard whose purpose the replayed policy does not
+ * list (card GV35's first review), or null when it may declare it. The plane
+ * refuses such a call before the log is touched, with no event (plane/read.ts,
+ * InvalidCallError); thrown here it would fail the whole report, so one guard
+ * for a purpose left a session unable to simulate any preset, none of which
+ * lists one. It is that step's outcome instead: denied, in the plane's words,
+ * under the rule `engram policy test` gives the same refusal
+ * (policy/cases.ts), nothing returned. The purpose is never dropped, which
+ * would replay the call under another clearance than it was made with.
+ */
+function purposeRefused(
+  policy: Policy,
+  purpose: string | undefined,
+): Omit<StepOutcome, "step" | "op" | "actor"> | null {
+  const problem = purposeProblem(policy, purpose);
+  if (problem === null) return null;
+  return {
+    item_id: null,
+    decision: "deny",
+    reason: problem,
+    policy_id: CLEARANCE_ID,
+    returned: [],
+    evicted: [],
+    expired: [],
+    asked: 0,
+  };
+}
+
 async function runStep(
   deps: PlaneDeps,
   actor: Actor,
   step: WorkloadStep,
   index: number,
 ): Promise<StepOutcome> {
-  const base = { step: index, op: step.op, actor: actor.id };
+  // A guard's outcome is a read's (card GV35), so the report's ops are unchanged.
+  const base = { step: index, op: step.op === "guard" ? "read" : step.op, actor: actor.id };
   switch (step.op) {
     case "write": {
       // The plane validates the item: one that fails the schema is denied as on a real write.
@@ -134,10 +166,43 @@ async function runStep(
       };
     }
     case "read": {
+      const refused = purposeRefused(deps.policy, step.purpose);
+      if (refused !== null) return { ...base, ...refused };
       const r = await filteredRead(deps, actor, {
         at: step.at,
         ...(step.text === undefined ? {} : { text: step.text }),
+        ...(step.purpose === undefined ? {} : { purpose: step.purpose }),
       });
+      return {
+        ...base,
+        item_id: null,
+        decision: r.event.decision,
+        reason: r.event.reason,
+        policy_id: r.event.policy_id,
+        returned: r.items.map((i) => i.id),
+        evicted: [],
+        expired: [],
+        asked: 0,
+      };
+    }
+    case "guard": {
+      // Card GV35: a guard is a read with a name and a cap (plane/guard.ts),
+      // so its outcome is a read's and counts in the utility proxy. Replayed
+      // without its deadline: admission never depends on one, and a cut is
+      // timing, which a replay cannot reproduce (the step's description).
+      const refused = purposeRefused(deps.policy, step.purpose);
+      if (refused !== null) return { ...base, ...refused };
+      const on: PlaneDeps =
+        step.retrieval === undefined ? deps : { ...deps, retrieval: { pipeline: "index" } };
+      const r = await guard(on, actor, {
+        question: step.question,
+        at: step.at,
+        ...(step.k === undefined ? {} : { k: step.k }),
+        ...(step.purpose === undefined ? {} : { purpose: step.purpose }),
+        ...(step.candidates === undefined ? {} : { candidates: step.candidates }),
+      });
+      if (r.event === null)
+        throw new Error("Plane.simulate: a guard with no deadline decided nothing");
       return {
         ...base,
         item_id: null,

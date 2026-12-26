@@ -29,6 +29,10 @@
 // one bypass_blocked event each, and defuses every tag opener in every other
 // message. Compaction and branch summaries are built with memory left out
 // (finding R7-15), and pi's bug-report summary finds none in the session.
+// Card GV35: under the guard option, before_agent_start's recall goes
+// through Plane.guard with a deadline instead (recorded as a guard step, so
+// memory_simulate and a session replay decide it again); a cut guard shows
+// less or nothing, and nothing is read in its place.
 //
 // No-bypass (ADR 0014, decision D10): store commands are blocked in
 // user_bash and in the model's bash and powershell tools, and pi's file
@@ -82,9 +86,13 @@ import {
   type DigestKeyring,
   ENGRAM_FILES,
   eventById,
+  eventsAfter,
+  GUARD_DEADLINE_ID,
+  InvalidCallError,
   type KeyProvider,
   keepChain,
   keepsChain,
+  lastSeq,
   loadPreset,
   type MemoryEvent,
   type MemoryItem,
@@ -104,7 +112,7 @@ import {
   type Workload,
   type WorkloadStep,
 } from "@engram/core";
-import { twinAnswerPrompt } from "@engram/tag";
+import { cutShortText, twinAnswerPrompt } from "@engram/tag";
 import { systemClock, uuidv7 } from "./ids.ts";
 import { type CallEntry, ENGRAM_CALL, ENGRAM_EVENT, ENGRAM_POLICY, policyHash } from "./replay.ts";
 import {
@@ -166,6 +174,36 @@ export interface EngramExtensionOptions {
    * evidence alone).
    */
   recall?: boolean;
+  /**
+   * Card GV35: the guard before every model call. With it, the recall before
+   * each prompt (before_agent_start) calls Plane.guard with this deadline,
+   * cap and purpose instead of Plane.read: its read event's reason ends
+   * `; guard`, and the call is recorded as a guard step, so the session
+   * replays. A cut guard shows a shorter context, or, its deadline passed
+   * before the lock, none, recording nothing, and either is a notice to the
+   * person; the extension never reads again without the guard. Absent (every
+   * runner config), the session is byte for byte what it was. memory_read
+   * stays the model's own read.
+   *
+   * `retrieval: "index"` builds the plane with the text index (card GV5;
+   * engram serve --retrieval index), which Plane.guard alone uses: a prompt
+   * then finds items by the words it shares with them, and one with no such
+   * word ("why?", "do it", an emoji) finds none. The deadline lowers how many
+   * matches the fetch offers; it does not bound the fetch's seeks, one per
+   * distinct word of the prompt in each partition the person reads, so a
+   * pasted page of thousands of words can run past it (card GV56). Without
+   * the index a guard matches as Plane.read does, by the store's own search,
+   * and a files store asks for every word of the prompt in the item, which a
+   * question in a person's own words seldom meets. Each guard step names it,
+   * so the session replays.
+   */
+  guard?: { deadline_ms: number; k?: number; purpose?: string; retrieval?: "index" };
+  /**
+   * The monotonic clock in milliseconds the guard's deadline is measured on
+   * (PlaneDeps.timer; core reads no clock); performance.now when absent. Set
+   * on the plane only under `guard`, so without it nothing changes.
+   */
+  timer?: () => number;
   /**
    * Card TW17: register the twin responder's tools, twin_answer_evidence and
    * twin_answer (tools.ts), for a session that answers colleagues' asks of
@@ -303,6 +341,17 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
   // agent's adoptions write and match the same notes; never made here, so a
   // research run's scratch log keeps none. Read again until found.
   let digest: DigestKeyring | undefined;
+  // Card GV35: the guard option, its shape checked here (the plane checks its values).
+  const guardOption = options.guard;
+  if (
+    guardOption !== undefined &&
+    (guardOption === null ||
+      typeof guardOption !== "object" ||
+      typeof guardOption.deadline_ms !== "number")
+  )
+    throw new TypeError("engram: the guard option needs deadline_ms, a time in milliseconds");
+  if (guardOption?.retrieval !== undefined && guardOption.retrieval !== "index")
+    throw new TypeError("engram: the guard option's retrieval is index, or left out");
   const deps: PlaneDeps = {
     db,
     adapter,
@@ -313,6 +362,12 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       return digest;
     },
     ...(options.keyProvider ? { keyProvider: options.keyProvider } : {}),
+    // Card GV35: the guard's deadline needs the plane's timer; set only under the option.
+    ...(guardOption === undefined
+      ? {}
+      : { timer: options.timer ?? (() => globalThis.performance.now()) }),
+    // Plane.guard's match alone (card GV5): Plane.read and every other call are as unset.
+    ...(guardOption?.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
   };
   const built = createPlane(deps);
   const twinAnswer = options.twinAnswer === true;
@@ -359,15 +414,20 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
 
     /**
      * Runs a Plane call and mirrors every event it appended, also when it
-     * throws (a store failure appends its event and rethrows).
+     * throws (a store failure appends its event and rethrows). What it reads
+     * of the log is the events after the head it saw before the call, a seek
+     * of the primary key, so mirroring costs the same however long the log is
+     * (card GV35's first review: reading the whole log before and after each
+     * call, outside the guard's deadline, made every prompt cost more than
+     * the one before).
      */
     async function planeCall<T>(run: () => Promise<T>): Promise<T> {
       followChain();
-      const before = plane.events().length;
+      const before = lastSeq(db);
       try {
         return await run();
       } finally {
-        for (const event of plane.events().slice(before)) {
+        for (const event of eventsAfter(db, before)) {
           if (mirroredIds.has(event.id)) continue;
           mirroredIds.add(event.id);
           pi.appendEntry(ENGRAM_EVENT, event);
@@ -379,6 +439,64 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       const at = now();
       recordCall({ op: "read", as: "agent", at, text });
       const result: ReadResult = await planeCall(() => plane.read(agent, { text, at }));
+      const { event, filtered, items, explanations } = result;
+      return recallDetails(event.id, event.policy_id, filtered, items, explanations);
+    };
+
+    /**
+     * Card GV35: the recall before a prompt through the guard, under the
+     * option. Recorded as a guard step only when it decided, inside the call
+     * so the entry precedes its event; a guard whose deadline passed before
+     * the lock decided and recorded nothing (ADR 0073, decision 9), so
+     * nothing is shown and nothing is read in its place. A guard that threw,
+     * its store having failed, leaves its call too, as an unguarded read
+     * does; one the plane refused as malformed (InvalidCallError: a cap out
+     * of range, a purpose the policy does not list) leaves none, since a
+     * replay would refuse it again and fail. A cut by the
+     * deadline is told to the person through `notify` (pi's own notice; a
+     * mode with no interface drops it): one at the lock leaves no other sign.
+     * A fetch the text index ended at its own limit is not: on a large store
+     * that is every prompt, and its read event says so.
+     */
+    const guardRecall = async (
+      question: string,
+      g: NonNullable<EngramExtensionOptions["guard"]>,
+      notify: (text: string) => void,
+    ): Promise<RecallDetails | undefined> => {
+      // A guard needs a word (Plane.guard); a prompt with none has nothing to guard.
+      if (question.trim() === "") return undefined;
+      const at = now();
+      const asked = {
+        ...(g.k === undefined ? {} : { k: g.k }),
+        ...(g.purpose === undefined ? {} : { purpose: g.purpose }),
+        deadline_ms: g.deadline_ms,
+      };
+      const step: WorkloadStep = {
+        op: "guard",
+        as: "agent",
+        at,
+        question,
+        ...asked,
+        ...(g.retrieval === undefined ? {} : { retrieval: g.retrieval }),
+      };
+      const result = await planeCall(async () => {
+        try {
+          const r = await plane.guard(agent, { question, at, ...asked });
+          if (r.event !== null) recordCall(step);
+          return r;
+        } catch (e) {
+          if (!(e instanceof InvalidCallError)) recordCall(step);
+          throw e;
+        }
+      });
+      if (result.event === null) {
+        notify(
+          `engram: no memory for this prompt: the guard's ${g.deadline_ms} ms deadline passed before it decided (${result.policy_id}); nothing was read or recorded`,
+        );
+        return undefined;
+      }
+      if (result.cut?.rule === GUARD_DEADLINE_ID)
+        notify(`engram: this prompt's memory may be incomplete: ${cutShortText(result.cut)}`);
       const { event, filtered, items, explanations } = result;
       return recallDetails(event.id, event.policy_id, filtered, items, explanations);
     };
@@ -730,7 +848,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       return { result: { output, exitCode: 126, cancelled: false, truncated: false } };
     });
 
-    pi.on("before_agent_start", async (event) => {
+    pi.on("before_agent_start", async (event, ctx) => {
       // Retention for the session's scopes before each prompt (ADR 0025): the
       // plane has no clock, so the surfaces sweep, through core's
       // syncBeforeRead at this process's own clock (card RV5). Each sweep is
@@ -748,8 +866,11 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         onSweep: (_by, scope) => recordCall({ op: "retain", as: "member", at, scope }),
       });
       if (!recall || event.messageType !== "user") return undefined;
-      const details = await read(event.prompt);
-      if (details.items.length === 0) return undefined;
+      const details =
+        guardOption === undefined
+          ? await read(event.prompt)
+          : await guardRecall(event.prompt, guardOption, (text) => ctx.ui.notify(text, "warning"));
+      if (details === undefined || details.items.length === 0) return undefined;
       record.addRecall(actor.id, details);
       return {
         message: {

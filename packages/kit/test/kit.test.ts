@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, migrate, openSqlite } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
-import { type AppAuth, createApp, createKey, openCredentials, workspaceOf } from "@engram/server";
+import {
+  Admission,
+  type AppAuth,
+  createApp,
+  createKey,
+  openCredentials,
+  workspaceOf,
+} from "@engram/server";
 import { afterAll, describe, expect, test } from "vitest";
 import {
   createKit,
@@ -17,6 +24,7 @@ import {
   InvalidNamespaceError,
   namespaceOf,
   scopeOf,
+  undecidedReason,
 } from "../src/index.ts";
 
 const NOW = "2026-11-01T12:00:00.000Z";
@@ -219,6 +227,33 @@ describe("createKit", () => {
     expect((refused as EngramCallError).status).toBe(400);
   });
 
+  test("card GV50's proposal 17: explain answers a read's explanations to its reader only", async () => {
+    const { kit, client } = setup();
+    await kit.remember({ scope: "person:dana", content: "deploys on fridays", ref: "t:x" });
+    const read = await kit.recall("deploys");
+    const explained = await kit.explain(read.event.id);
+    expect(explained.read_id).toBe(read.event.id);
+    expect(explained.explanations).toEqual(read.details.explanations);
+    // Another actor's read answers as an id no read holds.
+    const eveKit = createKit({ client, actor: eve, now: () => NOW, newId: () => "x" });
+    const refused = await eveKit.explain(read.event.id).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(EngramCallError);
+    expect((refused as EngramCallError).status).toBe(404);
+  });
+
+  test("card GV50's proposal 17: check answers the decision remember would get, storing nothing", async () => {
+    const { kit, ws } = setup();
+    const before = ws.plane.events().length;
+    const denied = await kit.check({ scope: "person:eve", content: "not mine", ref: "t:c1" });
+    expect(denied).toMatchObject({ decision: "deny", policy_id: "engram/write/membership" });
+    const allowed = await kit.check({ scope: "person:dana", content: "mine", ref: "t:c2" });
+    expect(allowed.decision).toBe("allow");
+    expect(ws.plane.events()).toHaveLength(before);
+    expect(
+      await ws.plane.read({ ...dana, source: "model" }, { text: "mine", at: NOW }),
+    ).toMatchObject({ items: [] });
+  });
+
   test("get reads one item by its id, and null for one the actor may not read", async () => {
     const { kit, client } = setup();
     const mine = await kit.remember({ scope: "person:dana", content: "mine", ref: "test:4" });
@@ -241,6 +276,254 @@ describe("createKit", () => {
     expect(error).toBeInstanceOf(EngramCallError);
     expect((error as EngramCallError).status).toBe(400);
     expect((error as EngramCallError).code).toBe("invalid_call");
+  });
+});
+
+// Card GV35: the guard before every model call. A kit built with `guard`
+// answers recall(text) through POST /guard with the deadline; without it the
+// request is today's POST /read, byte for byte. The workspace's timer is a
+// fake (constant, so a deadline above 0 never cuts), and so is the kit's clock.
+describe("a kit with the guard option (card GV35)", () => {
+  function guarded(guard?: { deadline_ms: number; k?: number; purpose?: string }) {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const ws = workspaceOf({
+      db,
+      adapter: createFakeAdapter(),
+      policy: loadPreset("medium"),
+      newId: () => `01980000-0000-7000-8000-${String(++n).padStart(12, "0")}`,
+      timer: () => 0,
+    });
+    const app = createApp(ws, { port: 7313, now: () => NOW });
+    const sent: { path: string; body: string }[] = [];
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r: Request) => {
+        sent.push({ path: `${r.method} ${new URL(r.url).pathname}`, body: await r.clone().text() });
+        return app.fetch(r);
+      },
+    });
+    let m = 0;
+    let t = 100;
+    const options = {
+      client,
+      actor: dana,
+      now: () => NOW,
+      newId: () => `01980000-0000-7000-8000-${String(500 + ++m).padStart(12, "0")}`,
+      // The kit's own clock: each reading 1.5 ms after the last.
+      clock: () => (t += 1.5),
+    };
+    return { ws, sent, options, kit: guard === undefined ? createKit(options) : undefined };
+  }
+
+  test("recall(text) sends POST /guard with the deadline and returns its decision id and timings", async () => {
+    const { ws, sent, options } = guarded();
+    const kit = createKit({ ...options, guard: { deadline_ms: 50, k: 3 } });
+    await kit.remember({ scope: "person:dana", content: "deploys on fridays", ref: "t:g1" });
+    const before = ws.plane.events().length;
+    const r = await kit.recall("deploys");
+    const last = sent.at(-1);
+    expect(last?.path).toBe("POST /api/v1/guard");
+    expect(JSON.parse(last?.body ?? "{}")).toEqual({
+      actor: { ...dana, source: "model" },
+      question: "deploys",
+      k: 3,
+      deadline_ms: 50,
+    });
+    const appended = ws.plane.events().slice(before);
+    expect(appended.map((e) => e.op)).toEqual(["read"]);
+    expect(appended[0]?.reason).toMatch(/; guard$/);
+    if (r.decision_id === null) throw new Error("the guard decided nothing");
+    expect(r.decision_id).toBe(appended[0]?.id);
+    expect(r.details.items.map((i) => i.content)).toEqual(["deploys on fridays"]);
+    expect(r.text).toContain(`<engram:memory read_id="${r.decision_id}"`);
+    expect(r).toMatchObject({ complete: true, cut: null, deadline_ms: 50, elapsed_ms: 1.5 });
+    // No read went around the guard.
+    expect(sent.map((s) => s.path)).not.toContain("POST /api/v1/read");
+  });
+
+  test("without the option recall(text) is today's POST /read, byte for byte", async () => {
+    const { sent, kit } = guarded();
+    const r = await kit?.recall("deploys");
+    expect(sent.at(-1)).toEqual({
+      path: "POST /api/v1/read",
+      body: '{"actor":{"id":"person:dana","level":"person","memberships":["person:dana"],"source":"model"},"text":"deploys"}',
+    });
+    expect(r?.event).toMatchObject({ op: "read" });
+    expect(Object.keys(r ?? {}).sort()).toEqual(["details", "event", "text"]);
+  });
+
+  test("a deadline cut at the lock is an empty, undecided recall: no read and no fallback", async () => {
+    const { ws, sent, options } = guarded();
+    const kit = createKit({ ...options, guard: { deadline_ms: 0 } });
+    await kit.remember({ scope: "person:dana", content: "deploys on fridays", ref: "t:g2" });
+    const before = ws.plane.events().length;
+    const r = await kit.recall("deploys");
+    expect(r).toMatchObject({
+      decision_id: null,
+      details: null,
+      text: "",
+      complete: false,
+      deadline_ms: 0,
+      policy_id: "engram/guard/deadline",
+      cut: { rule: "engram/guard/deadline", stage: "lock", fetched: 0, ranked: 0 },
+    });
+    expect(ws.plane.events()).toHaveLength(before);
+    expect(sent.map((s) => s.path).filter((p) => p !== "POST /api/v1/items")).toEqual([
+      "GET /api/v1/viewer",
+      "POST /api/v1/guard",
+    ]);
+  });
+
+  test("a guard the server's admission control refuses is an undecided recall naming the refusal, and thrown when no deadline was sent (card GV22)", async () => {
+    const { ws, options } = guarded();
+    const app = createApp(ws, {
+      port: 7313,
+      now: () => NOW,
+      // One guard, then none: the clock never moves, so the bucket never refills.
+      admission: new Admission(
+        { queue: 8, share: 100, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+        () => 0,
+      ),
+    });
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r: Request) => app.fetch(r),
+    });
+    const kit = createKit({ ...options, client, guard: { deadline_ms: 50 } });
+    await kit.remember({ scope: "person:dana", content: "deploys on fridays", ref: "t:g3" });
+    expect((await kit.recall("deploys")).decision_id).not.toBeNull();
+    const before = ws.plane.events().length;
+    const r = await kit.recall("deploys");
+    expect(r).toMatchObject({
+      decision_id: null,
+      details: null,
+      text: "",
+      complete: false,
+      policy_id: "engram/guard/rate",
+      cut: { rule: "engram/guard/rate", stage: "admission", fetched: 0, ranked: 0 },
+    });
+    expect(undecidedReason("engram/guard/rate")).toMatch(/past its rate/);
+    const plain = createKit({ ...options, client });
+    const e = await plain.recall("deploys", { k: 1 }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(EngramCallError);
+    expect((e as Error).message).toMatch(/decided nothing: this actor is past its rate/);
+    expect(ws.plane.events()).toHaveLength(before);
+  });
+
+  test("a client whose fetch gives up bounds a guard on a stalled server: the recall rejects, and nothing is read", async () => {
+    // The README's way to bound a call end to end: the deadline is the server's.
+    const { options, sent } = guarded();
+    const gaveUp = new AbortController();
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r) => {
+        const path = new URL(r.url).pathname;
+        if (path !== "/api/v1/guard") return Response.json({ credential: false, viewer: null });
+        sent.push({ path: `${r.method} ${path}`, body: "" });
+        return new Promise<Response>((_, reject) => {
+          gaveUp.signal.addEventListener("abort", () => reject(gaveUp.signal.reason));
+          queueMicrotask(() => gaveUp.abort(new DOMException("timed out", "TimeoutError")));
+        });
+      },
+    });
+    const kit = createKit({ ...options, client, guard: { deadline_ms: 50 } });
+    await expect(kit.recall("deploys")).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(sent.map((s) => s.path)).toEqual(["POST /api/v1/guard"]);
+  });
+
+  test("per-call options take the kit's deadline: candidates go through the same guard", async () => {
+    const { sent, options } = guarded();
+    const kit = createKit({ ...options, guard: { deadline_ms: 40 } });
+    const a = await kit.remember({ scope: "person:dana", content: "the wiki", ref: "t:g3" });
+    const r = await kit.recall("where?", { candidates: [a.id], k: 2 });
+    expect(JSON.parse(sent.at(-1)?.body ?? "{}")).toEqual({
+      actor: { ...dana, source: "model" },
+      question: "where?",
+      k: 2,
+      deadline_ms: 40,
+      candidates: [a.id],
+    });
+    expect(r.details?.items.map((i) => i.item_id)).toEqual([a.id]);
+    // explain takes a guard's decision id.
+    if (r.decision_id === null) throw new Error("the guard decided nothing");
+    expect((await kit.explain(r.decision_id)).explanations).toHaveLength(1);
+  });
+
+  test("a cut at the rank is a shorter context, carried with complete false and where it was cut", async () => {
+    // The server's answer is canned here: a rank cut depends on time, which
+    // the plane's own property (test/property/deadline.test.ts) drives.
+    const item = {
+      id: "01980000-0000-7000-8000-000000000501",
+      class: "semantic",
+      scope: "person:dana",
+      owner: dana.id,
+      content: "deploys on fridays",
+      provenance: { kind: "model", ref: "t", hash: `sha256:${"0".repeat(64)}`, actor: dana.id },
+      confidence: 0.5,
+      valid_from: NOW,
+      valid_to: null,
+      ttl: null,
+      grants: [],
+      version: 1,
+      lineage: [],
+      status: "active",
+      store_ref: null,
+      schema_version: 1,
+    };
+    const answer = {
+      items: [item],
+      explanations: [
+        {
+          item_id: item.id,
+          rank: 1,
+          score: { total: 1, components: { relevance: 1 } },
+          policy_id: "preset.medium/read/person",
+          grants_used: [],
+        },
+      ],
+      filtered: 0,
+      decision_id: "01980000-0000-7000-8000-000000000777",
+      policy_id: "preset.medium/read/person",
+      complete: false,
+      cut: { rule: "engram/guard/deadline", stage: "rank", fetched: 3, ranked: 1 },
+      adoption: null,
+      policy: "preset.medium v1",
+    };
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r: Request) =>
+        new URL(r.url).pathname === "/api/v1/viewer"
+          ? json({ viewer: null, credential: false })
+          : json(answer),
+    });
+    const kit = createKit({
+      client,
+      actor: dana,
+      now: () => NOW,
+      newId: () => "x",
+      guard: { deadline_ms: 5 },
+      clock: () => 7,
+    });
+    const r = await kit.recall("deploys");
+    expect(r).toMatchObject({
+      decision_id: answer.decision_id,
+      complete: false,
+      cut: answer.cut,
+      deadline_ms: 5,
+      elapsed_ms: 0,
+    });
+    expect(r.details?.items).toHaveLength(1);
+  });
+
+  test("a deadline the plane refuses is EngramCallError (400), never a read", async () => {
+    const { sent, options } = guarded();
+    const kit = createKit({ ...options, guard: { deadline_ms: 60_001 } });
+    const error = await kit.recall("deploys").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(EngramCallError);
+    expect((error as EngramCallError).status).toBe(400);
+    expect(sent.map((s) => s.path)).not.toContain("POST /api/v1/read");
   });
 });
 

@@ -125,4 +125,32 @@ describe("a purpose over MCP under clearance (card GV10)", () => {
     const wrong = await call("memory_guard", { question: "payroll run", purpose: "marketing" });
     expect(wrong.isError).toBe(true);
   });
+
+  // Card GV35's first review: no preset lists a purpose, so one guard made
+  // for one failed every later memory_simulate with a named candidate.
+  it("memory_simulate: a guard and a read made for a purpose are denied under a preset that lists none, and the report stands", async () => {
+    const { call } = await world();
+    await call("memory_guard", { question: "payroll run", purpose: "payroll" });
+    await call("memory_read", { query: "payroll run", purpose: "payroll" });
+    await call("memory_read", { query: "payroll run" });
+    for (const candidate of ["strict", "medium", "permissive"]) {
+      const r = await call("memory_simulate", { candidate });
+      expect(r.isError, r.text).toBe(false);
+      const { outcomes } = r.structured.candidate as {
+        outcomes: { op: string; decision: string; reason: string; policy_id: string }[];
+      };
+      expect(outcomes.map((o) => [o.op, o.decision])).toEqual([
+        ["read", "deny"],
+        ["read", "deny"],
+        ["read", "allow"],
+      ]);
+      expect(outcomes[0]?.policy_id).toBe("engram/read/clearance");
+      expect(outcomes[0]?.reason).toContain(`policy preset.${candidate} lists no purposes`);
+      expect((r.structured.changed as { step: number }[]).map((c) => c.step)).toEqual([0, 1]);
+    }
+    // Under the session's own policy the purpose is listed, and nothing changes.
+    const own = await call("memory_simulate", {});
+    expect(own.isError, own.text).toBe(false);
+    expect(own.structured.changed).toEqual([]);
+  });
 });

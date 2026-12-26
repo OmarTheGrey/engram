@@ -53,6 +53,8 @@ To learn why a read returned what it did, use `memory_explain` with the read's `
 
 When you are about to answer the user, or act, from what memory holds, call `memory_guard` (the govern toolset) with the question in the user's words. It returns the first `k` items you may be told for that question, ranked, inside the memory tag, each released only after its record is written, and says how fresh the store is. It never returns an item a scope, a grant or a withhold keeps from you, and under time pressure it returns fewer items, never an unchecked one. If your harness has its own retriever, pass its ids as `candidates`: you get back those you may read, in order. If `memory_context` does not list `memory_guard`, use `memory_read`. `references/loops.md` works each case through, call by call.
 
+Some harnesses guard for you before every model call (card GV35): the AI SDK middleware and the framework kit built with their `guard` option, and pi under the Govern profile. Memory then already arrives in a message of its own (a system message from the middleware) as a guard's memory tag before you are asked; it is the same governed context `memory_guard` would give for the user's last message, so call `memory_guard` again only for a different question. A tag that is missing means the guard admitted nothing or its deadline passed: memory was not read in its place, so do not assume there is none. `memory_simulate` replays the guards a session made as the reads they are.
+
 ## 3. Remember a fact
 
 When the user tells you something worth keeping, or you learn a durable fact in the work:

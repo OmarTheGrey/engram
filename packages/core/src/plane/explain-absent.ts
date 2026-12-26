@@ -319,7 +319,7 @@ function stageReason(
   guarded = false,
 ): string {
   if (stage === "match" && guarded)
-    return "not a candidate: the guard's question did not match it (on a plane built with the text index, by whole words, so a word inside a longer word is no match)";
+    return "not a candidate: the guard's question did not match it (on a plane built with the text index, by whole words, so a word inside a longer word is no match, and a question of common words or symbols alone matches nothing)";
   switch (stage) {
     case "fetch-cut":
       return "matched and admissible, but past the fetch's limit on the text index: the guard's fetch offers its first matches in its order (live first, then most words held, then the latest valid_from)";

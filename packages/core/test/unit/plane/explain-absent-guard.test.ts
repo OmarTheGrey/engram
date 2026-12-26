@@ -63,7 +63,18 @@ forEachBackend((backend: Backend) => {
       const question = "budget plan review";
       const g = await plane.guard(READER, { question, k: 2, at: AT });
       expect(g.items.map((i) => i.id)).toEqual([id(1), id(2)]);
+      // A question with no indexed word matches nothing (card GV35's second
+      // review); why-not agrees with the guard, and says when that is so.
+      expect((await plane.guard(READER, { question: "why?", at: AT })).items).toEqual([]);
       const before = plane.events().length;
+      const none = await plane.explainAbsent(
+        READER,
+        id(1),
+        { text: "why?", at: AT },
+        { guard: {} },
+      );
+      expect(none).toMatchObject({ answered: true, absent: true, stage: "match" });
+      expect(none.reason).toContain("common words or symbols alone");
       const why = (n: number) =>
         plane.explainAbsent(READER, id(n), { text: question, at: AT }, { guard: { k: 2 } });
 

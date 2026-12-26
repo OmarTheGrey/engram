@@ -204,6 +204,14 @@ describe("card GV22: admission control of the guard", () => {
     });
     const third = await guard(dana);
     expect(third.headers.get("retry-after")).toBe("1");
+    // With a deadline too (card GV35's callers send one), the refusal is the rate's, never the deadline's.
+    const dated = GuardResponse.parse(
+      await (await guard(dana, "release freeze", { deadline_ms: 50 })).json(),
+    );
+    expect(dated).toMatchObject({
+      policy_id: GUARD_RATE_ID,
+      cut: { rule: GUARD_RATE_ID, stage: "admission" },
+    });
     // eve has her own bucket.
     const e = GuardResponse.parse(await (await guard(eve)).json());
     expect(e.decision_id).not.toBeNull();
@@ -211,8 +219,8 @@ describe("card GV22: admission control of the guard", () => {
     t += 1000;
     const refilled = GuardResponse.parse(await (await guard(dana)).json());
     expect(refilled.decision_id).not.toBeNull();
-    expect(admission.counts()).toMatchObject({ admitted: 4, rate: 2, overloaded: 0 });
-    expect((await stats()).released_nothing).toMatchObject({ overload: 0, rate: 2 });
+    expect(admission.counts()).toMatchObject({ admitted: 4, rate: 3, overloaded: 0 });
+    expect((await stats()).released_nothing).toMatchObject({ overload: 0, rate: 3 });
   });
 
   it("a guard that waited past the wait bound before its plane call is refused as an overload", async () => {

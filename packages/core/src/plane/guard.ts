@@ -77,8 +77,13 @@
 // scopes, never another's, active items first, then by matched words, cut at
 // the fetch limit (the reason says when it cut), each returned item's
 // relevance one `term:<word>` component per matched word (`term#<n>`, the
-// word's place in the question, for an item whose content may be sealed). The candidates then pass the read filter as any read's do;
-// Plane.read keeps its substring match. The guard runs no adoption
+// word's place in the question, for an item whose content may be sealed). The
+// candidates then pass the read filter as any read's do; Plane.read keeps its
+// substring match. A question with no indexed word (common words or symbols
+// alone, such as "why?") offers no candidate there, whole and recorded, and
+// reads no row of the reach (card GV35's second review). The fetch seeks
+// each distinct word of the question in each partition, a cost the deadline
+// does not bound (it lowers the fetch's row limit alone; card GV56). The guard runs no adoption
 // and no sweep: a surface that wants a store's own memories adopts them
 // apart (the server's opener, in the background; card GV1's route).
 //

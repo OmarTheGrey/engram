@@ -6,11 +6,17 @@
 // report.
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import {
+  GUARD_CANDIDATES_MAX,
+  GUARD_DEADLINE_MAX_MS,
+  GUARD_K_MAX,
+} from "../../../src/plane/guard.ts";
 import { checkWorkload, replayWorkload, runWorkload } from "../../../src/plane/simulate.ts";
 import { type Actor, InvalidCallError } from "../../../src/plane.ts";
+import { CLEARANCE_ID, purposeProblem } from "../../../src/policy/clearance.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { Policy } from "../../../src/schema.ts";
-import type { Workload } from "../../../src/simulate.ts";
+import { type Workload, WorkloadStep } from "../../../src/simulate.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const FIXTURE = new URL("../../../../../fixtures/workloads/e8-9-two-presets.json", import.meta.url);
@@ -241,6 +247,171 @@ describe("steps", () => {
     ]);
     expect(events[1]?.item_ids).toEqual(run.outcomes[1]?.returned);
     expect(events[0]?.item?.store_ref?.adapter).toBe("simulation");
+  });
+
+  test("card GV35: a guard step replays as the guard's read event, its cap and candidates kept, its deadline not", async () => {
+    const workload: Workload = {
+      id: "w",
+      actors: { omar },
+      steps: [
+        write(1, 1, "alpha tea"),
+        write(2, 2, "alpha coffee"),
+        { op: "guard", as: "omar", at: at(3), question: "alpha", k: 1, deadline_ms: 50 },
+        {
+          op: "guard",
+          as: "omar",
+          at: at(4),
+          question: "anything",
+          candidates: [id(2), id(9)],
+        },
+      ],
+    };
+    const { run, events } = await replayWorkload(workload, testPolicy());
+    const guards = events.filter((e) => e.op === "read");
+    expect(guards).toHaveLength(2);
+    expect(guards[0]?.reason).toMatch(/; guard; cut to 1 of 2$/);
+    expect(guards[1]?.reason).toMatch(/; guard; 2 ids proposed, 1 admitted$/);
+    // A guard is a read in the report: its outcome counts in the utility proxy.
+    expect(run.outcomes.slice(2).map((o) => [o.op, o.returned.length])).toEqual([
+      ["read", 1],
+      ["read", 1],
+    ]);
+    expect(run.outcomes[3]?.returned).toEqual([id(2)]);
+    expect(run.utility.reads).toBe(2);
+  });
+
+  test("card GV35: a guard step made on the text index replays on it, whatever the plane's own setting", async () => {
+    // The index asks for the question's words but its stopwords; the scratch
+    // store's match, the plane's own, takes "is" for a word like any other.
+    const question = "is there tea?";
+    const guard = { op: "guard" as const, as: "omar", at: at(2), question };
+    const steps: Workload["steps"] = [
+      write(1, 0, "alpha tea"),
+      write(2, 1, "coffee is late"),
+      { ...guard, retrieval: "index" },
+      guard,
+    ];
+    const run = await runWorkload({ id: "w", actors: { omar }, steps }, testPolicy());
+    expect(run.outcomes[2]?.returned).toEqual([id(1)]);
+    expect(run.outcomes[3]?.returned).toContain(id(2));
+  });
+
+  test("card GV35: a guard step with no indexed word returns nothing in the replay, as the guard did", async () => {
+    const steps: Workload["steps"] = [
+      write(1, 0, "alpha tea"),
+      { op: "guard", as: "omar", at: at(1), question: "why?", retrieval: "index" },
+    ];
+    const run = await runWorkload({ id: "w", actors: { omar }, steps }, testPolicy());
+    expect(run.outcomes[1]).toMatchObject({ op: "read", decision: "allow", returned: [] });
+  });
+
+  // The first review's blocking finding: Plane.guard throws for a purpose its
+  // policy does not list, which failed the whole report.
+  test("card GV35: a purpose the candidate does not list denies that step, never the report", async () => {
+    const { plane } = fresh(testPolicy({ id: "listed", purposes: { list: ["support"] } }));
+    const steps: Workload["steps"] = [
+      write(1, 1, "alpha tea"),
+      { op: "guard", as: "omar", at: at(2), question: "alpha", purpose: "support" },
+      { ...read(3, "alpha"), purpose: "support" },
+      read(4, "alpha"),
+    ];
+    const report = await plane.simulate({ id: "w", actors: { omar }, steps }, testPolicy());
+    expect(report.baseline.outcomes.map((o) => [o.op, o.decision, o.returned])).toEqual([
+      ["write", "allow", []],
+      ["read", "allow", [id(1)]],
+      ["read", "allow", [id(1)]],
+      ["read", "allow", [id(1)]],
+    ]);
+    // The guard and the read made for the purpose: denied in the words the
+    // plane refuses them with, nothing returned; the read naming none stands.
+    expect(report.changed.map((c) => [c.step, c.op])).toEqual([
+      [1, "read"],
+      [2, "read"],
+    ]);
+    for (const c of report.changed)
+      expect(c.candidate).toMatchObject({
+        decision: "deny",
+        policy_id: CLEARANCE_ID,
+        returned: [],
+        reason: purposeProblem(testPolicy(), "support"),
+      });
+    expect(report.candidate.totals).toEqual({ allow: 2, deny: 2, ask: 0 });
+    expect(report.candidate.utility).toMatchObject({ reads: 3, returned: 1 });
+  });
+
+  test("card GV35: a purpose both policies list selects each policy's own clearance in the replay", async () => {
+    // The candidate reaches general items at normal for support, sensitive otherwise.
+    const purposes = { list: ["support"] };
+    const cleared = testPolicy({
+      id: "cleared",
+      purposes,
+      sensitivity: {
+        categories: ["general"],
+        clearance: [
+          { reader: "person", reach: { general: "sensitive" } },
+          { reader: "person", purpose: "support", reach: { general: "normal" } },
+        ],
+      },
+    });
+    const { plane } = fresh(testPolicy({ id: "open", purposes }));
+    const writer: Actor = { ...omar, memberships: ["person:omar", "team:x"] };
+    const eve: Actor = { id: "person:eve", level: "person", memberships: ["team:x"] };
+    const steps: Workload["steps"] = [
+      {
+        op: "write",
+        as: "omar",
+        at: at(1),
+        item: {
+          ...item(1, { scope: "team:x", owner: omar.id, content: "alpha pay" }),
+          sensitivity: "sensitive",
+          category: "general",
+          schema_version: 2,
+        },
+      },
+      { op: "guard", as: "eve", at: at(2), question: "alpha", purpose: "support" },
+      { op: "read", as: "eve", at: at(3), text: "alpha", purpose: "support" },
+      { op: "read", as: "eve", at: at(4), text: "alpha" },
+    ];
+    const report = await plane.simulate({ id: "w", actors: { omar: writer, eve }, steps }, cleared);
+    expect(report.baseline.outcomes.map((o) => [o.decision, o.returned.length])).toEqual([
+      ["allow", 0],
+      ["allow", 1],
+      ["allow", 1],
+      ["allow", 1],
+    ]);
+    // The purpose is kept: dropping it would return the item for support too.
+    expect(report.candidate.outcomes.map((o) => [o.decision, o.returned.length])).toEqual([
+      ["allow", 0],
+      ["allow", 0],
+      ["allow", 0],
+      ["allow", 1],
+    ]);
+  });
+
+  test("card GV35: a guard step's limits are Plane.guard's", () => {
+    const step = { op: "guard", as: "omar", at: AT, question: "x" };
+    const parse = (extra: object) => WorkloadStep.safeParse({ ...step, ...extra }).success;
+    expect([parse({ k: GUARD_K_MAX }), parse({ k: GUARD_K_MAX + 1 })]).toEqual([true, false]);
+    expect([
+      parse({ deadline_ms: GUARD_DEADLINE_MAX_MS }),
+      parse({ deadline_ms: GUARD_DEADLINE_MAX_MS + 1 }),
+    ]).toEqual([true, false]);
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => id(i + 1));
+    expect([
+      parse({ candidates: ids(GUARD_CANDIDATES_MAX) }),
+      parse({ candidates: ids(GUARD_CANDIDATES_MAX + 1) }),
+    ]).toEqual([true, false]);
+  });
+
+  test("card GV35: a guard step without a word or with a cap out of range is refused before anything runs", () => {
+    for (const step of [
+      { op: "guard", as: "omar", at: AT, question: "" },
+      { op: "guard", as: "omar", at: AT, question: "x", k: 0 },
+      { op: "guard", as: "omar", at: AT, question: "x", deadline_ms: -1 },
+    ])
+      expect(() => checkWorkload({ id: "w", actors: { omar }, steps: [step] })).toThrow(
+        /invalid workload/,
+      );
   });
 
   test("a sweep by a non-member is denied as on the plane", async () => {

@@ -1,6 +1,13 @@
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ownerFromLogin, packageConfig, protectedPaths } from "../../src/config.ts";
+import {
+  GOVERN_DEADLINE_MS,
+  loadSessionProfiles,
+  ownerFromLogin,
+  packageConfig,
+  protectedPaths,
+  sessionGuard,
+} from "../../src/config.ts";
 
 const cwd = join("work", "project");
 
@@ -63,6 +70,65 @@ describe("packageConfig", () => {
   it("refuses an ENGRAM_MEMBER entry that is not a scope", () => {
     expect(() => packageConfig({ ENGRAM_MEMBER: "everyone" }, cwd, "shady")).toThrow(
       "ENGRAM_MEMBER: everyone is not a scope",
+    );
+  });
+});
+
+// Card GV35: the Govern profile guards the recall before each prompt with a
+// deadline; ENGRAM_GUARD and ENGRAM_GUARD_K change it for any policy.
+describe("the guard before each prompt (card GV35)", () => {
+  const profiles = loadSessionProfiles();
+  const guard = (env: Record<string, string>, policyId: string) =>
+    sessionGuard(packageConfig(env, cwd, "shady").guard, policyId, profiles);
+
+  it("the Govern profile (profile.knowledge) turns it on at 50 ms, and no other policy does", () => {
+    expect(profiles["profile.knowledge"]?.guard).toEqual({
+      deadline_ms: GOVERN_DEADLINE_MS,
+      retrieval: "index",
+    });
+    expect(GOVERN_DEADLINE_MS).toBe(50);
+    expect(guard({}, "profile.knowledge")).toEqual({ deadline_ms: 50, retrieval: "index" });
+    for (const other of ["preset.medium", "preset.strict", "preset.permissive", "profile.twin"])
+      expect(guard({}, other)).toBeUndefined();
+  });
+
+  it("is absent from the package's configuration unless ENGRAM_GUARD or ENGRAM_GUARD_K is set", () => {
+    expect(packageConfig({}, cwd, "shady")).not.toHaveProperty("guard");
+  });
+
+  it("ENGRAM_GUARD=off turns it off, on turns it on at the default, and a number names the deadline", () => {
+    expect(guard({ ENGRAM_GUARD: "off" }, "profile.knowledge")).toBeUndefined();
+    expect(guard({ ENGRAM_GUARD: "on" }, "preset.medium")).toEqual({
+      deadline_ms: 50,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD: "20" }, "preset.medium")).toEqual({
+      deadline_ms: 20,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD: "2.5" }, "profile.knowledge")).toEqual({
+      deadline_ms: 2.5,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD_K: "3" }, "profile.knowledge")).toEqual({
+      deadline_ms: 50,
+      k: 3,
+      retrieval: "index",
+    });
+    expect(guard({ ENGRAM_GUARD: "30", ENGRAM_GUARD_K: "5" }, "preset.medium")).toEqual({
+      deadline_ms: 30,
+      retrieval: "index",
+      k: 5,
+    });
+  });
+
+  it("refuses a setting it cannot read, so a bad one fails the load and not a later call", () => {
+    for (const bad of ["fast", "-1", "60001", "1e400"])
+      expect(() => packageConfig({ ENGRAM_GUARD: bad }, cwd, "shady")).toThrow(/ENGRAM_GUARD/);
+    for (const bad of ["0", "101", "2.5", "ten"])
+      expect(() => packageConfig({ ENGRAM_GUARD_K: bad }, cwd, "shady")).toThrow(/ENGRAM_GUARD_K/);
+    expect(() => packageConfig({ ENGRAM_GUARD: "off", ENGRAM_GUARD_K: "3" }, cwd, "shady")).toThrow(
+      /ENGRAM_GUARD_K/,
     );
   });
 });

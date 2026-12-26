@@ -57,6 +57,20 @@ describe("memory_guard on the text index (card GV5)", () => {
     expect(keys).toEqual(["term#1", "term#2"]);
   });
 
+  // Card GV35's second review: card GV5 answered such a question with every
+  // item in reach.
+  it("a question of common words or symbols alone returns no item, decided and recorded", async () => {
+    const ws = await agentWorkspace(undefined, { retrieval: "index" });
+    const { call } = await agentClient(ws);
+    for (const question of ["why?", "do it", "???"]) {
+      const r = await call("memory_guard", { question });
+      expect(r.isError, r.text).toBe(false);
+      expect(r.structured).toMatchObject({ items: [], count: 0, complete: true, cut: null });
+      expect(r.structured.decision_id).toEqual(expect.any(String));
+      for (const f of FIXTURE) expect(r.text).not.toContain(f);
+    }
+  });
+
   it("a word inside a longer word is no match; without the option no item names matched words", async () => {
     const indexed = await agentWorkspace(undefined, { retrieval: "index" });
     const partial = await (await agentClient(indexed)).call("memory_guard", { question: "eleas" });
