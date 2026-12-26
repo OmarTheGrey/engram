@@ -1846,7 +1846,8 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         ...h,
         sha256_check: {
           sha256: sha,
-          in_force: h.policy === null ? null : h.policy.sha256 === sha,
+          // Whether it is the policy the log last recorded, not what a process running now decides under.
+          last_recorded: h.policy === null ? null : h.policy.sha256 === sha,
           named_by: h.changes
             .filter((c) => c.policy_sha256 === sha || c.change.from === sha || c.change.to === sha)
             .map((c) => c.seq ?? c.id),

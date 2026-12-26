@@ -753,6 +753,7 @@ async function servedLog(
           governance: {
             auditScope: "role:audit",
             recorder,
+            records: true,
             policy: () => undefined,
             takePolicyChange: () => false,
           },

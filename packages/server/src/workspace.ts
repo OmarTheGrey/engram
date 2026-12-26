@@ -814,7 +814,9 @@ export interface WorkspaceGovernance {
   auditScope: string;
   /** The actor who started the process (--as), else PROCESS_PRINCIPAL: who every record names. */
   recorder: string;
-  /** What the open recorded of the policy; undefined until the log is opened. */
+  /** Whether the open records the policy; false for a workspace that must write nothing (GovernanceOptions.record). */
+  records: boolean;
+  /** What the open recorded of the policy; undefined until the log is opened, and when `records` is false. */
   policy(): PolicyRecorded | undefined;
   /**
    * True once after the open recorded a policy change, then false: the guard
@@ -831,6 +833,14 @@ export interface GovernanceOptions {
   auditScope?: string;
   /** The time a recorded change is stamped with; default the real clock. */
   now?: () => string;
+  /**
+   * False for a workspace opened to list and append nothing (the CLI's
+   * commands whose registry entry writes nothing): the open neither records a
+   * policy change nor moves the policy head, so an audit read never changes
+   * the evidence it reads. An event it appended all the same would still name
+   * the policy's sha256; the next governed open that records does so then.
+   */
+  record?: false;
 }
 
 /**
@@ -1129,7 +1139,8 @@ export interface WorkspaceOptions extends StoreFlags {
    * Card GV32b: record governance. The plane is built with `governance: {
    * record: true }`, so every event names the policy's sha256, and the open
    * records the policy (core's recordPolicyNow: one engram/policy/change
-   * event when it differs from the log's policy head). Given by the CLI's
+   * event when it differs from the log's policy head), unless its `record` is
+   * false, for a command that writes nothing. Given by the CLI's
    * plane commands, engram serve and engram mcp; never by a research handle,
    * the log commands that must change no byte, or a library caller that does
    * not ask.
@@ -1253,6 +1264,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
           recorder: () => given.actor?.() ?? PROCESS_PRINCIPAL,
           now: given.now ?? (() => new Date().toISOString()),
           auditScope: given.auditScope ?? DEFAULT_AUDIT_SCOPE,
+          records: given.record !== false,
         };
   let recordedPolicy: PolicyRecorded | undefined;
   let pendingChange = false;
@@ -1305,17 +1317,19 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         // head, outside any request's context (the process's own record).
         if (governance !== undefined) {
           const g = governance;
-          recordedPolicy = outsideRequest(() =>
-            recordPolicyNow(db, {
-              policy,
-              recorder: g.recorder(),
-              at: g.now(),
-              newId: options.newId,
-            }),
-          );
-          pendingChange = recordedPolicy.event !== null;
+          if (g.records) {
+            recordedPolicy = outsideRequest(() =>
+              recordPolicyNow(db, {
+                policy,
+                recorder: g.recorder(),
+                at: g.now(),
+                newId: options.newId,
+              }),
+            );
+            pendingChange = recordedPolicy.event !== null;
+          }
           // Core's acts called with these deps, not through the plane, name it too.
-          stampHandle(db, recordedPolicy.sha256);
+          stampHandle(db, policySha256(policy));
         }
       } catch (e) {
         raw.db.close();
@@ -1392,6 +1406,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       : {
           governance: {
             auditScope: governance.auditScope,
+            records: governance.records,
             get recorder() {
               return governance.recorder();
             },

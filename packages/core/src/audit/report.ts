@@ -123,6 +123,9 @@ export const AUDIT_PREDICATE_TYPE = "urn:engram:audit-report:v1";
  * the item's labels as they stood at the head, for a read declaring no
  * purpose) kept from the viewer as a withheld one is, so its events are
  * counted by neither; under a policy without clearance it counts as 3 does.
+ * Card GV32b's recorded membership changes are counted for the actor each
+ * changed and not for its recorder (visible.ts), under every version alike:
+ * no log held such an event before the rule, so no earlier report moves.
  */
 export type AuditCounting = 1 | 2 | 3 | 4;
 export const AUDIT_COUNTING: AuditCounting = 4;

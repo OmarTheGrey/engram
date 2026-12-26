@@ -38,11 +38,15 @@
 // The record. Each reason is a sentence for a person, ending with the
 // change as canonical JSON in a `[record ...]` clause, which policyHistory
 // reads back (parseGovernanceRecord): the structure of a change is never
-// read out of free words. Every governance event names no scope, so the
-// timeline shows it to its maker only (visible.ts); policyHistory shows the
-// policy changes and every membership change to an auditor (a member of the
-// audit scope the opener names) and each actor's own membership changes to
-// that actor.
+// read out of free words.
+//
+// Who is shown it. Every governance event names no scope. A membership change
+// is shown by the timeline to the actor whose memberships changed and never
+// to its recorder as such, who only started the process (visible.ts
+// eventVisibleTo, which the scope diff and a viewer's audit statement count
+// by too); a policy change to its recorder, whose act it was. policyHistory
+// shows an auditor (a member of the audit scope the opener names) every
+// policy and membership change, and anyone else its own membership changes.
 //
 // What else a change moves. A gate event moves card GV4's reach epoch
 // (events.ts REACH_CHANGING), so a membership change drops every principal
@@ -392,7 +396,13 @@ export interface PolicyHistory {
   /** Whether the viewer is an auditor (a member of `audit_scope`): shown every change. */
   auditor: boolean;
   audit_scope: string;
-  /** The policy head, to an auditor only: its sha256, and the seq of the event that recorded it (null for the baseline). */
+  /**
+   * The policy head, to an auditor only: the policy the log last recorded a
+   * governed workspace opening it under, its sha256 and the seq of the event
+   * that recorded it (null for the baseline). Null to an auditor when no
+   * governed workspace has recorded one. Never a claim about what a process
+   * running now decides under.
+   */
   policy: { sha256: string; seq: number | null } | null;
   changes: GovernanceChange[];
 }

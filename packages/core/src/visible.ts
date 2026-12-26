@@ -18,7 +18,12 @@
 // reach, and its reason counts items out of that reach, decision D5), every
 // bypass_blocked event, and a write denied by the schema rule before a valid
 // scope was known. A promotion refused for an item the promoter cannot access
-// withholds its source scope and keeps its target. An event leaving a member
+// withholds its source scope and keeps its target. One event of those is not
+// its maker's: a recorded membership change (card GV32b,
+// plane/governance.ts), whose actor is only whoever started the process that
+// found it. It is shown to the actor whose memberships changed and to no one
+// else here; the audit scope's members are shown every one by policyHistory.
+// A recorded policy change stays its maker's. An event leaving a member
 // scope (a promotion out of it, the retire that supersedes the source) is
 // shown to that scope's members: it changed an item they could see. So is a
 // write that moves an item out of a scope (card E8.10's verification, V-1):
@@ -81,6 +86,7 @@
 import type { Actor } from "./actor.ts";
 import { erases } from "./events.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
+import { MEMBERSHIP_CHANGE_ID, parseGovernanceRecord } from "./plane/governance.ts";
 import { readAskedOf, shownReadReason } from "./plane/read-reason.ts";
 import {
   evaluateRead,
@@ -464,6 +470,13 @@ export function eventVisibleTo(
   const reads = (scope: string | null | undefined) =>
     scope !== null && scope !== undefined && readableScope(policy, viewer, scope);
   if (reads(event.scope_from) || reads(event.scope_to) || reads(movedFrom)) return true;
+  // A membership change is its subject's, never the recorder's (card GV32b's
+  // review): a server started --as someone records everyone's under that id.
+  // One whose record does not read back names no subject, so it is no one's.
+  if (event.op === "gate" && event.policy_id === MEMBERSHIP_CHANGE_ID) {
+    const record = parseGovernanceRecord(event.reason);
+    return record?.kind === "membership" && record.subject === viewer.id;
+  }
   // The maker sees its own event only when the event names no scope (a read,
   // a bypass, a schema deny): a role context under the person's own id is the
   // same maker, and must not see the person scope's events (review finding

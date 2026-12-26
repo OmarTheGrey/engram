@@ -405,6 +405,13 @@ export interface SessionOptions {
   requireStore: boolean;
   mustExist?: boolean;
   readOnlyStore?: boolean;
+  /**
+   * The command appends no event (its registry entry's `writes` answers none
+   * for these values): opening the log records no policy change either and
+   * moves no head (card GV32b's review). policy-history.test.ts holds the two
+   * to each other for every plane command.
+   */
+  writesNothing?: boolean;
 }
 
 /**
@@ -419,15 +426,17 @@ export function session(
 ): { conn: Connection; actor: Actor } {
   let actor: Actor | undefined;
   const base = workspaceOf(flags, options.requireStore, options.readOnlyStore === true);
-  // Card GV32b: every plane command's workspace is governed: its open records
-  // a policy change against the log's head, named for the command's actor,
-  // and every event it appends names the policy's sha256.
+  // Card GV32b: every plane command's workspace is governed: every event it
+  // appends names the policy's sha256, and its open records a policy change
+  // against the log's head, named for the command's actor, unless the command
+  // writes nothing: then the next command that appends records it.
   const ws = () => ({
     ...base(),
     governance: {
       actor: () => actor?.id,
       now: () => io.now(),
       ...(flags["audit-scope"] === undefined ? {} : { auditScope: flags["audit-scope"] }),
+      ...(options.writesNothing === true ? { record: false as const } : {}),
     },
   });
   const conn = connect(io, flags, ws, (ws) => {
@@ -1350,7 +1359,7 @@ export const CHECK = plane({
     return {
       ...w,
       flags: values,
-      session: { requireStore: true, readOnlyStore: true },
+      session: { requireStore: true, readOnlyStore: true, writesNothing: true },
       actor: () => w.actor,
     };
   },
@@ -1399,7 +1408,7 @@ export const SUPERSEDE = plane({
     return {
       io: clock.io,
       flags: values,
-      session: { requireStore: true },
+      session: { requireStore: true, writesNothing: accept.length === 0 },
       actor: () => actor,
       json: values.json === true,
       itemId,
@@ -1589,9 +1598,9 @@ export const REVIEW = plane({
         session:
           sub === "approve" || sub === "reject"
             ? values.confirm === undefined
-              ? { requireStore: false, mustExist: true, readOnlyStore: true }
+              ? { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true }
               : { requireStore: true }
-            : { requireStore: false, mustExist: true, readOnlyStore: true },
+            : { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true },
         actor: () => actor,
         json: values.json === true,
         sub,
@@ -1632,7 +1641,7 @@ export const REVIEW = plane({
       flags: values,
       session:
         sub === "list"
-          ? { requireStore: false, mustExist: true, readOnlyStore: true }
+          ? { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true }
           : { requireStore: true },
       actor: () => actor,
       json: values.json === true,
@@ -2019,7 +2028,11 @@ export const GRANTS = plane({
     return {
       io: clock.io,
       flags: values,
-      session: { requireStore: true },
+      // A facet grant without --confirm is its plan alone.
+      session: {
+        requireStore: true,
+        writesNothing: facet !== undefined && values.confirm === undefined,
+      },
       actor: () => actor,
       json: values.json === true,
       itemId,
@@ -2223,7 +2236,7 @@ export const CONSENT = plane({
       flags: values,
       session:
         sub === "list"
-          ? { requireStore: false, readOnlyStore: true }
+          ? { requireStore: false, readOnlyStore: true, writesNothing: true }
           : ({ requireStore: false } as const),
       actor: () => actor,
       json: values.json === true,
@@ -2356,7 +2369,7 @@ export const WITHHOLD = plane({
       flags: values,
       session:
         sub === "list"
-          ? { requireStore: false, readOnlyStore: true }
+          ? { requireStore: false, readOnlyStore: true, writesNothing: true }
           : ({ requireStore: false } as const),
       actor: () => actor,
       json: values.json === true,
@@ -2521,7 +2534,7 @@ export const NOTICES = plane({
       flags: values,
       session:
         sub === "list"
-          ? { requireStore: false, readOnlyStore: true }
+          ? { requireStore: false, readOnlyStore: true, writesNothing: true }
           : ({ requireStore: false } as const),
       actor: () => actor,
       json: values.json === true,
@@ -2635,7 +2648,7 @@ export const EXPLAIN = plane({
               ...(values.retrieval === undefined ? {} : { retrieval: values.retrieval }),
             }),
       },
-      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      session: { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true },
       actor: () => actor,
       json: values.json === true,
       readId: readId ?? "",
@@ -2740,7 +2753,7 @@ export const EVENTS = plane({
     return {
       io,
       flags: { db: values.db, policy: values.policy, server: values.server },
-      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      session: { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true },
       actor: () => actor,
       json: values.json === true,
       after,
@@ -3055,9 +3068,9 @@ export function auditScopeOf(
  * `engram policy history [--audit-scope <scope>]` (card GV32b): POST
  * /policy/history, the policy and membership changes the log recorded, as
  * the actor may see them (every one to a member of the audit scope, its own
- * membership changes to anyone else). Opens a governed workspace like every
- * plane command, so an open under a changed policy is recorded first and
- * then listed. Appends nothing of its own. Exit 0.
+ * membership changes to anyone else). It appends nothing: opened under
+ * another --policy than the log last recorded it records no change, and its
+ * notes give an auditor both sha256s. Exit 0.
  */
 export const POLICY_HISTORY = plane({
   options: OPTIONS["policy history"],
@@ -3073,7 +3086,7 @@ export const POLICY_HISTORY = plane({
         server: values.server,
         "audit-scope": values["audit-scope"],
       },
-      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      session: { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true },
       actor: () => actor,
       json: values.json === true,
     };
@@ -3153,7 +3166,7 @@ export const WHO_CAN_READ = plane({
     return {
       io: callIo,
       flags: values,
-      session: { requireStore: false, readOnlyStore: true },
+      session: { requireStore: false, readOnlyStore: true, writesNothing: true },
       actor: () => actor,
       json: values.json === true,
       itemId,
@@ -3406,7 +3419,7 @@ export const TWIN_DISCLOSURES = plane({
     return {
       io,
       flags: values,
-      session: { requireStore: false, readOnlyStore: true },
+      session: { requireStore: false, readOnlyStore: true, writesNothing: true },
       actor: () => buildActor(values, values.owner),
       json: values.json === true,
       item: typeof values.item === "string" ? values.item : undefined,
@@ -3465,7 +3478,7 @@ export const TWIN_ANSWER_EVIDENCE = plane({
     return {
       io,
       flags: values,
-      session: { requireStore: false, readOnlyStore: true },
+      session: { requireStore: false, readOnlyStore: true, writesNothing: true },
       actor: () => buildActor(values, values.owner),
       json: values.json === true,
       readId,
@@ -3541,7 +3554,7 @@ export const TWIN_ANSWER = plane({
       io,
       flags: values,
       // The record is one write through the gate, to the workspace's store (as engram write).
-      session: { requireStore: values.check !== true },
+      session: { requireStore: values.check !== true, writesNothing: values.check === true },
       actor: () => buildActor(values, values.owner),
       json: values.json === true,
       readId,
@@ -3664,7 +3677,7 @@ export const TWIN_ASKS = plane({
     return {
       io: clock.io,
       flags: values,
-      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      session: { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true },
       actor: () => actor,
       json: values.json === true,
     };
@@ -3764,7 +3777,7 @@ export const TWIN_HOLD = plane({
       flags: values,
       session:
         sub === "list"
-          ? { requireStore: false, readOnlyStore: true }
+          ? { requireStore: false, readOnlyStore: true, writesNothing: true }
           : ({ requireStore: false } as const),
       actor: () => actor,
       json: values.json === true,
@@ -3894,7 +3907,7 @@ export const TWIN_HELD = plane({
       flags: values,
       session:
         sub === "list"
-          ? { requireStore: false, readOnlyStore: true }
+          ? { requireStore: false, readOnlyStore: true, writesNothing: true }
           : ({ requireStore: false } as const),
       actor: () => actor,
       json: values.json === true,
@@ -4034,7 +4047,7 @@ export const TWIN_DELIVERED = plane({
     return {
       io: clock.io,
       flags: values,
-      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      session: { requireStore: false, mustExist: true, readOnlyStore: true, writesNothing: true },
       actor: () => actor,
       json: values.json === true,
     };
@@ -4114,7 +4127,7 @@ export const TWIN_CONFIRM = plane({
       flags: values,
       session:
         values.check === true
-          ? { requireStore: false, readOnlyStore: true }
+          ? { requireStore: false, readOnlyStore: true, writesNothing: true }
           : { requireStore: false },
       actor: () => actor,
       json: values.json === true,

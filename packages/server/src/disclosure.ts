@@ -809,7 +809,7 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     {
       ...seq,
       unexercised:
-        "a governance change is recorded by a process's start or a reread of the operator's files, never by an actor's act, so the kit records its changes in the shared history before any hidden operation and their seqs are equal in both logs; on a live server a reread after others' acts places a change's seq after them",
+        "a governance change is recorded by a process's start or a reread of the operator's files, never by an actor's act, so the changes the kit's asker is shown are in the shared history, before any hidden operation, and their seqs are equal in both logs (the hidden ones, of another actor's memberships under the asker's own id as recorder, are in no answer to it); on a live server a reread after others' acts places a change's seq after them",
     },
   ],
   lint: [seq],

@@ -385,8 +385,9 @@ export function openKeyStore(
     verifyHash?: (plain: string, stored: string) => Promise<boolean>;
   } = {},
 ): KeyStore {
-  let file = readKeyFile(path);
-  let seen = stamp(path);
+  const loaded = loadStamped(path, readKeyFile);
+  let file = loaded.value;
+  let seen = loaded.stamp;
   /** The stored hash each verified key matched, by the key's digest. */
   const verified = new Map<string, string>();
   /** The hash checks now running or waiting, by the key's digest and the client. */
@@ -397,7 +398,7 @@ export function openKeyStore(
   // Card GV32b: what runs after a reread found the file changed.
   const listeners: (() => void)[] = [];
   const current = () => {
-    const now = stamp(path);
+    const now = fileStamp(path);
     if (now !== seen) {
       file = readKeyFile(path);
       seen = now;
@@ -486,11 +487,29 @@ export function openKeyStore(
   };
 }
 
-function stamp(path: string): string {
+/**
+ * A credential file's size and modification time, or `missing`: what a served
+ * surface compares to know the file changed (the key file, and since card
+ * GV32b the subjects file).
+ */
+export function fileStamp(path: string): string {
   try {
     const s = statSync(path);
     return `${s.size}:${s.mtimeMs}`;
   } catch {
     return "missing";
   }
+}
+
+/**
+ * The file at `path` as `load` reads it, with the stamp taken before the load
+ * (the review of card GV32b): an edit made while it loads leaves a later stamp
+ * on the file, so the next check rereads it instead of never seeing it.
+ */
+export function loadStamped<T>(
+  path: string,
+  load: (path: string) => T,
+): { value: T; stamp: string } {
+  const stamp = fileStamp(path);
+  return { value: load(path), stamp };
 }

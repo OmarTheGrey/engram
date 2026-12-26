@@ -449,7 +449,7 @@ const headAt = (seq: number | null | undefined) =>
 
 /**
  * The recorded policy and membership changes as `engram policy history`
- * prints them (card GV32b): the head to an auditor, then each change, oldest
+ * prints them (card GV32b): the last recorded policy to an auditor, then each change, oldest
  * first, with its seq, time, recorder and the policy's sha256 then, and the
  * answer's notes.
  */
@@ -460,7 +460,11 @@ export function policyHistoryLines(h: PolicyHistory, viewer: string): string[] {
       : `engram policy history: ${plural(h.changes.length, "change")} of ${viewer}'s own memberships (${viewer} is no member of the audit scope ${h.audit_scope})`,
   ];
   if (h.policy !== null)
-    out.push(`  policy in force: sha256 ${h.policy.sha256}${headAt(h.policy.seq)}`);
+    out.push(`  last recorded policy: sha256 ${h.policy.sha256}${headAt(h.policy.seq)}`);
+  else if (h.auditor)
+    out.push(
+      "  last recorded policy: none (no governed workspace that records has opened this log)",
+    );
   for (const c of h.changes) {
     const at = `${changeName(c)} at ${c.ts}, recorded by ${c.recorded_by}`;
     if (c.change.kind === "policy")

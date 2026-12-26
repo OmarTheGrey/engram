@@ -64,6 +64,9 @@ describe("memory_policy_history under responses.noninterference", () => {
     const r = await call("memory_policy_history", { sha256: before.sha256 });
     expect(r.isError, r.text).toBe(false);
     expect(JSON.stringify(r.structured)).not.toContain('"seq"');
-    expect(r.structured.sha256_check).toMatchObject({ in_force: false, named_by: [change?.id] });
+    expect(r.structured.sha256_check).toMatchObject({
+      last_recorded: false,
+      named_by: [change?.id],
+    });
   });
 });

@@ -895,18 +895,18 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(all.structured).toMatchObject({ auditor: true, audit_scope: "role:audit" });
     const changes = all.structured.changes as { change: { kind: string } }[];
     expect(changes.map((c) => c.change.kind)).toEqual(["policy", "membership"]);
-    // The old policy is not in force, and the policy change names it.
+    // The old policy is not the last recorded, and the policy change names it.
     expect(all.structured.sha256_check).toMatchObject({
       sha256: strict.sha256,
-      in_force: false,
+      last_recorded: false,
       named_by: [now.event?.seq],
     });
     const { call: dana } = await agentClient(ws, DANA_X);
     const own = await dana("memory_policy_history", { sha256: now.sha256 });
     expect(own.structured).toMatchObject({ auditor: false, policy: null });
     expect((own.structured.changes as unknown[]).length).toBe(1);
-    // Not shown the head, so whether it is in force is not said.
-    expect(own.structured.sha256_check).toMatchObject({ in_force: null });
+    // Not shown the last recorded policy, so whether it is that one is not said.
+    expect(own.structured.sha256_check).toMatchObject({ last_recorded: null });
     const bad = await dana("memory_policy_history", { sha256: "NOT-HEX" });
     expect(bad.isError).toBe(true);
   });

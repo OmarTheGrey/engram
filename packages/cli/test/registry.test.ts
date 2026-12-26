@@ -339,7 +339,8 @@ describe("the registry's entries", () => {
       ["policy test", ROOT, SERVER, "none"],
       ["policy diff", ROOT, SERVER, "none"],
       ["policy history", ROOT, SERVER, "none"],
-      ["export", {}, {}, "none"],
+      // One read event of the actor's (docs/bundle.md); "none" until card GV32b's review.
+      ["export", {}, {}, "audit"],
       ["export", { out: "bundle.jsonl" }, {}, "file"],
       ["import", {}, {}, "state"],
       // Card TW21.

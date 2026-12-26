@@ -2401,7 +2401,10 @@ export const PolicyHistoryResponse = z.strictObject({
       }),
     })
     .nullable()
-    .meta({ description: "The policy head, to an auditor only." }),
+    .meta({
+      description:
+        "The policy the log last recorded a governed workspace opening it under, to an auditor only; null when none did. Not what a process running now decides under.",
+    }),
   changes: z.array(GovernanceChange),
   notes: z.array(z.string()),
 });

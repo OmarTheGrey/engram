@@ -22,7 +22,7 @@
 // actingSource). The
 // binding is identity, not policy: the Plane still makes every decision with
 // the actor it is given (AGENTS.md rule 1).
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { type Actor, type ActRole, actingSource } from "@engram/core";
 import {
   createLocalJWKSet,
@@ -34,7 +34,14 @@ import {
 } from "jose";
 import { z } from "zod";
 import { DEFAULT_KEY_LIMITS, KeyLimits } from "./admission.ts";
-import { HeldActor, KEY_PREFIX, type KeyStore, openKeyStore } from "./keys.ts";
+import {
+  fileStamp,
+  HeldActor,
+  KEY_PREFIX,
+  type KeyStore,
+  loadStamped,
+  openKeyStore,
+} from "./keys.ts";
 import { UsageError } from "./workspace.ts";
 
 /** Asymmetric signatures only: never `none`, never a secret shared with the issuer. */
@@ -223,16 +230,6 @@ export function loadSubjects(path: string, issuer: string): Map<string, HeldActo
   return subjects;
 }
 
-/** A file's size and modification time, or `missing` (card GV32b: the subjects file's reread). */
-function fileStamp(path: string): string {
-  try {
-    const s = statSync(path);
-    return `${s.size}:${s.mtimeMs}`;
-  } catch {
-    return "missing";
-  }
-}
-
 const LOOPBACK_URL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /**
@@ -306,8 +303,9 @@ export function openCredentials(
       );
     const path = resolvePath(flags.subjects);
     const issuer = flags.issuer;
-    const subjects = loadSubjects(path, issuer);
-    let seen = fileStamp(path);
+    const loaded = loadStamped(path, (p) => loadSubjects(p, issuer));
+    const subjects = loaded.value;
+    let seen = loaded.stamp;
     let failed: unknown;
     const listeners: (() => void)[] = [];
     credentials.jwt = {

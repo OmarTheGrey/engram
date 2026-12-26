@@ -551,17 +551,20 @@ policy diff options (card E2.20):
 
 policy history options (card GV32b):
   --as <id> --member <scope>  the viewer: a member of the audit scope sees every change, and
-                              the policy head; anyone else its own membership changes
+                              the last recorded policy; anyone else its own membership changes
   --audit-scope <scope>       the audit scope (default role:audit; engram serve and engram mcp
                               take it too, and over --server the server's own applies)
   each change names who started the process that recorded it and the policy's sha256 then: a
   policy change (engram/policy/change) the old and new sha256, the policy's id and version; a
   membership change (engram/membership/change) the actor, what was added and removed.
-  A governed workspace (every plane command, engram serve, engram mcp) records a policy change
-  when it opens the log under a policy other than the last recorded; engram serve records a
-  membership change when it rereads its key or subjects file (at each request presenting a
-  credential, and every 60 seconds); a change made and undone between two rereads leaves no
-  event. The first governed open, and the first reread, are the baseline. Appends no event
+  A governed workspace (engram serve, engram mcp, every plane command that appends an event)
+  records a policy change when it opens the log under a policy other than the last recorded;
+  a command that writes nothing, this one included, records none and leaves the last recorded
+  policy as it is. The last recorded policy is not what a running server decides under: when
+  --policy names another, a note gives both sha256s. engram serve records a membership change
+  when it rereads its key or subjects file (at each request presenting a credential, and every
+  60 seconds); a change made and undone between two rereads leaves no event. The first
+  governed open, and the first reread, are the baseline. Appends no event
 
 engram export options (the bundle format: docs/bundle.md in the repository):
   --db <path|url>  --policy <preset|path>  and --as or --owner: who exports
