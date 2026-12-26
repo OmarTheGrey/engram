@@ -629,6 +629,41 @@ describe("GV35: pi's recall before each prompt through the guard", () => {
     }
   });
 
+  test("a guard the store failed under leaves its call in the session, as an unguarded read does; one the plane refuses as malformed leaves none", async () => {
+    const stepsOf = async (options: Partial<Parameters<typeof createEngramExtension>[0]>) => {
+      const s = await seeded();
+      const extension = createEngramExtension({
+        ...s.log,
+        adapter: {
+          ...s.log.adapter,
+          search: async () => {
+            throw new Error("the store is down");
+          },
+        },
+        policy,
+        actor: OMAR,
+        now: () => AT,
+        ...options,
+      });
+      const run = await startSession(extension, [{ text: "ok" }], TOOLS);
+      try {
+        await run.session.prompt("deploys");
+        // The failure recorded no decision, and the prompt went on without memory.
+        expect(allEvents(s.log.db)).toHaveLength(2);
+        expect(JSON.stringify(run.scripted.seen[0]?.messages ?? [])).not.toContain("Tuesdays");
+        return sessionCalls(run.sessionManager.getEntries() as never)
+          .map((c) => c.step.op)
+          .filter((op) => op !== "retain");
+      } finally {
+        run.session.dispose();
+      }
+    };
+    expect(await stepsOf({})).toEqual(["read"]);
+    expect(await stepsOf({ guard: { deadline_ms: 50 }, timer: () => 0 })).toEqual(["guard"]);
+    // A cap the plane refuses would fail every later memory_simulate.
+    expect(await stepsOf({ guard: { deadline_ms: 50, k: 1000 }, timer: () => 0 })).toEqual([]);
+  });
+
   test("with no timer given the extension times the guard on its own monotonic clock", async () => {
     // A minute's deadline, so a loaded machine cannot cut it.
     const { run, log: guardLog } = await guardedSession({ deadline_ms: 60_000 }, null);

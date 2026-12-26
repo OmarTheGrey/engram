@@ -20,10 +20,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import type { Db, Param, Statement } from "../../../src/db/db.ts";
+import { type Db, forwardSnapshot, type Param, type Statement } from "../../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { rebuild } from "../../../src/events.ts";
+import { reachWork } from "../../../src/items.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import {
@@ -900,17 +901,108 @@ forEachBackend((backend: Backend) => {
       expect(recorded.seen.length).toBeGreaterThan(before);
     });
 
-    test("a question of stopwords alone offers every reached item; a fetch limit that is not a whole number is refused", async () => {
+    // Card GV35's second review, superseding card GV5's answer (every reached
+    // item): since that card a guard is asked whole prompts, and "why?" is one.
+    test("a question with no indexed word (common words or symbols alone) offers nothing, whole and recorded, whatever the asker reaches", async () => {
       const items = corpus(61, 5);
       const env = envOn(backend.open(), { index: true });
       await seed(env, items);
-      const all = await env.plane.guard(READER, { question: "what is the", k: 100, at: AT });
-      const reached = items.filter(
-        (x) =>
-          READER.memberships.includes(x.item.scope) ||
-          x.item.grants.some((g) => g.to === READER.id),
-      );
-      expect(all.items).toHaveLength(reached.length);
+      for (const question of ["what is the", "Why?", "do it", "and then?", "???", "\u{1F44D}"]) {
+        const before = env.plane.events().length;
+        const g = await env.plane.guard(READER, { question, k: 100, at: AT });
+        expect(g.items, question).toEqual([]);
+        expect(g.explanations).toEqual([]);
+        expect(g).toMatchObject({ filtered: 0, complete: true, cut: null });
+        // One read event all the same: the guard decided.
+        expect(env.plane.events()).toHaveLength(before + 1);
+        expect(g.event?.reason).toMatch(/^returned 0 of 0 candidates; .*; guard$/);
+        // One word more and the same guard answers.
+        const asked = await env.plane.guard(READER, { question: `${question} release`, at: AT });
+        expect(asked.items.length, question).toBeGreaterThan(0);
+      }
+      // A plain read of the same plane keeps its own match, and so does a
+      // guard over a retriever's candidates, which matches nothing itself.
+      expect((await env.plane.read(READER, { at: AT })).items.length).toBeGreaterThan(0);
+      const own = await env.plane.guard(READER, { question: "why?", candidates: [id(1)], at: AT });
+      expect(own.items.map((i) => i.id)).toEqual([id(1)]);
+    });
+
+    test("a guard with no indexed word reads the same rows over a small and a large reach, a withhold in force or not, and lists none of it", async () => {
+      const rowsOver = async (n: number, withheld: boolean) => {
+        const inner = backend.open();
+        let rows = 0;
+        let on = false;
+        const db: Db = {
+          dialect: inner.dialect,
+          exec: (sql) => inner.exec(sql),
+          transaction: (fn) => inner.transaction(fn),
+          ...forwardSnapshot(inner),
+          close: () => inner.close(),
+          prepare: (sql) => {
+            const s = inner.prepare(sql);
+            return {
+              run: (...p) => s.run(...p),
+              get: (...p) => {
+                const r = s.get(...p);
+                if (on && r !== undefined) rows += 1;
+                return r;
+              },
+              all: (...p) => {
+                const r = s.all(...p);
+                if (on) rows += r.length;
+                return r;
+              },
+            };
+          },
+        };
+        const env = envOn(db, { index: true });
+        await seed(
+          env,
+          Array.from({ length: n }, (_, i) => ({
+            by: WRITER,
+            item: item(i + 1, {
+              scope: "team:a",
+              owner: WRITER.id,
+              content: `release note ${i}`,
+            }),
+          })),
+        );
+        if (withheld) {
+          // One item of team:a kept from every reader but its owner (card TW11).
+          const { event } = await env.plane.withhold(
+            WRITER,
+            { item_id: id(1) },
+            AT,
+          );
+          expect(event.decision, event.reason).toBe("allow");
+        }
+        // The reach is resolved once and kept (card GV4), so what is counted
+        // is what the question costs.
+        await env.plane.guard(READER, { question: "release", at: AT });
+        const lists = reachWork(db).materialised;
+        const counted: number[] = [];
+        for (const question of ["why?", "???"]) {
+          rows = 0;
+          on = true;
+          const g = await env.plane.guard(READER, { question, at: AT });
+          on = false;
+          expect(g.items).toEqual([]);
+          counted.push(rows);
+        }
+        const listed = reachWork(db).materialised - lists;
+        db.close();
+        return { counted, listed };
+      };
+      for (const withheld of [false, true]) {
+        const small = await rowsOver(4, withheld);
+        const large = await rowsOver(60, withheld);
+        expect(large, `withheld ${withheld}`).toEqual(small);
+        if (!withheld) expect(large.listed).toBe(0);
+        expect(Math.max(...large.counted)).toBeLessThan(20);
+      }
+    }, 120_000);
+
+    test("a fetch limit that is not a whole number is refused", async () => {
       const bad = envOn(backend.open(), { index: true, fetch: 0 });
       await expect(bad.plane.guard(READER, { question: "release", at: AT })).rejects.toBeInstanceOf(
         InvalidCallError,

@@ -296,6 +296,15 @@ describe("steps", () => {
     expect(run.outcomes[3]?.returned).toContain(id(2));
   });
 
+  test("card GV35: a guard step with no indexed word returns nothing in the replay, as the guard did", async () => {
+    const steps: Workload["steps"] = [
+      write(1, 0, "alpha tea"),
+      { op: "guard", as: "omar", at: at(1), question: "why?", retrieval: "index" },
+    ];
+    const run = await runWorkload({ id: "w", actors: { omar }, steps }, testPolicy());
+    expect(run.outcomes[1]).toMatchObject({ op: "read", decision: "allow", returned: [] });
+  });
+
   // The first review's blocking finding: Plane.guard throws for a purpose its
   // policy does not list, which failed the whole report.
   test("card GV35: a purpose the candidate does not list denies that step, never the report", async () => {

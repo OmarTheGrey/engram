@@ -53,6 +53,8 @@ async function setup(
   extra: Partial<Pick<EngramMemoryOptions, "guard" | "retriever">> = {},
   // A constant timer (card GV35): a deadline above 0 never cuts; 0 cuts at the lock.
   timer: () => number = () => 0,
+  // `engram serve --retrieval index`, as the README says to serve (card GV5).
+  index = false,
 ) {
   const db = openSqlite(":memory:");
   migrate(db);
@@ -63,6 +65,7 @@ async function setup(
     policy: loadPreset("medium"),
     newId: () => `01990000-0000-7000-8000-${String(++n).padStart(12, "0")}`,
     timer,
+    ...(index ? { retrieval: { pipeline: "index" as const } } : {}),
   });
   const eve = { id: "person:eve", level: "person" as const, memberships: ["person:eve"] };
   await ws.plane.write(
@@ -290,6 +293,25 @@ describe("the guard before every model call (card GV35)", () => {
     const reads = guards(ws).slice(before);
     expect(reads).toHaveLength(1);
     expect(reads[0]?.reason).toMatch(/; guard$/);
+  });
+
+  // The second review's blocking finding: on the index such a prompt was
+  // answered with everything the actor can reach.
+  test("over a server on the text index, a prompt of common words or symbols alone inserts no system message", async () => {
+    const { ws, memory } = await setup({ guard: { deadline_ms: 50 } }, () => 0, true);
+    const quiet = ["why?", "do it", "and then?", "???", "\u{1F44D}"];
+    const model = scriptedModel([...quiet, "asked"].map(() => [{ type: "text", text: "ok" }]));
+    const before = guards(ws).length;
+    for (const [i, text] of quiet.entries()) {
+      await step(model, memory.middleware, { prompt: [SYSTEM, user(text)] });
+      expect(model.calls[i]?.prompt, text).toEqual([SYSTEM, user(text)]);
+    }
+    const reads = guards(ws).slice(before);
+    expect(reads.map((r) => r.item_ids)).toEqual(quiet.map(() => []));
+    for (const r of reads) expect(r.reason).toMatch(/; guard$/);
+    // The same server answers a question in the person's own words.
+    await step(model, memory.middleware, { prompt: [user("when does dana do her deploys?")] });
+    expect(String(model.calls[quiet.length]?.prompt[0]?.content)).toContain(DANA_FACT);
   });
 
   test("a deadline cut at the lock inserts nothing and never falls back to a read", async () => {

@@ -31,8 +31,12 @@ interface Call {
   retrieval?: string;
 }
 
-/** Two prompts of one session: dana's agent keeps a fact, then she asks about it. */
-async function session(env: Record<string, string>, question = "dana deploys fridays") {
+/** Two prompts of one session, then `more`: dana's agent keeps a fact, then she asks about it. */
+async function session(
+  env: Record<string, string>,
+  question = "dana deploys fridays",
+  more: readonly string[] = [],
+) {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv35-pi-"));
   dirs.push(dir);
   const all: Record<string, string | undefined> = {
@@ -66,12 +70,14 @@ async function session(env: Record<string, string>, question = "dana deploys fri
       },
       { text: "noted" },
       { text: "on fridays" },
+      ...more.map(() => ({ text: "ok" })),
     ],
     ["memory_write", "memory_read"],
   );
   try {
     await run.session.prompt("please note this");
     await run.session.prompt(question);
+    for (const m of more) await run.session.prompt(m);
     const reads = (sessionEvents(run.sessionManager) as MemoryEvent[]).filter(
       (e) => e.op === "read",
     );
@@ -113,6 +119,18 @@ describe("the pi package under the Govern profile (card GV35)", () => {
     for (const r of reads) expect(r.reason).toMatch(/; guard$/);
     for (const c of calls.filter((g) => g.op === "guard")) expect(c.retrieval).toBe("index");
     expect(sent).toContain(`read_id=\\"${reads[1]?.id}\\"`);
+  }, 60_000);
+
+  // The second review's blocking finding: a prompt with no indexed word was
+  // answered with everything the person can reach.
+  it("a prompt of common words or symbols alone shows the model no memory", async () => {
+    const more = ["do it", "and then?", "???", "\u{1F44D}"];
+    const { reads, calls, sent } = await session({ ENGRAM_GUARD: "60000" }, "why?", more);
+    // Each prompt is guarded, and each guard decided and returned nothing.
+    expect(reads.map((e) => e.item_ids?.length)).toEqual([0, 0, 0, 0, 0, 0]);
+    for (const r of reads) expect(r.reason).toMatch(/^returned 0 of 0 candidates; .*; guard$/);
+    expect(calls.filter((c) => c.op === "guard")).toHaveLength(2 + more.length);
+    expect(sent).not.toContain("<engram:memory");
   }, 60_000);
 
   it("with nothing set guards at the profile's 50 ms: a cut shows less, never an unguarded read", async () => {
