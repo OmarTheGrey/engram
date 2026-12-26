@@ -439,7 +439,7 @@ const POOL = [
 ];
 
 /** Texts made of what `re` is made of: beginnings of a match, and what may be repeated after one. */
-function material(re: RegExp, tree: Node): { heads: string[]; pumps: string[] } {
+export function material(re: RegExp, tree: Node): { heads: string[]; pumps: string[] } {
   const flags = re.flags.replace(/[gymd]/g, "");
   const samples = new Map<string, string>();
   const sample = (src: string, fold: boolean | undefined) => {
