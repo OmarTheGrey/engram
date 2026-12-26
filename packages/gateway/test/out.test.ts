@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import fc from "fast-check";
 import OpenAI from "openai";
 import { describe, expect, it } from "vitest";
-import { eventText, exit, heldTexts, jsonText } from "../src/out.ts";
+import { eventText, exit, heldTexts, JOINED, jsonText } from "../src/out.ts";
 import { redactorOf } from "../src/redact.ts";
 import { annotateStream, type ReplyContext } from "../src/stream.ts";
 import { evidenceOf } from "../src/strict.ts";
@@ -248,6 +248,109 @@ describe("N4: what a client does not join", () => {
     }
   });
 
+  /** What the library's client makes of these deltas, by themselves or through the gateway. */
+  const joined = async (deltas: object[], through: boolean) => {
+    const events = [
+      ...deltas.map((d) => chunkOf({ role: "assistant", ...d })),
+      chunkOf({}, "stop"),
+    ];
+    const body = `${events.map(event).join("")}data: [DONE]\n\n`;
+    const g = await testGateway({
+      script: {
+        answer: (res) => {
+          startStream(res);
+          res.end(body);
+        },
+      },
+    });
+    const own = new OpenAI({
+      apiKey: "k",
+      baseURL: `${BASE}/v1`,
+      fetch: () =>
+        Promise.resolve(new Response(body, { headers: { "content-type": "text/event-stream" } })),
+    });
+    const stream = (through ? client(g) : own).chat.completions.stream({
+      model: "m",
+      messages: [{ role: "user", content: "release freeze" }],
+    });
+    // Its message as it stands after each chunk; its last checks are of a whole reply's shape.
+    let message: unknown;
+    stream.on("chunk", (_, snapshot) => {
+      message = structuredClone(snapshot.choices[0]?.message);
+    });
+    await stream.done().catch(() => undefined);
+    return message as Record<string, unknown>;
+  };
+  /** A delta with `text` at a path such as `tool_calls[].function.arguments`. */
+  const at = (path: string, text: string) => {
+    const build = (names: string[]): unknown => {
+      const [name = "", ...rest] = names;
+      const inner = rest.length === 0 ? text : build(rest);
+      return name.endsWith("[]")
+        ? { [name.slice(0, -2)]: [{ index: 0, ...(inner as object) }] }
+        : { [name]: inner };
+    };
+    return build(path.split(".")) as object;
+  };
+
+  it("holds exactly the texts the library's client joins, among those it has a rule for", async () => {
+    const rules = {
+      ...{
+        content: true,
+        refusal: true,
+        "audio.data": true,
+        "audio.transcript": true,
+        "audio.id": false,
+      },
+      ...{ "function_call.arguments": true, "function_call.name": false },
+      ...{
+        "tool_calls[].function.arguments": true,
+        "tool_calls[].function.name": false,
+        "tool_calls[].id": false,
+      },
+      ...{ "tool_calls[].custom.input": true, "tool_calls[].custom.name": false },
+    };
+    for (const [path, joins] of Object.entries(rules)) {
+      const text = JSON.stringify(await joined([at(path, "aXa"), at(path, "bXb")], false));
+      expect(text.includes("aXabXb"), `the library, ${path}`).toBe(joins);
+      expect(JOINED.has(path), path).toBe(joins);
+    }
+  });
+
+  it("a citation's words, address and title reach the library's client whole, whatever they end in", async () => {
+    const url_citation = {
+      url: "https://a.example/docs",
+      title: "The notes",
+      content: "It lists the files",
+    };
+    const deltas = [
+      { content: "See the files" },
+      { annotations: [{ type: "url_citation", url_citation }] },
+    ];
+    const said = await joined(deltas, true);
+    expect(said).toMatchObject({ content: "See the files", annotations: [{ url_citation }] });
+  });
+
+  it("an encrypted reasoning entry is one event's, and a held piece of reasoning says of what kind it is", async () => {
+    const entry = { type: "reasoning.encrypted", index: 0, data: "c2lnbmVkcw==s", format: "x-s" };
+    const words = { type: "reasoning.text", text: "I check the notes" };
+    const text = await streamed([
+      chunkOf({ reasoning_details: [entry] }),
+      chunkOf({ reasoning_details: [words] }),
+      chunkOf({
+        tool_calls: [{ index: 0, id: "c", function: { name: "list_files", arguments: "" } }],
+      }),
+      chunkOf({}, "tool_calls"),
+    ]);
+    const deltas = readStream(text).chunks.map((c) => c.choices?.[0]?.delta);
+    expect(deltas.slice(0, 4)).toEqual([
+      { reasoning_details: [entry] },
+      { reasoning_details: [{ type: "reasoning.text", text: "I check the note" }] },
+      { reasoning_details: [{ type: "reasoning.text", text: "s" }] },
+      { tool_calls: [{ index: 0, id: "c", function: { name: "list_files", arguments: "" } }] },
+    ]);
+  });
+
   it("a name with the whole key in it is redacted in its event", async () => {
     const text = await streamed([
       chunkOf(
@@ -289,6 +392,13 @@ describe("what is held", () => {
         .content;
     expect(await said(UPSTREAM_KEY.length - 1)).toBe("key ***");
     expect(await said(3)).toBe("key sk-");
+    // A stand-in that reads as words leaves its words alone.
+    const r = redactorOf("openai-key");
+    expect(r.value({ owned_by: "openai", say: "ask openai-" })).toEqual({
+      owned_by: "openai",
+      say: "ask openai-",
+    });
+    expect(r.text("ask openai-ke")).toBe("ask ***");
   });
 });
 

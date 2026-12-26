@@ -112,16 +112,27 @@ const object = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
 
 /**
- * The names of the texts a client puts together from a stream's deltas,
- * wherever in a delta they are. Every other string (an id, a name, a type, a
- * signature) comes whole in one event: a client keeps the first or the last,
- * so nothing of it may be held for a later one.
+ * The texts a client puts together from a stream's deltas, by where they are
+ * in one: those the openai library and pi's client join
+ * (test/out.test.ts and scripts/test/gateway-joined.test.ts read them from the
+ * two). Every other string (an id, a name, a type, a citation's words, an
+ * encrypted entry's data) comes whole in one event, and a client keeps the
+ * first or the last, so nothing of it may be held for a later one.
  */
-const JOINED = new Set(
-  "content refusal reasoning reasoning_content thinking arguments input text summary data transcript".split(
-    " ",
-  ),
-);
+export const JOINED: ReadonlySet<string> = new Set([
+  "content",
+  "refusal",
+  "reasoning",
+  "reasoning_content",
+  "reasoning_text",
+  "reasoning_details[].text",
+  "reasoning_details[].summary",
+  "function_call.arguments",
+  "tool_calls[].function.arguments",
+  "tool_calls[].custom.input",
+  "audio.data",
+  "audio.transcript",
+]);
 /** The most texts held at once: more than any reply streams side by side. */
 const MOST_HELD = 64;
 
@@ -134,12 +145,18 @@ interface Field {
   alone(text: string): Json;
 }
 
-/** Every joined text of `holder` at any depth; an element of a list is named by its `index`, else its place. */
-function* fields(holder: Json, path: string, wrap: (v: Json) => Json): Generator<Field> {
+/** Every joined text of `holder`; an element of a list is named by its `index`, else its place. */
+function* fields(
+  holder: Json,
+  path: string,
+  shape: string,
+  wrap: (v: Json) => Json,
+): Generator<Field> {
   for (const [key, v] of Object.entries(holder)) {
     const name = `${path}.${key}`;
+    const here = `${shape}${key}`;
     if (typeof v === "string") {
-      if (!JOINED.has(key)) continue;
+      if (!JOINED.has(here)) continue;
       yield {
         name,
         text: v,
@@ -152,12 +169,18 @@ function* fields(holder: Json, path: string, wrap: (v: Json) => Json): Generator
       for (const [i, element] of v.entries()) {
         const at = object(element);
         if (at === undefined) continue;
-        const index = Number.isInteger(at.index) ? (at.index as number) : i;
-        yield* fields(at, `${name}[${index}]`, (inner) => wrap({ [key]: [{ index, ...inner }] }));
+        // What says which element this is, and of what kind, goes with a part of it sent alone.
+        const said: Json = {
+          ...(Number.isInteger(at.index) ? { index: at.index } : {}),
+          ...(typeof at.type === "string" ? { type: at.type } : {}),
+        };
+        yield* fields(at, `${name}[${said.index ?? i}]`, `${here}[].`, (inner) =>
+          wrap({ [key]: [{ ...said, ...inner }] }),
+        );
       }
     } else {
       const inner = object(v);
-      if (inner !== undefined) yield* fields(inner, name, (x) => wrap({ [key]: x }));
+      if (inner !== undefined) yield* fields(inner, name, `${here}.`, (x) => wrap({ [key]: x }));
     }
   }
 }
@@ -182,10 +205,11 @@ export function heldTexts(redactor: Redactor) {
   return {
     /** Redacts the delta in place; gives the deltas to send before it. */
     pass(index: number, delta: Json | undefined, last: boolean): Json[] {
-      const here = delta === undefined ? [] : [...fields(delta, String(index), (v) => v)];
-      const names = new Set(here.filter((f) => f.text !== "").map((f) => f.name));
+      const here = delta === undefined ? [] : [...fields(delta, String(index), "", (v) => v)];
+      const names = new Set(here.map((f) => f.name));
       const before: Json[] = [];
-      if (names.size > 0)
+      // Anything else that goes on: another text, or a tool call that has only its name yet.
+      if (Object.entries(delta ?? {}).some(([k, v]) => k !== "role" && v !== null))
         for (const [name, h] of held) {
           if (h.index !== index || names.has(name)) continue;
           const text = h.field.release();

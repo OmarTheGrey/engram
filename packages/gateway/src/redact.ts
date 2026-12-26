@@ -7,7 +7,8 @@
 // time. A field's redactor holds back whatever could be the key's beginning,
 // down to one character, and lets it go when what follows says it is not. So
 // a field's text, put together again, is its whole text redacted, however it
-// was cut. A text that ends in more than half of the key ends in REDACTED.
+// was cut. A text that ends in more than half of the key, and at least
+// MIN_KEY characters of it, ends in REDACTED; fewer may be a word.
 //
 // What it cannot catch, said in the README: a key written any other way than
 // it is (another case, encoded, spaced, reversed), one spread over two fields
@@ -24,7 +25,7 @@ const SHORT = 4;
 export interface FieldRedactor {
   /** Takes the next piece; gives what may be shown now. */
   push(piece: string): string;
-  /** Nothing follows: gives what was held back, or REDACTED for more than half of the key. */
+  /** Nothing follows: gives what was held back, or REDACTED for enough of the key to tell (telling). */
   end(): string;
   /** Another text goes on before this one: gives what is held back when it is short, and goes on looking. */
   release(): string;
@@ -71,7 +72,7 @@ export function redactorOf(key: string | undefined): Redactor {
     }
     return k;
   };
-  const telling = (n: number) => 2 * n > key.length;
+  const telling = (n: number) => n >= MIN_KEY && 2 * n > key.length;
 
   const text = (t: string) => {
     const out = t.includes(key) ? t.split(key).join(REDACTED) : t;
