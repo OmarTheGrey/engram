@@ -1815,7 +1815,7 @@ export const OPTIONS = {
       "off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>, admission control of the guards, as engram serve's: one refused is 503 (the queue or the wait) or 429 (its asker's rate or share) with Retry-After, no memory released and the upstream not called",
     ),
     durability: DURABILITY(
-      "how the log commits: full (the default) survives a power loss; normal survives an application crash, not a power loss",
+      "how the log commits: full (the default) survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on); normal survives an application crash, not a power loss",
     ),
     "audience-keys": AUDIENCE_KEYS(
       "under --insecure-loopback only: the key file whose active keys' actors an x-engram-audience header's ids resolve to (it authenticates nothing)",
