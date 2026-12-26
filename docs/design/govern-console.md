@@ -125,6 +125,7 @@ A command or a tool whose act must stay on the machine (a key made, a log sealed
 | `engram_log_checkpoint`, `engram_log_rollup`, `engram_log_seal`, `engram_log_rebuild` | GV24c | Log storage: what each left; the acts stay on the machine or in MCP |
 | `engram_doctor` | GV24c | Stores and health |
 | `engram_key_list`, `engram_key_create`, `engram_key_revoke`, `engram_operator_key_create`, `engram_operator_key_rotate`, `engram_signing_key_create` | GV24c | Keys: each by id, actor, source and expiry, never a key; making, rotating and revoking stay on the machine or in MCP |
+| `engram_gateway_probe` | not in a console | It asks a running gateway one question with a credential the session's machine holds; the console holds none for a gateway |
 | `engram_audit_export`, `engram_audit_verify` | GV24d | Audit statement: downloaded unsigned; signing and checking stay on the machine |
 | `engram_audit_ropa` | GV24d | Record of processing |
 | `memory_erase`, `engram_verify_receipt` | GV24d | Erasure: what was erased and how a receipt is checked |
@@ -161,7 +162,7 @@ A command or a tool whose act must stay on the machine (a key made, a log sealed
 | `import` | GV24e | Import |
 | `hook claude-code`, `hook codex`, `hook install` | GV24e | Blocked bypasses: what the hooks recorded; a page installs none |
 | `discover` | GV24e | Harness memory outside the stores: its counts, from the machine that walked them |
-| `serve`, `mcp`, `tui` | not in a console | They start a surface; the console is one of them |
+| `serve`, `gateway`, `mcp`, `tui` | not in a console | They start a surface; the console is one of them |
 | `mcp install` | not in a console | It writes an agent harness's own configuration on the user's machine, which a served page must not reach |
 
 ### What no route answers yet

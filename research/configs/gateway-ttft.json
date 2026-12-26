@@ -5,7 +5,7 @@
   "hypothesis": "none",
   "status": "proof of concept",
   "wording": "the time engram gateway adds before the first token: one fixed question asked in pairs, once of a scripted upstream directly and once of the same upstream through the gateway, each timed by the caller to the first piece of prose; the added time is the paired difference, per mode. Reported with no target (ADR 0073, decision 14); never card GV2's measured level of the guard",
-  "filed_under": "research/results/gv-* is not a hypothesis's results glob: its first committed row is filed as the other gv- rows are",
+  "filed_under": "kept under .engram on the machine that measured it: the pre-registration names no such time, so it is no row of research/results until a proposal for it is approved",
   "seed": 20261226,
   "question": "release freeze",
   "pairs": 300,
@@ -26,10 +26,10 @@
     "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
   },
   "timeout_ms": 120000,
-  "samples": "research/results/gv-gateway-ttft-samples.jsonl",
-  "result": "research/results/gv-gateway-ttft.json",
+  "samples": ".engram/gateway-ttft/quiet/samples.jsonl",
+  "result": ".engram/gateway-ttft/quiet/result.json",
   "loaded": ".engram/gateway-ttft",
-  "rule": "A result is written into research/results, with its samples beside it, only from a run on the scripted upstream whose every mode was quiet before and during, judged from its recorded figures under research/configs/guard-quiet-limits.json, with no error, every guard decided, and never from a run made with --allow-loaded. Any other run writes its table under .engram/gateway-ttft, marked not a result, and research/results is left as it was.",
+  "rule": "A result is written into .engram/gateway-ttft/quiet, with its samples beside it, only from a run on the scripted upstream whose every mode was quiet before and during, judged from its recorded figures under research/configs/guard-quiet-limits.json, with no error, every guard decided, and never from a run made with --allow-loaded. Any other run writes its table under .engram/gateway-ttft, marked not a result, and the quiet run's files are left as they were. Neither is committed.",
   "limits": [
     "The upstream answers at once, so the figure is what the gateway adds on this machine, not what a person waits: a model's own time to its first token is in neither arm.",
     "The added time holds a second loopback connection, the API key's check (remembered after its first use), the guard with its read event committed, the memory tag, and the mode's filter.",

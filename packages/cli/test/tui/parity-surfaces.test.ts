@@ -645,7 +645,12 @@ describe("E8.15d parity: the commands that are not one client call", () => {
         stdin: Readable.from([JSON.stringify(s.input)]),
       });
       expect(tried[i]?.code).toBe(p.code);
-      expect(tried[i]?.stdout).toBe(p.out);
+      // On a machine too busy to make the record in 5 s, either run may deny first and say so (card GV65).
+      const said = [tried[i]?.stdout ?? "", p.out];
+      if (said.some((s) => s.includes("may not be in the log")))
+        for (const s of said)
+          expect(JSON.parse(s).hookSpecificOutput.permissionDecision).toBe("deny");
+      else expect(said[0]).toBe(said[1]);
     }
     expect(tried.map((t) => t.outcome)).toEqual(["blocked", "allowed"]);
     await h.quit();

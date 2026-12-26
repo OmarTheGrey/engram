@@ -768,7 +768,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV27 | The local speech loop: microphone, guard, model, sentence gate, speech; no audio stored | not started | GV14, GV17, GV34, GV36 |
 | GV28 | The spoken demonstration: the three-way demonstration aloud, with the added latency | not started | GV27, GV14 |
 | GV29 | The pre-registration proposals: three arms, and H3 and H5 leaving the pilots for the lead | merged into post-dogfood as #367 (2026-12-25) | PC13, GV2, GV8 |
-| GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary, compliance pack | done, merges into post-dogfood in this PR (2026-12-26), last of round 6 | GV29 and every card whose row it cites |
+| GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary, compliance pack | done, merged into post-dogfood as #397 (squash bd31b0e40, 2026-12-26), last of round 6 | GV29 and every card whose row it cites |
 
 ### The Govern plan revised, 2026-12-13
 
@@ -815,6 +815,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV64 | The owner's rule for labels: who may change one, and what an item in another's place takes | built on branch gv64-round6, reviewed, not merged (2026-12-26); card GV11 takes it | GV62 |
 | GV65 | A padded command cannot outlast the hook: one budget of counted work for the whole check, a block with its reason past it, no other host asked, the hook answering before the log, and a second process that refuses when the check is held up | merged into post-dogfood as #390 (2026-12-26) | none |
 | GV66 | Patterns whose work grows faster than the text a caller or a model writes: a request that could hold the server for minutes, and the rest of card GV63's survey | not started (written 2026-12-26); after round 6 | GV63, GV65 |
+| GV67 | A guard finds what an ordinary question asks about, on every surface, without a flag | not started (written 2026-12-26 from round 6's closing walk); after card GV59's baseline | GV5, GV59 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | merged into post-dogfood as #322 (2026-12-13) | PC11 |
 | PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | merged into post-dogfood as #330 (2026-12-14) | PC11, PC12 |
 | PC14 | The instruction arm on every H4 model: C4 on the first 300 of H4's draw, paired with enforcement, and figure F2 | merged into post-dogfood as #346 (2026-12-23) | PC13, PC6, PC18 |

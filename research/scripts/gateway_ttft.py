@@ -2,7 +2,7 @@
 
 Usage:
   uv run python research/scripts/gateway_ttft.py \
-    --config research/configs/gateway-ttft.json --out research/results/gv-gateway-ttft.json
+    --config research/configs/gateway-ttft.json --out .engram/gateway-ttft/quiet/result.json
   uv run python research/scripts/gateway_ttft.py \
     --config research/configs/gateway-ttft.json --measure [--allow-loaded]
     [--upstream http://127.0.0.1:8080/v1 --model <name>]
@@ -13,7 +13,8 @@ runs packages/gateway/bench/ttft.ts into the config's `loaded` folder. Only a
 run on the scripted upstream, quiet before and during every mode under the
 quiet limits the config names (card GV2's), with no error and every guard
 decided, made without --allow-loaded, is a result; only then are its samples
-copied to the config's `samples` and the result written to research/results.
+copied to the config's `samples` and the result written to its `result`, both
+under .engram: the pre-registration names no such time, so none is committed.
 Any other run's table goes to the `loaded` folder, marked not a result.
 
 The added time of a pair is the gateway's first token minus the direct one's,
@@ -134,7 +135,7 @@ def measure(
     allow_loaded: bool,
     local: tuple[str, str] | None = None,
 ) -> int:
-    """Runs the bench, then writes into research/results only from a run that is a result."""
+    """Runs the bench, then writes the config's `result` only from a run that is a result."""
     loaded = REPO / config["loaded"]
     loaded.mkdir(parents=True, exist_ok=True)
     samples = loaded / "samples.jsonl"
@@ -149,7 +150,7 @@ def measure(
         table = loaded / "table.json"
         write_result(table, result)
         print(
-            f"gateway-ttft: not a result; the table is in {table}, research/results is unchanged",
+            f"gateway-ttft: not a result; the table is in {table}, any quiet result unchanged",
             file=sys.stderr,
         )
         return 0
@@ -157,7 +158,7 @@ def measure(
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(samples, target)
     write_result(REPO / config["result"], build(config, target))
-    print("gateway-ttft: a quiet run; its samples and result are in research/results")
+    print(f"gateway-ttft: a quiet run; its samples and result are in {target.parent}")
     return 0
 
 
