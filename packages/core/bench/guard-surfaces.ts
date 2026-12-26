@@ -122,7 +122,7 @@ const DANA = { id: "person:dana", level: "person", memberships: ["person:dana"] 
 const DANA_ARGS = ["--as", DANA.id, "--level", DANA.level, "--member", "person:dana"];
 
 /** The environment every process of the run sees: offline, its home the run's own folder. */
-const envOf = (home: string): NodeJS.ProcessEnv => ({
+export const envOf = (home: string): NodeJS.ProcessEnv => ({
   PATH: process.env.PATH,
   SystemRoot: process.env.SystemRoot,
   ENGRAM_OFFLINE: "1",
@@ -140,7 +140,10 @@ function cliRun(args: string[], cwd: string, home: string) {
 }
 
 /** The fixture log: the fixture store adopted by its owner's read, then closed. */
-function templateLog(work: string, config: SurfacesConfig): string {
+export function templateLog(
+  work: string,
+  config: Pick<SurfacesConfig, "fixture" | "question">,
+): string {
   const store = join(work, "store");
   mkdirSync(store, { recursive: true });
   const from = join(REPO, config.fixture.store);
@@ -171,7 +174,7 @@ function templateLog(work: string, config: SurfacesConfig): string {
 const readdir = (dir: string) => readdirSync(dir).filter((f) => f.endsWith(".md"));
 
 /** A fresh copy of the template log, its write-ahead files with it. */
-function freshLog(template: string, name: string): string {
+export function freshLog(template: string, name: string): string {
   const db = join(dirname(template), `${name}.db`);
   for (const ext of ["", "-wal", "-shm"])
     if (existsSync(`${template}${ext}`)) copyFileSync(`${template}${ext}`, `${db}${ext}`);
@@ -181,7 +184,7 @@ function freshLog(template: string, name: string): string {
 const now = () => performance.now();
 
 /** A child process's stdout, line by line, until `match` returns a value or the time runs out. */
-function waitLine<T>(
+export function waitLine<T>(
   child: ChildProcess,
   match: (line: string) => T | undefined,
   timeoutMs: number,
@@ -221,7 +224,7 @@ function waitLine<T>(
 }
 
 /** Ends a child process and waits for it. */
-async function end(child: ChildProcess): Promise<void> {
+export async function end(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null) return;
   const ended = new Promise<void>((done) => child.once("exit", () => done()));
   child.stdin?.end();
@@ -500,10 +503,11 @@ async function window(client: OpenLoopClient, seconds: number): Promise<LoadSeco
   return series.slice(from);
 }
 
-const figuresOf = (w: readonly LoadSecond[]) => loadFigures(w, w[0]?.t ?? 0, w.at(-1)?.t ?? 0);
+export const figuresOf = (w: readonly LoadSecond[]) =>
+  loadFigures(w, w[0]?.t ?? 0, w.at(-1)?.t ?? 0);
 
 /** Waits for a quiet window as card GV2's harness does, unless loaded runs are allowed. */
-async function before(
+export async function before(
   client: OpenLoopClient,
   quiet: Quiet,
   allowLoaded: boolean,
@@ -522,7 +526,7 @@ async function before(
   }
 }
 
-function machine() {
+export function machine() {
   const cores = cpus();
   return {
     cpu: cores[0]?.model.trim() ?? "unknown",
@@ -533,7 +537,7 @@ function machine() {
   };
 }
 
-function headCommit(): string {
+export function headCommit(): string {
   try {
     return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
   } catch {
