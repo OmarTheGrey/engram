@@ -6148,15 +6148,17 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-26, GV24, change.** The MANIFEST rows card GV24 added or regenerated (h1-leakage.json) now name ca2ecad18, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9078]
 
-**2026-12-26, GV32b, change.** The MANIFEST rows card GV32b added or regenerated (h1-leakage.json) now name 47e02c75f, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9079]
+**2026-12-26, GV30, change.** The MANIFEST rows card GV30 added or regenerated (h1-crosswalk.json) now name bd31b0e40, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9079]
 
-**2026-12-26, GV34, change.** The MANIFEST rows card GV34 added or regenerated (h1-leakage.json, gv-ablations.json, gv-rls-baseline.json) now name 5f6173bc0, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9080]
+**2026-12-26, GV32b, change.** The MANIFEST rows card GV32b added or regenerated (h1-leakage.json) now name 47e02c75f, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9080]
 
-**2026-12-26, GV46, change.** The MANIFEST rows card GV46 added or regenerated (gv-rls-baseline.json) now name 35967b937, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9081]
+**2026-12-26, GV34, change.** The MANIFEST rows card GV34 added or regenerated (h1-leakage.json, gv-ablations.json, gv-rls-baseline.json) now name 5f6173bc0, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9081]
 
-**2026-12-26, GV55, change.** The MANIFEST rows card GV55 added or regenerated (h1-crosswalk.json) now name 3144ffbec, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9082]
+**2026-12-26, GV46, change.** The MANIFEST rows card GV46 added or regenerated (gv-rls-baseline.json) now name 35967b937, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9082]
 
-**2026-12-26, PC17, change.** The MANIFEST rows card PC17 added or regenerated (gv-ablations.json) now name 3ee8126ab, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The card's status line and its row in the roadmap say merged. The MANIFEST ancestry test holds.[^9083][^9084]
+**2026-12-26, GV55, change.** The MANIFEST rows card GV55 added or regenerated (h1-crosswalk.json) now name 3144ffbec, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9083]
+
+**2026-12-26, PC17, change.** The MANIFEST rows card PC17 added or regenerated (gv-ablations.json) now name 3ee8126ab, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named commits that are not ancestors of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The card's status line and its row in the roadmap say merged. The MANIFEST ancestry test holds.[^9084][^9085]
 
 [^1]: `packages/pi-package/profiles/knowledge.yaml`
 [^2]: `fixtures/profiles/knowledge-writes.json`
@@ -15241,4 +15243,5 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^9081]: `research/results/MANIFEST.md`
 [^9082]: `research/results/MANIFEST.md`
 [^9083]: `research/results/MANIFEST.md`
-[^9084]: `docs/tasks/PC17.md`
+[^9084]: `research/results/MANIFEST.md`
+[^9085]: `docs/tasks/PC17.md`

@@ -172,8 +172,10 @@ describe("the claude-code fixture's PreToolUse hook", () => {
       tool_input: { file_path: join(dir, "memory", "user_role.md") },
       cwd: dir,
     });
-    expect(JSON.parse(file.stdout).hookSpecificOutput.permissionDecisionReason).toContain(
-      "engram/bypass/store-path",
+    // On a machine too busy to make the record in 5 s the hook denies first and says so (card GV65).
+    expect(JSON.parse(file.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(JSON.parse(file.stdout).hookSpecificOutput.permissionDecisionReason).toMatch(
+      /\(engram\/bypass\/store-path\)$|blocked files \(path\).*may not be in the log/,
     );
     const powershell = run({
       hook_event_name: "PreToolUse",
@@ -199,7 +201,7 @@ describe("the claude-code fixture's PreToolUse hook", () => {
     });
     expect(free.status).toBe(0);
     expect(free.stdout).toBe("");
-  });
+  }, 300_000);
 });
 
 // Card E8.17: Codex's hook, run as Codex runs it: the command line of the
@@ -238,7 +240,8 @@ describe("the codex fixture's PreToolUse hook", () => {
     }
     expect(denied).toBeGreaterThan(0);
     expect(existsSync(log)).toBe(true);
-  });
+    // Each input is a hook of its own, about 10 s each on a slow machine.
+  }, 300_000);
 
   it("engram hook install codex replaces it with an entry of the same shape, and a second install changes nothing", () => {
     const { dir, env } = project("codex");

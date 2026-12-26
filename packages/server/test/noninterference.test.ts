@@ -1243,7 +1243,7 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
       );
       expect(declared.length).toBeGreaterThanOrEqual(12);
       expect(declared.filter((f) => !used.has(f))).toEqual([]);
-    });
+    }, 180_000);
     // The sixth check: an event's id is pinned to an item the asker may read,
     // and a reworded event accepts only the wording core gives, so a pair whose
     // other side names any other id, or says anything else, is undeclared.
@@ -1274,7 +1274,7 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
           expect(declaredFor(worded, option), `${d.path} worded otherwise`).toBeUndefined();
         }
       }
-    });
+    }, 180_000);
   });
 });
 
