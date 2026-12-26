@@ -123,6 +123,7 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-25 | GV10 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-25-gv10-measurement-erasure-residue-shred.md |
 | 2026-12-25 | GV10 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-25-gv10-measurement-erasure-residue.md |
 | 2026-12-25 | GV10 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-25-gv10-measurement-leakage.md |
+| 2026-12-25 | GV46 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-25-gv46-measurement-rls-baseline.md |
 | 2026-12-25 | GV53 | none | research/results/h1-redteam.json | research/configs/redteam.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | GV53 | none | research/results/h2-longmemeval-ttl.json | research/configs/h2-longmemeval-ttl.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | GV53 | none | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
