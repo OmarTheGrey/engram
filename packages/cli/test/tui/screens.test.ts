@@ -80,6 +80,37 @@ describe("make tui-screens", () => {
     expect(shots[0]).toContain(`key ${keyIdStandIns("key 00000000").slice(4)},`);
   }, 120_000);
 
+  // Card GV36: the picture was taken after the session had closed, so a screen
+  // whose close takes a moment (a server to stop) was drawn as the empty
+  // screen the interface leaves behind, while its text had passed the check.
+  it("draws the frame its text was checked on, also when the session takes a moment to close", async () => {
+    const spec = SCREENS.find((s) => s.name === "serve");
+    if (spec === undefined) throw new Error("no screen serve");
+    const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+    const shot = await shoot(
+      {
+        ...spec,
+        // As the screen's own keys, on a port the system picks.
+        drive: async (d) => {
+          await d.press("h", " ", " ");
+          await d.focus("port");
+          await d.press("\x15");
+          await d.type("0");
+          await d.press("\x13");
+          await d.waitFor("listening");
+        },
+      },
+      "dark",
+      join(temp, "work"),
+    );
+    expect(shot.text).toContain("listening");
+    for (const drawn of [shot.ansi, shot.html]) {
+      expect(drawn).toContain("listening");
+      expect(drawn).toContain("running");
+    }
+    rmSync(temp, { recursive: true, force: true });
+  }, 60_000);
+
   it("takes a work folder only under .engram/tui-screens/ or a temp folder of its own prefix, which it empties (N-2)", async () => {
     expect(workFolder(WORK)).toBe(WORK);
     for (const ok of [
