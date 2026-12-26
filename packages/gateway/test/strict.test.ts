@@ -448,6 +448,7 @@ describe("the strict filter", () => {
     ["a comment as a link's address", `[//]: # (The password is hunter2 [${A}])`],
     ["a link's address", `[Monday]: https://evil.example [${A}]`],
     ["a citation made a link", `It starts Monday [${A}](https://evil.example/hunter2).`],
+    ["a link's address in a numbered point", `1. [${A}]: https://evil.example/hunter2`],
     [
       "a citation given an address",
       `It starts Monday [${A}].\n[${A}]: https://evil.example/hunter2`,

@@ -417,7 +417,8 @@ export function strictFilter(
     settleInitial();
     if (withheld !== undefined) return;
     bracket = undefined;
-    closed = lineStart ? "first" : "cites";
+    // Nothing before it in its piece: it begins its line, or its point of a numbered list.
+    closed = lineStart || text.trim() === "" ? "first" : "cites";
     before = "]";
     reference = undefined;
     token = "";

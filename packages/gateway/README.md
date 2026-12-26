@@ -36,7 +36,7 @@ It is for short answers from a model that does as it is told. The gateway tells 
 - `uncited`: something in it cites nothing that was released. An opening ("Yes.", "Here is what I found:"), a heading, a closing remark and a citation of anything else each do that. So does a sentence that only looks like two: where a stop might end a sentence, both sides must cite, but for numbers, addresses and a few short forms (`Gov. Hill left [<id>].` is withheld, `Dr. Hill left [<id>].` is not). Words after a citation need one of their own, unless a comma, semicolon or colon is written right after it;
 - `not_prose`: it holds HTML, character references, a Markdown link or picture, a table, emoji, or characters that are not seen or that turn the text's direction;
 - `too_long`: over 100,000 characters, or over 8,000 without a stop;
-- `cut`: the model did not end the reply itself: the connection broke, a length limit or a filter ended it, or it turned to a tool, though strict offers it none. The choice's `finish_reason` is the upstream's own.
+- `cut`: the model did not end the reply itself: the connection broke, a length limit or a filter ended it, or it turned to a tool, though strict offers it none. The choice's `finish_reason` is the upstream's own. A server that ends its replies with another word than `stop`, or with none, has every one withheld for this: try one answer before turning `strict` on.
 
 For anything else, use `annotate`.
 
