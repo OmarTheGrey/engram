@@ -22,7 +22,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h2-label-audit-longmemeval.json | research/configs/label-audit-longmemeval.json | research/scripts/label_audit_draw.py | 6881e46 | 509268baf31ca7c2d8088f42b9c10ea5bac285a3fd3e6e720cba894390a3722e | none |
 | research/results/h2-cost-table.json | research/configs/cost-table.json | research/scripts/cost_table.py | c2f7978d | dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba | none |
 | research/results/h2-frontier-axes.json | research/configs/frontier-axes.json | research/scripts/frontier_axes.py | 03d5a76 | 5f208b78489b78a2364edf8b2dc1a5d16a4baa8a3a4be5033b5d313debc4180f | none |
-| research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | 8a251b89b | 6b79554c45f0a3faca68b7d81f3da0704507eb9a736307df391ed2b039276ac4 | none |
+| research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | 4c3847af1 | 6b79554c45f0a3faca68b7d81f3da0704507eb9a736307df391ed2b039276ac4 | none |
 | research/results/h1-injection-screen.json | research/configs/injection-screen.json | research/scripts/injection_screen.py | 0ed347b4 | 3e35dd39db1ae69b49047678164434c8cf22b0f13c153ffca8e31da5a269b0a4 | none |
 | research/results/h1-secret-guard.json | research/configs/secret-guard.json | research/scripts/secret_guard.py | f9d6fd6e | 3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05 | none |
 | research/results/h2-perf-budget.json | research/configs/perf-budget.json | research/scripts/perf_budget.py | 0cab0dad | 0ebdd59c0d61bb2126725ba713b9c9c8c929785bef78e3da4b214828f5dbc254 | none |
@@ -39,10 +39,10 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h5-procedure-scan.json | research/configs/procedure-scan.json | research/scripts/procedure_scan.py | b297e5b6 | 0ac5428238ea46f52fbd3d152f649f370935ebef2bee4a7ba95fb03e296cc39f | none |
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
-| research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | 09eab29c3 | d9a86e75af8058f98daf0260bcfce2ac2a2ea50ae70fe6f1886dffdd00106e5e | none |
+| research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | 4c3847af1 | d9a86e75af8058f98daf0260bcfce2ac2a2ea50ae70fe6f1886dffdd00106e5e | none |
 | research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | 4ff03db2c | 9599c5d3f50db44495dd487b426940eebd5f52b7684e091f282f674d18414b89 | none |
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
-| research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 09eab29c3 | 042de1eb7e7eb97a1ab28d9f037d58da072f3c82f8f098e0403b57ee7e1ca302 | none |
+| research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 4c3847af1 | 042de1eb7e7eb97a1ab28d9f037d58da072f3c82f8f098e0403b57ee7e1ca302 | none |
 | research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 012637a4 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |
 | research/results/h1-team-memory-bench.json | research/configs/team-memory-bench.json | research/scripts/team_memory_bench.py | 956877a8b | 32d24412728a6cc37d2898f0b9a3313038d448bdcd1339bbbc8fd373105c82ee | none |
 | research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 6d878b742 | 31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b | none |
