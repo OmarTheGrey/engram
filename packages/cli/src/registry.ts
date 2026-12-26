@@ -721,7 +721,7 @@ export const OPTIONS = {
       "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation (term:<word>, or for an item whose content may be sealed term#<n>, the word's place in the question, printed with the word beside it); with --server give it to engram serve",
     ),
     durability: DURABILITY(
-      "in process only: how the log commits; full survives a power loss, normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) an application crash only; with --server give it to engram serve",
+      "in process only: how the log commits; full survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on), normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) an application crash only; with --server give it to engram serve",
     ),
     "guard-batch": GUARD_BATCH(
       "in process only: on, <max_wait_ms> or <max_wait_ms>,<max_size>: guards decided on one read snapshot and committed together, each answered once its read event has committed; with --server give it to engram serve",
@@ -1849,7 +1849,7 @@ export const OPTIONS = {
       "index: memory_guard finds its candidates by the plane's text index, a stated word match over the actor's scopes, each item's matched words in its explanation; other tools are unchanged; with --server give it to engram serve",
     ),
     durability: DURABILITY(
-      "how the log this process opens commits: full survives a power loss, normal an application crash only; with --server give it to engram serve",
+      "how the log this process opens commits: full survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on), normal an application crash only; with --server give it to engram serve",
     ),
     "guard-batch": GUARD_BATCH(
       "on, <max_wait_ms> or <max_wait_ms>,<max_size>: memory_guard calls that arrive together are decided on one read snapshot and committed together; other tools are unchanged; with --server give it to engram serve",

@@ -80,7 +80,7 @@ export function checkDurability(value: unknown, flag = "--durability"): Durabili
   if (typeof value === "string" && (DURABILITY_MODES as readonly string[]).includes(value))
     return value as Durability;
   throw new RangeError(
-    `${flag} ${JSON.stringify(value)}: the modes are full (the default: a commit survives a power loss) and normal (a commit survives an application crash, not a power loss)`,
+    `${flag} ${JSON.stringify(value)}: the modes are full (the default: a commit survives a power loss, on Postgres only if the server syncs, with fsync and full_page_writes on) and normal (a commit survives an application crash, not a power loss)`,
   );
 }
 
