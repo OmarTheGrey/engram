@@ -1811,6 +1811,9 @@ export const OPTIONS = {
       advanced: true,
       card: "GV36",
     }),
+    "guard-admission": GUARD_ADMISSION(
+      "off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>, admission control of the guards, as engram serve's: one refused is 503 (the queue or the wait) or 429 (its asker's rate or share) with Retry-After, no memory released and the upstream not called",
+    ),
     durability: DURABILITY(
       "how the log commits: full (the default) survives a power loss; normal survives an application crash, not a power loss",
     ),
@@ -4704,6 +4707,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --deadline-ms <0..60000>    what each guard may take (default 50); one cut short releases",
       "                              less, never more, and x-engram-guard says so; on a busy log it is",
       "                              undecided: no memory, the chat goes on without it, strict refuses",
+      "  --guard-admission <limits>  as for serve (default 64/8,10/20,1000, or off): a guard refused is",
+      "                              503 or 429 with Retry-After, and the model is not called",
       "  --k <1..100>                the most items released (default 10)",
       "  --upstream-timeout-ms <n>   how long the upstream may stay silent (default 300000); a whole",
       "                              reply may take half an hour",

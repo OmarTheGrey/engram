@@ -7,6 +7,7 @@
 import type { AddressInfo } from "node:net";
 import type { Actor } from "@engram/core";
 import {
+  type Admission,
   appAuth,
   baseUrl,
   bindRefusal,
@@ -44,6 +45,8 @@ export interface GatewayListenOptions {
   k?: number;
   now: () => string;
   decisions?: DecisionExport;
+  /** Card GV22: admission control of the guards; none when absent. */
+  admission?: Admission;
   onError?: (error: unknown) => void;
   /** ENGRAM_OFFLINE: with `1`, an upstream beyond loopback is refused. */
   offline?: boolean;
@@ -127,6 +130,7 @@ export function listenGateway(
           ...(options.deadline_ms === undefined ? {} : { deadline_ms: options.deadline_ms }),
           ...(options.k === undefined ? {} : { k: options.k }),
           ...(options.decisions === undefined ? {} : { decisions: options.decisions }),
+          ...(options.admission === undefined ? {} : { admission: options.admission }),
           // An error's text may quote what was sent: the key is taken out before anyone prints it.
           ...(onError === undefined
             ? {}

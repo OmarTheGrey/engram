@@ -26,12 +26,14 @@ import {
   openSinks,
   openWorkspace,
   startExport,
+  unnamedProxyNotice,
+  watchMemberships,
 } from "@engram/server";
-import { durabilityFlagOf, parse } from "./commands.ts";
+import { durabilityFlagOf, guardAdmissionOf, parse } from "./commands.ts";
 import type { CheckResult } from "./doctor.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
-import { serveAuth } from "./serve.ts";
+import { admissionWords, everyMinute, refusalReport, serveAuth } from "./serve.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
 
 /** A whole number flag within its bounds, or undefined when not given. */
@@ -95,6 +97,8 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
     );
   const exporting = exportConfig(values, io.env, io.cwd);
   const durability = durabilityFlagOf(values.durability, undefined);
+  // Card GV22: admission control of the guards, on with its defaults unless off.
+  const admission = guardAdmissionOf(values["guard-admission"]);
   const workspace = openWorkspace({
     store: values.store,
     root: values.root,
@@ -121,10 +125,23 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
     // A question put to a model is a sentence: it finds memory by its words
     // (card GV5), and only that fetch is one the deadline bounds (card GV7).
     retrieval: "index",
+    // Card GV32b: the open records a policy change, and every guard's event names the policy's sha256.
+    governance: { actor: () => asker?.id, now: () => io.now() },
     ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
     ...(durability === undefined ? {} : { durability }),
     ...(audienceKeys === undefined ? {} : { audienceKeys }),
   });
+  // Card GV32b: the memberships the credential files configure, recorded, as engram serve records them.
+  const watch =
+    auth.insecureLoopback === true
+      ? undefined
+      : watchMemberships(workspace, auth.credentials, {
+          now: () => io.now(),
+          onError: (e) =>
+            io.err(
+              `engram gateway: a membership reread failed: ${e instanceof Error ? e.message : String(e)}\n`,
+            ),
+        });
   let decisions: DecisionExport | undefined;
   const failed = (e: unknown) =>
     io.err(
@@ -148,10 +165,21 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
     decisions = exportsAnything(exporting)
       ? startExport(workspace.deps.db, openSinks(exporting, failed), failed)
       : undefined;
+    const changed = workspace.governance?.policy()?.event;
+    if (changed !== null && changed !== undefined)
+      io.out(
+        `engram gateway: recorded a policy change at seq ${changed.seq} (engram policy history)\n`,
+      );
+    const members = (await watch?.start())?.events.length ?? 0;
+    if (members > 0)
+      io.out(
+        `engram gateway: recorded ${members} membership ${members === 1 ? "change" : "changes"} (engram policy history)\n`,
+      );
     const gateway = await listenGateway(workspace, {
       ...options,
       now: io.now,
       ...(decisions === undefined ? {} : { decisions }),
+      ...(admission === undefined ? {} : { admission }),
       onError: (e) =>
         io.err(`engram gateway: internal error: ${e instanceof Error ? e.message : String(e)}\n`),
     });
@@ -159,24 +187,37 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
       ? `store ${workspace.store.name} at ${workspace.store.root}`
       : "no store";
     io.out(
-      `engram gateway: listening on ${gateway.url} in ${mode} mode; an OpenAI client's base URL is ${gateway.url}/v1 (upstream ${gateway.upstream}, ${key === undefined ? "no key" : `its key from ${UPSTREAM_KEY_ENV}`}; log ${workspace.target.label}, ${workspace.policyLabel}, ${store}; guards within ${deadline_ms} ms; ${asker === undefined ? `authenticated, resource ${gateway.resource}` : `insecure loopback: every request asks as ${asker.id}`})\n`,
+      `engram gateway: listening on ${gateway.url} in ${mode} mode; an OpenAI client's base URL is ${gateway.url}/v1 (upstream ${gateway.upstream}, ${key === undefined ? "no key" : `its key from ${UPSTREAM_KEY_ENV}`}; log ${workspace.target.label}, ${workspace.policyLabel}, ${store}; guards within ${deadline_ms} ms${admissionWords(admission)}; ${asker === undefined ? `authenticated, resource ${gateway.resource}` : `insecure loopback: every request asks as ${asker.id}`})\n`,
     );
     if (decisions)
       io.out(
         `engram gateway: exporting decisions to ${decisions.sinks.map((s) => s.label).join(", ")}\n`,
       );
+    // Card GV22: a refusal is in no log, so it is counted here, as engram serve counts it.
+    const limits = auth.insecureLoopback === true ? undefined : auth.credentials.limits;
+    const stopReport = everyMinute(refusalReport("engram gateway", io.err, admission, limits));
+    const notice = unnamedProxyNotice({
+      host: values.host ?? "127.0.0.1",
+      keys: values.keys !== undefined,
+      resource: values.resource,
+      trustedProxy: values["trusted-proxy"],
+    });
+    if (notice !== undefined) io.err(`engram gateway: ${notice}\n`);
     await new Promise<void>((done) => {
       if (io.stop === undefined) return;
       if (io.stop.aborted) done();
       else io.stop.addEventListener("abort", () => done(), { once: true });
     });
     await gateway.close();
+    stopReport();
+    await watch?.stop();
     await workspace.adoption?.stop();
     await endExport();
     io.out("engram gateway: stopped\n");
     return 0;
   } finally {
     try {
+      await watch?.stop();
       await endExport();
     } finally {
       workspace.close();

@@ -28,6 +28,7 @@
 // what the item says.
 import type { Actor } from "@engram/core";
 import {
+  type Admission,
   type AppAuth,
   createApp,
   credentialGuard,
@@ -89,6 +90,8 @@ export interface GatewayOptions {
   /** The most items a guard releases; the guard's own default when absent. */
   k?: number;
   decisions?: DecisionExport;
+  /** Card GV22: the server's admission control, over this gateway's guards; none when absent. */
+  admission?: Admission;
   onError?: (error: unknown) => void;
 }
 
@@ -151,6 +154,7 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
     auth,
     ui: null,
     ...(options.decisions === undefined ? {} : { decisions: options.decisions }),
+    ...(options.admission === undefined ? {} : { admission: options.admission }),
     ...(onError === undefined ? {} : { onError }),
   });
   const base = `http://127.0.0.1:${options.port}`;

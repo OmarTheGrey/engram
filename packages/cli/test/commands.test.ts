@@ -697,6 +697,8 @@ gateway options (card GV36): POST /v1/chat/completions, so a team changes one ba
   --deadline-ms <0..60000>    what each guard may take (default 50); one cut short releases
                               less, never more, and x-engram-guard says so; on a busy log it is
                               undecided: no memory, the chat goes on without it, strict refuses
+  --guard-admission <limits>  as for serve (default 64/8,10/20,1000, or off): a guard refused is
+                              503 or 429 with Retry-After, and the model is not called
   --k <1..100>                the most items released (default 10)
   --upstream-timeout-ms <n>   how long the upstream may stay silent (default 300000); a whole
                               reply may take half an hour

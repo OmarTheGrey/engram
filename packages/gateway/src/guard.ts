@@ -5,7 +5,7 @@
 // admission control (card GV22), so the gateway repeats none of it and calls
 // nothing else of the plane. This module only reads the answer, and fails
 // closed: an answer that is not a guard's releases nothing.
-import type { Actor } from "@engram/core";
+import { type Actor, GUARD_OVERLOADED_ID, GUARD_RATE_ID } from "@engram/core";
 import type { contract } from "@engram/server";
 import { recallDetails, tagRecall } from "@engram/tag";
 import { GatewayError } from "./errors.ts";
@@ -52,10 +52,6 @@ export const NOTHING: Release = {
   memory: undefined,
   evidence: [],
 };
-
-/** Card GV22's rules, by which the server's admission control refuses a guard whole. */
-const OVERLOADED = "engram/guard/overloaded";
-const RATE = "engram/guard/rate";
 
 /** What a guard asks, beside who asks. */
 export interface GuardAsk {
@@ -124,10 +120,11 @@ export async function askGuard(
   if (!Array.isArray(g.items) || !Array.isArray(g.explanations))
     throw unavailable("gave no answer it could read");
   const rule: string = g.policy_id;
-  if (rule === OVERLOADED || rule === RATE)
+  // Card GV22: the server's admission control refused the guard whole.
+  if (rule === GUARD_OVERLOADED_ID || rule === GUARD_RATE_ID)
     throw new GatewayError(
-      rule === RATE ? 429 : 503,
-      rule === RATE ? "guard_rate_limited" : "guard_overloaded",
+      rule === GUARD_RATE_ID ? 429 : 503,
+      rule === GUARD_RATE_ID ? "guard_rate_limited" : "guard_overloaded",
       `the guard was refused before it decided (${rule}), so no memory was released and the model was not called; try again after the time in Retry-After`,
       { headers: { "retry-after": response.headers.get("retry-after") ?? "1" } },
     );
