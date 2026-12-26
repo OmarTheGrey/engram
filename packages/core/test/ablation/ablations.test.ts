@@ -26,7 +26,7 @@ import { allEvents, appendEvent } from "../../src/events.ts";
 import type { GuardQuery, GuardResult } from "../../src/plane/guard.ts";
 import type { Actor, PlaneDeps } from "../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../src/schema.ts";
-import { type Backend, forEachBackend } from "../db/backends.ts";
+import { type Backend, forEachBackend, logEmptier } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 import { item, testPolicy } from "../unit/plane/helpers.ts";
 import { ARMS, type ArmId, armOf, armVariant, type OpenArm, openArm } from "./arms.ts";
@@ -236,6 +236,13 @@ forEachBackend((backend) => {
         k: fc.integer({ min: 1, max: 6 }),
       });
       const seen = { hidden: 0, open: 0 };
+      // One log, emptied before each case, saves a schema's migration a case,
+      // which Postgres pays a round trip per statement for. No Plane is built
+      // on this handle, only on the wrapper open() makes for each arm of each
+      // case, so no per-handle state outlives a case (logEmptier's condition).
+      const log = backend.open();
+      migrate(log);
+      const empty = logEmptier(log);
       await fc.assert(
         fc.asyncProperty(arb, async (c) => {
           const items = c.seeds.map((s, n) => {
@@ -254,8 +261,10 @@ forEachBackend((backend) => {
             });
           });
           const question = c.question.join(" ");
-          const moved = open(backend, "filter-after-rank", items);
-          const real = open(backend, "full-deadline", items, { log: moved.raw });
+          empty();
+          plant(log, items);
+          const moved = open(backend, "filter-after-rank", items, { log });
+          const real = open(backend, "full-deadline", items, { log });
           const a = (await moved.guard(READER, ask(question, c.k))) as AfterRankResult;
           const all = await real.guard(READER, ask(question, 100));
           const top = a.order.slice(0, c.k);
@@ -270,7 +279,6 @@ forEachBackend((backend) => {
             seen.open++;
             expect(answer(a)).toEqual(answer(await real.guard(READER, ask(question, c.k))));
           }
-          moved.raw.close();
         }),
         { numRuns: backend.runs(50), seed: seedFor("pc17 filter-after-rank against the guard") },
       );
