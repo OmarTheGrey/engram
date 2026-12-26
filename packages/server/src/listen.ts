@@ -5,7 +5,7 @@
 // no server starts with neither. The waiver serves loopback only. A host
 // that is not loopback is accepted only with credentials and an https
 // resource URL: Engram serves plain HTTP and expects a TLS proxy in front.
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, isIP } from "node:net";
 import { serve } from "@hono/node-server";
 import { type AppAuth, type AppOptions, createApp, DEFAULT_PORT } from "./app.ts";
 import type { Credentials } from "./auth.ts";
@@ -48,11 +48,21 @@ export function bindRefusal(bind: {
   insecureLoopback: boolean;
   credentials: boolean;
   resource?: string | undefined;
+  /** Card GV22: `--trusted-proxy`, which needs API keys and an IP address. */
+  trustedProxy?: string | undefined;
+  /** Whether the server takes API keys; read only beside `trustedProxy`. */
+  keys?: boolean;
 }): string | undefined {
   if (bind.insecureLoopback && bind.credentials)
     return "--insecure-loopback and a credential flag (--keys, --issuer) exclude each other";
   if (!bind.insecureLoopback && !bind.credentials)
     return "the server needs authentication: give --keys <file> or --issuer with --jwks and --subjects, or --insecure-loopback to serve loopback with self-asserted actors (ADR 0042)";
+  if (bind.trustedProxy !== undefined) {
+    if (bind.keys !== true)
+      return "--trusted-proxy tells apart the clients whose wrong API keys are counted, so it needs --keys (card GV22)";
+    if (isIP(bind.trustedProxy) === 0)
+      return `--trusted-proxy ${bind.trustedProxy} is not an IP address: give the one the TLS proxy in front connects from, such as 127.0.0.1 or 10.0.0.5`;
+  }
   if (bind.resource !== undefined) {
     let url: URL;
     try {
@@ -76,6 +86,25 @@ export function bindRefusal(bind: {
   if (bind.resource === undefined || !bind.resource.toLowerCase().startsWith("https://"))
     return `--host ${bind.host} is not a loopback address; beyond loopback the server needs an https --resource, the public URL of the TLS proxy in front of it (ADR 0042)`;
   return undefined;
+}
+
+/**
+ * Card GV22: what a server that takes API keys behind a TLS proxy nobody
+ * named should be told, or undefined. Its clients all share the proxy's
+ * address, so none is told apart (admission.ts clientOf), whatever the host:
+ * wrong keys for a known key id make that id's holder wait, and a flood of
+ * any wrong keys fills the line every first use of a key waits in.
+ */
+export function unnamedProxyNotice(bind: {
+  host: string;
+  keys: boolean;
+  resource?: string | undefined;
+  trustedProxy?: string | undefined;
+}): string | undefined {
+  if (!bind.keys || bind.trustedProxy !== undefined) return undefined;
+  const beyond = !isLoopbackHost(bind.host);
+  if (!beyond && !(bind.resource ?? "").toLowerCase().startsWith("https://")) return undefined;
+  return `no --trusted-proxy: every client has the TLS proxy's address, so anyone's wrong API keys for a known key id make its holder's first use of the key wait, and a flood of any wrong keys makes every first use wait; name the address the proxy connects from (docs/serving.md)`;
 }
 
 /** The base URL a host and port are reached at. */
@@ -129,8 +158,10 @@ export function listen(workspace: Workspace, options: ListenOptions): Promise<Li
     let app: ReturnType<typeof createApp> | undefined;
     const server = serve(
       {
-        fetch: (request: Request) =>
-          app ? app.fetch(request) : new Response("starting", { status: 503 }),
+        // The Node request rides along as env (card GV22: the client's
+        // address, for the wrong-key limit per address).
+        fetch: (request: Request, env: unknown) =>
+          app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
         hostname: host,
         port: requested,
       },

@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces redteam rls-baseline team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load redteam rls-baseline team-memory-bench team-memory-audit
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -22,8 +22,9 @@ test-invariants: ## the eleven invariants against the real Plane, with counterex
 	ENGRAM_INVARIANTS=1 $(PNPM) --filter server exec vitest run test/noninterference.test.ts test/timing-parity-route.test.ts
 	ENGRAM_INVARIANTS=1 $(PNPM) --filter cli exec vitest run test/mcp-noninterference.test.ts
 
-test-scale: ## card RV1: H1's GateMem results at full size (26,616 rows, about 540 million characters) written and read back a line at a time; slow, writes about half a gigabyte to the temp folder
+test-scale: ## card RV1: H1's GateMem results at full size (26,616 rows, about 540 million characters) written and read back a line at a time; card GV22: a log of one million events (ENGRAM_LOG_EVENTS=<n> for a smoke size), appended in constant time, a rollup and a seal, verify within a stated time, open from the snapshot against a full replay, disk stated; slow, writes gigabytes to the temp folder
 	ENGRAM_SCALE=1 $(PNPM) --filter runner exec vitest run test/scale.test.ts
+	ENGRAM_SCALE=1 $(PNPM) --filter core exec vitest run test/scale/log-1m.test.ts
 
 test-one: ## one test file with its seed printed: make test-one T=<path>
 	@[ -n "$(T)" ] || { echo "usage: make test-one T=<path>"; exit 2; }
@@ -277,6 +278,9 @@ DEADLINE_SMOKE := --backends sqlite --sizes 1000 --probe-calls 40 --warmup-calls
 
 guard-surfaces: ## card GV23: one fixed question guarded through each surface (in process, engram serve on loopback with and without an API key, engram mcp over stdio), cold and warm, in fresh processes over a fixture log, under card GV2's quiet-machine protocol (packages/core/bench/guard-surfaces.ts); research/scripts/guard_surfaces.py writes research/results/gv-guard-surfaces.json and its samples only from a run quiet throughout, else its table to .engram/guard-surfaces marked not a result; ALLOW_LOADED=1 runs without waiting for quiet and is never a result
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/guard_surfaces.py --config research/configs/guard-surfaces.json --measure $(if $(ALLOW_LOADED),--allow-loaded)
+
+guard-load: ## card GV22: the guard served by engram serve's app on loopback with admission control on, driven open-loop by card GV2's generator at rates past the level (packages/core/bench/guard-load.ts), each answer replayed unloaded; research/scripts/guard_load.py writes research/results/gv-guard-load.json and its samples only from a full, quiet run without ALLOW_LOADED whose admission check holds, else its table to .engram/guard-load marked not a result; exits 1 when it does not hold; SMOKE=1 runs the config's smoke block (seconds), never a result; the full run is hours
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/guard_load.py --config research/configs/guard-load.json --measure $(if $(SMOKE),--smoke) $(if $(ALLOW_LOADED),--allow-loaded)
 
 # Runner configs whose cassettes are fixtures, recorded from their scripted model by `make fixtures`.
 RUNNER_FIXTURES := rn1-gatemem-probe

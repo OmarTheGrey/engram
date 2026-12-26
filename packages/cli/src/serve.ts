@@ -8,6 +8,7 @@
 // decisions its calls append, off unless named.
 import { resolve } from "node:path";
 import {
+  type Admission,
   adoptionFailureReporter,
   bindRefusal,
   DEFAULT_PORT,
@@ -15,14 +16,22 @@ import {
   exportConfig,
   exportsAnything,
   hasCredentialFlags,
+  type KeyLimits,
   listen,
   openCredentials,
   openSinks,
   openWorkspace,
   type ServeAuth,
   startExport,
+  unnamedProxyNotice,
 } from "@engram/server";
-import { durabilityFlagOf, guardBatchOf, parse, retrievalOf } from "./commands.ts";
+import {
+  durabilityFlagOf,
+  guardAdmissionOf,
+  guardBatchOf,
+  parse,
+  retrievalOf,
+} from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
@@ -35,6 +44,7 @@ export interface AuthFlags {
   subjects?: string | undefined;
   audience?: string | undefined;
   resource?: string | undefined;
+  "trusted-proxy"?: string | undefined;
 }
 
 /** The credential flags as the server reads them. */
@@ -44,6 +54,7 @@ export const credentialFlags = (values: AuthFlags) => ({
   ...(values.jwks === undefined ? {} : { jwks: values.jwks }),
   ...(values.subjects === undefined ? {} : { subjects: values.subjects }),
   ...(values.audience === undefined ? {} : { audience: values.audience }),
+  ...(values["trusted-proxy"] === undefined ? {} : { trustedProxy: values["trusted-proxy"] }),
 });
 
 /**
@@ -57,6 +68,8 @@ export function serveAuth(values: AuthFlags, host: string, io: Pick<Io, "cwd">):
     insecureLoopback: values["insecure-loopback"] === true,
     credentials: hasCredentialFlags(flags),
     resource: values.resource,
+    trustedProxy: flags.trustedProxy,
+    keys: flags.keys !== undefined,
   });
   if (refusal !== undefined) throw new UsageError(refusal);
   if (values["insecure-loopback"] === true) {
@@ -71,6 +84,58 @@ export function serveAuth(values: AuthFlags, host: string, io: Pick<Io, "cwd">):
   return values.resource === undefined
     ? { credentials }
     : { credentials, resource: values.resource };
+}
+
+/** How often a server says how many guards and keys it refused, when the count moved. */
+const REFUSALS_EVERY_MS = 60_000;
+
+/**
+ * Card GV22's review: says on stderr how many guards admission control and
+ * how many keys the wrong-key limits refused since the start, when either
+ * moved since it last said so. Nothing in the log or the decision export holds
+ * a refusal, and a server under --noninterference answers no statistics, so
+ * this is where its operator sees them. Counts only, never whose.
+ */
+export function refusalReport(
+  label: string,
+  err: (line: string) => void,
+  admission: Admission | undefined,
+  limits: KeyLimits | undefined,
+): () => void {
+  let last = "";
+  return () => {
+    const c = admission?.counts();
+    const guards = c === undefined ? 0 : c.overloaded + c.rate;
+    const keys = limits?.refused ?? 0;
+    const said = [
+      ...(guards === 0 || c === undefined
+        ? []
+        : [
+            `${c.overloaded} ${c.overloaded === 1 ? "guard" : "guards"} as an overload, ${c.rate} past an actor's rate or share`,
+          ]),
+      ...(keys === 0 ? [] : [`${keys} API ${keys === 1 ? "key" : "keys"} past a wrong-key limit`]),
+    ].join(", ");
+    if (said === last) return;
+    last = said;
+    err(`${label}: refused since it started: ${said}\n`);
+  };
+}
+
+/** Runs a refusal report every minute until the returned stop, which runs it once more. */
+export function everyMinute(report: () => void): () => void {
+  const timer = setInterval(report, REFUSALS_EVERY_MS);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+    report();
+  };
+}
+
+/** Card GV22: the start line's words for the guard's admission control. */
+export function admissionWords(admission: Admission | undefined): string {
+  if (admission === undefined) return ", guard admission off";
+  const { queue, share, rate, wait_ms } = admission.limits;
+  return `, guard admission ${queue} held (${share} an actor)${rate === null ? "" : `, ${rate.per_second}/s per actor (burst ${rate.burst})`}${wait_ms === null ? "" : `, wait ${wait_ms} ms`}`;
 }
 
 export async function serveCommand(args: string[], io: Io): Promise<number> {
@@ -96,6 +161,8 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
   // Card GV6: the log's durability mode and the guards' batch, when asked.
   const durability = durabilityFlagOf(values.durability, undefined);
   const guardBatch = guardBatchOf(values["guard-batch"], undefined);
+  // Card GV22: admission control of POST /guard, on with its defaults unless off.
+  const admission = guardAdmissionOf(values["guard-admission"]);
   const workspace = openWorkspace({
     store: values.store,
     root: values.root,
@@ -163,6 +230,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       auth,
       // Card GV23: the actors shown the guard statistics on a server with credentials.
       ...(values["stats-reader"] === undefined ? {} : { statsReaders: values["stats-reader"] }),
+      ...(admission === undefined ? {} : { admission }),
       onError: (e) =>
         io.err(`engram serve: internal error: ${e instanceof Error ? e.message : String(e)}\n`),
     });
@@ -174,18 +242,28 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
         ? "insecure loopback: actors are self-asserted"
         : `authenticated, resource ${server.resource}`;
     io.out(
-      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
+      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${admissionWords(admission)}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
     );
     if (decisions)
       io.out(
         `engram serve: exporting decisions to ${decisions.sinks.map((s) => s.label).join(", ")}\n`,
       );
+    const limits = auth.insecureLoopback === true ? undefined : auth.credentials.limits;
+    const stopReport = everyMinute(refusalReport("engram serve", io.err, admission, limits));
+    const notice = unnamedProxyNotice({
+      host: values.host ?? "127.0.0.1",
+      keys: values.keys !== undefined,
+      resource: values.resource,
+      trustedProxy: values["trusted-proxy"],
+    });
+    if (notice !== undefined) io.err(`engram serve: ${notice}\n`);
     await new Promise<void>((done) => {
       if (io.stop === undefined) return;
       if (io.stop.aborted) done();
       else io.stop.addEventListener("abort", () => done(), { once: true });
     });
     await server.close();
+    stopReport();
     // A background adoption pass still running ends before the log closes.
     await workspace.adoption?.stop();
     await endExport();

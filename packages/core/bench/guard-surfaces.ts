@@ -233,6 +233,19 @@ async function end(child: ChildProcess): Promise<void> {
 const guardBody = (config: SurfacesConfig) =>
   JSON.stringify({ actor: DANA, question: config.question, k: config.k });
 
+/**
+ * Why a guard's answer is no timing of a guard, or null: another status than
+ * 200, or an answer that decided nothing (card GV22's review: a refusal by
+ * admission control is a 200 with no decision, and quicker than any guard).
+ */
+export function guardError(i: number, status: number, answer: unknown): string | null {
+  if (status !== 200) return `guard ${i}: status ${status}`;
+  const a = answer as { decision_id?: unknown; policy_id?: unknown } | null | undefined;
+  return typeof a?.decision_id === "string"
+    ? null
+    : `guard ${i}: nothing decided (${typeof a?.policy_id === "string" ? a.policy_id : "no answer read"})`;
+}
+
 /** Times `calls` guards over HTTP at `url`, and reads the statistics with `statsToken`. */
 async function httpCalls(
   url: string,
@@ -253,9 +266,10 @@ async function httpCalls(
       headers: headers(token),
       body: guardBody(config),
     });
-    await r.text();
+    const text = await r.text();
     calls_ms.push(now() - t0);
-    if (r.status !== 200) errors.push(`guard ${i}: status ${r.status}`);
+    const error = guardError(i, r.status, r.status === 200 ? JSON.parse(text) : undefined);
+    if (error !== null) errors.push(error);
   }
   const s = await fetch(`${url}/api/v1/guard/stats`, {
     method: "POST",
@@ -270,7 +284,10 @@ async function httpCalls(
 /** `engram serve` on a free loopback port, until it prints where it listens. */
 async function served(db: string, work: string, extra: string[], config: SurfacesConfig) {
   const t0 = now();
-  const child = spawn(process.execPath, [CLI, "serve", "--db", db, "--port", "0", ...extra], {
+  // One actor sends every guard as fast as it is answered, which admission
+  // control would pace (card GV22): off, so each time is a guard's.
+  const flags = ["--port", "0", "--guard-admission", "off", ...extra];
+  const child = spawn(process.execPath, [CLI, "serve", "--db", db, ...flags], {
     cwd: work,
     env: envOf(work),
     stdio: ["pipe", "pipe", "pipe"],
@@ -354,9 +371,13 @@ async function runMcp(db: string, work: string, config: SurfacesConfig): Promise
       const r = (await ask("tools/call", {
         name: "memory_guard",
         arguments: { question: config.question, k: config.k },
-      })) as { result?: { isError?: boolean }; error?: unknown };
+      })) as { result?: { isError?: boolean; structuredContent?: unknown }; error?: unknown };
       calls_ms.push(now() - c0);
       if (r.error !== undefined || r.result?.isError === true) errors.push(`guard ${i}: an error`);
+      else {
+        const error = guardError(i, 200, r.result?.structuredContent);
+        if (error !== null) errors.push(error);
+      }
     }
     const s = (await ask("tools/call", { name: "memory_guard_stats", arguments: {} })) as {
       result?: { structuredContent?: Record<string, unknown>; isError?: boolean };
@@ -454,9 +475,10 @@ async function child(values: { db: string; question: string; k: string; calls: s
   for (let i = 0; i < Number(values.calls); i++) {
     const t0 = now();
     const r = await post("/guard", body);
-    await r.text();
+    const text = await r.text();
     calls_ms.push(now() - t0);
-    if (r.status !== 200) errors.push(`guard ${i}: status ${r.status}`);
+    const error = guardError(i, r.status, r.status === 200 ? JSON.parse(text) : undefined);
+    if (error !== null) errors.push(error);
   }
   const s = await post("/guard/stats", "{}");
   const server = (await s.json()) as Record<string, unknown>;

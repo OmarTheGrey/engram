@@ -176,7 +176,7 @@ describe("the histograms", () => {
     expect(s.warm.stages.served.count).toBe(2);
     expect(s.warm.stages.served.p50_ms?.above_ms).toBeGreaterThanOrEqual(5);
     expect(s.warm.by_surface.in_process?.resolve.count).toBe(2);
-    expect(s.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 0 });
+    expect(s.released_nothing).toEqual({ deadline: 0, overload: 0, rate: 0, unavailable: 0 });
     expect(r.text).not.toMatch(/sum_ms|max_ms/);
   });
 
@@ -191,12 +191,14 @@ describe("the histograms", () => {
     expect(notes).toMatch(/reads its policy once/);
     expect(notes).toMatch(/GV4/);
     expect(notes).toMatch(/bucket/);
-    // What a reader can still infer is said, and the counts not measured yet.
+    // What a reader can still infer is said, and what each released-nothing count counts (card GV22).
     expect(notes).toMatch(/trust a stats reader as you would a reader of the export/);
-    expect(notes).toMatch(/not yet measured \(card GV22\)/);
+    expect(notes).toMatch(
+      /released_nothing\.rate those refused for their actor's rate or its share of the queue \(card GV22/,
+    );
     expect(notes).toMatch(/deadline-miss rate \(card GV7\)/);
     expect(notes).toMatch(/before the response leaves/);
-    expect(s.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 0 });
+    expect(s.released_nothing).toEqual({ deadline: 0, overload: 0, rate: 0, unavailable: 0 });
     expect(s.deadlines).toEqual({
       guards: 0,
       cut: 0,
@@ -223,7 +225,7 @@ describe("the histograms", () => {
     expect(r.status).toBe(500);
     expect(errors.length).toBe(1);
     const s = GuardStatsResponse.parse((await send("/guard/stats", {})).body);
-    expect(s.released_nothing).toEqual({ deadline: 0, overload: null, unavailable: 1 });
+    expect(s.released_nothing).toEqual({ deadline: 0, overload: 0, rate: 0, unavailable: 1 });
     expect(s.guards).toBe(0);
   });
 

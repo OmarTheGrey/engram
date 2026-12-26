@@ -1873,7 +1873,7 @@ export interface components {
             purpose?: string;
             /** @description Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands. */
             audience?: string[];
-            /** @description The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to 60000. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id engram/guard/deadline, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. Not covered: the final sync of the read event's commit and a store's own fetch. */
+            /** @description The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to 60000. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id engram/guard/deadline, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. On a server with admission control (card GV22) the time the guard waited for its turn counts against it. Not covered: the final sync of the read event's commit and a store's own fetch. */
             deadline_ms?: number;
             /** @description Bring your own retriever (card GV40): up to 200 item ids an external retriever proposes, in its order. The guard then matches the question against nothing and returns the subset the read filter admits for the actor, in that order, each explained with its rank among the admitted ids as its relevance, capped at k; an id the plane does not hold and one the actor may not read are dropped alike, without a sign. Each id brings one item at most: the one stored under its exact spelling, else under its hex digits in lower case, else in upper case; one id in two spellings counts once, at its first. Refused (400) for more ids or one that is not an item id. Timing parity and noninterference do not hold for the system the retriever is part of, since it has seen items the actor may not read: run it inside the organisation's trust boundary. */
             candidates?: string[];
@@ -1889,24 +1889,24 @@ export interface components {
             explanations: components["schemas"]["Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded. */
             decision_id: string | null;
-            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided. */
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
             policy_id: string;
             /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit.
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
                  * @enum {string}
                  */
-                rule: "engram/guard/deadline" | "engram/guard/fetch-limit";
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
                 /**
-                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.
+                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
                  * @enum {string}
                  */
-                stage: "lock" | "fetch" | "rank";
+                stage: "lock" | "fetch" | "rank" | "admission";
                 /** @description The candidates the read filter judged: every one it fetched. */
                 fetched: number;
                 /** @description Of those it admitted, how many were ranked before the cut. */
@@ -2024,8 +2024,10 @@ export interface components {
             released_nothing: {
                 /** @description A deadline that left nothing (card GV7): a guard with a deadline whose cut was the deadline's and that returned no item, the log's lock not taken in time among them. Never null on this server. */
                 deadline: number | null;
-                /** @description An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22. */
+                /** @description An overloaded server's refusal (card GV22): admission control refused the guard before the plane was called (engram/guard/overloaded), its queue full or its wait past the bound. Zero on a server built without admission control. Never null on this server. */
                 overload: number | null;
+                /** @description A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, engram/guard/rate). */
+                rate: number;
                 /** @description A log that could not answer (a 500 or 503 from the guard route). */
                 unavailable: number;
             };
@@ -5519,7 +5521,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal";
+                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal" | "too_many_requests";
                 message: string;
                 card?: string;
             };
@@ -6190,24 +6192,24 @@ export interface components {
             explanations: components["schemas"]["NI_Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered?: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded. */
             decision_id: string | null;
-            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided. */
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
             policy_id: string;
             /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit.
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
                  * @enum {string}
                  */
-                rule: "engram/guard/deadline" | "engram/guard/fetch-limit";
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
                 /**
-                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.
+                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
                  * @enum {string}
                  */
-                stage: "lock" | "fetch" | "rank";
+                stage: "lock" | "fetch" | "rank" | "admission";
                 /** @description The candidates the read filter judged: every one it fetched. */
                 fetched?: number;
                 /** @description Of those it admitted, how many were ranked before the cut. */
@@ -7105,6 +7107,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -7201,6 +7214,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -7282,6 +7306,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7377,6 +7412,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -7458,6 +7504,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7560,6 +7617,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -7641,6 +7709,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7736,6 +7815,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -7823,6 +7913,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -7904,6 +8005,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8006,6 +8118,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8087,6 +8210,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8189,6 +8323,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8279,6 +8424,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8381,6 +8537,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8477,6 +8644,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8564,6 +8742,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8645,6 +8834,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -8747,6 +8947,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8843,6 +9054,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -8924,6 +9146,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9017,6 +9250,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -9098,6 +9342,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9191,6 +9446,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -9272,6 +9538,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9365,6 +9642,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -9446,6 +9734,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9539,6 +9838,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -9620,6 +9930,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9713,6 +10034,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -9794,6 +10126,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -9887,6 +10230,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -9968,6 +10322,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10061,6 +10426,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -10142,6 +10518,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10235,6 +10622,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -10316,6 +10714,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10418,6 +10827,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -10468,6 +10888,17 @@ export interface operations {
             /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10561,6 +10992,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -10642,6 +11084,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10735,6 +11188,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -10822,6 +11286,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -10903,6 +11378,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11005,6 +11491,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -11086,6 +11583,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11179,6 +11687,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -11260,6 +11779,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11362,6 +11892,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -11443,6 +11984,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11545,6 +12097,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -11641,6 +12204,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -11722,6 +12296,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11815,6 +12400,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -11896,6 +12492,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11998,6 +12605,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12079,6 +12697,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12181,6 +12810,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12277,6 +12917,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12358,6 +13009,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12460,6 +13122,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12556,6 +13229,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12637,6 +13321,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12730,6 +13425,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12811,6 +13517,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12904,6 +13621,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -12985,6 +13713,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13087,6 +13826,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -13177,6 +13927,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13279,6 +14040,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -13375,6 +14147,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -13462,6 +14245,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -13543,6 +14337,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13645,6 +14450,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -13726,6 +14542,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13819,6 +14646,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -13900,6 +14738,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13993,6 +14842,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -14074,6 +14934,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14167,6 +15038,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -14254,6 +15136,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -14335,6 +15228,17 @@ export interface operations {
             /** @description the body is not application/json */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14437,6 +15341,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -14524,6 +15439,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description an unexpected error; the body carries no internals */
             500: {
                 headers: {
@@ -14574,6 +15500,17 @@ export interface operations {
             /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

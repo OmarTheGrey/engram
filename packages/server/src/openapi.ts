@@ -156,6 +156,7 @@ const ERRORS: Record<number, string> = {
   404: "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
   413: "the body is over the size limit",
   415: "the body is not application/json",
+  429: "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
   500: "an unexpected error; the body carries no internals",
   501: "the Plane method's card has not landed; the body names it",
   503: "the workspace has no store",
@@ -199,7 +200,7 @@ export function openApiDocument(): Record<string, unknown> {
     const statuses = [
       ...new Set([
         ...r.errors,
-        ...(open ? [] : [401]),
+        ...(open ? [] : [401, 429]),
         403,
         404,
         500,
@@ -241,7 +242,22 @@ export function openApiDocument(): Record<string, unknown> {
         ...Object.fromEntries(
           statuses
             .sort((a, b) => a - b)
-            .map((s) => [String(s), errorResponse(describeError(r, s))]),
+            .map((s) => [
+              String(s),
+              {
+                ...errorResponse(describeError(r, s)),
+                ...(s === 429
+                  ? {
+                      headers: {
+                        "Retry-After": {
+                          description: "Whole seconds to wait before asking again.",
+                          schema: { type: "integer", minimum: 1 },
+                        },
+                      },
+                    }
+                  : {}),
+              },
+            ]),
         ),
       },
     };

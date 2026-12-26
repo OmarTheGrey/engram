@@ -106,12 +106,15 @@ export {
   GUARD_FETCH_LIMIT_ID,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
+  GUARD_OVERLOADED_ID,
+  GUARD_RATE_ID,
   GUARD_STAGES,
   type GuardCut,
   type GuardQuery,
   type GuardResult,
   type GuardStage,
   type GuardTimings,
+  refusedGuard,
 } from "./plane/guard.ts";
 
 import { listNotices, type NoticeList, type NoticeSeen, seeNotice } from "./plane/notices.ts";

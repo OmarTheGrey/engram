@@ -36,6 +36,9 @@ import {
   eventAttestations,
   eventById,
   GUARD_DEADLINE_ID,
+  type GUARD_OVERLOADED_ID,
+  type GUARD_RATE_ID,
+  type GuardResult,
   grantFacet,
   guardSpanAttributes,
   heldAnswers,
@@ -59,6 +62,7 @@ import {
   readInterview,
   readTwinProfile,
   readVoice,
+  refusedGuard,
   rejectBatch,
   releaseHeldAnswer,
   resolveConflict,
@@ -207,6 +211,11 @@ export interface RouteContext<Req> {
    * Given only to the guard route.
    */
   observeGuard?: (o: GuardReport) => void;
+  /**
+   * Card GV22: how long the guard waited for its turn under admission
+   * control, in milliseconds, taken off its deadline; absent without it.
+   */
+  waitedMs?: number;
 }
 
 /**
@@ -383,6 +392,41 @@ const policyLabel = (w: Workspace) => `${w.policy.id} v${w.policy.version}`;
  */
 const servedAge = (ms: number | null): number | null =>
   ms === null ? null : Math.floor(ms / 1000) * 1000;
+
+/** A guard's result as POST /guard answers it: no event, no timings (ADR 0073, decision 3). */
+function guardAnswer(
+  workspace: Workspace,
+  adoption: Workspace["adoption"],
+  r: GuardResult,
+): z.infer<typeof C.GuardResponse> {
+  return {
+    items: r.items,
+    explanations: r.explanations,
+    filtered: r.filtered,
+    decision_id: r.decision_id,
+    policy_id: r.policy_id,
+    complete: r.complete,
+    cut: r.cut,
+    adoption:
+      adoption === undefined
+        ? null
+        : { interval_ms: adoption.interval_ms, age_ms: servedAge(adoption.age()) },
+    policy: policyLabel(workspace),
+  };
+}
+
+/**
+ * What POST /guard answers for a guard the app's admission control refused
+ * before the route ran (card GV22): core's refusedGuard, shaped as any guard's
+ * answer, so a client reads it as an empty context with its rule.
+ */
+export function admissionAnswer(
+  workspace: Workspace,
+  rule: typeof GUARD_OVERLOADED_ID | typeof GUARD_RATE_ID,
+): z.infer<typeof C.GuardResponse> {
+  const { adoption } = workspace;
+  return guardAnswer(workspace, adoption, refusedGuard(rule));
+}
 
 /** An export's answer as the bundle's header fields and rows (docs/bundle.md, version 2). */
 const bundleOf = (
@@ -600,14 +644,18 @@ export const ROUTES: readonly Route[] = [
     response: C.GuardResponse,
     errors: [400, 501],
     observed: "guard",
-    handler: async ({ workspace, body, now, annotate, observeGuard }) => {
+    // Card GV22: on a served app with admission control the app may refuse a
+    // guard before this handler runs (app.ts), answering admissionAnswer.
+    handler: async ({ workspace, body, now, annotate, observeGuard, waitedMs }) => {
       const r = await workspace.plane.guard(body.actor, {
         question: body.question,
         at: now(),
         ...(body.k === undefined ? {} : { k: body.k }),
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
         ...(body.audience === undefined ? {} : { audience: body.audience }),
-        ...(body.deadline_ms === undefined ? {} : { deadline_ms: body.deadline_ms }),
+        ...(body.deadline_ms === undefined
+          ? {}
+          : { deadline_ms: Math.max(0, body.deadline_ms - (waitedMs ?? 0)) }),
         ...(body.candidates === undefined ? {} : { candidates: body.candidates }),
       });
       const { adoption } = workspace;
@@ -631,20 +679,7 @@ export const ROUTES: readonly Route[] = [
             }),
       });
       // The event stays in the log: the answer names it by id alone (ADR 0073, decision 3).
-      return {
-        items: r.items,
-        explanations: r.explanations,
-        filtered: r.filtered,
-        decision_id: r.decision_id,
-        policy_id: r.policy_id,
-        complete: r.complete,
-        cut: r.cut,
-        adoption:
-          adoption === undefined
-            ? null
-            : { interval_ms: adoption.interval_ms, age_ms: servedAge(adoption.age()) },
-        policy: policyLabel(workspace),
-      };
+      return guardAnswer(workspace, adoption, r);
     },
   }),
   route<z.infer<typeof C.GuardStatsRequest>>({

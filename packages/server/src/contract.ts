@@ -67,6 +67,8 @@ import {
   GUARD_FETCH_LIMIT_ID,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
+  GUARD_OVERLOADED_ID,
+  GUARD_RATE_ID,
   InterviewAnswer,
   InterviewGuess,
   InterviewKnows,
@@ -294,7 +296,7 @@ export const GuardRequest = z.strictObject({
     .max(GUARD_DEADLINE_MAX_MS)
     .optional()
     .meta({
-      description: `The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to ${GUARD_DEADLINE_MAX_MS}. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id ${GUARD_DEADLINE_ID}, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. Not covered: the final sync of the read event's commit and a store's own fetch.`,
+      description: `The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to ${GUARD_DEADLINE_MAX_MS}. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id ${GUARD_DEADLINE_ID}, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. On a server with admission control (card GV22) the time the guard waited for its turn counts against it. Not covered: the final sync of the read event's commit and a store's own fetch.`,
     }),
   candidates: z
     .array(z.string().meta({ format: "uuid" }))
@@ -318,12 +320,14 @@ export const GuardAdoption = z
 /** Card GV7: where and why a guard did not run every stage in full. */
 export const GuardCut = z
   .strictObject({
-    rule: z.enum([GUARD_DEADLINE_ID, GUARD_FETCH_LIMIT_ID]).meta({
-      description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit.`,
-    }),
-    stage: z.enum(["lock", "fetch", "rank"]).meta({
+    rule: z
+      .enum([GUARD_DEADLINE_ID, GUARD_FETCH_LIMIT_ID, GUARD_OVERLOADED_ID, GUARD_RATE_ID])
+      .meta({
+        description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit; ${GUARD_OVERLOADED_ID}: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); ${GUARD_RATE_ID}: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).`,
+      }),
+    stage: z.enum(["lock", "fetch", "rank", "admission"]).meta({
       description:
-        "lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked.",
+        "lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).",
     }),
     fetched: z.int().nonnegative().meta({
       description: "The candidates the read filter judged: every one it fetched.",
@@ -352,10 +356,10 @@ export const GuardResponse = z.strictObject({
   }),
   decision_id: z.string().nullable().meta({
     description:
-      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7): nothing was decided or recorded.",
+      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded.",
   }),
   policy_id: z.string().meta({
-    description: `The read rule the guard was decided under, as its read event records it; ${GUARD_DEADLINE_ID} when its deadline passed before anything was decided.`,
+    description: `The read rule the guard was decided under, as its read event records it; ${GUARD_DEADLINE_ID} when its deadline passed before anything was decided; ${GUARD_OVERLOADED_ID} or ${GUARD_RATE_ID} when admission control refused it (card GV22).`,
   }),
   complete: z.boolean().meta({
     description:
@@ -509,10 +513,19 @@ export const GuardStatsResponse = z.strictObject({
         description:
           "A deadline that left nothing (card GV7): a guard with a deadline whose cut was the deadline's and that returned no item, the log's lock not taken in time among them. Never null on this server.",
       }),
-      overload: z.int().nonnegative().nullable().meta({
-        description:
-          "An overloaded server's refusal (card GV22); null: not yet measured, since nothing sheds a guard until card GV22.",
-      }),
+      overload: z
+        .int()
+        .nonnegative()
+        .nullable()
+        .meta({
+          description: `An overloaded server's refusal (card GV22): admission control refused the guard before the plane was called (${GUARD_OVERLOADED_ID}), its queue full or its wait past the bound. Zero on a server built without admission control. Never null on this server.`,
+        }),
+      rate: z
+        .int()
+        .nonnegative()
+        .meta({
+          description: `A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, ${GUARD_RATE_ID}).`,
+        }),
       unavailable: z.int().nonnegative().meta({
         description: "A log that could not answer (a 500 or 503 from the guard route).",
       }),
@@ -2847,6 +2860,8 @@ export const ErrorResponse = z.strictObject({
       "not_implemented",
       "no_store",
       "internal",
+      // Card GV22: past a wrong-key limit (429, with Retry-After).
+      "too_many_requests",
     ]),
     message: z.string(),
     card: z.string().optional(),

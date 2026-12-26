@@ -33,6 +33,7 @@ import {
   jwtVerify,
 } from "jose";
 import { z } from "zod";
+import { DEFAULT_KEY_LIMITS, KeyLimits } from "./admission.ts";
 import { HeldActor, KEY_PREFIX, type KeyStore, openKeyStore } from "./keys.ts";
 import { UsageError } from "./workspace.ts";
 
@@ -78,6 +79,13 @@ export interface JwtSetup {
 export interface Credentials {
   keys?: KeyStore;
   jwt?: JwtSetup;
+  /** Card GV22: the wrong-key limits the key store runs under, for their count of refusals. */
+  limits?: KeyLimits;
+  /**
+   * Card GV22: the TLS proxy in front (`--trusted-proxy`), whose own hop of
+   * X-Forwarded-For names the client a wrong key is counted against.
+   */
+  trustedProxy?: string;
 }
 
 /** Who a request was authenticated as. */
@@ -162,7 +170,9 @@ export function actClaim(value: unknown): string | undefined {
 
 export type AuthOutcome =
   | { ok: true; principal: Principal }
-  | { ok: false; status: 401 | 403; invalidToken: boolean; message: string };
+  | { ok: false; status: 401 | 403; invalidToken: boolean; message: string }
+  // Card GV22: past a wrong-key limit, refused before any hash ran.
+  | { ok: false; status: 429; invalidToken: false; message: string; retry_after_ms: number };
 
 const unauthorized = (message: string, invalidToken: boolean): AuthOutcome => ({
   ok: false,
@@ -233,6 +243,8 @@ export interface CredentialFlags {
   jwks?: string;
   subjects?: string;
   audience?: string;
+  /** Card GV22: the address the TLS proxy in front connects from; with keys only. */
+  trustedProxy?: string;
 }
 
 /** Whether any credential flag is given. */
@@ -247,6 +259,8 @@ export const hasCredentialFlags = (flags: CredentialFlags) =>
 export function openCredentials(
   flags: CredentialFlags,
   resolvePath: (p: string) => string,
+  /** Card GV22: the wrong-key limits' clock; performance.now unless a test moves its own. */
+  clock: () => number = () => performance.now(),
 ): Credentials | undefined {
   if (flags.issuer === undefined) {
     const stray = (["jwks", "subjects", "audience"] as const).filter((f) => flags[f] !== undefined);
@@ -257,7 +271,10 @@ export function openCredentials(
   const credentials: Credentials = {};
   if (flags.keys !== undefined) {
     try {
-      credentials.keys = openKeyStore(resolvePath(flags.keys));
+      const limits = new KeyLimits(DEFAULT_KEY_LIMITS, clock);
+      credentials.keys = openKeyStore(resolvePath(flags.keys), { limits });
+      credentials.limits = limits;
+      if (flags.trustedProxy !== undefined) credentials.trustedProxy = flags.trustedProxy;
     } catch (e) {
       throw new UsageError(`--keys: ${(e as Error).message}`);
     }
@@ -294,7 +311,12 @@ function tokenRefusal(e: unknown): string {
 export async function authenticate(
   credentials: Credentials,
   header: string | undefined,
-  context: { now: string; audience: string },
+  context: {
+    now: string;
+    audience: string;
+    /** Card GV22: the client a wrong key is counted against (admission.ts clientOf); undefined for none. */
+    from?: string | undefined;
+  },
 ): Promise<AuthOutcome> {
   if (header === undefined || header.trim() === "")
     return unauthorized("this server needs a bearer credential (ADR 0042)", false);
@@ -304,8 +326,11 @@ export async function authenticate(
   if (credential.startsWith(KEY_PREFIX)) {
     if (credentials.keys === undefined)
       return unauthorized("this server accepts no API keys", true);
-    const check = await credentials.keys.verify(credential, context.now);
-    if (!check.ok) return unauthorized(check.reason, true);
+    const check = await credentials.keys.verify(credential, context.now, context.from);
+    if (!check.ok)
+      return check.limited === undefined
+        ? unauthorized(check.reason, true)
+        : { ok: false, status: 429, invalidToken: false, message: check.reason, ...check.limited };
     return {
       ok: true,
       principal: {

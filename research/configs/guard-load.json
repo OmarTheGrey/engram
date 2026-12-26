@@ -1,0 +1,71 @@
+{
+  "name": "guard-load",
+  "kind": "measurement",
+  "card": "GV22",
+  "hypothesis": "none",
+  "status": "proof of concept",
+  "wording": "the guard served by engram serve's app on loopback, admission control on, driven open-loop by card GV2's generator at rates past the proposed service level's 20 guards a second, for a stated time each: every item an answer under load returned is one the same call admits unloaded at the same projection (zero violations required); p50, p99 and p99.9 of the decided guards per rate with intervals, the share cut by deadline and the share refused by admission; and a capacity model. Reported with no target; never card GV2's measured level",
+  "filed_under": "research/results/gv-* is not a hypothesis's results glob: before its first committed row, research/tests/test_prereg.py's map and the results register's config gain the row, as card GV23's surfaces result is filed",
+  "seed": 20261225,
+  "workload": {
+    "path": "research/configs/guard-workload.json",
+    "sha256": "19bd7aee7e3401e3386259ff3fd81e44dce9f36514e8d48b3f35cc61557d9e29"
+  },
+  "level_guards_per_second": 20,
+  "size": 100000,
+  "history": 100000,
+  "rates": [40, 80, 160],
+  "seconds": 600,
+  "write_share": 0.1,
+  "k": 10,
+  "deadline": { "share": 0.25, "ms": 50 },
+  "admission": {
+    "queue": 64,
+    "share": 8,
+    "rate": { "per_second": 10, "burst": 20 },
+    "wait_ms": 1000
+  },
+  "client": {
+    "ceiling": 4096,
+    "request_timeout_ms": 30000
+  },
+  "smoke": {
+    "size": 1000,
+    "history": 1000,
+    "rates": [40, 250],
+    "seconds": 4
+  },
+  "max_errored_share": 0.01,
+  "bootstrap": { "resamples": 2000, "seed": 20261225, "level": 0.95 },
+  "capacity": {
+    "rate_per_second": 20,
+    "days_per_month": 30,
+    "core_hour_usd": 0.05,
+    "core_hour_source": "a stated assumption, not a measurement: the order of one general-purpose cloud vCPU-hour in December 2026; an input to the arithmetic, changed here and the result regenerated",
+    "guard_model": {
+      "model": "meta-llama/llama-guard-4-12b",
+      "listing": {
+        "file": "research/configs/openrouter-endpoints/2026-12-13/models.json",
+        "sha256": "3084da5894a0057e76c3cbccf6d831bfba2d50793b3e0dae95506f57bc449cec"
+      },
+      "tokens": {
+        "file": "research/configs/arms-cost.json",
+        "path": ["arms", "E2", "guard_tokens", "low"]
+      },
+      "why": "card PC15's guard on the path (E3), priced at OpenRouter's model-list price of 2026-12-13, with card PC13's low token estimate of a guard call; the cost of a model call beside the plane's own cost per decision, no model called"
+    }
+  },
+  "quiet_limits": {
+    "path": "research/configs/guard-quiet-limits.json",
+    "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
+  },
+  "samples": "research/results/gv-guard-load-samples.jsonl",
+  "result": "research/results/gv-guard-load.json",
+  "loaded": ".engram/guard-load",
+  "rule": "A result is written into research/results, with its samples beside it, only from a full run (the config's size, history, rates and seconds, not --smoke) made without --allow-loaded, quiet at every rate under research/configs/guard-quiet-limits.json, whose admission check holds. Any other run writes its table under .engram/guard-load, marked not a result, and research/results is left as it was; the script exits 1 when the check does not hold either way. The harness does not wait for quiet: start it on an idle machine.",
+  "limits": [
+    "One machine: the open-loop client runs on its own thread in the server's process, so it competes with the server for cores; the result states the cores and the harness's and others' load.",
+    "The unloaded replay runs after each rate's run, on the same log at its end: the soak's events are guards (reads) and writes of new items into team scopes, none of which changes any asker's reach, so an item admitted at the moment of the answer is admitted at the end and an item refused then is refused at the end. Each answer carries the reach epoch (card GV4) it was given at, and the run's appended events are counted by kind: the check holds only when every event that moved the epoch is an allowed write of a new item (version 1), which adds an item and changes no existing item's reach.",
+    "The capacity model's dollars are arithmetic on stated inputs: the server's main-thread busy time per decided guard at the reference machine's stated core-hour price, beside a guard model's listed price per call at a stated token count; neither is a bill. Bytes and events a guard include the mix's writes (one call in ten), and no rollup is counted, so the disk a month is an upper figure."
+  ]
+}

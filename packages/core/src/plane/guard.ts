@@ -145,6 +145,14 @@ export const GUARD_DEADLINE_ID = "engram/guard/deadline";
 export const GUARD_FETCH_LIMIT_ID = "engram/guard/fetch-limit";
 /** The rule of an admitted item a guard's cap left out (card GV7's why-not, explain-absent.ts). */
 export const GUARD_CAP_ID = "engram/guard/cap";
+/**
+ * The rule of a guard a served surface's admission control refused before
+ * the plane was called (card GV22): its queue of guards was full, or the
+ * guard waited past its bound before its turn. Nothing decided or recorded.
+ */
+export const GUARD_OVERLOADED_ID = "engram/guard/overloaded";
+/** The rule of a guard refused because its actor was past its rate or held its share of the queue (card GV22). Nothing decided or recorded. */
+export const GUARD_RATE_ID = "engram/guard/rate";
 /** The guard's five stages, in order (plan section 5). */
 export const GUARD_STAGES = READ_STAGES;
 export type GuardStage = ReadStage;
@@ -191,10 +199,37 @@ export type GuardTimings = Record<GuardStage, number>;
  * filter judged, every one of them; `ranked`, the admitted ones ranked.
  */
 export interface GuardCut {
-  rule: typeof GUARD_DEADLINE_ID | typeof GUARD_FETCH_LIMIT_ID;
-  stage: "lock" | "fetch" | "rank";
+  rule:
+    | typeof GUARD_DEADLINE_ID
+    | typeof GUARD_FETCH_LIMIT_ID
+    | typeof GUARD_OVERLOADED_ID
+    | typeof GUARD_RATE_ID;
+  /** `admission` (card GV22): refused before the plane was called; never set by Plane.guard itself. */
+  stage: "lock" | "fetch" | "rank" | "admission";
   fetched: number;
   ranked: number;
+}
+
+/**
+ * What a served surface answers for a guard its admission control refused
+ * (card GV22; plan rule 4): an empty context with the refusal's rule, no
+ * event, no decision id, no timings. The plane was not called, so nothing was
+ * decided and nothing is recorded; the server's statistics count it (card
+ * GV23), never the log (ADR 0073 decision 9). Admission refuses whole calls,
+ * never part of a check.
+ */
+export function refusedGuard(rule: typeof GUARD_OVERLOADED_ID | typeof GUARD_RATE_ID): GuardResult {
+  return {
+    items: [],
+    explanations: [],
+    filtered: 0,
+    event: null,
+    decision_id: null,
+    policy_id: rule,
+    timings: null,
+    complete: false,
+    cut: { rule, stage: "admission", fetched: 0, ranked: 0 },
+  };
 }
 
 /**

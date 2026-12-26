@@ -288,6 +288,15 @@ function fixActor(actor: Actor): Readonly<Actor> {
   });
 }
 
+/** Why a guard answered with no decision, by the rule it names (core's GUARD_* ids). */
+const UNDECIDED: Readonly<Record<string, string>> = {
+  "engram/guard/rate":
+    "this actor is past its rate of guards on the server, or its share of the server's queue; ask again in a moment",
+  "engram/guard/overloaded":
+    "the server is at capacity, its queue of guards full or this one's wait past its bound; ask again in a moment",
+  "engram/guard/deadline": "its deadline passed before the log's lock was taken",
+};
+
 /**
  * Whether the kit may call through its client (card KITSRC), from the server's
  * answer to GET /viewer, read as `engram mcp --server`'s modelSourced reads it
@@ -354,12 +363,13 @@ export function createKit(options: KitOptions): EngramKit {
       });
       if (guarded.data === undefined) throw callError(guarded);
       const g = guarded.data;
-      // Card GV7: only a guard with a deadline, which the kit does not send
-      // (card GV35 adds it), can answer with no decision; never a silent empty recall.
+      // No decision, so never a silent empty recall: a server's admission
+      // control refused the guard (card GV22), or its deadline passed before
+      // the log's lock was taken (card GV7; the kit sends none until card GV35).
       if (g.decision_id === null)
         throw new EngramCallError(
           guarded.response.status,
-          "the guard decided nothing: its deadline passed before the log's lock was taken",
+          `the guard decided nothing: ${UNDECIDED[g.policy_id] ?? "the server refused it"}`,
           g.policy_id,
         );
       const details = recallDetails(

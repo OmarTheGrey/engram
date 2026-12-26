@@ -1500,8 +1500,15 @@ function isOwnEntry(entry: unknown): boolean {
 // --- The command ---------------------------------------------------------------
 
 /** The flags of `engram mcp` the entry carries, in its own spelling: everything but the transport and credentials. */
-// --stats-reader (card GV23) is the credentialed --http transport's, so never carried.
-const NOT_CARRIED = new Set<string>(["http", "json", "stats-reader", ...Object.keys(AUTH_OPTIONS)]);
+// --stats-reader (card GV23) is the credentialed --http transport's, so never carried;
+// so is --guard-admission (card GV22), which applies to --http alone.
+const NOT_CARRIED = new Set<string>([
+  "http",
+  "json",
+  "stats-reader",
+  "guard-admission",
+  ...Object.keys(AUTH_OPTIONS),
+]);
 export const CARRIED = Object.keys(OPTIONS.mcp).filter((f) => !NOT_CARRIED.has(f));
 /** The flags only an in-process entry takes: a server names its own log, policy, store and exports. */
 const IN_PROCESS_ONLY: readonly string[] = [

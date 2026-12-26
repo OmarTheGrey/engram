@@ -411,7 +411,13 @@ interface GuardStatsAnswer {
     string,
     { guards: number; stages: Record<string, { p50_ms: StatsBound | null }> } | null
   >;
-  released_nothing: { deadline: number | null; overload: number | null; unavailable: number };
+  released_nothing: {
+    deadline: number | null;
+    overload: number | null;
+    /** Card GV22: refused for the actor's rate; absent from a server before the card. */
+    rate?: number;
+    unavailable: number;
+  };
   /** Card GV7: the deadline-miss rate. */
   deadlines?: {
     guards: number;
@@ -469,7 +475,7 @@ function guardStatsText(s: GuardStatsAnswer): string {
         ? 0
         : `${first.guards}, served ${boundWords(first.stages.served?.p50_ms ?? null)}`
     }; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
-    `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}`,
+    `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}; rate ${countWords(s.released_nothing.rate ?? null, "GV22")}`,
     ...(s.deadlines === undefined
       ? []
       : [
@@ -506,6 +512,11 @@ const guardDetails = (g: GuardAnswer & { decision_id: string }) =>
 function cutWords(g: GuardAnswer, deadlineMs: number | undefined): string | null {
   const c = g.cut;
   if (c === null) return null;
+  // Card GV22: the server's admission control refused the call before the plane ran.
+  if (c.stage === "admission")
+    return c.rule === "engram/guard/rate"
+      ? `engram: nothing decided: this actor is past its rate of guards on this server, or its share of the server's queue (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`
+      : `engram: nothing decided: the server is at capacity, its queue of guards full or this guard's wait past its bound (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`;
   if (c.stage === "lock")
     return `engram: nothing decided: the deadline${deadlineMs === undefined ? "" : ` of ${deadlineMs} ms`} passed before the log's lock was taken (${c.rule}), and nothing was recorded; answer without memory, or ask again with a longer deadline`;
   return c.stage === "fetch"

@@ -335,6 +335,9 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/guard/cap",
   "engram/guard/deadline",
   "engram/guard/fetch-limit",
+  // Card GV22: a guard admission control refused; no event carries either.
+  "engram/guard/overloaded",
+  "engram/guard/rate",
   // Card TW62's review: an import as the person by anyone but that person.
   "engram/import/person",
   // Card TW62: a key that outranks the agent, recorded, or refused.

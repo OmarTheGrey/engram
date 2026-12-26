@@ -155,6 +155,14 @@ export interface Sample {
   id: string | null;
   /** A guard's returned item count; a write's 1 when allowed, 0 otherwise. */
   returned: number;
+  /**
+   * Card GV22: a guard's policy_id (its read rule, or the deadline's or an
+   * admission refusal's) or a write's event rule; null when the answer named
+   * none. Optional, so a sample built before the card still reads.
+   */
+  rule?: string | null;
+  /** Card GV22: whether a guard ran every stage in full; null for a write or no answer. */
+  complete?: boolean | null;
 }
 
 /**
@@ -343,7 +351,10 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 // The client thread.
 const now = () => performance.timeOrigin + performance.now();
 
-type Answer = Pick<Sample, "arrived" | "status" | "id" | "returned" | "error">;
+type Answer = Pick<
+  Sample,
+  "arrived" | "status" | "id" | "returned" | "error" | "rule" | "complete"
+>;
 
 /** Whether a request got no answer within the timeout. */
 const timedOut = (a: Answer) => a.status === 0 && /^timed out after /.test(a.error ?? "");
@@ -383,9 +394,11 @@ function transportOf(t: Transport, agent: Agent, timeoutMs: number): Send {
               return;
             }
             const parsed = JSON.parse(text) as {
-              decision_id?: string;
+              decision_id?: string | null;
+              policy_id?: string;
+              complete?: boolean;
               items?: unknown[];
-              event?: { id?: string; decision?: string };
+              event?: { id?: string; decision?: string; policy_id?: string };
             };
             resolve(
               kind === "guard"
@@ -395,6 +408,8 @@ function transportOf(t: Transport, agent: Agent, timeoutMs: number): Send {
                     id: parsed.decision_id ?? null,
                     returned: parsed.items?.length ?? 0,
                     error: null,
+                    rule: parsed.policy_id ?? null,
+                    complete: typeof parsed.complete === "boolean" ? parsed.complete : null,
                   }
                 : {
                     arrived,
@@ -402,6 +417,8 @@ function transportOf(t: Transport, agent: Agent, timeoutMs: number): Send {
                     id: parsed.event?.id ?? null,
                     returned: parsed.event?.decision === "allow" ? 1 : 0,
                     error: null,
+                    rule: parsed.event?.policy_id ?? null,
+                    complete: null,
                   },
             );
           });

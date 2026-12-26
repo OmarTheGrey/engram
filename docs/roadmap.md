@@ -760,7 +760,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV19 | Snapshots: the projection saved at each seal; open replays the tail | merged into post-dogfood as #365 (2026-12-25) | GV18 |
 | GV20 | The object store as an archive target (the fifth adapter cut) | backlog, optional | GV18 |
 | GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | not started | GV2, GV3, GV6 |
-| GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | not started | GV2, GV6, GV7, GV18 |
+| GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | done, merges into post-dogfood in this PR; the full soak and the million-event run are Backlog | GV2, GV6, GV7, GV18 |
 | GV23 | Guard observability: per-stage spans and histograms, `engram guard stats` | merged into post-dogfood as #335 (2026-12-21) | GV1, GV2 |
 | GV24 | The Govern console: policy edit with test, diff and simulate, sensitivity, view as, latency | not started | GV10, GV23 |
 | GV25 | The fail-closed audit: injected faults never yield an ungoverned context; new mutants | not started | GV5, GV6, GV7, GV19, GV22, GV33, GV36 |
@@ -802,7 +802,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV51 | The indexed guard's work grows with what changed | merged into post-dogfood as #368 (2026-12-25) | GV50, GV6 |
 | GV52 | Round 4 follow-ups: the open review points of round 4, triaged | merged into post-dogfood as #358 (2026-12-24) | GV4, GV5, GV9, GV18, GV40, GV47, GV49, PC14, PC15 |
 | GV53 | Round 5 follow-ups: timing parity in the invariants, the review points left, the data-gated rows rerun, the status lines | done, merges into post-dogfood in this PR (2026-12-26) | GV6, GV7, GV8, GV10, GV19, GV29, GV32, GV51, GV52, PC20 |
-| GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and twelve smaller ones | not started (a stub written 2026-12-25) | GV53 |
+| GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and thirteen smaller ones | not started (a stub written 2026-12-25) | GV53 |
 | GV55 | The Postgres worker's answers cannot shift by one: a late wake slept through, each answer numbered, a slip closes the handle; merges ahead of GV21 | done, merges into post-dogfood in this PR (2026-12-26) | none |
 | GV59 | Everything Engram does, measured and made as fast as it can be, under half a second wherever that is possible: every command, route, tool, page and background task on one list with a budget; six parts, GV59a to GV59f | not started; the first card of the round after round 6 (the lead, 2026-12-26) | every card of round 6 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | merged into post-dogfood as #322 (2026-12-13) | PC11 |

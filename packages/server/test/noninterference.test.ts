@@ -371,6 +371,8 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   observeGuard: ["plain"],
   annotate:
     "the decision export's span attributes (card GV1's stage timings), the operator's surface: the route passes them to the export and never to the answer, so no answer reads it",
+  waitedMs:
+    "card GV22: how long a guard waited for its turn under admission control, taken off its own deadline; it depends on the guards in flight, never on what the log holds (NONINTERFERENCE_LIMITS), and no setup of the kit has admission control, whose refusals packages/server/test/admission.test.ts covers",
   // What the workspace holds.
   plane: ["plain"],
   deps: ["plain"],
