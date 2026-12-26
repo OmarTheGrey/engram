@@ -13,7 +13,8 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { openPostgres } from "@engram/core";
 import { describe, expect, it } from "vitest";
-import { checkDurabilityMode } from "../src/doctor.ts";
+import { serverOfItsOwn } from "../../core/test/db/own-server.ts";
+import { checkDurabilityMode, durabilityWords } from "../src/doctor.ts";
 import { cli, logEvents, readArgs, tempDir } from "./helpers.ts";
 import { freshDatabase, postgresTarget } from "./postgres.ts";
 
@@ -357,4 +358,52 @@ describe("engram_doctor over a running engram serve (review of card GV53)", () =
     },
     120_000,
   );
+
+  // Card GV58: a setting of the whole server, so on one of the test's own and
+  // never on one the run was given.
+  it.skipIf(!("url" in pg) || Boolean(process.env.ENGRAM_PG_URL))(
+    "on a Postgres server that does not sync its files, doctor and engram_doctor warn, and neither says full",
+    async () => {
+      const own = await serverOfItsOwn(pg, undefined);
+      if (own === undefined) throw new Error("no server");
+      try {
+        const db = openPostgres(own.url);
+        try {
+          db.exec("ALTER SYSTEM SET fsync = off");
+          db.exec("SELECT pg_reload_conf()");
+          const until = Date.now() + 20_000;
+          while (db.prepare("SELECT current_setting('fsync') AS v").get()?.v !== "off") {
+            if (Date.now() > until) throw new Error("fsync is not off after 20 s");
+            await new Promise((wait) => setTimeout(wait, 50));
+          }
+        } finally {
+          db.close();
+        }
+        const [status, detail] = checkDurabilityMode(
+          { backend: "postgres", url: own.url, label: "own", source: "flag" },
+          undefined,
+        );
+        expect(status).toBe("warn");
+        expect(detail).toMatch(/^unsynced \(synchronous_commit=on, fsync=off\): /);
+        expect(detail).toContain("a power loss or an operating system crash can lose commits");
+        expect(detail).not.toMatch(/^full|survives an application crash and a power loss/);
+        const served = await doctorOver(["--db", own.url]);
+        expect(served.stated).toBe("unsynced");
+        expect(served.check?.status).toBe("warn");
+        expect(served.check?.detail).toContain("commits under durability unsynced");
+        expect(served.check?.detail).toContain("can lose commits");
+        expect(served.warned).toBeGreaterThanOrEqual(1);
+      } finally {
+        await own.stop();
+      }
+    },
+    240_000,
+  );
+
+  it("a mode this version does not know is a warning, never an error (a newer server)", () => {
+    expect(durabilityWords("later" as never)).toEqual({
+      status: "warn",
+      survives: "a mode this version does not know; what a commit survives is not stated",
+    });
+  });
 });
