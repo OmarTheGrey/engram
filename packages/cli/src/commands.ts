@@ -1065,9 +1065,13 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
     cold(
       "after a policy reload",
       g.cold.after_policy_reload,
-      "the server reads its policy once, at start, and never reloads it",
+      "the server reads its policy once, at start, and its start recorded no policy change",
     ),
-    cold("after the reach epoch moves", g.cold.after_reach_epoch, "no reach epoch until card GV4"),
+    cold(
+      "after the reach epoch moves",
+      g.cold.after_reach_epoch,
+      "not told apart: a guard that rebuilt its reach is counted as warm",
+    ),
     "",
     `released nothing: unavailable ${g.released_nothing.unavailable}, deadline ${count(g.released_nothing.deadline, "GV7")}, overload ${count(g.released_nothing.overload, "GV22")}, rate ${count(g.released_nothing.rate ?? null, "GV22")}`,
     ...(g.deadlines === undefined

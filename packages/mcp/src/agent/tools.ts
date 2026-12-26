@@ -454,7 +454,12 @@ const countWords = (n: number | null, card: string) =>
 
 /** memory_guard_stats's text (card GV23): one line a stage, the cold paths, the released-nothing counts, the --slo rows. */
 function guardStatsText(s: GuardStatsAnswer): string {
-  const first = s.cold.first_after_start;
+  const cold = (path: string) => {
+    const c = s.cold[path];
+    return c === null || c === undefined
+      ? null
+      : `${c.guards}, served ${boundWords(c.stages.served?.p50_ms ?? null)}`;
+  };
   const lines = [
     `engram: guard statistics since ${s.since}, the operator's (times and counts, never per actor, scope or item): ${s.guards} guards (${
       Object.entries(s.surfaces)
@@ -470,11 +475,10 @@ function guardStatsText(s: GuardStatsAnswer): string {
           `untimed: ${s.warm.guards - (s.warm.stages.guard?.count ?? 0)} warm guards ran on a plane with no timer, so they are counted without times`,
         ]
       : []),
-    `cold, kept apart: first after start ${
-      first === null || first === undefined
-        ? 0
-        : `${first.guards}, served ${boundWords(first.stages.served?.p50_ms ?? null)}`
-    }; after a policy reload none (read once, at start); after the reach epoch moves none (card GV4)`,
+    // Card GV32b: a start whose open recorded a policy change keeps its first guard here.
+    `cold, kept apart: first after start ${cold("first_after_start") ?? 0}; first after a start under a changed policy ${
+      cold("after_policy_reload") ?? 0
+    }; after the reach epoch moves not told apart (counted as warm)`,
     `released nothing: unavailable ${s.released_nothing.unavailable}; deadline ${countWords(s.released_nothing.deadline, "GV7")}; overload ${countWords(s.released_nothing.overload, "GV22")}; rate ${countWords(s.released_nothing.rate ?? null, "GV22")}`,
     ...(s.deadlines === undefined
       ? []
@@ -1589,6 +1593,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
             ]),
           ),
           first_after_start: s.cold.first_after_start?.guards ?? 0,
+          after_policy_reload: s.cold.after_policy_reload?.guards ?? 0,
           released_nothing: s.released_nothing,
           // Card GV7: the deadline-miss rate.
           ...(s.deadlines === undefined ? {} : { deadlines: s.deadlines }),

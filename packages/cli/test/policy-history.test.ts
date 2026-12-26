@@ -379,6 +379,24 @@ describe("a command that writes nothing records no policy change (card GV32b's r
     ["review list", {}, () => ["review", "list"]],
     ["review approve", { batch: "b" }, () => ["review", "approve", "--batch", "b"]],
     ["review reject", { batch: "b" }, () => ["review", "reject", "--batch", "b", "--note", "no"]],
+    ["review approve", { source: "model" }, () => ["review", "approve", "--source", "model"]],
+    ["review approve", { facet: "expertise" }, () => ["review", "approve", "--facet", "expertise"]],
+    ["review approve", { kind: "model" }, () => ["review", "approve", "--kind", "model"]],
+    [
+      "review reject",
+      { source: "model" },
+      () => ["review", "reject", "--source", "model", "--note", "no"],
+    ],
+    [
+      "review reject",
+      { facet: "expertise" },
+      () => ["review", "reject", "--facet", "expertise", "--note", "no"],
+    ],
+    [
+      "review reject",
+      { kind: "model" },
+      () => ["review", "reject", "--kind", "model", "--note", "no"],
+    ],
     ["explain", {}, (w) => ["explain", w.readId]],
     ["explain --absent", {}, (w) => ["explain", "--absent", w.item, "nothing"]],
     ["events", {}, () => ["events"]],
@@ -395,6 +413,7 @@ describe("a command that writes nothing records no policy change (card GV32b's r
       { reply: "x", check: true },
       (w) => ["twin", "answer", w.readId, "--reply", "x", "--model", "probe/model", "--check"],
     ],
+    ["twin interview", { "dry-run": true }, () => ["twin", "interview", "--dry-run"]],
     ["twin asks", {}, () => ["twin", "asks"]],
     ["twin hold list", {}, () => ["twin", "hold", "list"]],
     ["twin held list", {}, () => ["twin", "held", "list"]],
@@ -437,5 +456,19 @@ describe("a command that writes nothing records no policy change (card GV32b's r
       (s) => Object.hasOwn(s.options, "db") && s.writes({}, {}) === "none",
     ).map((s) => s.name);
     expect(none.filter((n) => !listed.has(n))).toEqual([]);
+    // A command that writes nothing only under one of its flags (twin confirm --check) needs a
+    // case that gives that flag: the case above without it would not run the form that writes nothing.
+    const flagged = REGISTRY.flatMap((s) =>
+      Object.hasOwn(s.options, "db") && s.writes({}, {}) !== "none"
+        ? Object.entries(s.options)
+            .filter(([k, o]) => s.writes({ [k]: o.type === "boolean" ? true : "x" }, {}) === "none")
+            .map(([k]) => ({ name: s.name, flag: k }))
+        : [],
+    );
+    // mcp install --print opens no log at all: it prints a harness's entry.
+    const given = (name: string, flag: string) =>
+      (name === "mcp install" && flag === "print") ||
+      CASES.some(([n, values]) => n === name && Object.hasOwn(values, flag));
+    expect(flagged.filter(({ name, flag }) => !given(name, flag))).toEqual([]);
   });
 });

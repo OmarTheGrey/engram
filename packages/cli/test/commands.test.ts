@@ -271,8 +271,9 @@ events options:
                               unattested for an act no served surface recorded, the source where the
                               event states it, and your own credential's id on your own acts
   with --db, --policy and --as or --owner: the events naming a scope the actor may read
-  as a member, and those it made that name no scope; an item is shown only as a read
-  would return it. The log must exist; nothing is appended
+  as a member, and those it made that name no scope, except a recorded membership change,
+  which is shown to the actor it changed and not to its recorder; an item is shown only as
+  a read would return it. The log must exist; nothing is appended
 
 explain --absent options:
   --absent <id> [query]       why the item is not in a read with the query (and --at, the time

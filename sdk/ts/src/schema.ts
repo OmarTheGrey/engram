@@ -536,7 +536,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents). */
+        /** The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope (except a recorded membership change, card GV32b, which is shown to the actor it changed and not to its recorder), and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents). */
         post: operations["events"];
         delete?: never;
         options?: never;
@@ -691,6 +691,23 @@ export interface paths {
         put?: never;
         /** The structural diff of a candidate policy against the workspace's, and where it widens a ceiling (the workspace's policy unless one is given); within is false on any widening (card E2.20). */
         post: operations["policyDiff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policy/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The policy and membership changes the log recorded (card GV32b): each engram/policy/change event (the log opened under a policy other than the one it last recorded: old and new sha256, the policy's id and version) and engram/membership/change event (an actor's configured memberships, level or source changed at a reread of the key or subjects file: what was added and removed), with the actor who started the process that recorded it. Every change, and the policy the log last recorded, to an auditor (a member of the audit scope the server names, --audit-scope, default role:audit); each actor's own membership changes to that actor; nothing else. Notes: a served surface rereads its key file at every request presenting a key and its subjects file at every request presenting a token, and both every 60 seconds; a membership changed and changed back between two rereads leaves no event. Appends no event. */
+        post: operations["policyHistory"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5369,6 +5386,61 @@ export interface components {
             /** @description The ceiling the candidate must stay within; the workspace's own policy, the baseline, when absent. */
             ceiling?: components["schemas"]["Policy"];
         };
+        PolicyHistoryRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** PolicyChangeRecord */
+        PolicyChangeRecord: {
+            /** @constant */
+            kind: "policy";
+            /** @description The sha256 of the policy the log last recorded. */
+            from: string;
+            /** @description The sha256 of the policy the log was opened under. */
+            to: string;
+            policy_id: string;
+            policy_version: number;
+        };
+        /** MembershipChangeRecord */
+        MembershipChangeRecord: {
+            /** @constant */
+            kind: "membership";
+            /** @description The actor whose configured memberships changed. */
+            subject: string;
+            added: string[];
+            removed: string[];
+            levels: {
+                from: string[];
+                to: string[];
+            };
+            sources: {
+                from: string[];
+                to: string[];
+            };
+            /** @description Which files the reread read (key file, subjects file): labels, never paths. */
+            files: string[];
+        };
+        GovernanceChange: {
+            seq: number;
+            id: string;
+            ts: string;
+            /** @description The actor who started the process that recorded it (its --as), else process:engram; never a key or a file. */
+            recorded_by: string;
+            /** @description The sha256 of the policy in force when it was recorded, as receipts write it. */
+            policy_sha256: string | null;
+            change: components["schemas"]["PolicyChangeRecord"] | components["schemas"]["MembershipChangeRecord"];
+        };
+        PolicyHistoryResponse: {
+            auditor: boolean;
+            audit_scope: string;
+            /** @description The policy the log last recorded a governed workspace opening it under, to an auditor only; null when none did. Not what a process running now decides under. */
+            policy: {
+                sha256: string;
+                /** @description The seq of the event that recorded it; null for the log's baseline. */
+                seq: number | null;
+            } | null;
+            changes: components["schemas"]["GovernanceChange"][];
+            notes: string[];
+        };
         DistillRequest: {
             sessions: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -6180,6 +6252,16 @@ export interface components {
             event: components["schemas"]["EventView"];
             events: components["schemas"]["EventView"][];
         };
+        NI_GovernanceChange: {
+            seq?: number;
+            id: string;
+            ts: string;
+            /** @description The actor who started the process that recorded it (its --as), else process:engram; never a key or a file. */
+            recorded_by: string;
+            /** @description The sha256 of the policy in force when it was recorded, as receipts write it. */
+            policy_sha256: string | null;
+            change: components["schemas"]["PolicyChangeRecord"] | components["schemas"]["MembershipChangeRecord"];
+        };
         NI_GrantResponse: {
             /** @enum {string} */
             decision: "allow" | "deny";
@@ -6457,6 +6539,18 @@ export interface components {
             policy_id: string;
             /** @description The item as the actor is shown it now; null when the read filter would not return it, and the finding names its id alone. */
             item: components["schemas"]["MemoryItem"] | null;
+        };
+        NI_PolicyHistoryResponse: {
+            auditor: boolean;
+            audit_scope: string;
+            /** @description The policy the log last recorded a governed workspace opening it under, to an auditor only; null when none did. Not what a process running now decides under. */
+            policy: {
+                sha256: string;
+                /** @description The seq of the event that recorded it; null for the log's baseline. */
+                seq?: number | null;
+            } | null;
+            changes: components["schemas"]["NI_GovernanceChange"][];
+            notes: string[];
         };
         /** @description One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it. */
         NI_ProfileFactEntry: {
@@ -11034,6 +11128,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PolicyDiff"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds */
+            429: {
+                headers: {
+                    /** @description Whole seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    policyHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyHistoryRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyHistoryResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
