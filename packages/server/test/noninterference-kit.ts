@@ -365,7 +365,9 @@ export type HiddenOp =
  * in process with the plane option `governance: { record: true }` (every
  * served or CLI workspace), so every event names the policy's sha256 at
  * schema version 3, after a policy change and a membership baseline the
- * shared history records.
+ * shared history records. A started that process, so each of those events is
+ * under A's id, and before each hidden operation it records a change of bob's
+ * memberships that A may not see (the review of card GV32b).
  */
 export type Setup =
   | "plain"
@@ -565,6 +567,8 @@ interface Served {
   policy: Policy;
   call(route: Route, req: Req, i: number): Promise<Answer>;
   hiddenNow(i: number): void;
+  /** In a governed setup, a change of bob's memberships the process A started records now. */
+  hiddenReread(at: string): void;
   /** The plan the served plane words now for a person act of A's (card TW62), or null. */
   planOf(request: PlanRequest, i: number): Promise<string | null>;
   /** Runs an act of A's own agent at call i's time, under ids of call i's own (the same in both logs). */
@@ -691,19 +695,20 @@ async function servedLog(
   };
   // Card GV32b: the shared history opens under the preset after another
   // policy, so the log holds a policy change and a membership baseline.
+  const recorder = viewer.id;
   if (setup === "governed") {
     recordPolicyNow(db, {
       policy: loadPreset(policy.id === "strict" ? "permissive" : "strict"),
-      recorder: "process:engram",
+      recorder,
       at: T_SHARED,
       newId,
     });
-    recordPolicyNow(db, { policy, recorder: "process:engram", at: T_SHARED, newId });
+    recordPolicyNow(db, { policy, recorder, at: T_SHARED, newId });
     recordMembershipsNow(db, {
       configured: new Map([
         ["person:ann", [{ level: "person", memberships: ["person:ann"], source: "user" }]],
       ]),
-      recorder: "process:engram",
+      recorder,
       policy,
       files: ["key file"],
       at: T_SHARED,
@@ -717,7 +722,7 @@ async function servedLog(
           [{ level: "person", memberships: ["person:ann", "team:x"], source: "user" }],
         ],
       ]),
-      recorder: "process:engram",
+      recorder,
       policy,
       files: ["key file"],
       at: T_SHARED,
@@ -747,7 +752,7 @@ async function servedLog(
       ? {
           governance: {
             auditScope: "role:audit",
-            recorder: "process:engram",
+            recorder,
             policy: () => undefined,
             takePolicyChange: () => false,
           },
@@ -776,6 +781,7 @@ async function servedLog(
     ...(auth === undefined ? {} : { auth }),
   });
   let hidden = 0;
+  let rereads = 0;
   return {
     db,
     deps,
@@ -809,6 +815,27 @@ async function servedLog(
     hiddenNow(i) {
       next = () => hiddenEventId(++hidden);
       clock = hiddenTime(i);
+    },
+    hiddenReread(at) {
+      if (setup !== "governed") return;
+      const { events } = recordMembershipsNow(db, {
+        configured: new Map([
+          [
+            "person:ann",
+            [{ level: "person", memberships: ["person:ann", "team:x"], source: "user" }],
+          ],
+          [
+            "person:bob",
+            [{ level: "person", memberships: [`role:hidden-${++rereads}`], source: "user" }],
+          ],
+        ]),
+        recorder,
+        policy,
+        files: ["key file"],
+        at,
+        newId,
+      });
+      must("bob's recorded change", events.length === 1 ? "allow" : "deny");
     },
     async planOf(request, i) {
       clock = callTime(i);
@@ -2695,6 +2722,7 @@ export async function runCase(
       }
       for (const op of byCall.get(i) ?? []) {
         l2.hiddenNow(i);
+        l2.hiddenReread(hiddenTime(i));
         if (applicable(c, op, policy)) {
           await runHidden(l2, op, hiddenTime(i), nextItem);
           ran.push(op.kind);

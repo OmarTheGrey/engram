@@ -5,9 +5,11 @@
 // network beyond loopback.
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { openSqlite } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type PolicyHistory, policyHistoryLines } from "../src/format.ts";
+import { REGISTRY, type Values } from "../src/registry.ts";
 import { run } from "../src/run.ts";
 import { cli, HOME, logEvents, NOW, tempDir, testId } from "./helpers.ts";
 
@@ -262,5 +264,178 @@ describe("engram policy history from a server under --noninterference (card GV31
     expect(shaped).toContain(`event ${testId(980_001)} at `);
     expect(shaped).not.toContain("seq");
     expect(shaped).not.toContain("undefined");
+  });
+});
+
+/** The log's governance heads as stored. */
+function heads(db: string) {
+  const log = openSqlite(db);
+  try {
+    return log.prepare("SELECT * FROM governance_heads ORDER BY kind, subject").all();
+  } finally {
+    log.close();
+  }
+}
+
+// The review of card GV32b: `engram policy history` under a policy other than
+// the one the log was served under recorded a policy change in the auditor's
+// name and moved the head it then reported.
+describe("a command that writes nothing records no policy change (card GV32b's review)", () => {
+  /** A log governed under medium, holding one item of dana's and one read. */
+  async function governedLog() {
+    const dir = await tempDir();
+    const db = join(dir, "engram.db");
+    const root = join(dir, "store");
+    mkdirSync(root);
+    const store = ["--root", root, "--owner", "dana", "--db", db];
+    const written = await cli([
+      ...["write", "--facet", "expertise", "--key", "tools", "--content", "the release script"],
+      ...store,
+    ]);
+    expect(written.code, written.err).toBe(0);
+    const read = await cli(["read", "release", ...store]);
+    expect(read.code, read.err).toBe(0);
+    const events = logEvents(db);
+    const item = events.find((e) => e.op === "write")?.item_id as string;
+    const readId = events.find((e) => e.op === "read")?.id as string;
+    return { db, root, item, readId };
+  }
+
+  it("policy history and events under another --policy leave the log and its head as they are, and history says which policy the log last recorded", async () => {
+    const { db } = await governedLog();
+    const events = logEvents(db);
+    const before = heads(db);
+    const recorded = String(before[0]?.digest);
+    const strict = ["--db", db, "--policy", "strict"];
+    const listed = await cli(["events", ...strict, "--owner", "dana"]);
+    expect(listed.code, listed.err).toBe(0);
+    const auditor = ["--as", "person:ida", "--member", "role:audit"];
+    const history = await cli(["policy", "history", ...strict, ...auditor]);
+    expect(history.code, history.err).toBe(0);
+    expect(logEvents(db)).toEqual(events);
+    expect(heads(db)).toEqual(before);
+    expect(history.out).toContain(`last recorded policy: sha256 ${recorded}`);
+    expect(history.out).not.toContain("policy in force");
+    // The reader's own policy is another: a note gives both.
+    const note = history.out.split("\n").find((l) => l.includes("last recorded (sha256"));
+    expect(note).toContain(recorded);
+    expect(note?.match(/[0-9a-f]{64}/g)).toHaveLength(2);
+    // Under the recorded policy there is no such note.
+    const same = await cli(["policy", "history", "--db", db, "--policy", "medium", ...auditor]);
+    expect(same.out).not.toContain("last recorded (sha256");
+    // The next command that appends records the change, once, before its own event.
+    const read = await cli([
+      "read",
+      ...strict,
+      "--owner",
+      "dana",
+      "--root",
+      join(dirname(db), "store"),
+    ]);
+    expect(read.code, read.err).toBe(0);
+    const added = logEvents(db).slice(events.length);
+    expect(added[0]).toMatchObject({ policy_id: "engram/policy/change", actor: "person:dana" });
+    expect(added.filter((e) => e.policy_id === "engram/policy/change")).toHaveLength(1);
+    expect(added.at(-1)?.op).toBe("read");
+    expect(new Set(added.map((e) => e.policy_sha256))).toEqual(
+      new Set([String(heads(db)[0]?.digest)]),
+    );
+  });
+
+  it("a log no governed workspace opened says so, and stays so", async () => {
+    const { db } = await governedLog();
+    const bare = openSqlite(db);
+    bare.prepare("DELETE FROM governance_heads").run();
+    bare.close();
+    const history = await cli([
+      ...["policy", "history", "--db", db, "--as", "person:ida", "--member", "role:audit"],
+    ]);
+    expect(history.code, history.err).toBe(0);
+    expect(history.out).toContain("last recorded policy: none");
+    expect(heads(db)).toEqual([]);
+  });
+
+  // Every plane command, with the values its form would give, whose registry
+  // entry answers "none"; run under a policy the log did not last record.
+  type Case = [
+    name: string,
+    values: Values,
+    argv: (w: { item: string; readId: string }) => string[],
+  ];
+  const CASES: Case[] = [
+    ["check", {}, (w) => ["check", "--id", w.item, "--content", "a note"]],
+    ["supersede", {}, (w) => ["supersede", w.item]],
+    [
+      "grants --facet",
+      {},
+      () => [
+        "grants",
+        "--facet",
+        "expertise",
+        "--add",
+        "person:sam,mode=read,expires=2026-12-01T00:00:00Z",
+      ],
+    ],
+    ["review list", {}, () => ["review", "list"]],
+    ["review approve", { batch: "b" }, () => ["review", "approve", "--batch", "b"]],
+    ["review reject", { batch: "b" }, () => ["review", "reject", "--batch", "b", "--note", "no"]],
+    ["explain", {}, (w) => ["explain", w.readId]],
+    ["explain --absent", {}, (w) => ["explain", "--absent", w.item, "nothing"]],
+    ["events", {}, () => ["events"]],
+    ["consent list", {}, () => ["consent", "list"]],
+    ["withhold list", {}, () => ["withhold", "list"]],
+    ["notices list", {}, () => ["notices", "list"]],
+    ["policy history", {}, () => ["policy", "history"]],
+    ["who-can-read", {}, (w) => ["who-can-read", w.item]],
+    ["twin confirm", { check: true }, (w) => ["twin", "confirm", w.item, "--check"]],
+    ["twin disclosures", {}, () => ["twin", "disclosures"]],
+    ["twin answer", {}, (w) => ["twin", "answer", w.readId, "the", "release"]],
+    [
+      "twin answer",
+      { reply: "x", check: true },
+      (w) => ["twin", "answer", w.readId, "--reply", "x", "--model", "probe/model", "--check"],
+    ],
+    ["twin asks", {}, () => ["twin", "asks"]],
+    ["twin hold list", {}, () => ["twin", "hold", "list"]],
+    ["twin held list", {}, () => ["twin", "held", "list"]],
+    ["twin delivered", {}, () => ["twin", "delivered"]],
+  ];
+  /** The entries answering "none" that open no plane workspace of their own. */
+  const NOT_PLANE = [
+    "guard stats",
+    "simulate",
+    "doctor",
+    "log verify",
+    "audit export",
+    "audit verify",
+    "audit ropa",
+    "verify-receipt",
+  ];
+
+  it("holds for every plane command whose registry entry answers none, and the list is whole", async () => {
+    const w = await governedLog();
+    const events = logEvents(w.db);
+    const before = heads(w.db);
+    for (const [name, values, argv] of CASES) {
+      const spec = REGISTRY.find((s) => s.name === name);
+      expect(spec?.writes(values, {}), name).toBe("none");
+      const takes = spec?.parse ?? spec?.options ?? {};
+      const args = [
+        ...argv(w),
+        ...["--db", w.db, "--policy", "strict", "--owner", "dana"],
+        // The store too, where the command takes one: a store named is still not adopted.
+        ...(Object.hasOwn(takes, "root") && name !== "explain" ? ["--root", w.root] : []),
+      ];
+      const r = await cli(args);
+      expect(r.code, `${name}: ${r.err}`).not.toBe(2);
+      expect(r.err, name).not.toContain("no such");
+      expect(logEvents(w.db).length, `${name} appended`).toBe(events.length);
+      expect(heads(w.db), `${name} moved a head`).toEqual(before);
+    }
+    const listed = new Set([...CASES.map(([name]) => name), ...NOT_PLANE]);
+    const none = REGISTRY.filter(
+      (s) => Object.hasOwn(s.options, "db") && s.writes({}, {}) === "none",
+    ).map((s) => s.name);
+    expect(none.filter((n) => !listed.has(n))).toEqual([]);
   });
 });

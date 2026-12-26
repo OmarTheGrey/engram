@@ -3,7 +3,7 @@
 // subjects files configure at each reread, the first guard after a recorded
 // policy change is kept apart as after_policy_reload (card GV23), and a
 // file that no longer loads records nothing (never everyone removed).
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, POLICY_CHANGE_ID, PROCESS_PRINCIPAL } from "@engram/core";
 import { describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { createApp } from "../src/app.ts";
 import { type Credentials, openCredentials } from "../src/auth.ts";
 import { GuardStatsResponse } from "../src/contract.ts";
 import { GOVERNANCE_REREAD_MS, watchMemberships } from "../src/governance.ts";
-import { createKey } from "../src/keys.ts";
+import { createKey, fileStamp, loadStamped } from "../src/keys.ts";
 import { openWorkspace } from "../src/workspace.ts";
 import { tempDir } from "./auth-helpers.ts";
 import { id, NOW, PORT } from "./helpers.ts";
@@ -343,6 +343,140 @@ describe("the membership watch (card GV32b)", () => {
     expect(mended?.events.length).toBe(1);
     expect(mended?.events[0]?.reason).toContain("subjects file");
     watch?.stop();
+    w.close();
+  });
+});
+
+const BASE = `http://127.0.0.1:${PORT}`;
+
+// The review of card GV32b: a server started --as person:alice recorded bob's
+// membership change under her id, and her own key was then shown it.
+describe("who is shown a recorded membership change over HTTP (card GV32b)", () => {
+  it("its subject and the audit scope's history, never the actor whose process recorded it", async () => {
+    const dir = await tempDir();
+    const w = governed(join(dir, "engram.db"), dir, "medium", 10_000, "person:alice");
+    w.open();
+    const path = join(dir, "keys.json");
+    let seed = 100;
+    const key = (actor: string, memberships: string[], source: "user" | "model" = "user") =>
+      createKey(path, {
+        actor: { id: actor, level: "person", memberships, source },
+        expires: EXPIRES,
+        now: NOW,
+        random: (size) => Buffer.alloc(size, ++seed % 256),
+      }).key;
+    const alice = key("person:alice", ["person:alice"]);
+    const agent = key("person:alice", ["person:alice"], "model");
+    const bob = key("person:bob", ["person:bob"]);
+    const ida = key("person:ida", ["role:audit"]);
+    const credentials = openCredentials({ keys: path }, (p) => p) as Credentials;
+    const watch = watchMemberships(w, credentials, {
+      now: () => NOW,
+      clock: { now: () => 0, every: () => () => {} },
+    });
+    await watch?.start();
+    // A second key of bob's, with one scope more.
+    const wider = key("person:bob", ["person:bob", "role:payroll"]);
+    expect(wider).not.toBe(bob);
+    await watch?.check();
+    const app = createApp(w, {
+      port: PORT,
+      now: () => NOW,
+      onError: () => {},
+      auth: { mode: "credentials", credentials, resource: BASE },
+    });
+    const ask = async (route: string, who: string, memberships: string[], bearer: string) => {
+      const r = await app.fetch(
+        new Request(`${BASE}/api/v1${route}`, {
+          method: "POST",
+          body: JSON.stringify({ actor: { id: who, level: "person", memberships } }),
+          headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` },
+        }),
+      );
+      const text = await r.text();
+      expect(r.status, text).toBe(200);
+      return text;
+    };
+    for (const bearer of [alice, agent])
+      for (const route of ["/events", "/events/attestations", "/policy/history"]) {
+        const text = await ask(route, "person:alice", ["person:alice"], bearer);
+        expect(text, route).not.toContain("role:payroll");
+        expect(text, route).not.toContain("person:bob");
+        expect(text, route).not.toContain("engram/membership/change");
+      }
+    // Bob is shown his own; the auditor every change, with who recorded it.
+    expect(await ask("/events", "person:bob", ["person:bob"], bob)).toContain("role:payroll");
+    const history = JSON.parse(await ask("/policy/history", "person:ida", ["role:audit"], ida)) as {
+      changes: { recorded_by: string }[];
+      notes: string[];
+    };
+    expect(history.changes.map((c) => c.recorded_by)).toEqual(["person:alice"]);
+    expect(history.notes.join(" ")).toContain("person:alice");
+    // The notes name the recorder to an auditor only.
+    const own = JSON.parse(await ask("/policy/history", "person:bob", ["person:bob"], bob)) as {
+      notes: string[];
+    };
+    expect(own.notes.join(" ")).not.toContain("person:alice");
+    watch?.stop();
+    w.close();
+  });
+});
+
+describe("the credential files' stamp (the review of card GV32b)", () => {
+  it("is taken before the file loads, so an edit made while it loads is found at the next check", async () => {
+    const path = join(await tempDir(), "subjects.json");
+    writeFileSync(path, "one");
+    const loaded = loadStamped(path, (p) => {
+      const text = readFileSync(p, "utf8");
+      writeFileSync(p, "one and two");
+      return text;
+    });
+    expect(loaded.value).toBe("one");
+    expect(loaded.stamp).not.toBe(fileStamp(path));
+  });
+});
+
+describe("a workspace opened to record no policy change (the review of card GV32b)", () => {
+  it("leaves the log and its head as they are, and names both policies to an auditor", async () => {
+    const dir = await tempDir();
+    const db = join(dir, "engram.db");
+    const first = governed(db, dir, "medium", 11_000);
+    first.open();
+    const medium = first.governance?.policy()?.sha256 as string;
+    first.close();
+    const w = openWorkspace({
+      db,
+      policy: "strict",
+      cwd: dir,
+      home: dir,
+      env: {},
+      newId: () => id(11_900),
+      governance: { now: () => NOW, record: false },
+    });
+    w.open();
+    expect(w.governance?.policy()).toBeUndefined();
+    expect(w.governance?.takePolicyChange()).toBe(false);
+    expect(w.plane.events()).toEqual([]);
+    const app = createApp(w, { port: PORT, now: () => NOW, onError: () => {} });
+    const history = async (memberships: string[]) =>
+      (await (
+        await app.fetch(
+          new Request(`${BASE}/api/v1/policy/history`, {
+            method: "POST",
+            body: JSON.stringify({ actor: { id: "person:ida", level: "person", memberships } }),
+            headers: { "content-type": "application/json" },
+          }),
+        )
+      ).json()) as { policy: { sha256: string } | null; notes: string[] };
+    const shown = await history(["role:audit"]);
+    expect(shown.policy?.sha256).toBe(medium);
+    const differs = shown.notes.find((n) => n.includes("not the policy the log last recorded"));
+    expect(differs).toContain(medium);
+    expect(differs?.match(/[0-9a-f]{64}/g)).toHaveLength(2);
+    // To anyone else neither the head nor a note names the recorded policy.
+    const other = await history(["person:ida"]);
+    expect(other.policy).toBeNull();
+    expect(other.notes.join(" ")).not.toContain(medium);
     w.close();
   });
 });

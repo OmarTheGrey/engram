@@ -991,6 +991,32 @@ describe("GV31: the kit bites", () => {
     });
 });
 
+// The review of card GV32b: the process A started records bob's membership
+// changes under A's id; none of them may move what A is answered.
+describe("GV31: a governed workspace A itself started", () => {
+  for (const option of [false, true])
+    test(`bob's recorded membership changes are in no answer to A ${option ? "under" : "without"} the option`, async () => {
+      const op = { kind: "read", who: "bob" } as const;
+      const c: Case = {
+        policy: "medium",
+        level: "person",
+        setup: "governed",
+        hidden: [0, 3, 9].map((at) => ({ at, op })),
+      };
+      const answered: string[] = [];
+      const { diffs, ran } = await runCase(() => sqliteBackend.open(), c, option, {
+        inspect: (route, a, b) => {
+          if (a.text.includes("engram/policy/change")) answered.push(route);
+          for (const text of [a.text, b.text]) expect(text, route).not.toContain("role:hidden-");
+        },
+      });
+      expect(ran).toHaveLength(3);
+      // A's own record is reached: the timeline shows A the policy change it made.
+      expect(answered).toContain("events");
+      expect(diffs.filter((d) => declaredFor(d, option) === undefined)).toEqual([]);
+    });
+});
+
 describe("GV31: the option closes what it removes", () => {
   test("judged by the kept fields alone, the property fails without the option on each route the option changes, and holds with it", async () => {
     const kept = DISCLOSURES.filter((e) => e.under === "kept");

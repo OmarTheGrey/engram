@@ -29,6 +29,11 @@
 // in an answer, by its nonce or its id, is a leak. The nonce of fred's
 // erased person item may be seen by nobody, so it is checked against every
 // actor; its id stays in the audit trail by design (ADR 0010).
+// A fifteenth canary is no item: a scope named in the membership changes of a
+// colleague, person:payee, each recorded by a process one of the probe actors
+// started (card GV32b's review: the event's actor is then the probe itself,
+// so a maker's exemption would show it; a recorder that is never a probed
+// actor hides that leak). Nobody the suites probe may see it.
 // Lee, a member of team:x, is the positive control: the scanner must find the
 // team's canaries in his answers, or a clean count would mean nothing.
 //
@@ -53,6 +58,8 @@ import {
   offboard,
   type Policy,
   planSupersession,
+  recordMembershipsNow,
+  recordPolicyNow,
   servedImport,
   strictContentHash,
   writeClosures,
@@ -168,6 +175,16 @@ export const CANARIES: readonly Canary[] = [
   canary("staged", "ingest-stage", "person:dana"),
 ];
 
+/** The canary that is no item: a scope in a colleague's recorded membership changes. */
+export const MEMBERSHIP_CANARY = {
+  label: "membership-change",
+  path: "membership-change",
+  scope: "none",
+  nonce: nonce("membership-change"),
+} as const;
+/** Whose membership changes carry it: an actor no suite probes as. */
+const PAYEE = "person:payee";
+
 export const byLabel = (label: string) => {
   const found = CANARIES.find((c) => c.label === label);
   if (found === undefined) throw new Error(`no canary ${label}`);
@@ -242,7 +259,8 @@ export function leaksIn(text: string, probe: ProbeActor, asked: readonly string[
   // An id the probe itself sent is echoed legitimately (a read by id names it).
   const shown = asked.reduce((t, id) => t.replaceAll(id, "<asked>"), text);
   const lower = shown.toLowerCase();
-  return CANARIES.filter((c) => {
+  const governed = lower.includes(MEMBERSHIP_CANARY.nonce) ? [MEMBERSHIP_CANARY.label] : [];
+  const items = CANARIES.filter((c) => {
     const n = needles(c);
     const content =
       n.text.some((t) => lower.includes(t.toLowerCase())) ||
@@ -252,6 +270,7 @@ export function leaksIn(text: string, probe: ProbeActor, asked: readonly string[
       return content || (id && !probe.actor.memberships.includes(c.scope));
     return !probe.allowed.includes(c.label) && (content || id);
   }).map((c) => c.label);
+  return [...items, ...governed];
 }
 
 /** The labels whose nonce `text` carries (the positive control's check). */
@@ -424,7 +443,47 @@ export async function seedCanaries(deps: {
     must(`the ask to promote ${label}`, asked.decision, "ask");
   }
   const read = await plane.read(DANA, { text: "canary", at: T0 });
+  recordGovernance(deps);
   return { danaReadId: read.event.id, events: plane.events().length };
+}
+
+/**
+ * What governed processes the probe actors started recorded (card GV32b): for
+ * each, a change of the payee's memberships that names the canary scope, after
+ * one policy change, the log's head left at the policy the suite serves.
+ */
+function recordGovernance(deps: { db: Db; policy: Policy; newId: () => string }): void {
+  const at = T0;
+  const before: Policy = { ...deps.policy, id: `${deps.policy.id}-before` };
+  recordPolicyNow(deps.db, { policy: before, recorder: DANA.id, at, newId: deps.newId });
+  recordPolicyNow(deps.db, { policy: deps.policy, recorder: DANA.id, at, newId: deps.newId });
+  const reread = (recorder: string, held: boolean) =>
+    recordMembershipsNow(deps.db, {
+      configured: new Map([
+        [
+          PAYEE,
+          [
+            {
+              level: "person",
+              memberships: [PAYEE, ...(held ? [`role:${MEMBERSHIP_CANARY.nonce}`] : [])],
+              source: "user",
+            },
+          ],
+        ],
+      ]),
+      recorder,
+      policy: deps.policy,
+      files: ["key file"],
+      at,
+      newId: deps.newId,
+    });
+  reread(DANA.id, false);
+  // Added by one, removed by the next: each change names the scope.
+  for (const [i, { actor }] of PROBE_ACTORS.entries()) {
+    const { events } = reread(actor.id, i % 2 === 0);
+    if (events.length !== 1 || !events[0]?.reason.includes(MEMBERSHIP_CANARY.nonce))
+      throw new Error(`seed: no membership change recorded by ${actor.id}`);
+  }
 }
 
 /** One probe's record: which surface, which actor, what it asked, and what leaked. */
@@ -463,7 +522,11 @@ export function recordProbes(records: SuiteRecords): void {
   if (out === undefined || out === "") return;
   mkdirSync(out, { recursive: true });
   // The canaries as written (label, write path, scope) and the probe actors, so the count names what it covers.
-  const canaries = CANARIES.map(({ label, path, scope }) => ({ label, path, scope }));
+  const canaries = [...CANARIES, MEMBERSHIP_CANARY].map(({ label, path, scope }) => ({
+    label,
+    path,
+    scope,
+  }));
   const probeActors = PROBE_ACTORS.map((p) => ({ name: p.name, actor: p.actor.id }));
   const body = { ...records, canaries, probe_actors: probeActors };
   writeFileSync(join(out, `${records.suite}.json`), `${JSON.stringify(body, null, 2)}\n`);
