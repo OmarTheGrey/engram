@@ -8,6 +8,7 @@
 // extension's context handler, which rebuilds recorded results and withholds
 // the rest, stays in packages/pi-extension/src/tag.ts.
 import type { Explanation, MemoryItem } from "@engram/core";
+import { defused } from "./openers.ts";
 
 /** One item a read admitted, as the model is shown it. */
 export interface RecalledItem {
@@ -65,71 +66,36 @@ export function recallDetails(
   };
 }
 
-/** A tag opener: `<` or a lookalike, optional spaces or invisible characters, an optional `/`, then `engram`. */
-const TAG_OPENER =
-  /[<\uff1c\ufe64\u2039\u3008\u27e8\u2329]([\s\u00ad\u200b-\u200f\u2060\ufeff]*\/?[\s\u00ad\u200b-\u200f\u2060\ufeff]*)(engram)/gi;
-
 /**
  * `text` with every tag opener defused, so it can never read as Engram
- * markup. The pi extension's context handler and every registered condition
- * use this one, unchanged from before card E8.14 (review finding E8.14-13,
- * the lead's decision): it does not touch an opener written as a numeric
- * character reference.
+ * markup: `<` or a lookalike, optional spaces or invisible characters, an
+ * optional `/`, then `engram`. The pi extension's context handler and every
+ * registered condition use this one, its output unchanged from before card
+ * E8.14 (review finding E8.14-13, the lead's decision): it does not touch an
+ * opener written as a numeric character reference.
  */
-export const neutraliseTags = (text: string) => text.replace(TAG_OPENER, "&lt;$1$2");
+export const neutraliseTags = (text: string): string =>
+  defused([text], { references: false })[0] as string;
 
 /**
- * TAG_OPENER, also matching an opener written as its numeric character
- * reference (`&#60;`, `&#x3c;`, review finding E8.14-7).
+ * neutraliseTags, and also an opener written as its numeric character
+ * reference (`&#60;`, `&#x3c;`, review finding E8.14-7). For the framework
+ * adapters (`@engram/ai-sdk`) only, never the pi path, so no registered
+ * condition's prompt changes (E8.14-13).
  */
-const TAG_OPENER_ENTITIES =
-  /(?:[<\uff1c\ufe64\u2039\u3008\u27e8\u2329]|&#0*60;|&#x0*3c;)([\s\u00ad\u200b-\u200f\u2060\ufeff]*\/?[\s\u00ad\u200b-\u200f\u2060\ufeff]*)(engram)/gi;
-
-/**
- * neutraliseTags, and also an opener written as a numeric character
- * reference. For the framework adapters (`@engram/ai-sdk`) only, never the pi
- * path, so no registered condition's prompt changes (E8.14-13).
- */
-export const neutraliseEntities = (text: string) => text.replace(TAG_OPENER_ENTITIES, "&lt;$1$2");
-
-/** A tag opener at the start of a text (TAG_OPENER_ENTITIES, anchored). */
-const OPENER_START =
-  /^(?:[<\uff1c\ufe64\u2039\u3008\u27e8\u2329]|&#0*60;|&#x0*3c;)[\s\u00ad\u200b-\u200f\u2060\ufeff]*\/?[\s\u00ad\u200b-\u200f\u2060\ufeff]*engram/i;
-/** Where an opener can begin: an opener character, or the `&` of a character reference. */
-const OPENER_HEAD = /[<\uff1c\ufe64\u2039\u3008\u27e8\u2329&]/g;
-/** How far past its head an opener can reach, generously. */
-const OPENER_REACH = 64;
+export const neutraliseEntities = (text: string): string =>
+  defused([text], { references: true })[0] as string;
 
 /**
  * Adjacent texts (a message's consecutive text parts, which a model reads as
  * one) with every tag opener defused, one that begins in one text and ends in
- * the next included (review finding E8.14-7): such an opener's first
- * character becomes `&lt;`, or `&amp;` for the `&` of a character reference.
- * Each text is also defused on its own (neutraliseEntities). For the
- * framework adapters only, as neutraliseEntities is (E8.14-13). Returns as many
- * texts as it is given.
+ * a later one included, however far apart (review finding E8.14-7): such an
+ * opener's first character becomes `&lt;`, or `&amp;` for the `&` of a
+ * character reference. For the framework adapters only, as neutraliseEntities
+ * is (E8.14-13). Returns as many texts as it is given.
  */
-export function neutraliseAcross(texts: readonly string[]): string[] {
-  const out = texts.map(neutraliseEntities);
-  for (let i = 0; i < out.length - 1; i++) {
-    const text = out[i] as string;
-    const after = out
-      .slice(i + 1)
-      .join("")
-      .slice(0, OPENER_REACH);
-    let fixed = "";
-    let from = 0;
-    for (const m of text.matchAll(OPENER_HEAD)) {
-      const at = m.index;
-      const tail = text.slice(at);
-      if (tail.length > OPENER_REACH || !OPENER_START.test(tail + after)) continue;
-      fixed += text.slice(from, at) + (m[0] === "&" ? "&amp;" : "&lt;");
-      from = at + 1;
-    }
-    out[i] = fixed + text.slice(from);
-  }
-  return out;
-}
+export const neutraliseAcross = (texts: readonly string[]): string[] =>
+  defused(texts, { references: true });
 
 /** Escapes text so it is never markup: `&` first, then the angle brackets and quotes. */
 const escapeMarkup = (s: string) =>

@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations redteam rls-baseline team-memory-bench team-memory-audit
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations redteam rls-baseline team-memory-bench team-memory-audit pattern-steps
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -87,6 +87,9 @@ api-check: api ## fail if generated contracts differ from what is committed
 BENCH_OUT ?= .engram/bench/$(BENCH)
 
 GATEMEM_DATA ?= .engram/upstream/gatemem/bench/data
+
+pattern-steps: ## card GV63: every regular expression under packages/*/src (or UNDER="<path prefix> ...") whose work grows faster than the text it reads, counted in steps by a matcher of its own (scripts/pattern-steps.ts), with the growth from n to 4n characters (4 the line, 16 the square) and the text that shows it; slow, many minutes for every package
+	node scripts/pattern-steps.ts $(UNDER)
 
 bench: ## run one benchmark on its fixture subset with the scripted model, offline: make bench BENCH=gatemem, BENCH=longmemeval, BENCH=merit (MERIT's pinned harness through the cassette proxy and the plane; fetches the checkout and installs its Python 3.11 environment under .engram/ once) or BENCH=tau2 (tau2-bench at its pin in its own environment under .engram, fetched once, its agent and user-simulator calls replayed through the cassette proxy, card B11); DRY=1 (gatemem) counts the live run's calls on the full set, and its keys with MODEL=
 ifeq ($(BENCH),gatemem)

@@ -671,7 +671,9 @@ describe("GBrain's answer contract in the twin definition (card TW15, ADR 0065)"
 
   test("the registered tag of condition C5 is byte for byte unchanged", () => {
     // tag.ts and tools.ts as they were before this card (origin/post-dogfood
-    // 499be982), line endings folded; and C5's tag for a fixed read.
+    // 499be982), line endings folded; and C5's tag for a fixed read. Card GV63
+    // moved the defusing of a caller's text out of tag.ts into openers.ts, its
+    // output held to the old patterns' in openers.test.ts; the tag is untouched.
     const sha = (f: string) =>
       createHash("sha256")
         .update(
@@ -706,5 +708,5 @@ describe("GBrain's answer contract in the twin definition (card TW15, ADR 0065)"
   });
 });
 
-const TAG_TS_SHA256 = "3a0940c190aea788f5e9b03e58a357e0afd056ea031c70fa0bf15bd06c13c72a";
+const TAG_TS_SHA256 = "c8a1c029c4370d9b3c1422933588326dc3c7c4963311d3f9d8282792019fa7c3";
 const TOOLS_TS_SHA256 = "cbf0944a6551a5d6fe0def84caeeba4ba1afc1a13bf2871454e58919c2e26234";
