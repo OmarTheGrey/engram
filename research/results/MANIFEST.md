@@ -48,7 +48,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 6d878b742 | 31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b | none |
 | research/results/h1-interval-coverage.json | research/configs/interval-coverage.json | research/scripts/interval_coverage.py | 6d878b742 | 49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed | none |
 | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | research/scripts/rls_baseline.py | 35967b937 | 40b9726203f289048add8667704f0de5ae296e8e941f529e1e4a42c708b36821 | none |
-| research/results/gv-ablations.json | research/configs/ablations.json | research/scripts/ablations.py | 3ee8126ab | 155714e89b1c6c92e7800c6c60fe668ae1f62b8f73c8832eb6d70626dd98ec63 | none |
+| research/results/gv-ablations.json | research/configs/ablations.json | research/scripts/ablations.py | fabadf9cc | 6c2516fa9643f27ccfed957c7c87e48abf2db4df204311c8352d085efd058856 | none |
 
 `research/results/h1-team-memory-bench.json` (card GV45) is filed under `h1-` only because `research/tests/test_prereg.py` requires every row to match one hypothesis's results pattern; it is the manifest of a generated data set and serves no hypothesis.
 
