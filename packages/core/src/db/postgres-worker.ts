@@ -1,7 +1,10 @@
 // The worker thread behind openPostgres (postgres.ts, ADR 0024). It holds one
 // postgres.js connection and answers one request at a time: it posts the reply
 // on its port, then raises the shared flag the main thread waits on with
-// Atomics.wait, which then takes the reply with receiveMessageOnPort.
+// Atomics.wait, which then takes the reply with receiveMessageOnPort. The
+// reply carries its request's number (card GV55), and the main thread takes no
+// other: this thread may be preempted between raising the flag and notifying,
+// and its notify then wakes the main thread's sleep on the next request.
 //
 // The connection is pinned: once it has been established, losing it is fatal
 // and every later request is refused, because postgres.js would otherwise
@@ -17,7 +20,7 @@
 // (postgres.ts), and losing it is fatal as losing the first is.
 import { type MessagePort, workerData } from "node:worker_threads";
 import type Postgres from "postgres";
-import type { Request, Response, WorkerSettings } from "./postgres.ts";
+import type { Numbered, Request, Response, WorkerSettings } from "./postgres.ts";
 
 const { url, flag, port, settings } = workerData as {
   url: string;
@@ -33,7 +36,8 @@ let sql: Sql | undefined;
 let fatal: string | undefined;
 let connected = false;
 let closing = false;
-let inFlight = false;
+// The number of the request not yet answered (card GV55).
+let inFlight: number | undefined;
 // Whether a transaction is open, and when the last answer went out: a session
 // the server ends while idle in a transaction is named as such (P2-11).
 let inTransaction = false;
@@ -42,17 +46,25 @@ const idleMs = Number(settings.connection.idle_in_transaction_session_timeout ??
 
 const message = (e: unknown) => String((e as { message?: unknown })?.message ?? e);
 
-function reply(res: Response): void {
-  inFlight = false;
+/** Answers request `n`, once: an answer to any other than the one in flight is dropped. */
+function reply(n: number, res: Response): void {
+  if (inFlight !== n) return;
+  inFlight = undefined;
   lastReply = Date.now();
-  port.postMessage(res);
+  port.postMessage({ ...res, n } satisfies Response & Numbered);
   Atomics.store(signal, 0, 1);
   Atomics.notify(signal, 0);
 }
 
 function die(cause: string): void {
   fatal ??= cause;
-  if (inFlight) reply({ ok: false, message: fatal, code: "ENGRAM_CONNECTION_LOST", fatal: true });
+  if (inFlight !== undefined)
+    reply(inFlight, {
+      ok: false,
+      message: fatal,
+      code: "ENGRAM_CONNECTION_LOST",
+      fatal: true,
+    });
 }
 
 /** Why the session is gone: idle in a transaction past the server's timeout, or lost. */
@@ -170,10 +182,11 @@ function connectionFor(req: Request, main: Sql): Sql {
   return snapshotSql;
 }
 
-port.on("message", (req: Request) => {
-  inFlight = true;
+port.on("message", (req: Request & Numbered) => {
+  const { n } = req;
+  inFlight = n;
   if (fatal || !sql) {
-    reply({
+    reply(n, {
       ok: false,
       message: fatal ?? "no driver",
       code: "ENGRAM_CONNECTION_LOST",
@@ -194,18 +207,16 @@ port.on("message", (req: Request) => {
       })()
     : answer(sql, req);
   run.then(
-    (res) => {
-      if (inFlight) reply(res);
-    },
+    (res) => reply(n, res),
     (e: unknown) => {
-      if (!inFlight) return;
+      if (inFlight !== n) return;
       const code = (e as { code?: unknown })?.code;
       const sqlstate = typeof code === "string" ? code : undefined;
       if (connected && sqlstate && LOST.test(sqlstate)) {
         die(lostCause(sqlstate, message(e)));
         return;
       }
-      reply({ ok: false, message: message(e), code: sqlstate, fatal: false });
+      reply(n, { ok: false, message: message(e), code: sqlstate, fatal: false });
     },
   );
 });
