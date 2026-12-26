@@ -255,6 +255,26 @@ describe("the audience narrows a guard to what every recipient may read (card GV
     expect(proposed.filtered).toBe(0);
   });
 
+  // Cards GV34 and GV35 together: on the text index a question of common
+  // words alone offers nothing, and an audience does not change that; over a
+  // retriever's candidates the question is not matched, so the audience still narrows.
+  test("a question with no indexed word returns nothing to an audience on the text index, and is recorded with it", async () => {
+    const env = await planted(seedItems(), testPolicy(), { retrieval: { pipeline: "index" } });
+    for (const question of ["why?", "do it", "\u{1f44d}"]) {
+      const g = await env.plane.guard(omar, { question, at: AT, audience: [sara] });
+      expect(ids(g), question).toEqual([]);
+      expect([g.complete, g.cut, g.filtered], question).toEqual([true, null, 0]);
+      expect(readGuard(g.event as never)?.audience?.size, question).toBe(1);
+    }
+    const over = await env.plane.guard(omar, {
+      question: "why?",
+      at: AT,
+      audience: [sara],
+      candidates: [id(2), id(4), id(1)],
+    });
+    expect(ids(over)).toEqual([id(4), id(1)]);
+  });
+
   test("guards batched together (card GV6) are each held to their own audience", async () => {
     // The same asker and question, so nothing but the audience tells them apart.
     const env = await planted(seedItems());
