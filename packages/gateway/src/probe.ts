@@ -32,7 +32,7 @@ export interface ProbeResult {
   guard: Meta["guard"];
   released: string[];
   citations: Meta["citations"];
-  withheld_parts?: number;
+  withheld?: string | null;
   complete: boolean;
   label: string;
   /** As this caller saw them, in ms from the request: the headers, the first text, the end. */
@@ -120,7 +120,7 @@ export async function probeGateway(options: ProbeOptions): Promise<ProbeResult> 
     guard: meta.guard,
     released: meta.released.map((i) => i.item_id),
     citations: meta.citations,
-    ...(meta.withheld_parts === undefined ? {} : { withheld_parts: meta.withheld_parts }),
+    ...(meta.withheld === undefined ? {} : { withheld: meta.withheld }),
     complete: meta.complete,
     label: meta.label,
     timings: { headers_ms, first_token_ms: first, total_ms: since() },

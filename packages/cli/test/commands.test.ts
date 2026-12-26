@@ -687,11 +687,11 @@ gateway options (card GV36): POST /v1/chat/completions, so a team changes one ba
                               and taken out of what the upstream says where it is written whole
   --mode <mode>               annotate (default): the reply passes, its citations of memory
                               checked, with the AI label and the released items' ids in headers
-                              and a last chunk; strict: only parts whose every sentence cites a
-                              released item are shown, whole, a line saying where one was left
-                              out; a citation shows that an item was released, not that it
-                              supports the sentence, whatever else is in that sentence passes
-                              with it, and a cited sentence beside an uncited one often goes too
+                              and a last chunk; strict: for short answers from a model told to
+                              cite every sentence: the whole reply when each cites a released
+                              item, else one sentence saying it was withheld; it does not
+                              stream; a citation shows that an item was released, not that it
+                              supports the sentence
   --keys, --issuer and serve's other credential flags: who asks is the request's credential
   --insecure-loopback         no authentication: every request asks as --as (and --member)
   --deadline-ms <0..60000>    what each guard may take (default 50); one cut short releases

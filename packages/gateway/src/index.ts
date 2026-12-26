@@ -24,12 +24,14 @@ export {
 export * from "./sse.ts";
 export * from "./stream.ts";
 export {
+  type Answer,
   evidenceOf,
-  type FilterReport,
   type FilterSteps,
-  MAX_PART,
+  MAX_ANSWER,
+  MAX_PIECE,
   type ReplyFilter,
-  STRICT_LEFT_OUT,
   strictFilter,
+  WITHHELD,
+  type Withheld,
 } from "./strict.ts";
 export * from "./upstream.ts";

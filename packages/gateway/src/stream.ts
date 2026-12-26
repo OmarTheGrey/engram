@@ -10,8 +10,9 @@
 // annotate passes every chunk the upstream sent but for these: a field named
 // `engram`, which only the gateway may write, is taken out; a comment, or an
 // event's name or id, comes as the gateway's own comment; and an error's
-// words come in the gateway's own error. strict writes every chunk itself,
-// from the filtered text, the caller's own model name and an id of the
+// words come in the gateway's own error. strict sends nothing but that the
+// reply still comes until it has ended and been read whole (strict.ts), and
+// then writes it itself, with the caller's own model name and an id of the
 // gateway's, so nothing else an upstream sends (a tool call, reasoning, a log
 // probability, an id, a field no one has heard of) carries prose past the
 // filter.
@@ -28,17 +29,13 @@
 import { type CitationEvidence, checkCitations } from "@engram/core";
 import { errorBody } from "./errors.ts";
 import type { Meta } from "./meta.ts";
-import { heldTexts, type OutEvent } from "./out.ts";
+import { heldTexts, isDeep, type OutEvent } from "./out.ts";
 import type { Redactor } from "./redact.ts";
 import { sseEvents } from "./sse.ts";
-import type { ReplyFilter } from "./strict.ts";
+import type { ReplyFilter, Withheld } from "./strict.ts";
 import { MAX_REPLY_CHARS, UpstreamCut } from "./upstream.ts";
 
-/**
- * How long strict may show nothing, in ms, before the next event the upstream
- * sends makes it say that the reply still comes. An upstream that sends
- * nothing at all is ended by its own timeout.
- */
+/** How often strict says that the reply still comes, in ms, whether or not the upstream says anything. */
 export const WAITING_MS = 10_000;
 
 type Json = Record<string, unknown>;
@@ -46,7 +43,8 @@ const object = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
 const parsed = (text: string): Json | undefined => {
   try {
-    return object(JSON.parse(text));
+    const value: unknown = JSON.parse(text);
+    return isDeep(value) ? undefined : object(value);
   } catch {
     return undefined;
   }
@@ -130,7 +128,7 @@ export function citationScan(evidence: CitationEvidence) {
 }
 
 /** What the gateway adds to a reply: its metadata, given how the reply went. */
-export type MetaOf = (reply: Pick<Meta, "complete" | "citations" | "withheld_parts">) => Meta;
+export type MetaOf = (reply: Pick<Meta, "complete" | "citations" | "withheld">) => Meta;
 
 /** What names a chunk: its id, its time and its model. */
 interface Envelope {
@@ -148,8 +146,8 @@ export interface ReplyContext {
   n: number;
   /** Takes the upstream's key out of what it says. */
   redactor: Redactor;
-  /** Milliseconds on a monotonic clock. */
-  timer?: () => number;
+  /** Resolves after so many ms, or never once `signal` is aborted. */
+  wait?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
 type Failure = ReturnType<typeof errorBody>;
@@ -233,7 +231,7 @@ export async function* annotateStream(
         continue;
       }
       const chunk = parsed(data);
-      if (chunk === undefined) throw malformed("an event that is not JSON");
+      if (chunk === undefined) throw malformed("an event that is not a chunk");
       if (chunk.error !== undefined && chunk.error !== null) {
         const said = object(chunk.error)?.message;
         // Redacted before it is shortened, or the cut could leave the key's half.
@@ -301,9 +299,44 @@ function guarded(filter: ReplyFilter, redactor: Redactor): ReplyFilter {
   const field = redactor.field();
   return {
     push: (piece) => filter.push(field.push(piece)),
-    end: (whole) => filter.push(field.end()) + filter.end(whole),
-    report: () => filter.report(),
+    end(whole) {
+      filter.push(field.end());
+      return filter.end(whole);
+    },
   };
+}
+
+const later = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((done) => {
+    const t = setTimeout(done, ms);
+    signal.addEventListener("abort", () => clearTimeout(t), { once: true });
+  });
+
+/** The items of `from`, and "waiting" each time so many ms went by with none taken for them. */
+async function* orWaiting<T>(
+  from: AsyncGenerator<T, void, undefined>,
+  wait: NonNullable<ReplyContext["wait"]>,
+): AsyncGenerator<T | "waiting", void, undefined> {
+  const over = new AbortController();
+  let beat = wait(WAITING_MS, over.signal);
+  try {
+    for (;;) {
+      const next = from.next();
+      for (;;) {
+        const first = await Promise.race([next, beat.then(() => "waiting" as const)]);
+        if (first !== "waiting") {
+          if (first.done === true) return;
+          yield first.value;
+          break;
+        }
+        beat = wait(WAITING_MS, over.signal);
+        yield "waiting";
+      }
+    }
+  } finally {
+    over.abort();
+    await from.return();
+  }
 }
 
 export async function* strictStream(
@@ -311,7 +344,6 @@ export async function* strictStream(
   filterOf: () => ReplyFilter,
   ctx: ReplyContext,
 ): AsyncGenerator<OutEvent, void, undefined> {
-  const timer = ctx.timer ?? (() => performance.now());
   const filters = new Map<number, ReplyFilter>([[0, guarded(filterOf(), ctx.redactor)]]);
   const reasons = new Map<number, string>();
   const finishes = new Finishes();
@@ -325,53 +357,45 @@ export async function* strictStream(
       choices: [{ index, delta, finish_reason: finish }],
     },
   });
-  const begun = new Set<number>();
-  const say = (index: number, content: string): OutEvent[] => {
-    if (content === "") return [];
-    const role = begun.has(index) ? {} : { role: "assistant" };
-    begun.add(index);
-    return [chunk(index, { ...role, content }, null)];
-  };
-  let said = timer();
   try {
-    for await (const { data } of sseEvents(pieces)) {
+    for await (const event of orWaiting(sseEvents(pieces), ctx.wait ?? later)) {
+      if (event === "waiting") {
+        yield event;
+        continue;
+      }
+      const { data } = event;
+      if (data === undefined) continue;
       if (data === "[DONE]") {
         whole = true;
         break;
       }
-      const out: OutEvent[] = [];
-      if (data !== undefined) {
-        const from = parsed(data);
-        if (from === undefined) throw malformed("an event that is not JSON");
-        if (from.error !== undefined && from.error !== null) {
-          failure = errorBody(502, "upstream_error", "the upstream failed during its reply");
-          break;
-        }
-        usage = usageOf(from.usage) ?? usage;
-        for (const { index, choice } of choicesOf(from, ctx.n)) {
-          let filter = filters.get(index);
-          if (filter === undefined) {
-            filter = guarded(filterOf(), ctx.redactor);
-            filters.set(index, filter);
-          }
-          finishes.see(index, choice);
-          if (typeof choice.finish_reason === "string")
-            reasons.set(index, finishOf(choice.finish_reason));
-          const content = object(choice.delta)?.content;
-          if (typeof content === "string") out.push(...say(index, filter.push(content)));
-        }
+      const from = parsed(data);
+      if (from === undefined) throw malformed("an event that is not a chunk");
+      if (from.error !== undefined && from.error !== null) {
+        failure = errorBody(502, "upstream_error", "the upstream failed during its reply");
+        break;
       }
-      // Prose is being withheld, or not yet there: the caller is told only that the reply goes on.
-      if (out.length === 0 && timer() - said >= WAITING_MS) out.push("waiting");
-      if (out.length > 0) said = timer();
-      yield* out;
+      usage = usageOf(from.usage) ?? usage;
+      for (const { index, choice } of choicesOf(from, ctx.n)) {
+        let filter = filters.get(index);
+        if (filter === undefined) {
+          filter = guarded(filterOf(), ctx.redactor);
+          filters.set(index, filter);
+        }
+        finishes.see(index, choice);
+        if (typeof choice.finish_reason === "string")
+          reasons.set(index, finishOf(choice.finish_reason));
+        const content = object(choice.delta)?.content;
+        if (typeof content === "string") filter.push(content);
+      }
     }
     whole ||= failure === undefined && finishes.all();
   } catch (e) {
     failure = cutError(e);
   }
-  for (const [index, filter] of filters) {
-    yield* say(index, filter.end(whole));
+  const answers = [...filters].map(([index, filter]) => ({ index, ...filter.end(whole) }));
+  for (const { index, text } of answers) {
+    yield chunk(index, { role: "assistant", content: text }, null);
     if (whole) yield chunk(index, {}, reasons.get(index) ?? "stop");
   }
   yield* ending(
@@ -379,21 +403,20 @@ export async function* strictStream(
       ...ctx.envelope,
       object: "chat.completion.chunk",
       ...(usage === undefined ? {} : { usage }),
-      engram: ctx.meta({ complete: whole, ...reportOf(filters.values()) }),
+      engram: ctx.meta({ complete: whole, ...reportOf(answers) }),
     },
     whole,
     failure,
   );
 }
 
-/** What the filters of a reply's choices did, together. */
-function reportOf(filters: Iterable<ReplyFilter>) {
-  const reports = [...filters].map((f) => f.report());
+/** What was decided of a reply's choices, together: the first reason one was withheld for. */
+function reportOf(answers: readonly { cited: readonly string[]; withheld: Withheld | null }[]) {
   return {
     citations: once(
-      reports.flatMap((r) => r.cited.map((item_id) => ({ item_id, verified: true }))),
+      answers.flatMap((a) => a.cited.map((item_id) => ({ item_id, verified: true }))),
     ),
-    withheld_parts: reports.reduce((n, r) => n + r.withheld, 0),
+    withheld: answers.find((a) => a.withheld !== null)?.withheld ?? null,
   };
 }
 
@@ -436,27 +459,25 @@ export function strictReply(
   filterOf: () => ReplyFilter,
   ctx: Pick<ReplyContext, "meta" | "envelope" | "n" | "redactor">,
 ): Json {
-  const filters: ReplyFilter[] = [];
   const from = choicesOf(reply, ctx.n);
-  const choices = (from.length === 0 ? [{ index: 0, choice: {} as Json }] : from).map(
+  const answers = (from.length === 0 ? [{ index: 0, choice: {} as Json }] : from).map(
     ({ index, choice }) => {
       const filter = guarded(filterOf(), ctx.redactor);
-      filters.push(filter);
       const said = object(choice.message)?.content;
-      const content = (typeof said === "string" ? filter.push(said) : "") + filter.end(true);
-      return {
-        index,
-        message: { role: "assistant", content },
-        finish_reason: finishOf(choice.finish_reason),
-      };
+      if (typeof said === "string") filter.push(said);
+      return { index, finish: finishOf(choice.finish_reason), ...filter.end(true) };
     },
   );
   const usage = usageOf(reply.usage);
   return {
     ...ctx.envelope,
     object: "chat.completion",
-    choices,
+    choices: answers.map(({ index, text, finish }) => ({
+      index,
+      message: { role: "assistant", content: text },
+      finish_reason: finish,
+    })),
     ...(usage === undefined ? {} : { usage }),
-    engram: ctx.meta({ complete: true, ...reportOf(filters) }),
+    engram: ctx.meta({ complete: true, ...reportOf(answers) }),
   };
 }

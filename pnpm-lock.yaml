@@ -203,6 +203,9 @@ importers:
       '@engram/adapters':
         specifier: workspace:*
         version: link:../adapters
+      openai:
+        specifier: 7.19.0
+        version: 7.19.0(@aws-sdk/credential-provider-node@3.972.86)(@smithy/signature-v4@5.7.4)(undici@8.10.2)(ws@8.22.0)(zod@4.6.7)
 
   packages/ingest:
     dependencies:

@@ -8,6 +8,20 @@
 // and a filter that forgets either cannot leak: it has no text to give.
 import type { FieldRedactor, Redactor } from "./redact.ts";
 
+/** How deep a value may nest: far past any chat's, far short of what recursion bears. */
+const MAX_DEPTH = 100;
+/** Whether a parsed value nests deeper than that; found without recursion. */
+export function isDeep(value: unknown): boolean {
+  const left: [unknown, number][] = [[value, 0]];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    const [v, depth] = next;
+    if (typeof v !== "object" || v === null) continue;
+    if (depth >= MAX_DEPTH) return true;
+    for (const x of Object.values(v)) left.push([x, depth + 1]);
+  }
+  return false;
+}
+
 /** What a reply's filter sends down a stream: a chunk, a sign that the reply still comes, or its end. */
 export type OutEvent = { chunk: Readonly<Record<string, unknown>> } | "waiting" | "done";
 
@@ -70,7 +84,8 @@ export function exit(redactor: Redactor): Exit {
               gone.abort();
               if (left) return;
               onError?.(e);
-              controller.error(e);
+              // The listener prints what a stream fails with: never this one's own words.
+              controller.error(new Error("the reply could not be sent"));
             }
           },
           async cancel() {
@@ -96,6 +111,20 @@ type Json = Record<string, unknown>;
 const object = (v: unknown): Json | undefined =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Json) : undefined;
 
+/**
+ * The names of the texts a client puts together from a stream's deltas,
+ * wherever in a delta they are. Every other string (an id, a name, a type, a
+ * signature) comes whole in one event: a client keeps the first or the last,
+ * so nothing of it may be held for a later one.
+ */
+const JOINED = new Set(
+  "content refusal reasoning reasoning_content thinking arguments input text summary data transcript".split(
+    " ",
+  ),
+);
+/** The most texts held at once: more than any reply streams side by side. */
+const MOST_HELD = 64;
+
 /** One text of a delta that streams on its own: where it is, and how to write it there or alone. */
 interface Field {
   name: string;
@@ -105,12 +134,12 @@ interface Field {
   alone(text: string): Json;
 }
 
-/** Every string of `holder` at any depth, but a role; an element of a list is named by its `index`, else its place. */
+/** Every joined text of `holder` at any depth; an element of a list is named by its `index`, else its place. */
 function* fields(holder: Json, path: string, wrap: (v: Json) => Json): Generator<Field> {
   for (const [key, v] of Object.entries(holder)) {
     const name = `${path}.${key}`;
     if (typeof v === "string") {
-      if (key === "role") continue;
+      if (!JOINED.has(key)) continue;
       yield {
         name,
         text: v,
@@ -139,23 +168,37 @@ function* fields(holder: Json, path: string, wrap: (v: Json) => Json): Generator
  * choice's delta has a redactor of its own that holds back what could be the
  * key's beginning. What a choice's last event finds held goes into that
  * event's own text, or before it when the event has no such text, so a text
- * never comes out of order.
+ * never comes out of order. When another text of the choice goes on alone,
+ * the few characters held of this one go before it, so a client that shows
+ * the texts as they come sees each end where it ended.
  */
 export function heldTexts(redactor: Redactor) {
-  const held = new Map<string, { index: number; field: FieldRedactor; at: Field }>();
+  interface Held {
+    index: number;
+    field: FieldRedactor;
+    alone: Field["alone"];
+  }
+  const held = new Map<string, Held>();
   return {
     /** Redacts the delta in place; gives the deltas to send before it. */
     pass(index: number, delta: Json | undefined, last: boolean): Json[] {
-      for (const at of delta === undefined ? [] : [...fields(delta, String(index), (v) => v)]) {
-        let h = held.get(at.name);
-        if (h === undefined) {
-          h = { index, field: redactor.field(), at };
-          held.set(at.name, h);
+      const here = delta === undefined ? [] : [...fields(delta, String(index), (v) => v)];
+      const names = new Set(here.filter((f) => f.text !== "").map((f) => f.name));
+      const before: Json[] = [];
+      if (names.size > 0)
+        for (const [name, h] of held) {
+          if (h.index !== index || names.has(name)) continue;
+          const text = h.field.release();
+          if (text !== "") before.push(h.alone(text));
         }
+      for (const at of here) {
+        const h = held.get(at.name) ?? { index, field: redactor.field(), alone: at.alone };
         at.set(h.field.push(at.text) + (last ? h.field.end() : ""));
-        if (last) held.delete(at.name);
+        if (!h.field.waiting) held.delete(at.name);
+        else if (held.has(at.name) || held.size < MOST_HELD) held.set(at.name, h);
+        else at.set(`${at.text === "" ? "" : redactor.text(at.text)}`);
       }
-      return last ? this.rest(index).map((r) => r.delta) : [];
+      return last ? [...before, ...this.rest(index).map((r) => r.delta)] : before;
     },
     /** What is still held of `index`'s texts, or of every choice's, as deltas of their own. */
     rest(index?: number): { index: number; delta: Json }[] {
@@ -164,7 +207,7 @@ export function heldTexts(redactor: Redactor) {
         if (index !== undefined && h.index !== index) continue;
         held.delete(name);
         const text = h.field.end();
-        if (text !== "") out.push({ index: h.index, delta: h.at.alone(text) });
+        if (text !== "") out.push({ index: h.index, delta: h.alone(text) });
       }
       return out;
     },

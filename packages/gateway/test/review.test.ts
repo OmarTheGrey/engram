@@ -6,7 +6,7 @@ import { request } from "node:http";
 import { describe, expect, it } from "vitest";
 import { listenGateway } from "../src/main.ts";
 import { sseEvents } from "../src/sse.ts";
-import { STRICT_REFUSAL } from "../src/strict.ts";
+import { WITHHELD } from "../src/strict.ts";
 import { createUpstream, retryAfter } from "../src/upstream.ts";
 import { chunkOf, event, fakeUpstream, startStream } from "./fake-upstream.ts";
 import { type Completion, readStream, TEAM_ID, testGateway, UPSTREAM_KEY } from "./helpers.ts";
@@ -269,7 +269,7 @@ describe("what one request may cost the others", () => {
     });
     const s = readStream(await (await g.ask({ stream: true })).text());
     expect(s).toMatchObject({ done: false, error: { code: "upstream_timeout" } });
-    if (mode === "strict") expect(s.content).toBe(STRICT_REFUSAL);
+    if (mode === "strict") expect(s.content).toBe(WITHHELD.cut);
     await g.up.seen[0]?.aborted;
   });
 
@@ -318,29 +318,39 @@ describe("strict names a reply itself", () => {
     }
   });
 
-  it("says nothing but that it is waiting while it withholds, and only after a while", async () => {
+  it("says that it is waiting while the upstream says nothing, on a timer of its own", async () => {
     const { strictStream } = await import("../src/stream.ts");
     const { strictFilter, evidenceOf } = await import("../src/strict.ts");
-    let now = 0;
+    let beats = 0;
+    let speak: () => void = () => {};
+    const silent = new Promise<void>((done) => {
+      speak = done;
+    });
+    const stopped: AbortSignal[] = [];
     async function* pieces() {
       yield event(chunkOf({ content: "no cite. " }));
-      for (let i = 0; i < 6; i++) {
-        now += 6_000;
-        yield event(chunkOf({ content: "none. " }));
-      }
+      await silent;
       yield "data: [DONE]\n\n";
     }
     const out: unknown[] = [];
-    for await (const s of strictStream(pieces(), () => strictFilter(evidenceOf({ evidence: [] })), {
+    const evidence = evidenceOf({ evidence: [{ item_id: TEAM_ID, content: "x", fact: null }] });
+    for await (const s of strictStream(pieces(), () => strictFilter(evidence), {
       meta: (r) => r as never,
       envelope: { id: "i", created: 0, model: "m" },
       n: 1,
       redactor: createUpstream({ url: "http://127.0.0.1:1" }).redactor,
-      timer: () => now,
+      wait: (_ms, signal) => {
+        stopped.push(signal);
+        if (++beats <= 3) return Promise.resolve();
+        speak();
+        return new Promise(() => {});
+      },
     }))
       out.push(s);
-    // Thirty-six seconds in which nothing may be shown, an event every six.
-    expect(out.filter((s) => s === "waiting")).toHaveLength(3);
-    expect(JSON.stringify(out)).not.toMatch(/cite\.|none\./);
+    expect(out.slice(0, 3)).toEqual(["waiting", "waiting", "waiting"]);
+    expect(out.at(-1)).toBe("done");
+    expect(JSON.stringify(out)).not.toContain("cite.");
+    // Its timer ends with it.
+    expect(stopped.every((s) => s.aborted)).toBe(true);
   });
 });

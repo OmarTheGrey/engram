@@ -8,7 +8,7 @@ import { neutraliseEntities } from "@engram/tag";
 import { describe, expect, it } from "vitest";
 import { STRICT_CONTRACT } from "../src/app.ts";
 import { askGuard } from "../src/guard.ts";
-import { STRICT_LEFT_OUT, STRICT_REFUSAL } from "../src/strict.ts";
+import { WITHHELD } from "../src/strict.ts";
 import { chunkOf, event, startStream } from "./fake-upstream.ts";
 import {
   AGENT,
@@ -317,7 +317,10 @@ describe("the deadline", () => {
     const r = await g.ask();
     expect(r.headers.get("x-engram-guard")).toBe("undecided");
     const reply = (await r.json()) as Completion;
-    expect(reply.choices[0]?.message).toEqual({ role: "assistant", content: STRICT_REFUSAL });
+    expect(reply.choices[0]?.message).toEqual({
+      role: "assistant",
+      content: WITHHELD.nothing_released,
+    });
     expect(g.up.seen).toEqual([]);
   });
 });
@@ -461,60 +464,54 @@ describe("strict", () => {
   const CITED = `The freeze starts Monday [${TEAM_ID}].`;
   const UNCITED = "The password is hunter2.";
 
-  it("passes only what cites what was released, and says once of each run between that it was left out", async () => {
-    const g = await testGateway({
-      mode: "strict",
-      script: {
-        say: [`${CITED} ${UNCITED} Really.\n\n${CITED} ${CITED} ${UNCITED}`],
-        more: { system_fingerprint: "hunter2", note: "hunter2" },
-      },
-    });
-    const r = await g.ask();
-    const reply = (await r.json()) as Completion;
-    expect(reply.choices[0]?.message.content).toBe(
-      `${CITED} ${STRICT_LEFT_OUT}\n\n${CITED} ${CITED} ${STRICT_LEFT_OUT}`,
-    );
-    expect(JSON.stringify(reply)).not.toContain("hunter2");
+  it("gives the reply as the model wrote it when each sentence cites what was released, and withholds it whole otherwise", async () => {
+    const more = { system_fingerprint: "hunter2", note: "hunter2" };
+    const good = `${CITED} Also so. [${OWN_ID}]\n\n${CITED}`;
+    const g = await testGateway({ mode: "strict", script: { say: [good], more } });
+    const reply = (await (await g.ask()).json()) as Completion;
+    expect(reply.choices[0]?.message.content).toBe(good);
     expect(reply.engram).toMatchObject({
       mode: "strict",
-      withheld_parts: 2,
-      citations: [{ item_id: TEAM_ID, verified: true }],
+      withheld: null,
+      citations: [
+        { item_id: TEAM_ID, verified: true },
+        { item_id: OWN_ID, verified: true },
+      ],
     });
     expect(reply.usage).toEqual({ prompt_tokens: 7, completion_tokens: 5, total_tokens: 12 });
     // The model was told to cite, after the tag.
     expect(g.up.seen[0]?.json.messages[1]?.content).toContain(STRICT_CONTRACT);
-  });
-
-  it("leaves out a sentence citing an item that was not released, alone or beside one that was", async () => {
-    const g = await testGateway({
-      mode: "strict",
-      script: {
-        say: [`${CITED} Pay is up [${FAKE}].\n\n${CITED} Monday it is [${TEAM_ID}] [${FAKE}].`],
-      },
-    });
-    const reply = (await (await g.ask()).json()) as Completion;
-    expect(reply.choices[0]?.message.content).toBe(
-      `${CITED} ${STRICT_LEFT_OUT}\n\n${CITED} ${STRICT_LEFT_OUT}`,
-    );
-    expect(JSON.stringify(reply)).not.toContain(FAKE);
-  });
-
-  it("streams the same text however the reply was cut into pieces", async () => {
-    const say = `${CITED} Also so. [${TEAM_ID}]\n\n1. First [${OWN_ID}]!\n2. ${UNCITED}\n3. Third [${OWN_ID}]. ${CITED}`;
-    const expected = `${CITED} Also so. [${TEAM_ID}]\n\n1. First [${OWN_ID}]!\n${STRICT_LEFT_OUT} ${CITED}`;
-    for (const size of [1, 2, 3, 7, 19, 41, say.length]) {
-      const pieces = Array.from({ length: Math.ceil(say.length / size) }, (_, i) =>
-        say.slice(i * size, (i + 1) * size),
-      );
-      const g = await testGateway({ mode: "strict", script: { say: pieces } });
-      const text = await (await g.ask({ stream: true })).text();
-      const s = readStream(text);
-      expect(s.content, `pieces of ${size}`).toBe(expected);
-      expect(text).not.toContain("hunter");
-      expect(s.done).toBe(true);
-      expect(s.meta).toMatchObject({ complete: true, withheld_parts: 1 });
-      expect(s.chunks.at(-2)?.choices?.[0]?.finish_reason).toBe("stop");
+    for (const say of [`${CITED} ${UNCITED}`, `${CITED} Pay is up [${FAKE}].`]) {
+      const bad = await testGateway({ mode: "strict", script: { say: [say], more } });
+      const text = await (await bad.ask()).text();
+      const held = JSON.parse(text) as Completion;
+      expect(held.choices[0]?.message.content).toBe(WITHHELD.uncited);
+      expect(held.engram).toMatchObject({ withheld: "uncited", citations: [], complete: true });
+      expect(text).not.toContain("hunter2");
+      expect(text).not.toContain(FAKE);
     }
+  });
+
+  it("streams nothing of a reply before it has ended, then the same as without a stream, however it was cut", async () => {
+    const good = `${CITED} Also so. [${TEAM_ID}]\n\n1. First [${OWN_ID}]!\n2. Dr. Hill agrees [${OWN_ID}].`;
+    for (const [say, expected] of [
+      [good, good],
+      [`${good} ${UNCITED}`, WITHHELD.uncited],
+    ] as const)
+      for (const size of [1, 2, 3, 7, 19, 41, say.length]) {
+        const pieces = Array.from({ length: Math.ceil(say.length / size) }, (_, i) =>
+          say.slice(i * size, (i + 1) * size),
+        );
+        const g = await testGateway({ mode: "strict", script: { say: pieces } });
+        const text = await (await g.ask({ stream: true })).text();
+        const s = readStream(text);
+        expect(s.content, `pieces of ${size}`).toBe(expected);
+        expect(text).not.toContain("hunter");
+        // One chunk of text, one that ends the choice, one of the gateway's, and the end.
+        expect(s.chunks.map((c) => c.choices?.[0]?.finish_reason)).toEqual([null, "stop", null]);
+        expect(s.done).toBe(true);
+        expect(s.meta).toMatchObject({ complete: true, withheld: say === good ? null : "uncited" });
+      }
   });
 
   it("passes nothing an upstream puts anywhere but the prose", async () => {
@@ -542,10 +539,10 @@ describe("strict", () => {
     const g = await testGateway({ mode: "strict" });
     const token = await g.iss.token("sub-eve", BASE);
     const reply = (await (await g.ask({}, { token })).json()) as Completion;
-    expect(reply.choices[0]?.message.content).toBe(STRICT_REFUSAL);
+    expect(reply.choices[0]?.message.content).toBe(WITHHELD.nothing_released);
     expect(reply.engram.label).toMatch(/^Sent by an AI system; no organisational memory/);
     const s = readStream(await (await g.ask({ stream: true }, { token })).text());
-    expect(s.content).toBe(STRICT_REFUSAL);
+    expect(s.content).toBe(WITHHELD.nothing_released);
     expect(s.done).toBe(true);
     expect(g.up.seen).toEqual([]);
   });
@@ -571,7 +568,7 @@ describe("strict", () => {
   it("one request may tighten an annotate gateway, and none may loosen a strict one", async () => {
     const g = await testGateway({ script: { say: [UNCITED] } });
     const r = await g.ask({}, { headers: { "x-engram-mode": "strict" } });
-    expect(((await r.json()) as Completion).choices[0]?.message.content).toBe(STRICT_REFUSAL);
+    expect(((await r.json()) as Completion).choices[0]?.message.content).toBe(WITHHELD.uncited);
     const strict = await testGateway({ mode: "strict" });
     const loose = await strict.ask({}, { headers: { "x-engram-mode": "annotate" } });
     expect(loose.status).toBe(400);
@@ -645,7 +642,7 @@ describe("an upstream that fails", () => {
       expect(s.done).toBe(false);
       expect(s.meta?.complete).toBe(false);
       expect(s.error?.code).toBe("upstream_cut");
-      if (mode === "strict") expect(s.content.trim()).toBe(`Monday [${TEAM_ID}].`);
+      if (mode === "strict") expect(s.content).toBe(WITHHELD.cut);
     },
   );
 

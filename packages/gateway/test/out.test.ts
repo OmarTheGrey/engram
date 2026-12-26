@@ -4,13 +4,21 @@
 // it was cut, and no other module of the gateway writes an answer.
 import { readdirSync, readFileSync } from "node:fs";
 import fc from "fast-check";
+import OpenAI from "openai";
 import { describe, expect, it } from "vitest";
 import { eventText, exit, heldTexts, jsonText } from "../src/out.ts";
 import { redactorOf } from "../src/redact.ts";
 import { annotateStream, type ReplyContext } from "../src/stream.ts";
 import { evidenceOf } from "../src/strict.ts";
 import { chunkOf, event, startStream } from "./fake-upstream.ts";
-import { type Completion, readStream, TEAM_ID, testGateway, UPSTREAM_KEY } from "./helpers.ts";
+import {
+  BASE,
+  type Completion,
+  readStream,
+  TEAM_ID,
+  testGateway,
+  UPSTREAM_KEY,
+} from "./helpers.ts";
 
 /** A key that reads as an item's id, as some servers' keys do. */
 const HEX_KEY = "9f2c41d7e09f2c41d7e09f2c41d7e0ab";
@@ -65,6 +73,21 @@ describe("everything leaves by one place", () => {
     const response = exit(r).json(value, { headers: { "x-a": `v ${UPSTREAM_KEY}` } });
     expect(response.headers.get("x-a")).toBe("v ***");
     expect(await response.text()).toBe(text);
+  });
+});
+
+describe("a request that holds the upstream's key", () => {
+  it("is refused without repeating it", async () => {
+    const g = await testGateway();
+    const said = async (r: Response) => {
+      expect(r.status).toBe(400);
+      expect(`${await r.text()}${JSON.stringify([...r.headers])}`).not.toContain(UPSTREAM_KEY);
+    };
+    await said(await g.ask({}, { headers: { "x-engram-purpose": UPSTREAM_KEY } }));
+    await said(await g.ask({}, { headers: { "x-engram-audience": `person:${UPSTREAM_KEY}` } }));
+    await said(await g.ask({}, { headers: { "x-engram-mode": UPSTREAM_KEY } }));
+    await said(await g.send(`{"model":"m","${UPSTREAM_KEY}"`));
+    await said(await g.ask({ messages: [{ role: "user", content: { [UPSTREAM_KEY]: 1 } }] }));
   });
 });
 
@@ -151,7 +174,7 @@ describe("N2: a text put together again", () => {
     const args = (index: number, a: string) => ({
       tool_calls: [{ index, function: { arguments: a } }],
     });
-    const [head, rest] = [UPSTREAM_KEY.slice(0, 12), UPSTREAM_KEY.slice(12)];
+    const [head, rest] = [UPSTREAM_KEY.slice(0, 9), UPSTREAM_KEY.slice(9)];
     const seen: unknown[] = [];
     for (const [index, delta] of [
       [0, args(0, head)],
@@ -172,6 +195,138 @@ describe("N2: a text put together again", () => {
       { index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: head } }] } },
     ]);
   });
+});
+
+describe("N4: what a client does not join", () => {
+  /** The gateway as the library's own client reaches it: by its fetch, with no socket. */
+  const client = (g: Awaited<ReturnType<typeof testGateway>>) =>
+    new OpenAI({
+      apiKey: g.keys.dana,
+      baseURL: `${BASE}/v1`,
+      maxRetries: 0,
+      fetch: (url, init) => g.gateway.fetch(new Request(url as string, init as RequestInit)),
+    });
+
+  it("a tool call reaches the library's own client with its name, id and arguments, whatever they end in", async () => {
+    // Every beginning of the key, and names as people write them.
+    const ends = Array.from({ length: UPSTREAM_KEY.length - 12 }, (_, i) =>
+      UPSTREAM_KEY.slice(0, i + 1),
+    );
+    for (const end of ["list_files", "call_9s", ...ends.map((e) => `x_${e}`)]) {
+      const call = (more: object) => ({ tool_calls: [{ index: 0, ...more }] });
+      const g = await testGateway({
+        script: {
+          answer: (res) => {
+            startStream(res);
+            res.write(event(chunkOf({ role: "assistant", content: null })));
+            res.write(
+              event(
+                chunkOf(
+                  call({ id: end, type: "function", function: { name: end, arguments: "" } }),
+                ),
+              ),
+            );
+            for (const a of ['{"path":"no', `tes${end}`, '","n":1}'])
+              res.write(event(chunkOf(call({ function: { arguments: a } }))));
+            res.write(event(chunkOf({}, "tool_calls")));
+            res.end("data: [DONE]\n\n");
+          },
+        },
+      });
+      const stream = client(g).chat.completions.stream({
+        model: "m",
+        messages: [{ role: "user", content: "release freeze" }],
+      });
+      const said = await stream.finalMessage();
+      expect(said.tool_calls, end).toHaveLength(1);
+      const got = said.tool_calls?.[0] as {
+        id: string;
+        function: { name: string; arguments: string };
+      };
+      expect(got).toMatchObject({ id: end, function: { name: end } });
+      expect(JSON.parse(got.function.arguments)).toEqual({ path: `notes${end}`, n: 1 });
+    }
+  });
+
+  it("a name with the whole key in it is redacted in its event", async () => {
+    const text = await streamed([
+      chunkOf(
+        { tool_calls: [{ index: 0, id: `c${UPSTREAM_KEY}`, function: { name: UPSTREAM_KEY } }] },
+        "stop",
+      ),
+    ]);
+    expect(text).not.toContain(UPSTREAM_KEY);
+  });
+});
+
+describe("what is held", () => {
+  it("comes before another text that begins after it, and the key is still taken out", async () => {
+    const order = async (...deltas: Record<string, string>[]) =>
+      readStream(await streamed([...deltas.map((d) => chunkOf(d)), chunkOf({}, "stop")]))
+        .chunks.flatMap((c) => Object.entries(c.choices?.[0]?.delta ?? {}))
+        .filter(([, v]) => v !== "")
+        .map(([k, v]) => `${k}:${String(v)}`);
+    expect(await order({ reasoning: "I check the notes" }, { content: "Yes" })).toEqual([
+      ...["reasoning:I check the note", "reasoning:s", "content:Ye", "content:s"],
+    ]);
+    const [a, b] = [UPSTREAM_KEY.slice(0, 2), UPSTREAM_KEY.slice(2)];
+    const split = await order({ reasoning: `x ${a}` }, { content: "Go." }, { reasoning: `${b} y` });
+    expect(split.join(" ")).not.toContain(b);
+  });
+
+  it("is nothing for a text that holds none, however many names an upstream makes up", () => {
+    const t = heldTexts(redactorOf(UPSTREAM_KEY));
+    const names = Array.from({ length: 1000 }, (_, i) => ({
+      [`n${i}`]: { content: i % 2 ? "word" : "words" },
+    }));
+    for (const delta of names) t.pass(0, delta, false);
+    expect(t.rest().length).toBeLessThanOrEqual(64);
+  });
+
+  it("is redacted at the end when it is more than half of the key", async () => {
+    const said = async (n: number) =>
+      readStream(await streamed([chunkOf({ content: `key ${UPSTREAM_KEY.slice(0, n)}` }, "stop")]))
+        .content;
+    expect(await said(UPSTREAM_KEY.length - 1)).toBe("key ***");
+    expect(await said(3)).toBe("key sk-");
+  });
+});
+
+describe("JSON nested past any chat's", () => {
+  it.each(MODES)(
+    "%s: is an upstream's malformed reply, never an error of the gateway's",
+    async (mode) => {
+      const deep = `${"[".repeat(200_000)}${"]".repeat(200_000)}`;
+      const g = await testGateway({
+        mode,
+        script: {
+          answer: (res, seen) => {
+            const chunk = JSON.stringify(chunkOf({ content: "x" })).replace('"x"', deep);
+            if (seen.json.stream === true) {
+              startStream(res);
+              res.end(`data: ${chunk}\n\ndata: [DONE]\n\n`);
+            } else {
+              res.writeHead(200, { "content-type": "application/json" });
+              res.end(`{"choices":[],"x":${deep}}`);
+            }
+          },
+        },
+      });
+      const s = readStream(await (await g.ask({ stream: true })).text());
+      expect(s).toMatchObject({
+        done: false,
+        meta: { complete: false },
+        error: { code: "upstream_malformed" },
+      });
+      expect((await g.ask()).status).toBe(502);
+      // The caller's own is refused as well.
+      const mine = await g.send(
+        `{"model":"m","messages":[{"role":"user","content":"hi"}],"x":${deep}}`,
+      );
+      expect(mine.status).toBe(400);
+      expect(g.errors).toEqual([]);
+    },
+  );
 });
 
 describe("N3: a line the gateway did not write", () => {

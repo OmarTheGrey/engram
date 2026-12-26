@@ -33,7 +33,7 @@
   "limits": [
     "The upstream answers at once, so the figure is what the gateway adds on this machine, not what a person waits: a model's own time to its first token is in neither arm.",
     "The added time holds a second loopback connection, the API key's check (remembered after its first use), the guard with its read event committed, the memory tag, and the mode's filter.",
-    "strict shows a sentence only once it has ended, so its first token waits for the reply's first cited sentence: with a real model it waits as long as the model takes to write that sentence, which this upstream writes at once.",
+    "strict shows nothing of a reply before it has ended (card GV36's second review), so its first token comes with its last: what is timed there is the whole reply.",
     "One question on one small fixture log, one request at a time: the guard's cost at scale and under load is card GV2's and card GV22's to measure.",
     "A quantile past the median from 300 pairs rests on few of them; each is given with the number of pairs."
   ]

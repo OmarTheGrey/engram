@@ -19,6 +19,7 @@
     "hono": "4.13.13"
   },
   "devDependencies": {
-    "@engram/adapters": "workspace:*"
+    "@engram/adapters": "workspace:*",
+    "openai": "7.19.0"
   }
 }

@@ -7,7 +7,7 @@
 // time. A field's redactor holds back whatever could be the key's beginning,
 // down to one character, and lets it go when what follows says it is not. So
 // a field's text, put together again, is its whole text redacted, however it
-// was cut.
+// was cut. A text that ends in more than half of the key ends in REDACTED.
 //
 // What it cannot catch, said in the README: a key written any other way than
 // it is (another case, encoded, spaced, reversed), one spread over two fields
@@ -17,13 +17,19 @@
 
 export const MIN_KEY = 8;
 export const REDACTED = "***";
+/** What may be shown of a beginning of the key that another text would otherwise come before. */
+const SHORT = 4;
 
 /** One field's text, redacted piece by piece. */
 export interface FieldRedactor {
   /** Takes the next piece; gives what may be shown now. */
   push(piece: string): string;
-  /** Nothing follows: gives what was held back. */
+  /** Nothing follows: gives what was held back, or REDACTED for more than half of the key. */
   end(): string;
+  /** Another text goes on before this one: gives what is held back when it is short, and goes on looking. */
+  release(): string;
+  /** Whether what came last may be the key's beginning. */
+  readonly waiting: boolean;
 }
 
 export interface Redactor {
@@ -37,7 +43,7 @@ export interface Redactor {
 const NONE: Redactor = {
   text: (t) => t,
   value: (v) => v,
-  field: () => ({ push: (p) => p, end: () => "" }),
+  field: () => ({ push: (p) => p, end: () => "", release: () => "", waiting: false }),
 };
 
 /** For each prefix of `key`, the longest shorter prefix it ends in (Knuth, Morris and Pratt). */
@@ -56,10 +62,25 @@ export function redactorOf(key: string | undefined): Redactor {
   if (key === undefined || key.length < MIN_KEY) return NONE;
   const fail = failures(key);
 
-  const text = (t: string) => t.split(key).join(REDACTED);
+  /** How much of the key `t` ends in. */
+  const ending = (t: string) => {
+    let k = 0;
+    for (const c of t.slice(1 - key.length)) {
+      while (k > 0 && c !== key[k]) k = fail[k - 1] as number;
+      if (c === key[k]) k++;
+    }
+    return k;
+  };
+  const telling = (n: number) => 2 * n > key.length;
+
+  const text = (t: string) => {
+    const out = t.includes(key) ? t.split(key).join(REDACTED) : t;
+    const k = ending(out);
+    return telling(k) ? out.slice(0, out.length - k) + REDACTED : out;
+  };
 
   const value = (v: unknown): unknown => {
-    if (typeof v === "string") return v.includes(key) ? text(v) : v;
+    if (typeof v === "string") return text(v);
     if (Array.isArray(v)) {
       const out = v.map(value);
       return out.some((x, i) => x !== v[i]) ? out : v;
@@ -73,8 +94,9 @@ export function redactorOf(key: string | undefined): Redactor {
   };
 
   const field = (): FieldRedactor => {
-    /** How much of the key the text so far ends in: what is held back. */
+    /** How much of the key the text so far ends in, and how much of that has been let go. */
     let matched = 0;
+    let shown = 0;
     return {
       push(piece) {
         let out = "";
@@ -83,7 +105,9 @@ export function redactorOf(key: string | undefined): Redactor {
           while (matched > 0 && c !== key[matched]) {
             // Not the key after all: what no longer begins it is let go.
             const keep = fail[matched - 1] as number;
-            out += key.slice(0, matched - keep);
+            const gone = matched - keep;
+            out += key.slice(Math.min(shown, gone), gone);
+            shown = Math.max(0, shown - gone);
             matched = keep;
           }
           if (c === key[matched]) matched++;
@@ -91,14 +115,25 @@ export function redactorOf(key: string | undefined): Redactor {
           if (matched === key.length) {
             out += REDACTED;
             matched = 0;
+            shown = 0;
           }
         }
         return out;
       },
       end() {
-        const rest = key.slice(0, matched);
+        const rest = telling(matched) ? REDACTED : key.slice(shown, matched);
         matched = 0;
+        shown = 0;
         return rest;
+      },
+      release() {
+        if (matched >= SHORT) return "";
+        const rest = key.slice(shown, matched);
+        shown = matched;
+        return rest;
+      },
+      get waiting() {
+        return matched > 0;
       },
     };
   };

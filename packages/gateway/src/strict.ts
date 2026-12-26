@@ -1,38 +1,37 @@
-// Strict mode's filter (card GV36; card GV16's team answer): of the prose a
-// model streams, only what cites the memory released for this request passes.
+// Strict mode (card GV36; card GV16's team answer): the caller gets the
+// model's reply, byte for byte, when every piece of it cites something the
+// guard released for this request, and otherwise a fixed sentence that says
+// it was withheld. Never a part of one: what is left out of a reply can deny
+// what is shown ("These rumours are false. ..."), and no mark mends that. So
+// nothing is shown before the reply has ended and been read.
+//
 // The check of a citation is core's (twin/citations.ts): a bracketed item id
-// among the released ones, or one written loosely that names exactly one.
+// among the released ones, or one written loosely that names exactly one. It
+// shows that the item was released, never that it supports the sentence, and
+// what stands in one piece with a citation passes with it
+// (test/strict.test.ts keeps the list, and the README says it). It is no
+// guarantee about the reply (ADR 0073, decision 17).
 //
-// What that proves is that the item was released, and nothing else: never
-// that it supports the sentence, and what stands in one sentence with a
-// citation passes with it (test/strict.test.ts keeps the list, and the README
-// says it). It is no guarantee about the reply (ADR 0073, decision 17).
+// A piece is what lies between two places where a sentence MIGHT end, drawn
+// wide, since a stop imagined only withholds and a stop missed lets an
+// uncited sentence through:
 //
-// Splitting prose into sentences can go wrong two ways, and each is a fault
-// of its own. A stop that is missed lets an uncited sentence through beside a
-// cited one. A stop that is imagined, as after `Dr.`, shows half a sentence:
-// "It is not true that Dr. Smith left [id]." would show "Smith left [id].",
-// which the model did not say. No list of abbreviations ends that, so the
-// filter draws two kinds of boundary and never needs to know which a stop is:
+//   - any script's stop, whatever follows it, but for a full stop inside a
+//     number (`3.5`), before a small letter written against it
+//     (`example.com`), and after a short form the sentence goes on from
+//     (`e.g. this`, `Dr. Hill`, `U.S.-based`);
+//   - the end of a line;
+//   - a citation, but for a comma, semicolon or colon written against it. A
+//     citation after a stop belongs to the sentence the stop ended.
 //
-//   - a POSSIBLE one, wherever a sentence might end: any script's stop, any
-//     line's end, any citation without a comma, semicolon or colon right
-//     after it. Every piece between two of them must cite;
-//   - a CLEAR one, where a sentence has certainly ended: a stop written right
-//     after a citation of a released item (`... [id]. Next`), or a stop with a
-//     paragraph's end after it. Only there is the text ever parted.
-//
-// So a part, what lies between two clear boundaries, is shown whole, in the
-// model's own characters, when all its pieces cite, and is otherwise left out
-// whole. What the filter is unsure of costs the reader a cited sentence, never
-// shows an uncited one, and never shows one without its beginning. Markup that
-// a page would break or draw (tags, character references, table cells,
-// pictures) cites nothing and is left out with its part.
+// A reply that holds something other than plain sentences (tags, character
+// references, a table's cells, pictures, characters that are not seen or that
+// turn the text's direction) is withheld too: what a reader would see there
+// is not what was read here.
 //
 // The filter reads one character at a time and decides by what it has read,
-// so what it shows cannot depend on how the reply was cut into pieces, and
-// its work grows with the reply's length alone. A part longer than MAX_PART is
-// left out unread, so a reply without stops holds no memory.
+// so the result cannot depend on how the reply was cut into pieces; it holds
+// at most MAX_ANSWER characters, and nothing once the reply is to be withheld.
 import {
   CITATION_INFERENCE_MARK,
   type CitationEvidence,
@@ -41,37 +40,50 @@ import {
 } from "@engram/core";
 import type { Release } from "./guard.ts";
 
-/** What stands for a whole reply in which nothing may be shown. */
-export const STRICT_REFUSAL = "Nothing released for you supports an answer here.";
-/** What stands for each run of parts left out beside others that are shown. */
-export const STRICT_LEFT_OUT =
-  "(A part was left out here: not all of it cites what was released for you.)";
-/** The longest part held, in UTF-16 units. */
-export const MAX_PART = 8_000;
-/** The longest bracket read as a citation, as core's, its brackets included. */
+/** What the caller gets in place of a reply, by why. */
+export const WITHHELD = {
+  uncited: "The answer was withheld: part of it cites nothing that was released for you.",
+  not_prose:
+    "The answer was withheld: it holds more than plain sentences, so its citations could not be checked.",
+  too_long: "The answer was withheld: it is too long to be checked.",
+  cut: "The answer was withheld: it ended before it was whole.",
+  /** The guard released nothing, so no model was asked. */
+  nothing_released: "Nothing released for you supports an answer here.",
+} as const;
+export type Withheld = keyof typeof WITHHELD;
+
+/** The longest reply checked, and the longest piece of one, in UTF-16 units: strict is for short answers. */
+export const MAX_ANSWER = 100_000;
+export const MAX_PIECE = 8_000;
+/** The longest bracket read as a citation, as core's, its brackets included; and the most ids in one. */
 const MAX_BRACKET = 802;
-/** How much unspaced punctuation may stand between a stop and the next word before the stop is not clear. */
-const MAX_MARKS = 1_000;
+const MAX_IDS = 20;
+/** What is kept of the word before a stop: longer than any short form. */
+const MAX_TOKEN = 16;
 
 const LINE = /[\n\r\v\f\u0085\u2028\u2029]/;
 const SPACE = /\s/;
-const WORD = /[\p{L}\p{Nd}\p{Nl}]/u;
+const WORD = /[\p{L}\p{N}]/u;
 const LOWER = /\p{Ll}/u;
 const UPPER = /\p{Lu}/u;
 const DIGIT = /\p{Nd}/u;
-/** What may be glued to a citation or a stop and belong to it: quotes, brackets, emphasis, unseen marks. */
-const CLOSER = /["'*_`~>\]\p{Pe}\p{Pf}\p{Cf}\p{No}\p{Mn}]/u;
-/** What goes on with a sentence right after a word's full stop, and right after a citation. */
-const GOES_ON = /[,;:/-]/;
-const GOES_ON_CITED = /[,;:]/;
-/** What no plain sentence holds: a table's cell, a picture, a control or a character with no meaning of its own. */
-const FOREIGN = /[|\p{So}\p{Cc}\p{Co}\p{Cn}\p{Cs}]/u;
+/** What is not plain prose: a table's cell, a picture, a control, a character of no meaning of its own. */
+const FOREIGN = /[|\p{So}\p{Cc}\p{Co}\p{Cn}\p{Cs}]|\p{Variation_Selector}/u;
 const PLAIN_SYMBOL = /[\u00b0\u00a9\u00ae\u2122\u2116]/;
+/** Characters that are not seen, and those of them some scripts are written with, one at a time. */
+const UNSEEN = /\p{Cf}/u;
+const JOINING = /[\u00ad\u200c-\u200f\u061c]/;
+/** What parts a sentence and does not end it, once folded: a comma, a semicolon, a colon. */
+const PARTS = /^[,;:\u00b7\u060c\u061b\u3001]$/;
+/** What goes on with a sentence right after a short form's stop. */
+const GOES_ON = /[,;:/-]/;
 const OPENS = /[\u00bf\u00a1]/;
-/** A citation in brackets, quotes or emphasis of its own, which core would read as another sentence's. */
-const WRAPPED = /(?:(?!\[)["'*_`~\p{Ps}\p{Pi}]){1,6}(\[[^[\]\n]{1,800}\])/gu;
 /** What may stand before a list's number on its line. */
 const BULLET = /[-*+>\u2022]/;
+/** A citation in brackets, quotes or emphasis of its own, which core would read as another sentence's. */
+const WRAPPED = /(?:(?!\[)["'*_`~\p{Ps}\p{Pi}]){1,6}(\[[^[\]\n]{1,800}\])/gu;
+const NUMBER = /^v?\d+(?:\.\d+)*$/i;
+const INITIALS = /^(?:\p{Lu}\.)*\p{Lu}$/u;
 
 /** Short forms before a name. */
 const TITLES = new Set(["dr", "mr", "mrs", "ms", "prof"]);
@@ -82,11 +94,6 @@ const SHORT = new Set(
     "jan feb mar apr jun jul aug sep sept oct nov dec"
   ).split(" "),
 );
-/** Whether a full stop after `token` may be a short form's, so that it is never a clear end. */
-const isShort = (token: string) => {
-  const t = token.toLowerCase();
-  return token.length <= 1 || t.includes(".") || TITLES.has(t) || SHORT.has(t);
-};
 
 /** What a filter did, counted: a test bounds it by the reply's length. */
 export interface FilterSteps {
@@ -99,261 +106,212 @@ export const evidenceOf = (release: Pick<Release, "evidence">): CitationEvidence
   items: release.evidence,
 });
 
-/** Whether `c` ends a sentence in some script, also once it is folded (`\u2024`, `\u2488`). */
-const isStop = (c: string) =>
-  c < "\x80"
-    ? c === "." || c === "!" || c === "?"
-    : c === "\u037e" || /\p{Sentence_Terminal}/u.test(c.normalize("NFKC"));
-
-/** What a filter did to one reply. */
-export interface FilterReport {
-  /** The released items the shown prose cites, in the order first cited. */
-  cited: string[];
-  /** Parts of the reply left out. */
-  withheld: number;
+/** Whether `c` may end a sentence in some script, also once it is folded (`\u2024`, `\u2488`). */
+function isStop(c: string): boolean {
+  if (c < "\x80") return c === "." || c === "!" || c === "?";
+  if (c === "\u037e") return true;
+  const plain = c.normalize("NFKC");
+  return /[.!?\p{Terminal_Punctuation}]/u.test(plain) && !PARTS.test(plain);
 }
 
-/** One reply's text put through a check as it streams. */
+/** One reply's text, read as it comes and answered once it has ended. */
 export interface ReplyFilter {
-  /** Takes the next piece and gives what may be shown now, often nothing. */
-  push(piece: string): string;
-  /** The reply ended, whole or cut off; gives the last of what may be shown. */
-  end(whole: boolean): string;
-  report(): FilterReport;
+  push(piece: string): void;
+  /** The reply ended, whole or cut off. */
+  end(whole: boolean): Answer;
+}
+
+/** What the caller gets of a reply. */
+export interface Answer {
+  /** The reply as the model wrote it, or the sentence that says it was withheld. */
+  text: string;
+  withheld: Withheld | null;
+  /** The released items it cites, in the order first cited; none when it was withheld. */
+  cited: string[];
 }
 
 /** A place a sentence may have ended, until the next word says whether it did. */
 interface Pause {
   /** After a stop; after a citation in mid-sentence; or at any other possible end. */
   kind: "stop" | "cite" | "other";
-  /** Where the next part would begin: past the space that follows. */
-  split: number;
-  /** The word before the stop, and the stop, its first characters. */
+  /** How much of the piece's text is before the space, or the opening mark, that follows. */
+  end: number;
+  /** The word before the stop, where the stop is in the piece's text, and the stop, its first characters. */
   token: string;
+  at: number;
   stops: string;
-  /** The stop is right after a citation. */
-  afterCite: boolean;
-  /** The stop may be a short form's. */
-  short: boolean;
-  /** Nothing has come since. */
+  /** Nothing has come since; then a mark has, a space, a line's end, a citation. */
   direct: boolean;
-  /** Something other than space has come since; before the space, something that opens rather than closes; and after it, anything. */
   marked: boolean;
-  unclosed: boolean;
-  opened: boolean;
   spaced: boolean;
-  /** A citation came since. */
+  line: boolean;
   cited: boolean;
-  /** Line ends in a row, and whether two came together. */
-  lines: number;
-  paragraph: boolean;
 }
 
 export function strictFilter(
   evidence: CitationEvidence,
   steps: FilterSteps = { n: 0 },
 ): ReplyFilter {
+  let withheld: Withheld | undefined = evidence.items.length === 0 ? "nothing_released" : undefined;
+  /** The reply, while it may still be shown. */
+  let reply = "";
   /** Half of a character written in two units, whose other half has not come. */
   let half = "";
-  /** The part being read: its text from `base` on, and where the reading is, counted from the reply's start. */
+  const citedItems = new Set<string>();
+
+  /** The piece being read, as core is to read it; whether it has a word, and cites. */
   let text = "";
-  let base = 0;
-  let pos = 0;
-  /** Of the part: every piece so far cites; one does; it holds what cannot be shown; a short form was joined. */
-  let good = true;
-  let anyCited = false;
-  let joined = false;
-  /** Of the piece: it has a word; it cites. */
   let word = false;
   let cited = false;
   let pause: Pause | undefined;
-  /** A bracket not yet closed, and where it began. */
-  let bracket: { at: number; text: string } | undefined;
+  /** A bracket not yet closed. */
+  let bracket: string | undefined;
   /** The word being read, for the stop that may follow it. */
   let token = "";
   /** A capital right after a capital's full stop: `U.S` goes on, if a stop follows it. */
-  let initial: { c: string; at: number } | undefined;
-  /** What the last character may have begun: a tag, or a character reference. */
-  let opensTag = false;
-  let reference: number | undefined;
+  let initial: string | undefined;
+  /** The character before, and how many since `&` began what may be a reference. */
   let before = "";
-  /** Only bullets so far on this line; where its number began; and the last number a list reached. */
+  let reference: number | undefined;
+  /** Only bullets so far on this line; the token began there as a number; and the last number a list reached. */
   let lineStart = true;
-  let numberAt: number | undefined;
+  let numbered = false;
   let last = 0;
-  /** The list numbers in the part, which core's check would read as sentences. */
-  let numbers: [number, number][] = [];
 
-  /** Parts have been left out since the last one shown, and the space the last of them ended in. */
-  let leaving = false;
-  let gap = "";
-  let shown = false;
-  /** What was shown last ended in space. */
-  let spacedOut = true;
-  let withheld = 0;
-  let out = "";
-  const citedItems = new Set<string>();
+  const withhold = (why: Withheld) => {
+    withheld ??= why;
+    reply = "";
+    text = "";
+    bracket = undefined;
+  };
+  const extend = (c: string) => {
+    if (token.length < MAX_TOKEN) token += c;
+  };
 
-  const known = new Map<string, { cites: boolean; other: boolean }>();
-  /** Whether a bracket cites something released, and whether it names, as an id, something that is not. */
+  const known = new Map<string, "cites" | "false" | "prose">();
+  /** What a bracket is: ids all of released items, one that is not, or prose in brackets. */
   function resolve(b: string) {
     let r = known.get(b);
     if (r === undefined) {
       steps.n += b.length;
-      const check = checkCitations(evidence, b);
-      r = {
-        cites: check.cited_item_ids.length > 0,
-        other:
-          check.uncited.length > 0 ||
-          plainCitationText(b).toLowerCase() === CITATION_INFERENCE_MARK,
-      };
+      const parts = b
+        .slice(1, -1)
+        .split(/[,;]/)
+        .filter((p) => p.trim() !== "");
+      const read = parts.slice(0, MAX_IDS).map((p) => checkCitations(evidence, `[${p}]`));
+      const cites = read.filter((c) => c.cited_item_ids.length > 0 && c.uncited.length === 0);
+      const mark = plainCitationText(b).toLowerCase() === CITATION_INFERENCE_MARK;
+      r =
+        parts.length > 0 && cites.length === parts.length
+          ? "cites"
+          : mark || cites.length > 0 || read.some((c) => c.uncited.length > 0)
+            ? "false"
+            : "prose";
       if (known.size < 1_000) known.set(b, r);
     }
     return r;
   }
 
-  /** Whether a part all of whose pieces cite holds up when core reads it whole. */
-  function holds(part: string): boolean {
-    let plain = "";
-    let from = 0;
-    for (const [a, b] of numbers) {
-      if (b > base + part.length) break;
-      plain += part.slice(from, a - base);
-      from = b - base;
+  /** The piece ended after `end` of its characters: it says something and cites nothing, or core finds it does. */
+  function endPiece(end: number) {
+    const piece = text.slice(0, end).replace(WRAPPED, "$1");
+    if (word) {
+      steps.n += piece.length;
+      const check = cited ? checkCitations(evidence, piece) : undefined;
+      if (
+        check === undefined ||
+        check.outcome !== "answer" ||
+        check.inference.length > 0 ||
+        check.uncited.length > 0
+      )
+        return withhold("uncited");
+      for (const id of check.cited_item_ids) citedItems.add(id);
     }
-    plain = (plain + part.slice(from)).replace(WRAPPED, "$1");
-    steps.n += plain.length;
-    const check = checkCitations(evidence, plain);
-    if (check.outcome !== "answer" || check.uncited.length > 0) return false;
-    // Core knows no short form: where one was joined, only its mark of an inference counts.
-    if (joined ? plainCitationText(plain).includes(CITATION_INFERENCE_MARK) : check.inference[0])
-      return false;
-    for (const id of check.cited_item_ids) citedItems.add(id);
-    return true;
-  }
-
-  function endPiece() {
-    if (word && !cited) good = false;
-    anyCited ||= cited;
+    text = "";
     word = false;
     cited = false;
   }
 
-  /** The part ends at `split`: shown or left out, and the next begins. */
-  function endPart(split: number) {
-    const part = text.slice(0, split - base);
-    if (good && anyCited && holds(part)) {
-      if (leaving) out += `${spacedOut ? "" : " "}${STRICT_LEFT_OUT}${gap || " "}`;
-      out += part;
-      leaving = false;
-      shown = true;
-      spacedOut = SPACE.test(part.at(-1) as string);
-    } else if (part.trim() !== "" || !good) {
-      withheld++;
-      leaving = true;
-      gap = part.slice(part.trimEnd().length);
-    }
-    text = text.slice(split - base);
-    base = split;
-    numbers = numbers.filter(([a]) => a >= split);
-    good = true;
-    anyCited = false;
-    joined = false;
-  }
-
-  /** Whether a full stop goes on with its sentence before `c`: inside a word, or after a short form. */
-  function goesOn(p: Pause, c: string): boolean {
-    if (p.stops !== "." || p.cited) return false;
-    if (p.direct) return LOWER.test(c) || DIGIT.test(c);
-    if (!p.spaced || p.marked || p.lines > 0) return false;
-    const t = p.token.toLowerCase();
-    const short =
-      (TITLES.has(t) && UPPER.test(c)) || (SHORT.has(t) && (LOWER.test(c) || DIGIT.test(c)));
-    if (short) joined = true;
-    return short;
-  }
-
-  /** A word, or what stands for one, begins with `c` after a pause: the pause was an end or it was not. */
-  function decide(c: string) {
-    const p = pause;
-    if (p === undefined) return;
-    pause = undefined;
-
-    if (p.kind === "stop" && goesOn(p, c)) {
-      if (p.direct) token = `${p.token}.`;
-      return;
-    }
-    endPiece();
-    const ended =
-      p.kind === "stop" &&
-      !p.unclosed &&
-      !LOWER.test(c) &&
-      !/^\.\.|\u2026/.test(p.stops) &&
-      p.split >= base;
-    const byCitation = p.afterCite && !p.cited && (p.spaced || p.stops > "\x7f");
-    if (ended && (byCitation || (p.paragraph && !p.short))) endPart(p.split);
-  }
-
-  function pauseAt(kind: Pause["kind"], at: number, more: Partial<Pause> = {}) {
+  function pauseAt(kind: Pause["kind"], end: number, more: Partial<Pause> = {}) {
     pause = {
-      ...{ kind, split: at, token: "", stops: "", afterCite: false, direct: true, marked: false },
-      ...{ short: true, unclosed: false, opened: false, spaced: false, cited: false },
-      ...{ lines: 0, paragraph: false },
+      ...{ kind, end, token: "", at: end, stops: "", direct: true, marked: false },
+      ...{ spaced: false, line: false, cited: false },
       ...more,
     };
   }
 
-  /** What cannot be shown: the part it is in is left out. */
-  function foreign(c: string) {
-    decide(c);
-    word = true;
-    good = false;
+  /** The sentence goes on after a short form: core, which knows none, reads it without its stop. */
+  function short(p: Pause) {
+    text = text.slice(0, p.at) + text.slice(p.at + 1);
+  }
+
+  /** Whether a full stop goes on with its sentence before the word that begins with `c`. */
+  function goesOn(p: Pause, c: string): boolean {
+    if (p.stops !== "." || p.cited) return false;
+    steps.n += p.token.length;
+    if (p.direct) {
+      if (!LOWER.test(c) && !(DIGIT.test(c) && NUMBER.test(p.token))) return false;
+      token = `${p.token}.`.slice(0, MAX_TOKEN);
+      return true;
+    }
+    if (!p.spaced || p.marked || p.line) return false;
+    const t = p.token.toLowerCase();
+    if (TITLES.has(t) ? !UPPER.test(c) : !(SHORT.has(t) && (LOWER.test(c) || DIGIT.test(c))))
+      return false;
+    short(p);
+    return true;
+  }
+
+  /** A word begins with `c` after a pause: the sentence goes on, or the piece has ended. */
+  function decide(c: string) {
+    const p = pause;
+    if (p === undefined) return;
+    pause = undefined;
+    if (p.kind === "stop" && goesOn(p, c)) return;
+    endPiece(p.end);
   }
 
   function settleInitial() {
     if (initial === undefined) return;
-    const { c } = initial;
+    const c = initial;
     initial = undefined;
     decide(c);
     word = true;
     token = c;
+    text += c;
   }
 
-  /** One character that is no part of a citation; `next` is where the one after it is. */
-  function read(c: string, at: number, next: number) {
+  /** One character that is no part of a citation. */
+  function read(c: string) {
     if (initial !== undefined) {
       if (c === "." && pause !== undefined) {
         // `U.S.`: the capital was one more letter of a short form.
-        token = `${pause.token}.${initial.c}`;
+        token = `${pause.token}.${initial}`.slice(0, MAX_TOKEN);
+        text += initial;
         initial = undefined;
         pause = undefined;
         word = true;
-        joined = true;
       } else settleInitial();
-    }
-    const tag = opensTag;
-    opensTag = false;
-    if (tag && /[A-Za-z/!?]/.test(c)) foreign("<");
-    if (reference !== undefined) {
-      if (c === ";" || c === "#") foreign(c);
-      if (c === ";" || c === "#" || !/[A-Za-z0-9]/.test(c) || at - reference > 40)
-        reference = undefined;
     }
     const previous = before;
     before = c;
+    // A tag, or a character written as a reference: a page draws them, and what it draws was not read.
+    if (previous === "<" && /[A-Za-z/!?]/.test(c)) return withhold("not_prose");
+    if (reference !== undefined) {
+      if (c === ";" || c === "#") return withhold("not_prose");
+      reference = /[A-Za-z0-9]/.test(c) && reference < 40 ? reference + 1 : undefined;
+    }
+    if (c === "&") reference = 0;
 
-    if (!WORD.test(c) && !isStop(c)) numberAt = undefined;
     if (LINE.test(c)) {
       token = "";
       lineStart = true;
-      if (pause === undefined || pause.kind === "cite") pauseAt("other", next);
+      if (pause === undefined || pause.kind === "cite") pauseAt("other", pause?.end ?? text.length);
       const p = pause as Pause;
-      if (!(c === "\n" && previous === "\r")) p.lines++;
-      p.paragraph ||= p.lines >= 2;
       p.direct = false;
       p.spaced = true;
-      p.opened = false;
-      p.split = next;
+      p.line = true;
+      text += "\n";
       return;
     }
     if (SPACE.test(c)) {
@@ -361,148 +319,121 @@ export function strictFilter(
       if (pause !== undefined) {
         pause.direct = false;
         pause.spaced = true;
-        if (!pause.opened) pause.split = next;
       }
+      text += " ";
       return;
     }
     if (isStop(c) || (c === ";" && /\p{Script=Greek}/u.test(previous))) {
-      const n = numberAt !== undefined && /^\d{1,3}$/.test(token) ? Number(token) : 0;
+      steps.n += token.length;
+      const n = numbered && /^\d{1,3}$/.test(token) ? Number(token) : 0;
+      const at = text.length;
+      text += c;
       if (c === "." && n > 0 && (n === 1 || n === last + 1)) {
         // A list's own number says nothing and cites nothing.
         last = n;
-        numbers.push([numberAt as number, next]);
+        text = "";
         word = false;
       } else if (pause?.kind === "stop" && pause.direct) {
         if (pause.stops.length < 4) pause.stops += c;
-        pause.split = next;
-      } else {
-        const afterCite = pause?.kind === "cite" && !pause.spaced;
-        // Right after a closing mark a stop is no short form's; after nothing at all it is no one's.
-        const short = token === "" ? !CLOSER.test(previous) : isShort(token);
-        if (pause?.kind !== "other") pauseAt("stop", next, { token, stops: c, afterCite, short });
-      }
+        pause.end = text.length;
+      } else if (pause === undefined || pause.kind === "cite")
+        pauseAt("stop", text.length, { token, at, stops: c });
       token = "";
-      numberAt = undefined;
+      numbered = false;
       lineStart = false;
       return;
     }
     if (WORD.test(c)) {
       const p = pause;
       if (p?.kind === "stop" && p.direct && p.stops === "." && UPPER.test(c)) {
-        if (/^(?:\p{Lu}\.)*\p{Lu}$/u.test(p.token)) {
-          initial = { c, at };
+        steps.n += p.token.length;
+        if (INITIALS.test(p.token)) {
+          initial = c;
           return;
         }
       }
       decide(c);
-      numberAt = lineStart && DIGIT.test(c) ? at : lineStart ? undefined : numberAt;
-      if (token.length < 16) token += c;
+      if (token === "") numbered = lineStart && DIGIT.test(c);
+      extend(c);
+      text += c;
       word = true;
       lineStart = false;
       return;
     }
-    if (FOREIGN.test(c) && !PLAIN_SYMBOL.test(c)) return foreign(c);
-    if (c === "<") opensTag = true;
-    if (c === "&") reference = at;
     // A mark: it says nothing itself.
-    if (!/\p{Mn}|\p{Cf}/u.test(c)) token = "";
+    text += c;
+    const joins = /\p{Mn}|\p{Cf}/u.test(c);
+    if (!joins) token = "";
     if (!BULLET.test(c)) lineStart = false;
-    if (OPENS.test(c) && pause === undefined) pauseAt("other", at, { direct: false });
+    if (OPENS.test(c) && pause === undefined) pauseAt("other", text.length - 1);
     const p = pause;
     if (p === undefined) return;
-    if (
-      (p.kind === "cite" && !p.spaced && GOES_ON_CITED.test(c)) ||
-      (p.kind === "stop" && p.direct && p.stops === "." && GOES_ON.test(c))
-    ) {
+    if (p.kind === "cite" && p.direct && PARTS.test(c.normalize("NFKC"))) {
       pause = undefined;
       return;
     }
-    if (p.kind === "cite" && (p.spaced || !CLOSER.test(c))) p.kind = "other";
-    if (p.kind === "cite") return;
-    p.direct = false;
-    p.marked = true;
-    p.lines = 0;
-    if (p.spaced) p.opened = true;
-    else {
-      p.split = next;
-      p.unclosed ||= !CLOSER.test(c);
+    if (p.kind === "stop" && p.direct && p.stops === "." && !p.cited && GOES_ON.test(c)) {
+      steps.n += p.token.length;
+      if (SHORT.has(p.token.toLowerCase())) {
+        pause = undefined;
+        return;
+      }
     }
-    // Punctuation without end holds no memory: the stop before it is no longer a place to part the text.
-    if (next - p.split > MAX_MARKS) p.split = -1;
+    if (!p.spaced) p.end = text.length;
+    p.direct = p.direct && p.kind === "cite" && /["'*_`~>)\]\p{Pe}\p{Pf}\p{Mn}\p{Cf}]/u.test(c);
+    p.marked = true;
   }
 
   /** The bracket was no citation: its characters are read as any others. */
   function unread() {
-    const b = bracket as { at: number; text: string };
+    const b = bracket as string;
     bracket = undefined;
-    let at = b.at;
-    for (const c of b.text) {
-      read(c, at, at + c.length);
-      at += c.length;
-    }
+    for (const c of b) if (withheld === undefined) read(c);
+  }
+
+  function closeBracket() {
+    const b = bracket as string;
+    const is = resolve(b);
+    if (is === "false") return withhold("uncited");
+    if (is === "prose") return unread();
+    settleInitial();
+    if (withheld !== undefined) return;
+    bracket = undefined;
+    before = "]";
+    reference = undefined;
+    token = "";
+    numbered = false;
+    lineStart = false;
+    cited = true;
+    text += b;
+    if (pause === undefined || pause.kind === "cite") return pauseAt("cite", text.length);
+    // After a stop or a line's end it is the citation of what came before.
+    pause.cited = true;
+    pause.direct = false;
+    pause.end = text.length;
   }
 
   function take(c: string) {
     steps.n++;
-    text += c;
-    const at = pos;
-    pos += c.length;
-    if (bracket !== undefined && (c === "[" || LINE.test(c) || bracket.text.length >= MAX_BRACKET))
+    reply += c;
+    if (reply.length > MAX_ANSWER || text.length > MAX_PIECE) return withhold("too_long");
+    if (FOREIGN.test(c) && !PLAIN_SYMBOL.test(c) && !LINE.test(c) && c !== "\t")
+      return withhold("not_prose");
+    if (UNSEEN.test(c) && (!JOINING.test(c) || UNSEEN.test(unseen))) return withhold("not_prose");
+    unseen = c;
+    if (bracket !== undefined && (c === "[" || LINE.test(c) || bracket.length >= MAX_BRACKET))
       unread();
-    if (c === "[") bracket = { at, text: "" };
-    if (bracket === undefined) read(c, at, pos);
+    if (withheld !== undefined) return;
+    if (c === "[") bracket = c;
+    else if (bracket === undefined) read(c);
     else {
-      bracket.text += c;
+      bracket += c;
       if (c === "]") closeBracket();
     }
-    if (pos - base > MAX_PART) {
-      good = false;
-      const keep = Math.min(
-        pause === undefined || pause.split < 0 ? pos : pause.split,
-        bracket?.at ?? pos,
-        initial?.at ?? pos,
-      );
-      if (keep > base) {
-        text = text.slice(keep - base);
-        base = keep;
-      }
-    }
   }
+  /** The last character taken, in a bracket or not. */
+  let unseen = "";
 
-  function closeBracket() {
-    const b = bracket as { at: number; text: string };
-    const { cites, other } = resolve(b.text);
-    if (!cites) {
-      unread();
-      if (other) good = false;
-      return;
-    }
-    settleInitial();
-    bracket = undefined;
-    opensTag = false;
-    reference = undefined;
-    before = "]";
-    token = "";
-    numberAt = undefined;
-    lineStart = false;
-    cited = true;
-    if (other) good = false;
-    if (pause === undefined || pause.kind === "cite") return pauseAt("cite", pos);
-    // After a stop or a line's end it is the citation of what came before.
-    pause.cited = true;
-    pause.direct = false;
-    pause.opened = false;
-    pause.spaced = false;
-    pause.lines = 0;
-    pause.paragraph = false;
-    if (pause.split >= 0) pause.split = pos;
-  }
-
-  const given = () => {
-    const now = out;
-    out = "";
-    return now;
-  };
   return {
     push(piece) {
       let all = half + piece;
@@ -511,21 +442,22 @@ export function strictFilter(
         half = all.slice(-1);
         all = all.slice(0, -1);
       }
-      for (const c of all) take(c);
-      return given();
+      for (const c of all) {
+        if (withheld !== undefined) return;
+        take(c);
+      }
     },
     end(whole) {
-      if (half !== "") take(half);
-      half = "";
-      if (bracket !== undefined) unread();
-      settleInitial();
-      endPiece();
-      if (whole) endPart(pos);
-      else if (text.trim() !== "" || !good) withheld++;
-      if (!shown) out = STRICT_REFUSAL;
-      else if (leaving) out += `${spacedOut ? "" : " "}${STRICT_LEFT_OUT}`;
-      return given();
+      if (!whole && withheld !== "nothing_released") withheld = "cut";
+      if (withheld === undefined && half !== "") take(half);
+      if (withheld === undefined && bracket !== undefined) unread();
+      if (withheld === undefined) settleInitial();
+      if (withheld === undefined) endPiece(pause?.end ?? text.length);
+      // A reply of nothing, or of nothing but marks, cites nothing.
+      if (withheld === undefined && citedItems.size === 0) withheld = "uncited";
+      return withheld === undefined
+        ? { text: reply, withheld: null, cited: [...citedItems] }
+        : { text: WITHHELD[withheld], withheld, cited: [] };
     },
-    report: () => ({ cited: [...citedItems], withheld }),
   };
 }

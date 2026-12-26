@@ -159,7 +159,7 @@ describe("engram gateway", () => {
     expect(g.said()).not.toContain("internal error");
   });
 
-  it("under the waiver asks as the one asker named, and strict shows only what cites memory", async () => {
+  it("under the waiver asks as the one asker named, and strict withholds what cites no memory", async () => {
     const ws = await workspace();
     const up = await fakeUpstream({ say: ["It is a secret."] });
     const g = await start([
@@ -170,7 +170,7 @@ describe("engram gateway", () => {
     expect(r.headers.get("x-engram-asker")).toBe(DANA.id);
     const body = await r.text();
     expect(body).not.toContain("secret");
-    expect(body).toContain("Nothing released for you supports an answer here.");
+    expect(body).toContain("The answer was withheld: part of it cites nothing");
     expect(g.said()).toContain("every request asks as person:dana");
   });
 
@@ -275,7 +275,7 @@ describe("engram_gateway_probe", () => {
     for (const s of ["own words", "nonce-gw-31", dana, KEY]) expect(all).not.toContain(s);
     expect(up.seen).toHaveLength(1);
     const strict = await runTool(GATEWAY_PROBE, { ...args, mode: "strict" }, context(DANA, env));
-    expect(strict.structured).toMatchObject({ mode: "strict", withheld_parts: 1 });
+    expect(strict.structured).toMatchObject({ mode: "strict", withheld: "uncited" });
   });
 
   it("answers nothing of a question the gateway guarded as someone else", async () => {

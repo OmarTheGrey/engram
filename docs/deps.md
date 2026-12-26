@@ -34,6 +34,7 @@ One line per dependency: name, version, reason, licence. Added in the same PR as
 | compromise | 14.19.0 (pnpm-lock.yaml) | peer of mem0ai, installed by pnpm; entity extraction in Mem0 search scoring | MIT |
 | @cloudflare/workers-types | 4.20260702.1 (pnpm-lock.yaml) | peer of mem0ai, installed by pnpm; type definitions only, unused at runtime | MIT OR Apache-2.0 |
 | openai | 4.104.0 (pnpm-lock.yaml) | dependency of mem0ai, installed by pnpm; Mem0's OpenAI provider client, never constructed by the Mem0 adapter (its embedder is injected and its model slot refuses) | Apache-2.0 |
+| openai | 7.19.0 | dev, packages/gateway tests only (card GV36): the client most teams point at the gateway, so `test/out.test.ts` reads a streamed tool call as that library does; already installed as a dependency of @earendil-works/pi-ai at this version | Apache-2.0 |
 | axios | 1.20.0 (pnpm-lock.yaml) | dependency of mem0ai, installed by pnpm; HTTP client inside Mem0, not imported by Engram code | MIT |
 | zod | 3.25.76 (pnpm-lock.yaml) | dependency of mem0ai, installed by pnpm; Mem0's config validation, a second major version beside core's zod 4.6.7, not imported by Engram code | MIT |
 | uuid | 11.1.1 (pnpm-lock.yaml) | dependency of mem0ai, installed by pnpm; Mem0's memory ids | MIT |

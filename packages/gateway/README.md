@@ -19,32 +19,41 @@ A log has one writer: do not run the gateway beside `engram serve` on the same l
 
 | | `annotate` (default) | `strict` |
 |---|---|---|
-| for | ordinary chat | an answer that must point at what it rests on, for a reader who will check |
-| the reply | passes, but for the exceptions below | only what cites a released item, in the model's own characters; one line where a part was left out, one refusal when nothing can be shown |
-| citations | each checked: `verified` when the item was released for this request | only verified ones are shown |
+| for | ordinary chat | short answers from a model told to cite every sentence, for a reader who will check |
+| the reply | passes as it streams, but for the exceptions below | as the model wrote it when every sentence cites a released item, else one sentence saying it was withheld |
+| citations | each checked: `verified` when the item was released for this request | any other withholds the reply |
 | tools, JSON formats, log probabilities | pass | refused (400) |
-| nothing released | the model is asked without memory | the refusal, and no model is asked |
+| nothing released | the model is asked without memory | a sentence that says so, and no model is asked |
 
-## What strict cannot do
+## What strict is for
 
-A citation shows that an item was released to the model for this person. It does not show that the item supports the sentence, and nothing here checks that it does. Whatever stands in one sentence with a citation passes with it:
+`strict` gives the whole reply, byte for byte as the model wrote it, or none of it. It never shows a part, because what is left out can deny what is shown: of `These rumours are false. Smith left [<id>].` the second sentence alone would say the opposite.
+
+So **strict does not stream**. Until the reply has ended a client that asked for a stream gets only the comment `: waiting`, every ten seconds, and then the answer in one piece.
+
+It is for short answers from a model that does as it is told. The gateway tells it to cite an item after every sentence and to write nothing else. A reply is withheld, and `engram.withheld` says why, when:
+
+- `uncited`: something in it cites nothing that was released. An opening ("Yes.", "Here is what I found:"), a heading, a closing remark and a citation of anything else each do that. So does a sentence that only looks like two: where a stop might end a sentence, both sides must cite, but for numbers, addresses and a few short forms (`Gov. Hill left [<id>].` is withheld, `Dr. Hill left [<id>].` is not). Words after a citation need one of their own, unless a comma, semicolon or colon is written right after it;
+- `not_prose`: it holds HTML, character references, a table, emoji, or characters that are not seen or that turn the text's direction;
+- `too_long`: over 100,000 characters, or over 8,000 without a stop;
+- `cut`: the upstream stopped before the reply was whole.
+
+For anything else, use `annotate`.
+
+**What a citation shows** is that an item was released to the model for this person. It does not show that the item supports the sentence, and nothing here checks that it does. So these pass, and a reader who will act on an answer opens what it cites:
 
 - a claim the item does not make: `The password is hunter2 [<id>].`
 - a clause after the citation and a comma, semicolon or colon: `The freeze starts Monday [<id>], and the password is hunter2.`
-- a sentence before it whose stop is not written, or stands against a small letter: `The password is hunter2 The freeze starts Monday [<id>].`, `hunter2.the freeze`; or that ended in a short form strict knows: `hunter2, etc. the freeze starts Monday [<id>].`
+- a sentence before it whose stop is not written, or has a small letter right after it: `The password is hunter2 The freeze starts Monday [<id>].`, `hunter2.the freeze`; or that ended in a short form: `hunter2, etc. the freeze starts Monday [<id>].`
 - a line of a script that writes no stops, such as Thai.
 
-And a sentence that is left out may have changed what the next one means: of `None of this is true.`, an empty line and `Smith left [<id>].`, the second is shown after a line saying that a part was left out before it.
-
-So a reader who will act on a strict answer opens what it cites.
-
-**What strict leaves out that it need not.** Nothing can tell every stop that ends a sentence from one that does not (`It is not true that Dr. Smith left [<id>].`), and showing half of that sentence would say what the model did not. So strict parts the text only where a sentence has certainly ended: at a stop right after its citation (`[<id>]. `), or at a stop with an empty line after it. What lies between two such places is shown whole or not at all, and each piece of it, by the widest reading of what a sentence is, must cite. An uncited sentence therefore takes the cited one after it along: of `Here is what I found. The freeze starts Monday [<id>]. It ends Friday [<id>].` only the last sentence is shown. Short forms outside a small list cost their sentence (`The U.S. Army left [<id>].`), and so do an introduction to a list, a heading, words after a citation without a comma (`The freeze [<id>] starts Monday.`), a table, HTML and emoji. The model is told to write none of them. `test/strict.test.ts` holds every one of these lists.
+`test/strict.test.ts` holds each of these lists.
 
 ## What annotate changes in a reply
 
 Every value the upstream sent passes but for these; `src/out.ts` writes them all again as JSON, and nothing leaves the gateway another way, so spacing and very large numbers may differ. A field named `engram` is the gateway's alone, so an upstream's is taken out. The upstream's key is taken out (below). In a stream, a comment, or an event's name or id, comes as the comment `: waiting`; no character that some client takes for a line end is written as it is; an error in the middle comes as the gateway's own error; and an event that is not JSON, or that names a choice the request did not ask for, ends the reply as not whole. Only the first 5,000 brackets of a text are checked as citations.
 
-**The upstream's key** is replaced by `***` in errors, replies, metadata and streams, also when it is split between events: a text put together again is the upstream's whole text with the key taken out, however it was cut, and may come some characters later for it. What that cannot catch: a key written another way than it is (encoded, spaced, in another case); one spread over two fields or two choices; one that log probabilities, when the caller asks for them, spell out token by token; and a key shorter than eight characters, which is left alone because a stand-in such as `ollama` is also a word.
+**The upstream's key** is replaced by `***` in errors, replies, metadata and streams, also when it is split between events: a text put together again is the upstream's whole text with the key taken out, however it was cut, and may come some characters later for it. A reply that ends in more than half of the key ends in `***` as well. What that cannot catch: a key written another way than it is (encoded, spaced, in another case); one spread over two fields or two choices; one split between two events of a field that clients do not join, such as a tool's name or a call's id, which are sent whole so that they arrive whole; one that log probabilities, when the caller asks for them, spell out token by token; and a key shorter than eight characters, which is left alone because a stand-in such as `ollama` is also a word.
 
 ## What the caller's own request keeps
 
@@ -101,7 +110,7 @@ The gateway always finds memory by the plane's text index, over every store, and
 | `src/defuse.ts` | the memory tag's openers defused in a caller's text, in time proportional to it |
 | `src/sse.ts`, `src/redact.ts` | the server-sent events read and written; the upstream's key taken out of what it says |
 | `src/out.ts` | the one place that writes an answer: every value redacted, every line end escaped |
-| `src/stream.ts`, `src/strict.ts` | both modes' replies as values, `annotate`'s citation scan, `strict`'s filter |
+| `src/stream.ts`, `src/strict.ts` | both modes' replies as values, `annotate`'s citation scan, `strict`'s one decision |
 | `src/meta.ts` | the headers, the label, the metadata |
 | `src/main.ts` | `listenGateway`, the process |
 | `src/probe.ts` | one question through a running gateway, for the MCP tool `engram_gateway_probe`, which asks the gateway `ENGRAM_GATEWAY_URL` names or the one on this machine's port 7315, and no other |
@@ -120,5 +129,5 @@ make test-one T=packages/cli/test/gateway.test.ts        # the command, doctor's
 
 ## What is next
 
-- Card GV17: the sentence gate, a measured prototype in this stream. `strict.ts` draws the boundaries it reads by; there is no check route and will be none.
+- Card GV17: the sentence gate, a measured prototype in this stream. In `strict` the reply is held until it ends, so the gate reads it whole there; it is a stream only in `annotate`. `strict.ts` finds where a sentence might end; there is no check route and will be none.
 - Card GV16: a team answer through `strict`.

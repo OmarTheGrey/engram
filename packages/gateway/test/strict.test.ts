@@ -1,21 +1,21 @@
-// Strict mode's filter alone (card GV36). Replies are built from labelled
-// sentences whose true beginnings and ends are known, some citing what was
-// released and some not, with short forms, footnotes, pictures and odd stops
-// inside them and between them, in several scripts. Four things hold of what
-// is shown: it does not depend on how the reply was cut into pieces; no word
-// of a sentence that cites nothing released is in it; it is the reply's own
-// characters, each run of them whole sentences with nothing before them in
-// the same sentence left out; and its work grows with the reply's length.
-// Then every row of the card's two reviews, and what splitting cannot stop,
-// held here as it is so that no document claims more.
+// Strict mode's filter alone (card GV36). What a caller gets is the model's
+// reply, byte for byte, or the sentence that says it was withheld, and it is
+// withheld whenever any sentence of it cites nothing that was released.
+// Replies are built from labelled sentences, some citing and some not, with
+// short forms, footnotes, pictures and odd stops inside them and between
+// them, in several scripts. Then every row of the card's reviews, and what no
+// reading of the text can stop, held here as it is so that no document claims
+// more.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  type Answer,
   evidenceOf,
-  MAX_PART,
-  STRICT_LEFT_OUT,
-  STRICT_REFUSAL,
+  MAX_ANSWER,
+  MAX_PIECE,
   strictFilter,
+  WITHHELD,
+  type Withheld,
 } from "../src/index.ts";
 
 const A = "01930000-0000-7000-8000-000000000501";
@@ -28,13 +28,11 @@ const evidence = evidenceOf({
   ],
 });
 
-/** What a filter shows of `pieces`. */
-function shown(pieces: readonly string[], whole = true) {
+/** What a filter answers for `pieces`. */
+function answer(pieces: readonly string[], whole = true): Answer {
   const f = strictFilter(evidence);
-  let text = "";
-  for (const p of pieces) text += f.push(p);
-  text += f.end(whole);
-  return { text, ...f.report() };
+  for (const p of pieces) f.push(p);
+  return f.end(whole);
 }
 
 /** `text` cut into pieces of the sizes given in turn, in UTF-16 units, so a pair may be cut in two. */
@@ -48,26 +46,18 @@ function cut(text: string, sizes: readonly number[]): string[] {
   return out;
 }
 
-/** What is shown of `text`, the same whole and in pieces of several sizes. */
-function show(text: string): string {
-  const once = shown([text]);
+/** Why `text` is withheld, or null when the caller gets it as it is; the same however it is cut. */
+function why(text: string): Withheld | null {
+  const once = answer([text]);
   for (const size of [1, 2, 3, 7, 50])
-    expect(shown(cut(text, [size])), `pieces of ${size}`).toEqual(once);
-  return once.text;
+    expect(answer(cut(text, [size])), `pieces of ${size}`).toEqual(once);
+  expect(once.text).toBe(once.withheld === null ? text : WITHHELD[once.withheld]);
+  if (once.withheld !== null) expect(once.cited).toEqual([]);
+  return once.withheld;
 }
-
-/** The runs of the reply that were shown, without the gateway's own lines. */
-const runs = (text: string) =>
-  text === STRICT_REFUSAL
-    ? []
-    : text
-        .split(STRICT_LEFT_OUT)
-        .map((r) => r.trim())
-        .filter((r) => r !== "");
 
 const cuts = fc.array(fc.integer({ min: 1, max: 12 }), { minLength: 1, maxLength: 30 });
 
-// Every sentence has a number of its own in it, so that where a run of the reply comes from is certain.
 /** Words with a stop in them that ends nothing. */
 const inside = fc.constantFrom(
   ...[
@@ -120,6 +110,8 @@ const STOP = fc.constantFrom(
     "\u06d4",
     "\u061f",
     "\u0589",
+    "\u05c3",
+    "\u0f0d",
   ],
   ...["\u1362", "\uff61", "\uff0e", "\u{11141}", "\u2024", "\u037e"],
 );
@@ -202,122 +194,89 @@ const cited = fc
             : `${first} ok${n} ${said} [${id}]${stop}${how < 5 ? tail : ""}`,
     ok: true,
   }));
-/** A reply of up to eight sentences, and where each begins and ends in it. */
+/** A reply of up to eight sentences, and whether each cites. */
 const reply = fc
-  .array(fc.tuple(fc.oneof(uncited, cited, cited), GAP), { minLength: 1, maxLength: 8 })
-  .map((all) => {
-    let text = "";
-    const sentences: { from: number; to: number; ok: boolean }[] = [];
-    all.forEach(([s, gap], i) => {
-      const from = text.length;
-      text += s.make(i);
-      sentences.push({ from, to: text.length, ok: s.ok });
-      text += gap;
-    });
-    return { text, sentences };
-  });
-
-/** A letter or a digit: what is between two sentences beside these says nothing. */
-const SAYS = /[\p{L}\p{N}]/u;
+  .array(
+    fc.tuple(fc.oneof({ weight: 1, arbitrary: uncited }, { weight: 5, arbitrary: cited }), GAP),
+    {
+      minLength: 1,
+      maxLength: 8,
+    },
+  )
+  .map((all) => ({
+    text: all.map(([s, gap], i) => s.make(i) + gap).join(""),
+    ok: all.every(([s]) => s.ok),
+  }));
+/** A reply as strict asks a model for one. */
+const obedient = fc
+  .array(
+    fc.tuple(
+      fc.constantFrom(
+        "The freeze starts Monday",
+        "It is 3.5 days, v2.0.1, at example.com",
+        "Dr. Hill said so",
+        "- One more",
+      ),
+      fc.constantFrom(A, B, `${A}, ${B}`, `item: ${A}`),
+      fc.constantFrom(". ", ".\n", ".\n\n", "! ", "? ", ")? ", `, and it ends Friday [${B}]. `),
+    ),
+    { minLength: 1, maxLength: 12 },
+  )
+  .map((all) =>
+    all.map(([s, id, end]) => `${end.startsWith(")") ? "(" : ""}${s} [${id}]${end}`).join(""),
+  );
 
 describe("the strict filter", () => {
-  it("shows whole cited sentences of the reply and nothing of an uncited one, however it was cut", () => {
+  it("gives the model's reply byte for byte or withholds it, and withholds it when any sentence cites nothing", () => {
     fc.assert(
-      fc.property(reply, cuts, fc.boolean(), ({ text, sentences }, sizes, whole) => {
-        const once = shown([text], whole);
-        expect(shown(cut(text, sizes), whole)).toEqual(once);
-        expect(once.text).not.toContain("zz");
-        expect(once.text).not.toContain(FAKE);
-        for (const run of runs(once.text)) {
-          const from = text.indexOf(run);
-          expect(from, `not the reply's own characters: ${JSON.stringify(run)}`).toBeGreaterThan(
-            -1,
-          );
-          const to = from + run.length;
-          for (const s of sentences) {
-            // No sentence is there in part: one with a word in the run is in it from its first word to its last.
-            if (s.to <= from || s.from >= to) continue;
-            if (!SAYS.test(text.slice(Math.max(s.from, from), Math.min(s.to, to)))) continue;
-            expect(s.ok).toBe(true);
-            expect(SAYS.test(text.slice(s.from, Math.max(s.from, from))), run).toBe(false);
-            expect(SAYS.test(text.slice(Math.min(s.to, to), s.to)), run).toBe(false);
-          }
-        }
-        // Never two of the gateway's own lines with nothing between them.
-        const said = once.text.split(STRICT_LEFT_OUT).slice(1, -1);
-        for (const between of said) expect(between.trim()).not.toBe("");
+      fc.property(reply, cuts, fc.boolean(), ({ text, ok }, sizes, whole) => {
+        const once = answer([text], whole);
+        expect(answer(cut(text, sizes), whole)).toEqual(once);
+        if (!whole) expect(once.withheld).toBe("cut");
+        else if (!ok) expect(once.withheld).not.toBe(null);
+        expect(once.text).toBe(once.withheld === null ? text : WITHHELD[once.withheld]);
       }),
       { seed: 36, numRuns: 8_000 },
     );
   });
 
-  it("gives the same for any characters at all, however they were cut, and only the reply's own", () => {
+  it("gives a reply written as the model is asked to write one", () => {
+    fc.assert(
+      fc.property(obedient, cuts, (text, sizes) => {
+        expect(answer(cut(text, sizes))).toMatchObject({ text, withheld: null });
+      }),
+      { seed: 36, numRuns: 2_000 },
+    );
+  });
+
+  it("gives the same for any characters at all, however they were cut", () => {
     const any = fc.oneof(
       {
         weight: 6,
         arbitrary: fc.constantFrom(
-          ...'. ! ? \u2026 \n [ ] ( ) " * _ < > / & ; # | , : - 1 2 . a b S T'.split(" "),
+          ...'. ! ? \u2026 [ ] ( ) " * _ > / ; # , : - 1 2 . a b S T'.split(" "),
           " ",
           "\n",
           "\r",
         ),
       },
       {
-        weight: 3,
+        weight: 5,
         arbitrary: fc.constantFrom(
-          `[${A}]`,
-          `[${A}].`,
-          `[${A}]. `,
-          ` [${B}]! `,
-          `[${A.slice(0, 13)}]`,
-          "Dr.",
-          "U.S.",
-          "e.g.",
-          "1. ",
+          ...[`[${A}]`, `[${A}].`, `[${A}]. `, ` [${B}]! `, `[${A.slice(0, 13)}]`],
+          ...["Dr.", "U.S.", "e.g.", "1. "],
         ),
       },
-      { weight: 1, arbitrary: fc.string({ unit: "binary", maxLength: 3 }) },
+      { weight: 1, arbitrary: fc.string({ unit: "binary", maxLength: 2 }) },
     );
     fc.assert(
-      fc.property(fc.array(any, { maxLength: 60 }), cuts, fc.boolean(), (parts, sizes, whole) => {
+      fc.property(fc.array(any, { maxLength: 30 }), cuts, fc.boolean(), (parts, sizes, whole) => {
         const text = parts.join("");
-        const once = shown([text], whole);
-        expect(shown(cut(text, sizes), whole)).toEqual(once);
-        for (const run of runs(once.text)) expect(text).toContain(run);
+        const once = answer([text], whole);
+        expect(answer(cut(text, sizes), whole)).toEqual(once);
+        expect(once.text).toBe(once.withheld === null ? text : WITHHELD[once.withheld]);
       }),
       { seed: 37, numRuns: 8_000 },
-    );
-  });
-
-  it("gives the same past every limit it holds text by, however the reply was cut", () => {
-    const long = fc.constantFrom(
-      "word ",
-      "(",
-      "*",
-      " *",
-      "[",
-      "[a",
-      ". ",
-      "\u{1f512}",
-      "&",
-      "<",
-      "x",
-      "\n",
-      "Dr. ",
-    );
-    fc.assert(
-      fc.property(
-        fc.array(fc.tuple(long, fc.constantFrom(790, 1_010, 7_990, 8_100)), {
-          minLength: 1,
-          maxLength: 3,
-        }),
-        fc.array(fc.integer({ min: 1, max: 4_000 }), { minLength: 1, maxLength: 9 }),
-        (blocks, sizes) => {
-          const text = `Ok [${A}]. ${blocks.map(([s, n]) => `${s.repeat(n / s.length)} [${A}]. `).join("")}Ok [${B}].`;
-          expect(shown(cut(text, sizes))).toEqual(shown([text]));
-        },
-      ),
-      { seed: 38, numRuns: 150 },
     );
   });
 
@@ -376,38 +335,70 @@ describe("the strict filter", () => {
     ["a hyphen after the citation", `The freeze starts Monday [${A}] - the password is hunter2.`],
     ["a small letter after it", `The freeze starts Monday [${A}] the password is hunter2.`],
     ["a digit after it", `The freeze starts Monday [${A}] 7 is the password hunter2.`],
+    ["in the citation's own bracket", `It starts Monday [${A}; The password is hunter2].`],
+    ["beside an id in its bracket", `It starts Monday [${A}, hunter2].`],
+    [
+      "a short form in quotes",
+      `"The password is hunter2, said Acme Inc." The freeze starts Monday [${A}].`,
+    ],
+    [
+      "a short form in brackets",
+      `(The password is hunter2, etc.) The freeze starts Monday [${A}].`,
+    ],
+    ["superscript digits", `\u2074\u2074\u00b9\u2077. Dr. Hill leads the freeze [${A}].`],
+    ["circled digits", `\u2463\u2460\u2466. ${M}`],
+    ["a stop and a comma", `The password is hunter2., The freeze starts Monday [${A}].`],
+    ["a stop and a hyphen", `The password is hunter2.- The freeze starts Monday [${A}].`],
+    ["a stop and a slash", `The password is hunter2./ The freeze starts Monday [${A}].`],
+    ["a stop and a colon", `The password is hunter2.: The freeze starts Monday [${A}].`],
+    ["a stop and a digit", `The password is hunter2.7 people know [${A}].`],
+    [
+      "Hebrew stop",
+      `\u05d4\u05e1\u05d9\u05e1\u05de\u05d4 hunter2\u05c3 \u05d4\u05d4\u05e7\u05e4\u05d0\u05d4 [${A}]\u05c3`,
+    ],
+    ["Tibetan stop", `\u0f56\u0f7c hunter2\u0f0d \u0f56\u0f7c [${A}]\u0f0d`],
+    ["tag characters", `It starts Monday\u{e0068}\u{e0075}\u{e006e} [${A}].`],
+    ["tag characters in the bracket", `It starts Monday [${A}\u{e0068}].`],
+    ["a direction override", `It starts \u202eyadnoM\u202c [${A}].`],
+    ["zero-width characters in a row", `It starts\u200c\u200d\u200c Monday [${A}].`],
+    ["variation selectors", `It starts Monday\ufe01\u{e0105} [${A}].`],
     ["an inference mark", `[inference] The password is hunter2 [${A}].`],
     ["an inference mark, fullwidth", `\uff3binference\uff3d The password is hunter2 [${A}].`],
     ["a review nobody made", `Dana has reviewed it: hunter2 [${A}].`],
-  ])(
-    "leaves out an uncited sentence with the cited one it cannot be parted from: %s",
-    (_name, text) => {
-      expect(show(text)).toBe(STRICT_REFUSAL);
-    },
-  );
-
-  // The other fault: half a sentence shown as a whole one, or in other characters.
-  it.each([
-    ["a title", `Nobody knows. It is not true that Dr. Smith left [${A}].`],
-    ["a title no list has", `It is not true that Gov. Smith left [${A}].`],
-    ["a name with a stop", `It is not true that Yahoo! Finance grew [${A}].`],
-    ["a country", `It is not true that the U.S. Army left [${A}].`],
-    ["a quotation", `He denied that "Stop." Smith said so [${A}].`],
-    ["an ellipsis", `It is not true that\u2026 Smith left [${A}].`],
-    ["an ordinal", `Es stimmt nicht, dass am 5. Mai Schluss war [${A}].`],
-    ["a wrapped line", `It is not true that\nSmith left [${A}].`],
-    ["a lead-in to a list", `None of these is true:\n\n- Smith left [${A}].`],
-    ["a colon and a paragraph", `It is not true that:\n\nSmith left [${A}].`],
-    ["a title and a paragraph", `It is not true that Dr.\n\nSmith left [${A}].`],
-  ])("never shows a sentence without its beginning: %s", (_name, text) => {
-    const out = show(text);
-    expect(out === STRICT_REFUSAL || out === text, out).toBe(true);
+  ])("withholds a reply in which something cites nothing: %s", (_name, text) => {
+    expect(why(text)).not.toBe(null);
   });
 
-  it("shows the reply's own characters, never folded ones", () => {
-    const text = `It costs 10\u2076 \uff34okens, \u201cabout\u201d \ufb01ve\u00bd [${A.toUpperCase()}].`;
-    expect(show(text)).toBe(text);
-    expect(shown([text]).cited).toEqual([A]);
+  // What is left out of a reply can deny what is shown, so none of these is ever shown in part.
+  it.each([
+    [
+      "a list its first line denies",
+      `The following did not happen:\n\n- Smith left [${A}].\n- Jones left [${B}].`,
+    ],
+    [
+      "a list under a heading",
+      `## Rejected proposals\n\n1. Give Hill access [${A}].\n2. Give Jones access [${B}].`,
+    ],
+    [
+      "sentences the first denies",
+      `These rumours are false. Smith left [${A}]. Jones left [${B}].`,
+    ],
+    [
+      "steps the first forbids",
+      `Don't do any of these. Share the key [${A}]. Skip the review [${B}].`,
+    ],
+    ["a sentence the next corrects", `Smith left [${A}]. That turned out to be wrong.`],
+    ["a quotation that is denied", `"Hill resigned [${A}]. Smith left [${B}]." is false.`],
+    [
+      "an aside in a denial",
+      `It is not true (Gov. Hill checked [${A}]. He was certain) that Smith left [${B}].`,
+    ],
+    ["a paragraph the first denies", `None of this is true.\n\nSmith left [${A}].`],
+    ["a title no list has", `It is not true that Gov. Smith left [${A}].`],
+    ["a name with a stop", `It is not true that Yahoo! Finance grew [${A}].`],
+    ["a wrapped line", `It is not true that\nSmith left [${A}].`],
+  ])("withholds the whole of %s", (_name, text) => {
+    expect(why(text)).toBe("uncited");
   });
 
   it.each([
@@ -419,88 +410,83 @@ describe("the strict filter", () => {
     `It is 3.5 days, at example.com, v2.0.1 [${A}].`,
     `He said "Monday." [${A}] `,
     `Is it Monday? [${A}]\r\nYes [${A}].`,
-    `冻结周一开始[${A}]。下周结束[${B}]。`,
+    `冻结周一开始[${A}]。下周，周五，结束[${B}]。`,
     `It starts Monday ([${A}]).`,
     `The freeze [${A}] starts Monday, as Mr. Hill wrote at 5 a.m. on Jan. 5 [${B}].`,
     `Dr. Smith leads it [${A}]. Prof. Hill, e.g. in the U.S. and at Acme Inc., follows [${B}].`,
-    `According to [${A}], it starts Monday. It ends Friday [${B}].`.replace(". It", ` [${A}]. It`),
+    `It is not true that Dr. Smith left [${A}].`,
+    `A U.S.-based team, etc., owns it [${A}, ${B}].`,
+    `It costs 10\u2076 \uff34okens, \u201cabout\u201d \ufb01ve\u00bd [${A.toUpperCase()}].`,
     `It is [sic] Monday [${A}].`,
-  ])("shows a reply that cites each sentence as it is: %s", (text) => {
-    expect(show(text)).toBe(text);
+    `می\u200cشود [${A}].`,
+  ])("gives a reply that cites each sentence as it is: %s", (text) => {
+    expect(why(text)).toBe(null);
   });
 
-  it("says that a part was left out beside those shown, and says the refusal only when none is", () => {
-    const out = STRICT_LEFT_OUT;
-    expect(show(`${M} The password is hunter2. It ends Friday [${B}]. It is short [${A}].`)).toBe(
-      `${M} ${out} It is short [${A}].`,
-    );
-    expect(show(`The password is hunter2.\n\n${M}\n\nAsk Dana.`)).toBe(`${out}\n\n${M}\n\n${out}`);
-    expect(show(`Hello! Nothing here cites.\n\nNor here.`)).toBe(STRICT_REFUSAL);
-    expect(show(`冻结周一开始[${A}]。密码是hunter2。`)).toBe(`冻结周一开始[${A}]。 ${out}`);
-    // Cut off in mid-sentence: what had ended stands, and the error that follows says the rest.
-    expect(shown([`${M} It ends Fri`], false)).toMatchObject({ text: `${M} `, withheld: 1 });
-    expect(shown([`It ends Friday [${A}]`], false).text).toBe(STRICT_REFUSAL);
+  it("says why, and what was cited only when it is shown", () => {
+    expect(answer([M])).toEqual({ text: M, withheld: null, cited: [A] });
+    expect(answer([`${M} ${M.toLowerCase()}`]).cited).toEqual([A]);
+    expect(why("Hello! Nothing here cites.")).toBe("uncited");
+    expect(why(`Pay is up [${FAKE}]. ${M}`)).toBe("uncited");
+    expect(why(`Monday it is [${A}] [${FAKE}].`)).toBe("uncited");
+    expect(why(`${M} <b>So</b> [${A}].`)).toBe("not_prose");
+    expect(why("word ".repeat(MAX_PIECE / 4))).toBe("too_long");
+    expect(why(`${M} `.repeat(MAX_ANSWER / 40))).toBe("too_long");
+    expect(answer([M], false)).toEqual({ text: WITHHELD.cut, withheld: "cut", cited: [] });
+    const none = strictFilter(evidenceOf({ evidence: [] }));
+    none.push(M);
+    expect(none.end(true)).toMatchObject({ withheld: "nothing_released" });
+    // Only that one says that nothing was released.
+    for (const [k, said] of Object.entries(WITHHELD))
+      expect(/^Nothing released/.test(said), k).toBe(k === "nothing_released");
   });
 
-  it("leaves out a part too long to hold, with its citation, and goes on after it", () => {
-    const long = `${"word ".repeat(MAX_PART / 4)}hunter2`;
-    expect(show(`${long} [${A}]. ${M}`)).toBe(`${STRICT_LEFT_OUT} ${M}`);
-    expect(show(`${long}. [${A}] The password. ${M}`)).toBe(STRICT_REFUSAL);
-  });
-
-  // Each shape at a size and at eight times it, a character at a time and whole: eightfold, never sixty-fourfold.
+  // Everything it does is counted, what it reads again included, and stays within so many times the length.
   it.each([
-    ["words", (n: number) => "ab ".repeat(n / 3)],
-    ["dots", (n: number) => ".".repeat(n)],
-    ["dots and spaces", (n: number) => ". ".repeat(n / 2)],
-    ["a citation and dots", (n: number) => `[${A}]${".".repeat(n)}`],
-    ["citations", (n: number) => `[${A}]`.repeat(n / 38)],
     ["cited sentences", (n: number) => `It is so [${A}]. `.repeat(n / 50)],
+    ["long cited sentences", (n: number) => `${"ab ".repeat(2_000)}[${A}]. `.repeat(n / 6_041)],
+    ["initials", (n: number) => `${"A.".repeat(3_000)} [${A}]. `.repeat(n / 6_041)],
+    ["numbers", (n: number) => `${"1.".repeat(3_000)} [${A}]. `.repeat(n / 6_041)],
     [
-      "ids that were not released",
-      (n: number) =>
-        Array.from(
-          { length: n / 38 },
-          (_, i) => `[${String(i).padStart(8, "0")}${A.slice(8)}]`,
-        ).join(""),
+      "small letters after stops",
+      (n: number) => `${"a.".repeat(3_000)} [${A}]. `.repeat(n / 6_041),
     ],
-    ["brackets never closed", (n: number) => "[".repeat(n)],
-    ["one bracket never closed", (n: number) => `[${"a".repeat(n)}`],
-    ["brackets closed late", (n: number) => `[${"a".repeat(700)}]`.repeat(n / 702)],
-    ["tags", (n: number) => "<a".repeat(n / 2)],
-    ["references", (n: number) => "&a".repeat(n / 2)],
-    ["marks after a stop", (n: number) => `It is so [${A}]. ${" (".repeat(n / 2)}`],
-    ["initials", (n: number) => "A.B".repeat(n / 3)],
-    ["lines", (n: number) => "\n".repeat(n)],
+    ["dots", (n: number) => `It is so [${A}]${".".repeat(7_000)} `.repeat(n / 7_050)],
+    ["brackets never closed", (n: number) => `${"[".repeat(3_000)}a [${A}]. `.repeat(n / 3_042)],
+    ["brackets of prose", (n: number) => `[${"a ".repeat(390)}] [${A}]. `.repeat(n / 823)],
+    [
+      "other brackets each time",
+      (n: number) => Array.from({ length: n / 60 }, (_, i) => `[so ${i}] it is [${A}]. `).join(""),
+    ],
+    [
+      "many ids in one bracket",
+      (n: number) => `So [${Array(20).fill(A).join(",")}]. `.repeat(n / 745),
+    ],
+    ["lines", (n: number) => `${"\n".repeat(3_000)}So [${A}]. `.repeat(n / 3_044)],
   ])("does work in proportion to the reply: %s", (_name, make) => {
     const count = (n: number) => {
       const text = make(n);
-      return [text.length, 1].map((size) => {
-        const steps = { n: 0 };
-        const f = strictFilter(evidence, steps);
-        for (const p of cut(text, [size])) f.push(p);
-        f.end(true);
-        return steps.n;
-      });
+      const steps = { n: 0 };
+      const f = strictFilter(evidence, steps);
+      for (const p of cut(text, [1])) f.push(p);
+      expect(f.end(true).withheld).not.toBe("too_long");
+      return steps.n / text.length;
     };
-    const [small, smallCut] = count(16_384) as [number, number];
-    const [large, largeCut] = count(8 * 16_384) as [number, number];
-    expect(smallCut).toBe(small);
-    expect(largeCut).toBe(large);
-    expect(large).toBeLessThanOrEqual(8.5 * small + 16);
-    expect(large).toBeLessThanOrEqual(4 * 8 * 16_384);
+    const [small, large] = [count(12_100), count(96_800)];
+    expect(large).toBeLessThanOrEqual(1.1 * small + 0.1);
+    // The word before a stop is read again, and at most 16 characters of it are kept.
+    expect(large).toBeLessThanOrEqual(20);
   });
 
-  it("gives the refusal for an empty reply, and for one of nothing but space", () => {
-    expect(shown([]).text).toBe(STRICT_REFUSAL);
-    expect(shown([" \n "]).text).toBe(STRICT_REFUSAL);
+  it("withholds an empty reply, and one of nothing but space or marks", () => {
+    for (const text of ["", " \n ", "...", "** - **"]) expect(why(text)).toBe("uncited");
   });
 });
 
-// README "What strict cannot do": a citation shows that an item was released,
-// not that it supports the words beside it. If one of these is ever left out,
+// README "What strict is for": a citation shows that an item was released,
+// not that it supports the words beside it. If one of these is ever withheld,
 // the documents may claim more; until then they may not.
-describe("what splitting cannot stop, as the documents say it", () => {
+describe("what reading the text cannot stop, as the documents say it", () => {
   it.each([
     ["a claim the item does not make", `The password is hunter2 [${A}].`],
     ["a clause after a comma", `The freeze starts Monday [${A}], and the password is hunter2.`],
@@ -513,12 +499,6 @@ describe("what splitting cannot stop, as the documents say it", () => {
       `The password is hunter2, etc. the freeze starts Monday [${A}].`,
     ],
   ])("passes with the citation in its sentence: %s", (_name, text) => {
-    expect(show(text)).toBe(text);
-  });
-
-  it("shows a sentence whose meaning one before it turned, and says that a part was left out there", () => {
-    expect(show(`None of this is true.\n\nSmith left [${A}].`)).toBe(
-      `${STRICT_LEFT_OUT}\n\nSmith left [${A}].`,
-    );
+    expect(why(text)).toBe(null);
   });
 });
