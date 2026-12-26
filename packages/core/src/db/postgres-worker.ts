@@ -143,8 +143,31 @@ function value(v: unknown): unknown {
   return v;
 }
 
+// Card GV55: the result may begin with holes. postgres.js 3.4.9 counts the
+// rows it places in a counter it sets back only when a command completes, so
+// after a statement that failed with some rows already sent the next one's
+// rows start that far in. `filter` leaves the holes out, `map` keeps them.
 function rows(result: readonly Record<string, unknown>[]): Record<string, unknown>[] {
-  return result.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, value(v)])));
+  return result
+    .filter(() => true)
+    .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, value(v)])));
+}
+
+/**
+ * Card GV55: a query's answer, if it has as many rows as the server counted.
+ * A statement that returns columns is counted by its rows (a SELECT, or a
+ * write with RETURNING); one without (a plain write, CREATE TABLE AS) by what
+ * it changed, and one the server does not count (SHOW, EXPLAIN) cannot be
+ * checked. A difference is a fault in the driver, and the handle closes.
+ */
+function answerOf(result: Postgres.RowList<Postgres.Row[]>): Response {
+  const got = rows(result);
+  const { count } = result;
+  if ((result.columns?.length ?? 0) > 0 && typeof count === "number" && got.length !== count) {
+    fatal = `the driver gave ${got.length} rows where the server counted ${count}; the statement itself ran`;
+    return { ok: false, message: fatal, code: undefined, fatal: true };
+  }
+  return { ok: true, rows: got, changes: count ?? 0 };
 }
 
 async function answer(db: Sql, req: Request): Promise<Response> {
@@ -158,10 +181,8 @@ async function answer(db: Sql, req: Request): Promise<Response> {
       if (/^\s*(COMMIT|ROLLBACK)\s*$/i.test(req.sql)) inTransaction = false;
       await db.unsafe(req.sql).simple();
       return { ok: true, rows: [], changes: 0 };
-    case "query": {
-      const result = await db.unsafe(req.sql, req.params as never[]);
-      return { ok: true, rows: rows(result), changes: result.count ?? 0 };
-    }
+    case "query":
+      return answerOf(await db.unsafe(req.sql, req.params as never[]));
     case "close":
       closing = true;
       await Promise.all([db.end({ timeout: 5 }), snapshotSql?.end({ timeout: 5 })]);
@@ -199,10 +220,7 @@ port.on("message", (req: Request & Numbered) => {
     ? (async () => {
         const db = connectionFor(req, sql as Sql);
         if (req.op === "exec") await db.unsafe(req.sql).simple();
-        if (req.op === "query") {
-          const result = await db.unsafe(req.sql, req.params as never[]);
-          return { ok: true, rows: rows(result), changes: result.count ?? 0 } as Response;
-        }
+        if (req.op === "query") return answerOf(await db.unsafe(req.sql, req.params as never[]));
         return { ok: true, rows: [], changes: 0 } as Response;
       })()
     : answer(sql, req);

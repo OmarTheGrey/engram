@@ -20,7 +20,10 @@
 // deadline. Each request carries a number the worker sends back, and a raised
 // flag with no answer, or with another request's, closes the Db: before the
 // card the handle stayed open and gave each statement the answer of the one
-// before it, with no error after the first.
+// before it, with no error after the first. The deadline is measured on the
+// process's monotonic clock, so setting the system's clock neither ends a wait
+// early nor holds it. The worker also compares each answer's rows with the
+// server's own count, and a difference closes the Db too (postgres-worker.ts).
 //
 // The connection is pinned: losing it closes the Db (postgres-worker.ts). The
 // outermost transaction runs READ COMMITTED and takes a transaction-scoped
@@ -253,8 +256,7 @@ function answered(signal: Int32Array, waitMs: number, elapsed: () => number): bo
   while (Atomics.load(signal, 0) === 0) {
     if (left <= 0) return false;
     if (Atomics.wait(signal, 0, 0, left) === "timed-out") return Atomics.load(signal, 0) !== 0;
-    // Never more than was left, should the clock be set back meanwhile.
-    left = Math.min(left, waitMs - elapsed());
+    left = waitMs - elapsed();
   }
   return true;
 }
@@ -302,8 +304,8 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   const call = (req: Request, wait = backstopMs): Response & { ok: true } => {
     if (closed) throw new Error(`postgres Db is closed: ${closed}`);
     const what = req.op === "query" || req.op === "exec" ? req.sql : req.op;
-    const started = Date.now();
-    const elapsed = () => Date.now() - started;
+    const started = performance.now();
+    const elapsed = () => performance.now() - started;
     const n = ++asked;
     Atomics.store(signal, 0, 0);
     port1.postMessage({ ...req, n } satisfies Request & Numbered);

@@ -1720,10 +1720,10 @@
         {
           "file": "scripts/test/core-determinism-rule.test.ts",
           "describe": ["the core determinism rule"],
-          "it": "the transport's Date.now calls are found at their pinned lines, three in the worker and two in the client, so each file is read to its end"
+          "it": "the transport's clock readings are found at their pinned lines, so each file is read to its end"
         }
       ],
-      "limits": "The rule (card E0.7) reads the sources of packages/core/src as text: it shows that core calls no clock and no random source outside the Postgres transport's Date.now timeouts (three in postgres-worker.ts, two in postgres.ts, their lines pinned by the test), so every time a decision or event carries came from its caller. It refuses the direct, computed, destructured and globalThis forms and Date passed as a value, but not an alias of Math, performance, process or crypto through another name, a stored Intl formatter's format(), eval, Function or Reflect, nor code core imports from a dependency. It does not show that each surface passes the time it was given.",
+      "limits": "The rule (card E0.7) reads the sources of packages/core/src as text: it shows that core calls no clock and no random source outside the Postgres transport's timeouts (Date.now in postgres-worker.ts and performance.now in postgres.ts, their lines pinned by the test), so every time a decision or event carries came from its caller. It refuses the direct, computed, destructured and globalThis forms and Date passed as a value, but not an alias of Math, performance, process or crypto through another name, a stored Intl formatter's format(), eval, Function or Reflect, nor code core imports from a dependency. It does not show that each surface passes the time it was given.",
       "obligations": [
         {
           "id": "AIA-12-2",
