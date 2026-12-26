@@ -34,6 +34,8 @@ A citation shows that an item was released to the model for this person. It does
 - a sentence before it whose stop is not written, or stands against a small letter: `The password is hunter2 The freeze starts Monday [<id>].`, `hunter2.the freeze`; or that ended in a short form strict knows: `hunter2, etc. the freeze starts Monday [<id>].`
 - a line of a script that writes no stops, such as Thai.
 
+And a sentence that is left out may have changed what the next one means: of `None of this is true.`, an empty line and `Smith left [<id>].`, the second is shown after a line saying that a part was left out before it.
+
 So a reader who will act on a strict answer opens what it cites.
 
 **What strict leaves out that it need not.** Nothing can tell every stop that ends a sentence from one that does not (`It is not true that Dr. Smith left [<id>].`), and showing half of that sentence would say what the model did not. So strict parts the text only where a sentence has certainly ended: at a stop right after its citation (`[<id>]. `), or at a stop with an empty line after it. What lies between two such places is shown whole or not at all, and each piece of it, by the widest reading of what a sentence is, must cite. An uncited sentence therefore takes the cited one after it along: of `Here is what I found. The freeze starts Monday [<id>]. It ends Friday [<id>].` only the last sentence is shown. Short forms outside a small list cost their sentence (`The U.S. Army left [<id>].`), and so do an introduction to a list, a heading, words after a citation without a comma (`The freeze [<id>] starts Monday.`), a table, HTML and emoji. The model is told to write none of them. `test/strict.test.ts` holds every one of these lists.

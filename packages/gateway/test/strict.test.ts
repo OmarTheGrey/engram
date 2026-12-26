@@ -515,4 +515,10 @@ describe("what splitting cannot stop, as the documents say it", () => {
   ])("passes with the citation in its sentence: %s", (_name, text) => {
     expect(show(text)).toBe(text);
   });
+
+  it("shows a sentence whose meaning one before it turned, and says that a part was left out there", () => {
+    expect(show(`None of this is true.\n\nSmith left [${A}].`)).toBe(
+      `${STRICT_LEFT_OUT}\n\nSmith left [${A}].`,
+    );
+  });
 });
