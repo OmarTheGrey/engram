@@ -12,13 +12,16 @@ evidence:
   - packages/cli/test/tui/reach.test.ts
   - packages/runner/test/b3.test.ts
   - packages/runner/test/lint-faults.test.ts
+  - packages/core/test/bench/seed-loader.test.ts
+  - packages/core/test/unit/policy/secrets.test.ts
+  - packages/cli/test/tui/twin.test.ts
 supersedes: none
 ---
 
-**What.** The whole projects run through the shared queue after the fix, four gates at a time: six tests missed a time limit and nothing else failed. Two guard-harness tests (300 s), the leak suite's alike test (30 s), the palette test in reach.test.ts (30 s), b3.test.ts's Letta acceptance (300 s) and one lint-faults test (30 s).
+**What.** The whole projects ran through the shared queue twice, after the review's fix and after the frozen mutant's. Only time limits failed. First run: two guard-harness tests, the leak suite's alike test, reach.test.ts's palette test, b3.test.ts's Letta acceptance and one lint-faults test. Second, of core, server, CLI, MCP and bench: guard-harness and reach.test.ts again, one test each of seed-loader, secrets and twin.test.ts.
 
-**Why.** Load: each file passes alone at its unchanged limit. b3.test.ts missed it alone once more, then passed alone in 256 s for the whole file; a copy with a longer limit, never committed, had passed every assertion in between.
+**Why.** Load, four gates at a time: each file passes alone at its unchanged limit. b3.test.ts missed it alone once more, then passed alone, 256 s for the file.
 
-**Result.** `make test-invariants` exits 0 as one command, which the build never reached: core 115 tests, noninterference and the MCP file whole. `make test-e2e` exits 0. No limit was changed.
+**Result.** `make test-invariants` exits 0 as one command in both runs, which the build never reached (115, 50 and 3 tests). `make test-e2e` exits 0. No limit was changed.
 
 **Consequence.** b3.test.ts stays close to its limit on this machine, on the base too.
