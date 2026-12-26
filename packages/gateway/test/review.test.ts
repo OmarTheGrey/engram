@@ -187,7 +187,7 @@ describe("what one request may cost the others", () => {
       { role: "user", content: parts },
       { role: "user", content: "release freeze" },
     ];
-    // The scan itself is bounded by counted steps in defuse.test.ts; here it only has to end.
+    // The scan itself is bounded by counted steps in packages/tag/test/openers.test.ts; here it only has to end.
     expect((await g.ask({ messages })).status).toBe(200);
     expect(g.up.seen[0]?.body).toContain(`if (a <${spaces}b)`);
   });

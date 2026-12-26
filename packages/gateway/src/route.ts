@@ -8,7 +8,7 @@
 // is defused as @engram/ai-sdk's middleware defuses one, so no opener that
 // packages/tag knows, wherever in the request it is, can pass as the
 // released memory's.
-import { defuse } from "./defuse.ts";
+import { neutraliseAcross, neutraliseEntities } from "@engram/tag";
 import { GatewayError } from "./errors.ts";
 import {
   type ArrayNode,
@@ -185,7 +185,7 @@ function* strings(node: JsonNode): Generator<StringNode> {
 /**
  * The splices that defuse every memory tag opener in the request: each string
  * on its own, and each run of a message's consecutive text parts as the one
- * text a model reads it as (defuse.ts), so an opener split between two parts
+ * text a model reads it as, so an opener split between two parts
  * is defused too. A signed reasoning block is no exception: one holding an
  * opener is changed, and its provider may refuse it. An opener is what
  * packages/tag says one is, `<`, its look-alikes and its character
@@ -195,8 +195,8 @@ function* strings(node: JsonNode): Generator<StringNode> {
 function defusing(request: ChatRequest): Splice[] {
   const changed = new Map<StringNode, string>();
   for (const s of strings(request.root)) {
-    const [safe] = defuse([s.value]);
-    if (safe !== undefined && safe !== s.value) changed.set(s, safe);
+    const safe = neutraliseEntities(s.value);
+    if (safe !== s.value) changed.set(s, safe);
   }
   for (const m of request.messages.items) {
     const content = member(m, "content");
@@ -204,7 +204,7 @@ function defusing(request: ChatRequest): Splice[] {
     let run: StringNode[] = [];
     const close = () => {
       if (run.length > 1)
-        for (const [i, safe] of defuse(run.map((n) => n.value)).entries()) {
+        for (const [i, safe] of neutraliseAcross(run.map((n) => n.value)).entries()) {
           const node = run[i] as StringNode;
           if (safe !== node.value) changed.set(node, safe);
         }

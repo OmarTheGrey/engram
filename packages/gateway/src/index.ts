@@ -3,7 +3,6 @@
 // its own over the server's opener and app; packages/server neither imports
 // nor mounts it, and no pi package is in its dependency closure.
 export * from "./app.ts";
-export { defuse, type Steps } from "./defuse.ts";
 export * from "./errors.ts";
 export * from "./guard.ts";
 export * from "./main.ts";

@@ -121,10 +121,9 @@ The gateway always finds memory by the plane's text index, over every store, and
 | module | what it holds |
 |---|---|
 | `src/app.ts` | `createGateway`: the request path, and the server's app it asks the guard of |
-| `src/route.ts`, `src/json.ts` | the request read with the place of every value, so the memory message and each defused string are spliced into the caller's own bytes |
+| `src/route.ts`, `src/json.ts` | the request read with the place of every value, so the memory message and each string `packages/tag` defused are spliced into the caller's own bytes |
 | `src/guard.ts` | `POST /guard` asked as the caller, and every way it can release nothing |
 | `src/upstream.ts` | the one call: its URL's rules, its key, its timeouts, its errors |
-| `src/defuse.ts` | the memory tag's openers defused in a caller's text, in time proportional to it |
 | `src/sse.ts`, `src/redact.ts` | the server-sent events read and written; the upstream's key taken out of what it says |
 | `src/out.ts` | the one place that writes an answer: every value redacted, every line end escaped |
 | `src/stream.ts`, `src/strict.ts` | both modes' replies as values, `annotate`'s citation scan, `strict`'s one decision |
