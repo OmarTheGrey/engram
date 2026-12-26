@@ -8,14 +8,16 @@ font:14px/normal 'Cascadia Mono','Cascadia Code',Consolas,'DejaVu Sans Mono','Li
 font-variant-ligatures:none}
 </style></head><body>
 <pre id="frame"><span style="color:#1e1e1e;background:#d4d4d4"> engram  Doctor                                                         in process  log engram.db  person:dana (person) </span>
-   ▸ More flags: 13, set: --db --policy --root                                                                          
-                                                                                                                        
+   1 more above: pgup                                                                                                   
  <span style="color:#1e1e1e;background:#d4d4d4">[ Run doctor again ]</span>  [ Create an operator key ]  [ Rotate the operator key ]                                          
                                                                                                                         
  <span style="color:#00a67a">✓</span> all checks passed   exit 0                                                                                           
                                                                                                                         
   <span style="color:#00a67a">✓</span> ok    log             sqlite ~/demo/engram.db: opens; up to date                                                    
   <span style="color:#00a67a">✓</span> ok    digest key      keyed: key 5cd570cc, held in the log unwrapped; 0 keyed notes; no plain sha256 notes          
+  <span style="color:#00a67a">✓</span> ok    text index      11 rows, one per projected item; engram serve, mcp and guard use it with --retrieval index    
+  <span style="color:#00a67a">✓</span> ok    durability      full (synchronous=FULL, journal_mode=WAL): a committed decision survives an application crash 
+                          and a power loss                                                                              
   <span style="color:#00a67a">✓</span> ok    operator key    none configured (ENGRAM_OPERATOR_KEY unset); needed only under erasure.mode shred             
   <span style="color:#00a67a">✓</span> ok    policy          fixture.inspector v1 loads and validates                                                      
   <span style="color:#00a67a">✓</span> ok    store           ~/demo/mem is a readable folder                                                               
@@ -38,9 +40,7 @@ font-variant-ligatures:none}
                           GB, once, with the network on)                                                                
   <span style="color:#00a67a">✓</span> ok    node            Node 24.14.0                                                                                  
   <span style="color:#00a67a">✓</span> ok    harness memory  no harness memory file outside every store root; 0 inside one                                 
-  · skip  serve           no serve flags given (--host, --keys, --issuer, --insecure-loopback)                          
-                                                                                                                        
- doctor: all checks passed      exit 0                                                                                  
+ ▾ 3 more lines: pgdn                                                                                                   
 $ engram doctor --db engram.db --policy policy.yaml --root mem   exit 0                                                 
  ? help  r rerun  enter details  v plain  J json  ; commands  esc back                                                  </pre>
 </body></html>

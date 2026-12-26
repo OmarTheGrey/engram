@@ -17,11 +17,12 @@ held release  32 twin held edit  33 twin held decline  34 twin delivered
 policy: 35 consent list  36 consent declare  37 consent withdraw  38 consent seen  39 withhold list  40 withhold set  41
  withhold release  42 pause  43 resume  44 notices list  45 notices seen  46 retain  47 lint  48 simulate  49 policy  50
  policy test  51 policy diff                                                                                            
-audit: 52 events  53 log verify  54 log checkpoint  55 audit export  56 audit verify  57 audit ropa  58 verify-receipt  
-data: 59 export  60 export --subject  61 import  62 erase  63 ingest scan  64 ingest stage                              
-surfaces: 65 guard stats  66 serve  67 mcp setup  68 mcp install  69 hook setup  70 codex hook setup  71 hook install  7
-2 key create  73 key list  74 key revoke                                                                                
-machine: 75 operator-key create  76 operator-key rotate  77 doctor  78 discover                                         
+audit: 52 events  53 log verify  54 log checkpoint  55 log rollup  56 log seal  57 log rebuild  58 audit export  59 audi
+t verify  60 audit ropa  61 verify-receipt                                                                              
+data: 62 export  63 export --subject  64 import  65 erase  66 ingest scan  67 ingest stage                              
+surfaces: 68 guard stats  69 serve  70 gateway  71 mcp setup  72 mcp install  73 hook setup  74 codex hook setup  75 hoo
+k install  76 key create  77 key list  78 key revoke                                                                    
+machine: 79 operator-key create  80 operator-key rotate  81 doctor  82 discover                                         
 command: &gt; write                                                                                                        
 write one item through the plane's write gate                                                                           
 content: &gt; The deploy key rotates every 90 days.                                                                        
