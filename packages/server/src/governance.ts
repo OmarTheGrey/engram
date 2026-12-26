@@ -45,7 +45,7 @@ import type { AdoptionClock, Workspace } from "./workspace.ts";
 export const GOVERNANCE_REREAD_MS = 60_000;
 
 /** The note every history answer and the server's help carry about the reread. */
-export const REREAD_NOTE = `a served surface rereads its key file at every request presenting a key and its subjects file at every request presenting a token, and both every ${GOVERNANCE_REREAD_MS / 1000} seconds; a membership changed and changed back between two rereads leaves no event`;
+export const REREAD_NOTE = `a served surface rereads its key file at every request presenting a key and its subjects file at every request presenting a token, both at a guard naming an audience and every ${GOVERNANCE_REREAD_MS / 1000} seconds; a membership changed and changed back between two rereads leaves no event`;
 
 /** The actors the credential files configure, and which files were read: labels, never paths. */
 export function configuredMemberships(credentials: Credentials): {

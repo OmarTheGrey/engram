@@ -506,11 +506,18 @@ export interface AudienceDirectory {
  * actors of the key file's active keys and of the subjects file's mapped
  * subjects. An id several of them name with different memberships or levels
  * resolves to every one, so each must be able to read an item for it to be
- * admitted: the audience only narrows.
+ * admitted: the audience only narrows. Both files are read as they stand now:
+ * the key store rereads its own, and the subjects file, which only a token or
+ * the membership watch rereads otherwise (card GV32b), is reread here. A file
+ * that does not load throws, and the guard fails whole: `authenticate` can
+ * take the emptied map, since an unknown subject is refused, but here a
+ * subject missing from it would leave an id that a key also holds with the
+ * key's actor alone, which may read more.
  */
 export function audienceDirectory(credentials: Credentials): AudienceDirectory {
   return {
     actorsOf(ids, now) {
+      credentials.jwt?.reload?.();
       const out = [...(credentials.keys?.actors(ids, now) ?? [])];
       for (const actor of credentials.jwt?.subjects.values() ?? [])
         if (ids.has(actor.id)) out.push(actor);

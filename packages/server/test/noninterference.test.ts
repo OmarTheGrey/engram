@@ -363,7 +363,7 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   keyRecord: ["keys", "delegate", "minted"],
   // Card GV34: where a guard's audience ids resolve: the credentials of a
   // server with them, else the workspace's --audience-keys.
-  audience: ["keys", "delegate", "minted", "waiver", "index", "batch"],
+  audience: ["keys", "delegate", "minted", "waiver", "index", "batch", "governed"],
   viaKey: ["minted"],
   selfAsserted: ["waiver"],
   delegated: ["delegated", "delegate", "minted"],

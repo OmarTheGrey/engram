@@ -182,6 +182,55 @@ describe("POST /guard with an audience (card GV34)", () => {
     expect(over.text).not.toMatch(/150[0-9]/);
   });
 
+  // The stack check of cards GV32b and GV34: the subjects file is reread when
+  // a token is presented or by the watch, so an asker with an API key met the
+  // member as the file had it before. No watch runs here.
+  it("a member narrowed in the subjects file, then taken out of it, counts so at the next guard, the asker holding a key", async () => {
+    const s = await served();
+    const file = JSON.parse(readFileSync(s.iss.subjects, "utf8")) as {
+      subjects: { actor: HeldActor }[];
+    };
+    const eve = file.subjects.find((x) => x.actor.id === EVE.id) as (typeof file.subjects)[number];
+    const write = () => writeFileSync(s.iss.subjects, JSON.stringify(file));
+    eve.actor = { ...EVE, level: "team", memberships: ["team:platform"] };
+    write();
+    expect(itemIds((await s.guard([EVE.id])).body)).toEqual([NOTES[0]?.id]);
+    eve.actor = { ...EVE, level: "team", memberships: [] };
+    write();
+    const narrowed = await s.guard([EVE.id]);
+    expect(narrowed.status, narrowed.text).toBe(200);
+    expect(itemIds(narrowed.body)).toEqual([]);
+    file.subjects = file.subjects.filter((x) => x !== eve);
+    write();
+    const before = s.events();
+    expect((await s.guard([EVE.id])).status).toBe(400);
+    expect(s.events()).toBe(before);
+    expect(s.errors).toEqual([]);
+  });
+
+  it("a subjects file that no longer loads fails every guard with an audience until it is mended, never answering by a key's wider actor", async () => {
+    const s = await served();
+    const good = readFileSync(s.iss.subjects, "utf8");
+    // eve, a subject who reads nothing of dana's, also holds a key that reads team:platform.
+    const wide: HeldActor = { ...EVE, level: "team", memberships: ["team:platform"] };
+    createKey(s.keys.path, { actor: wide, expires: EXPIRES, now: NOW });
+    expect(itemIds((await s.guard([EVE.id])).body)).toEqual([]);
+    writeFileSync(s.iss.subjects, "{ not json");
+    const before = s.events();
+    for (let i = 0; i < 2; i++) {
+      const broken = await s.guard([EVE.id]);
+      expect(broken.status).toBe(500);
+      expect(broken.text).not.toContain(String(NOTES[0]?.id));
+    }
+    // A key's own guard, naming no one else, needs no subject.
+    expect((await s.guard()).status).toBe(200);
+    expect(s.events()).toBe(Number(before) + 1);
+    writeFileSync(s.iss.subjects, good);
+    const mended = await s.guard([EVE.id]);
+    expect(mended.status, mended.text).toBe(200);
+    expect(itemIds(mended.body)).toEqual([]);
+  });
+
   it("with no credentials, resolves from the workspace's --audience-keys, and refuses every audience without one", async () => {
     const bare = await served("waiver");
     expect((await bare.guard()).status).toBe(200);

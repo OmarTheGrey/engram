@@ -141,6 +141,8 @@ interface LiveSession {
   seen: number;
   /** Who started the session, on an authenticated server; every later request must be them. */
   principal: string | undefined;
+  /** What its credential let it act as when it began (actorKey); a request whose credential says otherwise ends it. */
+  actor: string | undefined;
 }
 
 /**
@@ -152,6 +154,19 @@ export type McpHttpAuth = AppAuth & { asserted?: string };
 
 /** One string per principal: a session is held by the credential that started it. */
 const principalKey = (p: Principal) => `${p.method}\u0000${p.issuer ?? ""}\u0000${p.subject}`;
+
+/**
+ * What a credential lets its holder act as, as one string: the session's
+ * tools are built once, for the actor its first request's credential named,
+ * while the key file and the subjects file are reread (cards E8.12 and
+ * GV32b), so a session is compared with its credential at every request.
+ */
+const actorKey = ({ actor }: Principal) =>
+  JSON.stringify([actor.id, actor.level, [...actor.memberships].sort(), actor.source ?? null]);
+
+/** Why a session whose credential changed is over; the client starts another, as after any ended session. */
+const CREDENTIAL_CHANGED =
+  "Session ended: what this credential may read or act as changed since the session began; start a new session";
 
 /** The attestation of an MCP request's events (ADR 0042 decision 8). */
 function mcpAttestation(auth: McpHttpAuth, principal: Principal | undefined): Attestation {
@@ -305,6 +320,10 @@ export function mcpHttpApp(
           },
           { status: 403 },
         );
+      if (principal !== undefined && known.actor !== actorKey(principal)) {
+        end(id, CREDENTIAL_CHANGED);
+        return sessionEnded(CREDENTIAL_CHANGED);
+      }
       // The most recently used goes last.
       sessions.delete(id);
       known.seen = now();
@@ -323,6 +342,7 @@ export function mcpHttpApp(
             transport,
             seen: now(),
             principal: principal === undefined ? undefined : principalKey(principal),
+            actor: principal === undefined ? undefined : actorKey(principal),
           });
           for (const old of [...sessions.keys()]) {
             if (sessions.size <= maxSessions) break;

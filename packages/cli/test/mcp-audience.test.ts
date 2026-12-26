@@ -9,7 +9,7 @@
 // `--audience-keys` is refused where it would do nothing: beside credentials,
 // and under --tools c7, which has no memory_guard.
 import { generateKeyPairSync, sign } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
@@ -204,16 +204,46 @@ describe("engram mcp --http with credentials resolves memory_guard's audience fr
         // sam reads the team's note and not dana's own.
         expect(await guard([SAM.id])).toEqual([TEAM_NOTE]);
         expect(await guard([DANA.id])).toEqual([TEAM_NOTE, OWN_NOTE]);
-        const before = logEvents(db).length;
+        // Reads alone: the watch of card GV32b records the revocation as a membership change.
+        const reads = () => logEvents(db).filter((e) => e.op === "read").length;
+        const before = reads();
         const unknown = await guard(["person:nobody"]);
         expect(unknown).toContain(REFUSED);
         expect(await guard([SAM.id, "person:zed"])).toBe(unknown);
         // sam's key revoked while dana's session lives: as an id never held.
         revokeKey(keys, sam.record.id, new Date().toISOString());
         expect(await guard([SAM.id])).toBe(unknown);
-        expect(logEvents(db).length).toBe(before);
+        expect(reads()).toBe(before);
         expect(await guard()).toEqual([TEAM_NOTE, OWN_NOTE]);
       },
+    );
+  });
+
+  // The stack check's question, which readers of the credential files card
+  // GV32b's reread does not reach: a session kept the actor its credential
+  // named when it began, so dana went on reading team notes after she left.
+  it("a session whose own key's memberships change in the file ends, and a new one reads by them", async () => {
+    const { dir, db } = await log();
+    const keys = join(dir, "keys.json");
+    const now = new Date().toISOString();
+    const dana = createKey(keys, { actor: DANA, expires: EXPIRES, now }).key;
+    const file = JSON.parse(readFileSync(keys, "utf8")) as { keys: { actor: typeof DANA }[] };
+    await withSession(
+      ["--keys", keys, "--db", db],
+      () => dana,
+      async (guard) => {
+        expect(await guard()).toEqual([TEAM_NOTE, OWN_NOTE]);
+        for (const k of file.keys) k.actor = { ...DANA, memberships: ["person:dana"] };
+        writeFileSync(keys, JSON.stringify(file));
+        await expect(guard()).rejects.toThrow(/Session ended: what this credential may read/);
+        // It stays ended; the client starts another.
+        await expect(guard()).rejects.toThrow(/Session ended/);
+      },
+    );
+    await withSession(
+      ["--keys", keys, "--db", db],
+      () => dana,
+      async (guard) => expect(await guard()).toEqual([OWN_NOTE]),
     );
   });
 
@@ -250,6 +280,13 @@ describe("engram mcp --http with credentials resolves memory_guard's audience fr
         expect(await guard()).toEqual([TEAM_NOTE, OWN_NOTE]);
         expect(await guard([SAM.id])).toEqual([TEAM_NOTE]);
         expect(await guard(["person:nobody"])).toContain(REFUSED);
+        // dana's own subject narrowed while the session lives: it ends, as a key's does.
+        const file = JSON.parse(readFileSync(subjects, "utf8")) as {
+          subjects: { actor: object }[];
+        };
+        (file.subjects[0] as { actor: object }).actor = { ...DANA, memberships: ["person:dana"] };
+        writeFileSync(subjects, JSON.stringify(file));
+        await expect(guard()).rejects.toThrow(/Session ended: what this credential may read/);
       },
     );
   });

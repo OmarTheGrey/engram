@@ -299,7 +299,8 @@ explain --absent options:
                               inside a longer word is no match), the fetch's cut (fetch-cut),
                               the cap's (cap-cut) and, on the core pipeline, its read limit's
                               (rank-cut), from the guard's own decision, recorded nowhere; the
-                              guard explained has no deadline
+                              guard explained has no deadline and no audience: an item only an
+                              audience kept out (card GV34) is answered as returned
   --purpose <purpose>         one of the policy's purposes.list (card GV10): the read or guard
                               explained is made for it, under your clearance for it; an item
                               above that clearance is refused as an unknown id
@@ -570,9 +571,10 @@ policy history options (card GV32b):
   a command that writes nothing, this one included, records none and leaves the last recorded
   policy as it is. The last recorded policy is not what a running server decides under: when
   --policy names another, a note gives both sha256s. engram serve records a membership change
-  when it rereads its key or subjects file (at each request presenting a credential, and every
-  60 seconds); a change made and undone between two rereads leaves no event. The first
-  governed open, and the first reread, are the baseline. Appends no event
+  when it rereads its key file (at each request presenting a key) or subjects file (at each
+  presenting a token), both at a guard naming an audience and every 60 seconds; a change made
+  and undone between two rereads leaves no event. The first governed open, and the first
+  reread, are the baseline. Appends no event
 
 engram export options (the bundle format: docs/bundle.md in the repository):
   --db <path|url>  --policy <preset|path>  and --as or --owner: who exports
@@ -671,9 +673,10 @@ serve options:
   --port <n>                  the port (default 7313)
   --as <principal>  --member <scope>  the viewer the inspector shows (default none)
   --audit-scope <scope>       who is shown every policy and membership change (default role:audit)
-  the open records a policy change against the log's head; the key and subjects files are
-  reread at each request presenting a credential and every 60 seconds, and each actor whose
-  memberships, level or source changed is recorded (engram policy history, card GV32b)
+  the open records a policy change against the log's head; the key file is reread
+  at each request presenting a key, the subjects file at each presenting a token, both at a
+  guard naming an audience and every 60 seconds, and each actor whose memberships, level or
+  source changed is recorded (engram policy history, card GV32b)
   the workspace flags above; runs until stopped
 
 mcp options:
