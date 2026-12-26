@@ -30,7 +30,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h3-near-duplicate.json | research/configs/near-duplicate.json | research/scripts/near_duplicate.py | 8387b6a6 | f50c8f465a2479c84894d4a6fd0fcfbd55df71bcdcc7d3559515d9b46e9b8b3b | none |
 | research/results/h3-lint-nli.json | research/configs/h3-lint-nli.json | research/scripts/h3_lint_nli.py | 030a7fba | 22e3c1225171941d7fac6d426942dd0d52634499a6290d709f4f8f47888763db | none |
 | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | research/scripts/h3_fault_injection.py | c209dd6c | 6bfb6faab7b74f34d5e474654aa25ec9b04fa74249cf05fc37f9b35dd85c9368 | none |
-| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | 97a4d69e8 | 45aeceeaa6c1d97e996236a4bf74220406fe9bc39ca516fb20ff8dec25730bac | none |
+| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | 976375dd2 | 45aeceeaa6c1d97e996236a4bf74220406fe9bc39ca516fb20ff8dec25730bac | none |
 | research/results/h1-quint-trace-replay.json | research/configs/quint-trace-replay.json | research/scripts/quint_trace_replay.py | 98f91954 | e57b83a42c85aa2ea1bb4824b480f41cf112e403c5a2ab55cdb14f219fe9be61 | none |
 | research/results/h1-gate-mutation-audit.json | research/configs/gate-mutation-audit.json | research/scripts/gate_mutation_audit.py | 8767062af | f44d72bec2c9b7e4c386819dd6313a1f528cfad4a746335d12dff30681027a8a | none |
 | research/results/h2-cedar-properties.json | research/configs/h2-cedar-properties.json | research/scripts/h2_cedar_properties.py | 4dd709e1 | 9e6d4084b0e19a6e00c7c1605e73ba808dd552fdd44dd5e67663bffff11f5d86 | none |
@@ -48,7 +48,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 6d878b742 | 31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b | none |
 | research/results/h1-interval-coverage.json | research/configs/interval-coverage.json | research/scripts/interval_coverage.py | 6d878b742 | 49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed | none |
 | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | research/scripts/rls_baseline.py | 35967b937 | 40b9726203f289048add8667704f0de5ae296e8e941f529e1e4a42c708b36821 | none |
-| research/results/gv-ablations.json | research/configs/ablations.json | research/scripts/ablations.py | 820282255 | 6c2516fa9643f27ccfed957c7c87e48abf2db4df204311c8352d085efd058856 | none |
+| research/results/gv-ablations.json | research/configs/ablations.json | research/scripts/ablations.py | b914f2081 | 6c2516fa9643f27ccfed957c7c87e48abf2db4df204311c8352d085efd058856 | none |
 
 `research/results/h1-team-memory-bench.json` (card GV45) is filed under `h1-` only because `research/tests/test_prereg.py` requires every row to match one hypothesis's results pattern; it is the manifest of a generated data set and serves no hypothesis.
 
