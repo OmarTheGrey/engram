@@ -40,7 +40,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { errorBody, errorResponse, GatewayError } from "./errors.ts";
 import { askGuard, NOTHING } from "./guard.ts";
-import { guardHeaders, labelOf, META_FORMAT, type Meta } from "./meta.ts";
+import { guardHeaders, labelOf, META_FORMAT } from "./meta.ts";
 import {
   audienceOf,
   checkStrict,
@@ -218,7 +218,7 @@ export function createGateway(workspace: Workspace, options: GatewayOptions): Ga
     });
     const evidence = evidenceOf(release);
     const ctx: ReplyContext = {
-      meta: metaOf as (reply: Parameters<MetaOf>[0]) => Meta,
+      meta: metaOf,
       envelope: {
         id: `chatcmpl-${release.read_id ?? "engram"}`,
         created: Math.floor(Date.parse(options.now()) / 1000),
