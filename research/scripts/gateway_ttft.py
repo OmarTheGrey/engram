@@ -150,7 +150,7 @@ def measure(
         table = loaded / "table.json"
         write_result(table, result)
         print(
-            f"gateway-ttft: not a result; the table is in {table}, the quiet run's result is unchanged",
+            f"gateway-ttft: not a result; the table is in {table}, any quiet result unchanged",
             file=sys.stderr,
         )
         return 0
