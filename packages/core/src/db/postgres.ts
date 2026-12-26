@@ -243,18 +243,18 @@ export function isServerTimeout(
 }
 
 /**
- * Card GV55: waits until the worker has raised its flag, at most `waitMs`;
- * false when it has not. A wake with the flag down is a notify meant for an
- * earlier sleep and is slept through, on what is left of the one deadline.
+ * Card GV55: waits until the worker has raised its flag, at most `waitMs`
+ * from the call's start (`elapsed`); false when it has not. A wake with the
+ * flag down is a notify meant for an earlier sleep and is slept through, on
+ * what is left of the one deadline.
  */
-function answered(signal: Int32Array, waitMs: number): boolean {
-  const end = Date.now() + waitMs;
+function answered(signal: Int32Array, waitMs: number, elapsed: () => number): boolean {
   let left = waitMs;
   while (Atomics.load(signal, 0) === 0) {
     if (left <= 0) return false;
     if (Atomics.wait(signal, 0, 0, left) === "timed-out") return Atomics.load(signal, 0) !== 0;
     // Never more than was left, should the clock be set back meanwhile.
-    left = Math.min(left, end - Date.now());
+    left = Math.min(left, waitMs - elapsed());
   }
   return true;
 }
@@ -303,10 +303,11 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     if (closed) throw new Error(`postgres Db is closed: ${closed}`);
     const what = req.op === "query" || req.op === "exec" ? req.sql : req.op;
     const started = Date.now();
+    const elapsed = () => Date.now() - started;
     const n = ++asked;
     Atomics.store(signal, 0, 0);
     port1.postMessage({ ...req, n } satisfies Request & Numbered);
-    if (!answered(signal, wait)) {
+    if (!answered(signal, wait, elapsed)) {
       closed = `no answer within ${wait} ms to ${what}`;
       shut();
       throw new DbTimeoutError(`postgres: ${closed}; the Db is closed`);
@@ -331,7 +332,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
         code: res.code,
       });
     }
-    if (isServerTimeout(res.code, Date.now() - started, timeoutMs)) {
+    if (isServerTimeout(res.code, elapsed(), timeoutMs)) {
       throw new DbTimeoutError(`postgres: the server cancelled ${what} after ${timeoutMs} ms`);
     }
     throw Object.assign(new Error(res.message), { code: res.code });
