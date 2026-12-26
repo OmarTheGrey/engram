@@ -319,7 +319,7 @@ forEachBackend((backend) => {
         await four(arm);
         return { ...arm.batches(), snapshots: arm.snapshots() };
       };
-      const kept = { guards: 4, committed: 4, redecided: 0 };
+      const kept = { guards: 4, committed: 4, redecided: 0, failed: 0, recordFailures: 0 };
       expect(await done("full-batched")).toMatchObject({ ...kept, batches: 1, snapshots: 1 });
       expect(await done("batch-off")).toMatchObject({ ...kept, batches: 4, snapshots: 4 });
       // The batch and its one commit stay; only where it is decided changes.

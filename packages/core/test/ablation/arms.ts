@@ -181,7 +181,15 @@ export function openArm(deps: PlaneDeps, variant: GuardVariant): OpenArm {
     },
     batches: () =>
       own.commit?.batch === undefined
-        ? { batches: 0, guards: 0, committed: 0, redecided: 0, failed: 0, largest: 0 }
+        ? {
+            batches: 0,
+            guards: 0,
+            committed: 0,
+            redecided: 0,
+            failed: 0,
+            recordFailures: 0,
+            largest: 0,
+          }
         : batchStats(own),
   };
 }
