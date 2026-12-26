@@ -349,7 +349,8 @@ export function withPlaneProvenance(
  * A close (card E2.15, card L6's finding): a rewrite of `existing` that
  * ends its validity window earlier (a valid_to where it had none, or one
  * before the one it had) and changes nothing else but the version, the store
- * ref and the provenance the caller sends. A reopen, or any later end, makes
+ * ref, the provenance the caller sends and the label, which says who reads
+ * the words and not whose they are (card GV62). A reopen, or any later end, makes
  * the item valid again where it was not: it is recorded at the writer's own
  * provenance, as any rewrite (the orchestrator's decision on review finding 7). It changes no content, so the item keeps
  * the provenance it has: who the content came from stays as it was, and the
@@ -370,6 +371,9 @@ export function keptOnClose(
     version: _v,
     store_ref: _r,
     provenance: _p,
+    sensitivity: _l,
+    category: _c,
+    schema_version: _s,
     ...rest
   }: MemoryItem) => rest;
   if (canonical(strip(input)) !== canonical(strip(existing))) return null;
