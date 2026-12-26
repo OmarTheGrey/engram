@@ -46,8 +46,8 @@ export interface GatewayListenOptions {
   k?: number;
   now: () => string;
   decisions?: DecisionExport;
-  /** Card GV22: admission control of the guards; none when absent. */
-  admission?: Admission;
+  /** Card GV22: admission control of the guards, or `false` for none; stated by every caller. */
+  admission: Admission | false;
   onError?: (error: unknown) => void;
   /** ENGRAM_OFFLINE: with `1`, an upstream beyond loopback is refused. */
   offline?: boolean;
@@ -127,11 +127,11 @@ export function listenGateway(
           auth,
           port: info.port,
           now: options.now,
+          admission: options.admission,
           ...(options.asker === undefined ? {} : { asker: options.asker }),
           ...(options.deadline_ms === undefined ? {} : { deadline_ms: options.deadline_ms }),
           ...(options.k === undefined ? {} : { k: options.k }),
           ...(options.decisions === undefined ? {} : { decisions: options.decisions }),
-          ...(options.admission === undefined ? {} : { admission: options.admission }),
           // An error's text may quote what was sent: the key is taken out before anyone prints it.
           ...(onError === undefined
             ? {}

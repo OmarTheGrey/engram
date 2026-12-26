@@ -156,7 +156,7 @@ export async function askGuard(
     if (rule === GUARD_CONNECTION_LOST_ID)
       throw logCannotAnswer(
         "log_unavailable",
-        "the connection to the log's database was lost before the guard decided: ask again",
+        "the connection to the log's database was lost during the guard, whose read may be on record: ask again",
       );
     if (rule !== GUARD_DEADLINE_ID) throw unavailable(`decided nothing (${rule})`);
     return { ...NOTHING, state: "undecided", cut };

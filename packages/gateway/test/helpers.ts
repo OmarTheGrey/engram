@@ -73,6 +73,7 @@ export async function testGateway(options: GatewayTestOptions = {}) {
     port: PORT,
     now: () => NOW,
     deadline_ms: 60_000,
+    admission: false,
     onError: (e) => errors.push(e),
     ...rest,
     auth,

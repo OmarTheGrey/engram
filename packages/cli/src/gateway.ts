@@ -185,7 +185,7 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
       ...options,
       now: io.now,
       ...(decisions === undefined ? {} : { decisions }),
-      ...(admission === undefined ? {} : { admission }),
+      admission: admission ?? false,
       onError: (e) =>
         io.err(`engram gateway: internal error: ${e instanceof Error ? e.message : String(e)}\n`),
     });

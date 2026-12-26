@@ -46,6 +46,7 @@ async function leased(mode: Mode) {
     port: PORT,
     now: () => NOW,
     deadline_ms: 60_000,
+    admission: false,
     auth: { mode: "credentials", credentials: creds, resource: BASE },
     upstream: createUpstream({ url: up.url }),
     onError: (e) => errors.push(e),
@@ -142,7 +143,7 @@ describe("a guard whose log could not answer", () => {
     });
   });
 
-  it("lost its connection before it decided: 503 log_unavailable, never told as a deadline", async () => {
+  it("lost its connection: 503 log_unavailable, never told as a deadline", async () => {
     const lost = {
       items: [],
       explanations: [],
@@ -157,7 +158,7 @@ describe("a guard whose log could not answer", () => {
     await expect(asked(lost, 200)).rejects.toMatchObject({
       status: 503,
       code: "log_unavailable",
-      message: expect.stringMatching(/connection.*lost.*the model was not called/),
+      message: expect.stringMatching(/connection.*lost during the guard.*the model was not called/),
     });
   });
 });

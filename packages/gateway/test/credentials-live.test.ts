@@ -49,6 +49,7 @@ async function served() {
     upstream: { url: up.url },
     port: 0,
     deadline_ms: 60_000,
+    admission: false,
     now: () => NOW,
   });
   // One socket, kept: every request of a test goes over the same connection.

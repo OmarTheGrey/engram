@@ -432,11 +432,13 @@ describe("admission control over the gateway's guards (card GV22)", () => {
     const held = admission.enter("person:x");
     const full = await g.ask();
     expect(full.status).toBe(503);
+    expect(full.headers.get("retry-after")).toMatch(/^[1-9]\d*$/);
     expect(await full.text()).toContain("guard_overloaded");
     if (held.ok) held.release();
     expect((await g.ask()).status).toBe(200);
     const paced = await g.ask();
     expect(paced.status).toBe(429);
+    expect(paced.headers.get("retry-after")).toMatch(/^[1-9]\d*$/);
     expect(await paced.text()).toContain("guard_rate_limited");
     expect(g.up.seen).toHaveLength(1);
   });

@@ -118,6 +118,7 @@ describe("wrong keys at the gateway", () => {
       upstream: { url: up.url },
       port: 0,
       deadline_ms: 60_000,
+      admission: false,
       now: () => NOW,
     });
     open.push(g);

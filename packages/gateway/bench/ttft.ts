@@ -229,11 +229,14 @@ export async function measureTtft(options: {
     }).key;
     await client.loadStart();
     for (const mode of config.modes) {
+      // One asker sends every pair as fast as it is answered, which admission
+      // control would refuse (card GV22): off, as guard-surfaces.ts has it.
       const gateway = spawn(
         process.execPath,
         [
           ...[CLI, "gateway", "--upstream", base, "--mode", mode, "--port", "0", "--keys", keys],
           ...["--db", freshLog(template, mode), "--deadline-ms", String(config.deadline_ms)],
+          ...["--guard-admission", "off"],
         ],
         { cwd: work, env: envOf(work), stdio: ["pipe", "pipe", "pipe"] },
       );

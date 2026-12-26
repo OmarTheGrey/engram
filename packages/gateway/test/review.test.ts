@@ -200,6 +200,7 @@ describe("what one request may cost the others", () => {
       mode: "annotate",
       upstream: { url: up.url },
       port: 0,
+      admission: false,
       now: () => "2026-10-29T12:00:00.000Z",
     });
     try {
