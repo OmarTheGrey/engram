@@ -6932,7 +6932,7 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^1214]: `packages/core/src/plane/batch.ts`
 [^1215]: `docs/tasks/GV54.md`
 [^1216]: `packages/core/bench/guard.ts`
-[^1217]: `packages/core/test/bench/guard-harness.test.ts`
+[^1217]: `packages/core/test/bench/guard-deadline.test.ts`
 [^1218]: `Makefile`
 [^1219]: `packages/server/src/disclosure.ts`
 [^1220]: `docs/tasks/GV32b.md`

@@ -8,7 +8,7 @@ pillar: govern
 hypothesis: none
 evidence:
   - packages/core/bench/guard.ts
-  - packages/core/test/bench/guard-harness.test.ts
+  - packages/core/test/bench/guard-deadline.test.ts
   - Makefile
 supersedes: none
 ---
