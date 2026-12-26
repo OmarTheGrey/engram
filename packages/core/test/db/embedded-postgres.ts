@@ -74,8 +74,14 @@ export async function startEmbeddedPostgres(): Promise<EmbeddedPostgresServer> {
     user: "engram",
     password: "engram",
     persistent: false,
-    // Test files run in parallel, each with its own connections.
-    postgresFlags: ["-c", "max_connections=200"],
+    // Test files run in parallel, each with its own connections. Card GV55: the
+    // server's log goes to a pipe this process reads only when its event loop
+    // turns, which a synchronous run never lets it do; about 260 logged errors
+    // filled it, and a server that waits to log an error does not answer. At
+    // `log` it writes its own messages (the ready line start() waits for) and
+    // the FATAL ones that end a session, but no failed statement's ERROR, which
+    // the client is sent all the same.
+    postgresFlags: ["-c", "max_connections=200", "-c", "log_min_messages=log"],
     // Card GV5: a UTF-8 database under the C locale on every platform. On
     // Windows initdb took the system's code page (WIN1252), so a log could
     // not hold a word outside it (Greek, CJK, a ligature) and Postgres

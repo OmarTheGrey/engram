@@ -453,7 +453,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0021 | grant shape (`packages/core/src/policy/evaluate.ts`); offboarding (`packages/core/src/plane/offboard.ts`); the interview (`packages/core/src/twin/interview.ts`, card TW9) | holds (F13 closed by card TW9) |
 | 0022 | MCP tools at source `model` (`packages/mcp/src/server.ts`); the hook | holds; more tools than four behind flags (stale wording); the hook over `--server` (F15); since card E8.18 the agent profile's governance calls are the launch principal's with source `user` under delegated authority (`packages/mcp/src/agent/profile.ts`; 0022's amendment of 2026-12-04) |
 | 0023 | tag `prereg-v0` exists; `prereg-v1` is due before 15 December | holds |
-| 0024 | `pg_advisory_xact_lock`, `READ COMMITTED` (`packages/core/src/db/postgres.ts`); since card GV6 `Db.snapshot` on a second connection (`sqlite.ts`, `postgres.ts`, `postgres-worker.ts`) and the durability mode (`db/durability.ts`) | holds |
+| 0024 | `pg_advisory_xact_lock`, `READ COMMITTED` (`packages/core/src/db/postgres.ts`); since card GV6 `Db.snapshot` on a second connection (`sqlite.ts`, `postgres.ts`, `postgres-worker.ts`) and the durability mode (`db/durability.ts`); since card GV55 each answer of the worker carries its request's number, and another's closes the handle | holds |
 | 0025 | `mayRetireByTtl` (`packages/core/src/policy/retention.ts`); budget refusal (`packages/core/src/plane/retention.ts`) | holds |
 | 0026 | `reviewerProblem`, `CONFIRMING_KINDS` (`packages/core/src/policy/promotion.ts`) | holds |
 | 0027 | the route table (`packages/server/src/routes.ts`); OpenAPI generated | holds |

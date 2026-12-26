@@ -13,6 +13,18 @@
 // seconds, throws DbTimeoutError and closes the Db; the server session may
 // then outlive it until the server notices the closed socket.
 //
+// Card GV55: an answer is taken only when it is this request's. The worker
+// raises the flag and then notifies, and when it is preempted between the two
+// its notify can wake the main thread's sleep on the next request; so a wake
+// with the flag still down is no answer yet, and the wait goes on, against one
+// deadline. Each request carries a number the worker sends back, and a raised
+// flag with no answer, or with another request's, closes the Db: before the
+// card the handle stayed open and gave each statement the answer of the one
+// before it, with no error after the first. The deadline is measured on the
+// process's monotonic clock, so setting the system's clock neither ends a wait
+// early nor holds it. The worker also compares each answer's rows with the
+// server's own count, and a difference closes the Db too (postgres-worker.ts).
+//
 // The connection is pinned: losing it closes the Db (postgres-worker.ts). The
 // outermost transaction runs READ COMMITTED and takes a transaction-scoped
 // advisory lock on a key derived from the log (its schema), so writers in
@@ -101,7 +113,15 @@ export interface WorkerSettings {
   connection: Record<string, string>;
 }
 
-/** @internal The messages between openPostgres and its worker. */
+/**
+ * @internal Card GV55: the number of a request on its handle, and of the
+ * request an answer is for.
+ */
+export interface Numbered {
+  n: number;
+}
+
+/** @internal The messages between openPostgres and its worker, each sent with its number. */
 export type Request =
   | { op: "connect" }
   | { op: "exec"; sql: string; conn?: Conn }
@@ -124,7 +144,7 @@ export function snapshotBegin(searchPath: string): string {
   return `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL search_path TO ${searchPath}; SELECT 1`;
 }
 
-/** @internal `fatal`: the connection is gone and the Db must close. */
+/** @internal An answer, sent with its request's number. `fatal`: the connection is gone and the Db must close. */
 export type Response =
   | { ok: true; rows: Row[]; changes: number }
   | { ok: false; message: string; code: string | undefined; fatal: boolean };
@@ -226,6 +246,22 @@ export function isServerTimeout(
 }
 
 /**
+ * Card GV55: waits until the worker has raised its flag, at most `waitMs`
+ * from the call's start (`elapsed`); false when it has not. A wake with the
+ * flag down is a notify meant for an earlier sleep and is slept through, on
+ * what is left of the one deadline.
+ */
+function answered(signal: Int32Array, waitMs: number, elapsed: () => number): boolean {
+  let left = waitMs;
+  while (Atomics.load(signal, 0) === 0) {
+    if (left <= 0) return false;
+    if (Atomics.wait(signal, 0, 0, left) === "timed-out") return Atomics.load(signal, 0) !== 0;
+    left = waitMs - elapsed();
+  }
+  return true;
+}
+
+/**
  * Opens a Postgres log at `url` (postgres://user:password@host:port/database),
  * in `options.schema` when given. Throws when the server cannot be reached
  * within the connect timeout, or at once when the driver cannot start (a url
@@ -257,6 +293,8 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   worker.unref();
   port1.unref();
   let closed: string | undefined;
+  // Card GV55: the last request's number.
+  let asked = 0;
 
   const shut = () => {
     void worker.terminate();
@@ -266,16 +304,28 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   const call = (req: Request, wait = backstopMs): Response & { ok: true } => {
     if (closed) throw new Error(`postgres Db is closed: ${closed}`);
     const what = req.op === "query" || req.op === "exec" ? req.sql : req.op;
-    const started = Date.now();
+    const started = performance.now();
+    const elapsed = () => performance.now() - started;
+    const n = ++asked;
     Atomics.store(signal, 0, 0);
-    port1.postMessage(req);
-    if (Atomics.wait(signal, 0, 0, wait) === "timed-out") {
+    port1.postMessage({ ...req, n } satisfies Request & Numbered);
+    if (!answered(signal, wait, elapsed)) {
       closed = `no answer within ${wait} ms to ${what}`;
       shut();
       throw new DbTimeoutError(`postgres: ${closed}; the Db is closed`);
     }
-    const res = receiveMessageOnPort(port1)?.message as Response | undefined;
-    if (!res) throw new Error("postgres worker signalled without a reply");
+    const res = receiveMessageOnPort(port1)?.message as (Response & Numbered) | undefined;
+    if (res?.n !== n) {
+      // Nothing this handle answers from here on can be told to be the answer
+      // to what was asked, so it answers nothing more.
+      const slip =
+        res === undefined
+          ? `the Postgres worker raised its flag with no answer to request ${n}`
+          : `the Postgres worker answered request ${res.n} when request ${n} was asked`;
+      closed = `${slip}, so its answers can no longer be trusted; request ${n} was sent and may have been applied`;
+      shut();
+      throw new Error(`postgres: ${closed}; the Db is closed`);
+    }
     if (res.ok) return res;
     if (res.fatal) {
       closed = res.message;
@@ -284,7 +334,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
         code: res.code,
       });
     }
-    if (isServerTimeout(res.code, Date.now() - started, timeoutMs)) {
+    if (isServerTimeout(res.code, elapsed(), timeoutMs)) {
       throw new DbTimeoutError(`postgres: the server cancelled ${what} after ${timeoutMs} ms`);
     }
     throw Object.assign(new Error(res.message), { code: res.code });
