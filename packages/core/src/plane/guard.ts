@@ -81,7 +81,7 @@
 // candidates then pass the read filter as any read's do; Plane.read keeps its
 // substring match. A question with no indexed word (common words or symbols
 // alone, such as "why?") offers no candidate there, whole and recorded, and
-// reads nothing of the reach (card GV35's second review). The fetch seeks
+// reads no row of the reach (card GV35's second review). The fetch seeks
 // each distinct word of the question in each partition, a cost the deadline
 // does not bound (it lowers the fetch's row limit alone; card GV56). The guard runs no adoption
 // and no sweep: a surface that wants a store's own memories adopts them

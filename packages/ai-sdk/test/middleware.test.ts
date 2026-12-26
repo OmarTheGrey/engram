@@ -7,7 +7,7 @@ import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
 import { EngramRejected } from "@engram/kit";
 import { createEngramClient } from "@engram/sdk";
-import { createApp, workspaceOf } from "@engram/server";
+import { Admission, createApp, workspaceOf } from "@engram/server";
 import { WITHHELD } from "@engram/tag";
 import { generateText, stepCountIs, wrapLanguageModel } from "ai";
 import { describe, expect, test } from "vitest";
@@ -55,6 +55,8 @@ async function setup(
   timer: () => number = () => 0,
   // `engram serve --retrieval index`, as the README says to serve (card GV5).
   index = false,
+  // Card GV22: the served guard's admission control, off unless a test gives one.
+  admission?: Admission,
 ) {
   const db = openSqlite(":memory:");
   migrate(db);
@@ -74,7 +76,11 @@ async function setup(
     NOW,
   );
   await ws.plane.write({ ...eve, source: "user" }, seeded(2, "person:eve", eve.id, EVE_FACT), NOW);
-  const app = createApp(ws, { port: 7313, now: () => NOW });
+  const app = createApp(ws, {
+    port: 7313,
+    now: () => NOW,
+    ...(admission === undefined ? {} : { admission }),
+  });
   const asked: string[] = [];
   const client = createEngramClient({
     baseUrl: "http://127.0.0.1:7313",
@@ -322,6 +328,26 @@ describe("the guard before every model call (card GV35)", () => {
     expect(model.calls[0]?.prompt).toEqual([user("deploys fridays")]);
     expect(ws.plane.events()).toHaveLength(before);
     expect(asked).toContain("POST /api/v1/guard");
+    expect(asked).not.toContain("POST /api/v1/read");
+  });
+
+  test("a guard the server's admission control refuses inserts nothing, the model is still called, and the tool says it was the server", async () => {
+    // One guard, then none: the clock never moves, so the bucket never refills.
+    const once = new Admission(
+      { queue: 8, share: 100, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+      () => 0,
+    );
+    const { ws, memory, asked } = await setup({ guard: { deadline_ms: 50 } }, () => 0, false, once);
+    const model = scriptedModel([[{ type: "text", text: "ok" }], [{ type: "text", text: "ok" }]]);
+    await step(model, memory.middleware, { prompt: [user("deploys fridays")] });
+    expect(String(model.calls[0]?.prompt[0]?.content)).toContain(DANA_FACT);
+    const before = ws.plane.events().length;
+    await step(model, memory.middleware, { prompt: [user("deploys fridays")] });
+    expect(model.calls[1]?.prompt).toEqual([user("deploys fridays")]);
+    expect(await memory.recall.execute({ query: "deploys" }, { toolCallId: "t9" })).toBe(
+      "no memory: the guard decided nothing: this actor is past its rate of guards on the server, or its share of the server's queue; ask again in a moment (engram/guard/rate); nothing was read",
+    );
+    expect(ws.plane.events()).toHaveLength(before);
     expect(asked).not.toContain("POST /api/v1/read");
   });
 

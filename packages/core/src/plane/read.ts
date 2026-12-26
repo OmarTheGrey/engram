@@ -953,7 +953,8 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // Card GV10: under clearance, a partition is asked for only when its items
   // are cleared for this reader as another's reader (indexCandidates).
   // Card GV35's second review: a question with no indexed word asks for
-  // nothing, so nothing is fetched and no item of the reach is looked at.
+  // nothing, so nothing is fetched and no row of the reach is read (a withhold
+  // in force still filters the reach already held, in memory, as for any guard).
   const fetched = !indexed
     ? undefined
     : words.length === 0

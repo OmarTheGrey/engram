@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** The first fix pass put the profile's guard on the index. The index answered a question with no indexed word with everything in reach, a rule card GV5 chose for questions an agent words itself. No test used a prompt without a content word; the second review did. It ignored the fetch limit and the deadline too: 1,672 rows for 1,666 items.
 
-**Result.** Tests in core, a pi session, the middleware and MCP failed first, then passed. Such a prompt now reads the same rows over 4 items and over 60.
+**Result.** Tests in core, a pi session and the middleware failed first, then passed; MCP's came with the fix. Such a prompt now reads the same rows over 4 items and over 60.
 
 **Consequence.** A guard that runs unasked is tested on the prompts people really type.

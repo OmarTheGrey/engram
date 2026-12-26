@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, migrate, openSqlite } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
-import { type AppAuth, createApp, createKey, openCredentials, workspaceOf } from "@engram/server";
+import {
+  Admission,
+  type AppAuth,
+  createApp,
+  createKey,
+  openCredentials,
+  workspaceOf,
+} from "@engram/server";
 import { afterAll, describe, expect, test } from "vitest";
 import {
   createKit,
@@ -17,6 +24,7 @@ import {
   InvalidNamespaceError,
   namespaceOf,
   scopeOf,
+  undecidedReason,
 } from "../src/index.ts";
 
 const NOW = "2026-11-01T12:00:00.000Z";
@@ -366,6 +374,42 @@ describe("a kit with the guard option (card GV35)", () => {
       "GET /api/v1/viewer",
       "POST /api/v1/guard",
     ]);
+  });
+
+  test("a guard the server's admission control refuses is an undecided recall naming the refusal, and thrown when no deadline was sent (card GV22)", async () => {
+    const { ws, options } = guarded();
+    const app = createApp(ws, {
+      port: 7313,
+      now: () => NOW,
+      // One guard, then none: the clock never moves, so the bucket never refills.
+      admission: new Admission(
+        { queue: 8, share: 100, rate: { per_second: 1, burst: 1 }, wait_ms: null },
+        () => 0,
+      ),
+    });
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r: Request) => app.fetch(r),
+    });
+    const kit = createKit({ ...options, client, guard: { deadline_ms: 50 } });
+    await kit.remember({ scope: "person:dana", content: "deploys on fridays", ref: "t:g3" });
+    expect((await kit.recall("deploys")).decision_id).not.toBeNull();
+    const before = ws.plane.events().length;
+    const r = await kit.recall("deploys");
+    expect(r).toMatchObject({
+      decision_id: null,
+      details: null,
+      text: "",
+      complete: false,
+      policy_id: "engram/guard/rate",
+      cut: { rule: "engram/guard/rate", stage: "admission", fetched: 0, ranked: 0 },
+    });
+    expect(undecidedReason("engram/guard/rate")).toMatch(/past its rate/);
+    const plain = createKit({ ...options, client });
+    const e = await plain.recall("deploys", { k: 1 }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(EngramCallError);
+    expect((e as Error).message).toMatch(/decided nothing: this actor is past its rate/);
+    expect(ws.plane.events()).toHaveLength(before);
   });
 
   test("a client whose fetch gives up bounds a guard on a stalled server: the recall rejects, and nothing is read", async () => {
