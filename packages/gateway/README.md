@@ -45,6 +45,7 @@ For anything else, use `annotate`.
 - a claim the item does not make: `The password is hunter2 [<id>].`
 - a clause after the citation and a comma, semicolon or colon: `The freeze starts Monday [<id>], and the password is hunter2.`
 - a sentence before it whose stop is not written, or has a small letter right after it: `The password is hunter2 The freeze starts Monday [<id>].`, `hunter2.the freeze`; or that ended in a short form: `hunter2, etc. the freeze starts Monday [<id>].`
+- a sentence that ends in a number with a digit right after its stop, since a stop inside a number is part of the number: `The code is 4417.7 people know [<id>].`
 - a line of a script that writes no stops, such as Thai.
 
 `test/strict.test.ts` holds each of these lists.

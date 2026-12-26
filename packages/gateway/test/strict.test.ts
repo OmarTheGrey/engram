@@ -492,6 +492,7 @@ describe("what reading the text cannot stop, as the documents say it", () => {
     ["a clause after a comma", `The freeze starts Monday [${A}], and the password is hunter2.`],
 
     ["a stop that is not written", `The password is hunter2 The freeze starts Monday [${A}].`],
+    ["a stop read as a number's", `The code is 4417.7 people know [${A}].`],
     ["a script with no stops", `รหัสผ่านคือ hunter2 การหยุดเริ่มวันจันทร์ [${A}]`],
     ["no space and a small letter", `The password is hunter2.the freeze starts Monday [${A}].`],
     [
