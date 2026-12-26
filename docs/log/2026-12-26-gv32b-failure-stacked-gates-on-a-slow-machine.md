@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Rerun whole, the CLI exits 0; the rest failed two tests, b3 and lint-faults. The pull request lists each file that then passed alone, and those that did not. The leakage row passed with its suites run in turn, byte for byte the committed file. One failure was real: the row's MANIFEST cell named a commit from before the rebase; it is corrected.
 
-**Consequence.** No limit was raised. The denied-id test is card GV54's item 17.
+**Consequence.** No limit was raised. The denied-id test is card GV54's item 18.
