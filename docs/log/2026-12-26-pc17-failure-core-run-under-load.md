@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Each of the nine files passes alone at its unchanged limits. `make test-invariants`, with the four property files, exits 0 at the same commit.
 
-**Consequence.** No limit was raised and no test changed. Card GV55 fixes the Postgres worker's wake race; card GV56 will hold the slow drop.
+**Consequence.** No limit was raised and no test changed. Card GV55 fixes the Postgres worker's wake race; card GV57 will hold the slow drop.
