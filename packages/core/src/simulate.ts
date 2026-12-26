@@ -88,7 +88,7 @@ export const WorkloadStep = z.discriminatedUnion("op", [
     bypass: z.strictObject({
       command: z.string().min(1),
       store: z.string().min(1),
-      route: z.enum(["command", "path", "result"]).optional(),
+      route: z.enum(["command", "path", "result", "unread"]).optional(),
     }),
   }),
 ]);

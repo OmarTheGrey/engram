@@ -12,6 +12,12 @@ import { closest, commandWords, handlers, helpText, suggestionFlags } from "./re
 import { UsageError } from "./setup.ts";
 
 export interface Io {
+  /**
+   * Runs this CLI again as a process of its own, with `input` on its stdin: what it printed, or
+   * undefined when it had not ended after `ms`, left running. Absent where there is no process to
+   * start, as in a test that runs a command in its own.
+   */
+  apart?: (args: string[], input: string, cwd: string, ms: number) => Promise<string | undefined>;
   out(text: string): void;
   err(text: string): void;
   cwd: string;

@@ -34,6 +34,8 @@
 // name (another alphabet's letters name another program).
 
 import { posix } from "node:path";
+import { spend } from "./cost.ts";
+import { type Glob, parseGlob } from "./glob.ts";
 
 /**
  * Store CLIs blocked by default: the stores the adapters name, and the Engram
@@ -44,6 +46,8 @@ export const STORE_COMMANDS: readonly string[] = ["mem0", "letta", "engram"];
 
 /** Suffixes an executable name may carry on Windows or as a script. */
 const EXECUTABLE = /\.(exe|cmd|bat|com|ps1|sh|py|js|mjs|cjs)$/i;
+/** What a letter of a word costs once it is made: cut, unquoted, and compared in each spelling. */
+const WORD_READ = 24;
 /** Most words a brace expansion may produce before the check stops expanding. */
 const BRACE_LIMIT = 256;
 
@@ -150,6 +154,8 @@ function expandBraces(word: string): string[] {
     let changed = false;
     const next: string[] = [];
     for (const w of words) {
+      // Each round reads every word made so far again.
+      spend(8 * w.length + 8);
       const m = /\{([^{}]*)\}/.exec(w);
       if (!m) {
         next.push(w);
@@ -170,10 +176,17 @@ function expandBraces(word: string): string[] {
 
 /** The command as a shell would read its words: continuations joined, `$'...'` decoded, `^` dropped, braces expanded. */
 function normalise(command: string): string {
+  spend(4 * command.length);
   const joined = decodeAnsiC(command.replace(/\\\r?\n/g, "")).replaceAll("^", "");
   return joined
     .split(/(\s+)/)
-    .map((w) => (/\{[^{}]*\}/.test(w) ? expandBraces(w).join(" ") : w))
+    .map((w) => {
+      if (!/\{[^{}]*\}/.test(w)) return w;
+      const expanded = expandBraces(w).join(" ");
+      // One word can become hundreds: they are what is read from here on.
+      spend(WORD_READ * expanded.length);
+      return expanded;
+    })
     .join("");
 }
 
@@ -206,38 +219,10 @@ function names(word: string): string[] {
 }
 
 /** A glob word as a pattern over a whole name, if it is one with at least two literal characters. */
-function globPattern(name: string): RegExp | undefined {
+function globPattern(name: string): Glob | undefined {
   if (!/[*?[]/.test(name)) return undefined;
-  let source = "";
-  let literals = 0;
-  for (let i = 0; i < name.length; i++) {
-    const c = name[i] as string;
-    if (c === "*") source += ".*";
-    else if (c === "?") source += ".";
-    else if (c === "[") {
-      const close = name.indexOf("]", i + 2);
-      if (close === -1) {
-        source += "\\[";
-        literals++;
-        continue;
-      }
-      let body = name.slice(i + 1, close);
-      const negated = body.startsWith("!") || body.startsWith("^");
-      if (negated) body = body.slice(1);
-      source += `[${negated ? "^" : ""}${body.replace(/[\\\]]/g, "\\$&")}]`;
-      literals++;
-      i = close;
-    } else {
-      source += c.replace(/[.+^${}()|\\]/g, "\\$&");
-      literals++;
-    }
-  }
-  if (literals < 2) return undefined;
-  try {
-    return new RegExp(`^${source}$`, "i");
-  } catch {
-    return undefined;
-  }
+  const made = parseGlob(name, { fold: true, negates: /^[!^]/ });
+  return made === undefined || made.literals < 2 ? undefined : made.glob;
 }
 
 /**

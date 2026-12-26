@@ -7,7 +7,7 @@
 // Plane.recordBypass. The text and path rules and their limits are in
 // no-bypass/shell.ts and no-bypass/paths.ts.
 
-import { type Dirent, readdirSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
 import {
@@ -28,7 +28,7 @@ import {
   ancestorOfRoot,
   canonical,
   expandHome,
-  LOOPBACK_HOST,
+  listFolder,
   storeRootOf,
   strictlyBelow,
   toolPaths,
@@ -39,26 +39,37 @@ import {
 } from "./no-bypass/paths.ts";
 
 /**
- * A loopback share or a device path inside a shell command, for shellBypass:
- * the spellings uncDrivePath maps, with or without the device namespace's
+ * A drive's or the Windows folder's own share on any host, or a device path,
+ * inside a shell command, for shellBypass, which keeps those uncDrivePath
+ * maps to this machine: with or without the device namespace's
  * `\\?\UNC\` or `\\.\UNC\` (card RV3, RV-ADP-7). Any run of separators
  * stands for one, and the share's `$` may be escaped (`\$`), because a posix
  * shell reads `\\` as one backslash: the command text that reaches
  * `\\localhost\C$\x` from Git Bash, Claude Code's Bash tool on Windows, is
  * `\\\\localhost\\C$\\x` (review fix pass, RV3-2).
  */
-const UNC_WORD = new RegExp(
-  String.raw`[\\/]{2,}(?:[?.][\\/]+unc[\\/]+)?(?:${LOOPBACK_HOST}|\?|\.)[\\/]+[a-zA-Z]\\*[$:][^\s'"|;&<>()]*`,
-  "gi",
+const UNC_WORD = costly(
+  /[\\/]{2,}(?:[?.][\\/]+unc[\\/]+)?[^\s\\/'"|;&<>()]+[\\/]+(?:[a-zA-Z]\\*[$:]|admin\\*\$)[^\s'"|;&<>()]*/gi,
+  times(4, squares(/[\\/]+/g)),
 );
+
+/** A share's `$` with the backslashes that escape it. */
+const ESCAPED_DOLLAR = costly(/\\+\$/, squares(/\\+/g));
 
 /** A UNC_WORD match as the path it names: `\\` first, one `\` per run of separators, `\$` as `$`. */
 const asUncPath = (word: string) =>
-  `\\\\${word
-    .replace(/^[\\/]+/, "")
-    .replace(/\\+\$/, () => "$")
-    .replace(/[\\/]+/g, "\\")}`;
+  `\\\\${ESCAPED_DOLLAR.replace(word.replace(/^[\\/]+/, ""), () => "$").replace(/[\\/]+/g, "\\")}`;
 
+import {
+  CALL_BUDGET,
+  costly,
+  readings,
+  spend,
+  squares,
+  times,
+  withinBudget,
+} from "./no-bypass/cost.ts";
+import { type Glob, parseGlob } from "./no-bypass/glob.ts";
 import {
   blockedStoreCommand,
   commandWords,
@@ -147,6 +158,8 @@ function pathCheckWords(
   quotedAbove = true,
   flavor: ShellFlavor = "posix",
 ): string[] {
+  // Each character looked at, and each word read as a command's again.
+  spend(12 * command.length);
   // R3-26: single quotes do not stop an outer shell expanding first. A
   // message is exempt only when every enclosing script argument was itself
   // wholly single-quoted (`quotedAbove`), and never in a command holding a
@@ -375,7 +388,7 @@ const MAX_NESTING = 8;
  * pattern that does not itself begin with a dot matches no name that does,
  * as bash reads `*` without `dotglob` (card HOOK2, review finding HOOK2-6).
  */
-function segmentGlob(segment: string, dot: boolean): RegExp | undefined {
+function segmentGlob(segment: string, dot: boolean): Glob | undefined {
   if (!/[*?[]/.test(segment) && !segment.includes(ANY_SEGMENT)) return undefined;
   const key = `${dot ? 1 : 0}${segment}`;
   if (GLOBS.has(key)) return GLOBS.get(key);
@@ -386,29 +399,18 @@ function segmentGlob(segment: string, dot: boolean): RegExp | undefined {
 }
 
 /** segmentGlob's patterns, by dot rule and segment (HOOK2's last pass, N5). */
-const GLOBS = new Map<string, RegExp | undefined>();
+const GLOBS = new Map<string, Glob | undefined>();
 
-function makeSegmentGlob(segment: string, dot: boolean): RegExp | undefined {
-  const source = segment
-    .split(new RegExp(`(\\*|\\?|\\[[^\\]]*\\]|${ANY_SEGMENT})`))
-    .map((part) =>
-      part === "*"
-        ? "[^/\\\\]*"
-        : part === ANY_SEGMENT
-          ? "[^/\\\\]*"
-          : part === "?"
-            ? "[^/\\\\]"
-            : part.startsWith("[") && part.endsWith("]") && part.length > 2
-              ? `[${part.slice(1, -1).replace(/^!/, "^").replace(/\\/g, "\\\\")}]`
-              : part.replace(/[.+^${}()|\\\]]/g, "\\$&"),
-    )
-    .join("");
-  const hidden = dot || segment.startsWith(".") || segment.startsWith(ANY_SEGMENT) ? "" : "(?!\\.)";
-  try {
-    return new RegExp(`^${hidden}${source}$`, process.platform === "win32" ? "i" : "");
-  } catch {
-    return undefined;
-  }
+/** The pattern of a segment (no-bypass/glob.ts), its leading dot as the shell reads one. */
+function makeSegmentGlob(segment: string, dot: boolean): Glob | undefined {
+  const made = parseGlob(segment, {
+    fold: process.platform === "win32",
+    stars: ANY_SEGMENT,
+    negates: /^!/,
+  });
+  if (made === undefined) return undefined;
+  const hides = !dot && !segment.startsWith(".") && !segment.startsWith(ANY_SEGMENT);
+  return { test: (name) => !(hides && name.startsWith(".")) && made.glob.test(name) };
 }
 
 const fold = (s: string) => (process.platform === "win32" ? s.toLowerCase() : s);
@@ -548,6 +550,7 @@ function floatingReaches(
   if (tail.length === 0) return false;
   return roots.some((root, r) => {
     const anchor = anchors[r] as number;
+    spend(2 * tail.length * (anchor + 1));
     for (let i = 0; i < tail.length; i++)
       for (let j = 0; j <= anchor; j++) {
         let k = 0;
@@ -589,6 +592,8 @@ export const LARGE_COMMAND = 65_536;
  * takes well under a second.
  */
 export const WORK_BUDGET = 800_000;
+/** What judging one word in one folder takes beside its letters, in steps (card GV65); the disk is charged as it is asked. */
+const PATH_WORK = 600;
 /** The most characters the readings and their variants tokenise before the work is counted. */
 const TEXT_BUDGET = 8_000_000;
 /** The most folders a glob is listed in, entries read from one folder, and paths one glob may expand to (N4). */
@@ -625,13 +630,10 @@ function diskGlob(
     for (const folder of paths) {
       let entries = listings.seen.get(folder);
       if (entries === undefined) {
-        try {
-          entries = readdirSync(folder, { withFileTypes: true }).slice(0, MAX_ENTRIES);
-          // Only a folder that exists counts against the listings.
-          if (listings.left-- <= 0) return undefined;
-        } catch {
-          entries = [];
-        }
+        const listed = listFolder(folder, MAX_ENTRIES);
+        // Only a folder that can be listed counts against the listings.
+        if (listed !== undefined && listings.left-- <= 0) return undefined;
+        entries = listed ?? [];
         listings.seen.set(folder, entries);
       }
       for (const entry of entries) {
@@ -678,6 +680,47 @@ const unescapePosix = (text: string) => text.replace(/\\([^\n])/g, "$1");
  * (no-bypass/computed.ts states the rules and what stays out of reach).
  */
 export function shellBypass(command: string, check: BypassCheck): Bypass | undefined {
+  // BypassCheck.vars only adds variants; naming HOME, USERPROFILE or PWD is refused.
+  knownVariables({ home: check.home ?? homedir(), cwd: check.cwd, vars: check.vars });
+  return orUnread({ command, store: check.rootStore }, check, () =>
+    withinBudget(() => judgeShell(command, check)),
+  );
+}
+
+/**
+ * What `check` finds, or, when it cannot be carried through, that the call
+ * was refused unread (card GV65): too much to read in the time a hook has,
+ * nesting too deep to be read, or any error at all, since a check that broke
+ * on a command has not found it harmless.
+ */
+function orUnread(
+  call: Pick<Bypass, "command" | "store">,
+  about: Pick<BypassCheck, "cwd" | "roots">,
+  check: () => Bypass | undefined,
+): Bypass | undefined {
+  try {
+    return withCanonicalCache(check, [about.cwd, ...about.roots]);
+  } catch {
+    return { ...call, route: "unread" };
+  }
+}
+
+/**
+ * Runs every check of one tool call (card GV65's review): under one budget,
+ * with what the disk said kept from one to the next, and ending in a refusal
+ * when they cannot be carried through. `call` is what that refusal names;
+ * `about` the folder the call runs in and all that is guarded.
+ */
+export const wholeCall = (
+  call: Pick<Bypass, "command" | "store">,
+  about: Pick<BypassCheck, "cwd" | "roots">,
+  checks: () => Bypass | undefined,
+): Bypass | undefined => orUnread(call, about, () => withinBudget(checks, CALL_BUDGET));
+
+/** shellBypass, under the budget. */
+function judgeShell(command: string, check: BypassCheck): Bypass | undefined {
+  // The words of the command, read in two spellings against each store's name.
+  spend(8 * command.length);
   const store = blockedStoreCommand(command, check.stores ?? STORE_COMMANDS);
   if (store !== undefined) return { command, store };
   // A store's CLI inside a PowerShell encoded command (R3-17).
@@ -687,16 +730,14 @@ export function shellBypass(command: string, check: BypassCheck): Bypass | undef
     const inner = decoded && blockedStoreCommand(decoded, check.stores ?? STORE_COMMANDS);
     if (inner) return { command, store: inner };
   }
-  const home = check.home ?? homedir();
-  // BypassCheck.vars only adds variants; naming HOME, USERPROFILE or PWD is refused.
-  knownVariables({ home, cwd: check.cwd, vars: check.vars });
   if (check.roots.length === 0) return undefined;
-  return withCanonicalCache(() => judgePaths(command, check, home));
+  return judgePaths(command, check, check.home ?? homedir());
 }
 
-/** The path half of shellBypass, with canonical's answers cached for the call. */
+/** The path half of shellBypass. */
 function judgePaths(command: string, check: BypassCheck, home: string): Bypass | undefined {
   const path = { command, store: check.rootStore, route: "path" as const };
+  const unread = { command, store: check.rootStore, route: "unread" as const };
   const flavor = check.shell ?? "posix";
   const guarded = check.ancestorsBelow !== undefined;
   const roots = check.roots.map((r) => segmentsOf(canonical(r)).map(fold));
@@ -707,7 +748,7 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
   // A large command naming a protected path's anchor is refused unread (HOOK2-8).
   if (command.length > LARGE_COMMAND) {
     const lower = fold(command);
-    if (roots.some((r, i) => lower.includes(r[anchors[i] as number] as string))) return path;
+    if (roots.some((r, i) => lower.includes(r[anchors[i] as number] as string))) return unread;
   }
   // The readings of the command: as written (an xargs template's `{}` as any
   // name), with string literals joined, with `$'...'` decoded, and for a
@@ -715,11 +756,11 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
   const base = templated(command);
   const texts = [...new Set([base, joinLiterals(base), decodeShellQuoting(base)])];
   if (flavor === "posix") texts.push(unescapePosix(decodeShellQuoting(joinLiterals(base))));
-  const readings = [...new Set(texts)];
+  const spellings = [...new Set(texts)];
   // The tokenising work bounded first (N5): a crafted command refused unread.
-  if (command.length * readings.length * 2 > TEXT_BUDGET) return path;
+  if (command.length * spellings.length * 2 > TEXT_BUDGET) return unread;
   const expand = (moves?: readonly string[]) =>
-    readings.map((text) => ({
+    spellings.map((text) => ({
       text,
       expansions: expandCommand(text, { home, cwd: check.cwd, vars: check.vars, moves }),
     }));
@@ -760,7 +801,7 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
       for (const w of commandPathWords(opaqueSubstitutions(e.text), flavor, e.restore))
         if (w.includes(UNKNOWN)) collected.add(w);
   }
-  for (const unc of command.matchAll(UNC_WORD)) {
+  for (const unc of UNC_WORD.matchAll(command)) {
     const word = asUncPath(unc[0]);
     if (uncDrivePath(word) !== undefined) collected.add(word);
   }
@@ -770,7 +811,7 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
   const walking = walksTree(words);
   // A link made in the command to a folder holding a protected path
   // reaches what the folder holds (HOOK2-5): its words are judged as walked.
-  const linking = readings.some(makesLink);
+  const linking = spellings.some(makesLink);
   // bash's `*` skips a leading dot unless the command turns dotglob on (HOOK2-6).
   const dot = flavor !== "posix" || /dotglob|GLOBIGNORE|GLOB_DOTS/.test(command);
   // A protected file's folders are judged by ancestorOfRoot, below the given
@@ -795,7 +836,16 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
   const work =
     units * dirs.length * check.roots.length +
     (floating ? words.length * check.roots.length * 4 : 0);
-  if (work > WORK_BUDGET) return path;
+  if (work > WORK_BUDGET) return unread;
+  // And a word is read to its end each time it is judged, however long its variables made it.
+  let letters = 0;
+  for (const w of words) letters += w.length;
+  // Each word in each folder is a path of its own.
+  spend(
+    PATH_WORK * words.length * dirs.length +
+      60 * work +
+      2 * letters * dirs.length * check.roots.length,
+  );
   const listings = { left: MAX_LISTINGS, seen: new Map<string, Dirent[]>() };
   for (const cwd of dirs) {
     const at = { ...check, cwd };
@@ -821,7 +871,7 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
       // A glob listed on disk: a link it passes through is read through its real path (N4).
       if (globbed(word)) {
         const found = diskGlob(word, cwd, home, dot, listings);
-        if (found === undefined) return path;
+        if (found === undefined) return unread;
         for (const concrete of found) {
           if (reaches(concrete, at, recursive)) return path;
           if (
@@ -840,9 +890,9 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
     if (!floating && !word.includes(UNKNOWN)) continue;
     // As written, with `+` joins removed (`'/.eng'+'ram-keys'`), and cut at
     // a program's list punctuation (`'.engram-keys', 'x'`).
-    const spellings = new Set([word, word.replaceAll("+", "")]);
-    for (const part of word.split(/[,[\]]+/)) spellings.add(part);
-    for (const spelling of spellings)
+    const forms = new Set([word, word.replaceAll("+", "")]);
+    for (const part of word.split(/[,[\]]+/)) forms.add(part);
+    for (const spelling of forms)
       if (floatingReaches(spelling, roots, anchors, walking || linking, dot)) return path;
   }
   return undefined;
@@ -890,27 +940,50 @@ const RAW_WORD = String.raw`("[^"]*"|'[^']*'|[^\s;&|()"'\x60]+)`;
 /** Options before a `cd` target: `-P`, the end of options `--`, cmd's `/d`. */
 const CD_OPTIONS = String.raw`(?:(?:-[A-Za-z]+|--|/d)\s+)*`;
 /** `cd dir`, options skipped: the target is the group. */
-const CD_TARGET = new RegExp(String.raw`${CD_START}${CD_WORD}\s+${CD_OPTIONS}${RAW_WORD}`, "gi");
+const CD_TARGET = costly(
+  new RegExp(String.raw`${CD_START}${CD_WORD}\s+${CD_OPTIONS}${RAW_WORD}`, "gi"),
+  squares(/[\\'"]+/g),
+);
 /** A bare `cd`, which goes to the home folder. */
-const CD_HOME = new RegExp(String.raw`${CD_START}${CD_WORD}(?=\s*(?:$|[;&|)\n]))`, "gi");
+const CD_HOME = costly(
+  new RegExp(String.raw`${CD_START}${CD_WORD}(?=\s*(?:$|[;&|)\n]))`, "gi"),
+  squares(/[\\'"]+/g),
+);
 /** One `cd dir &&` at the very start of the text: every later word runs in `dir` or not at all (RV7-R7). */
-const LEADING_CD = new RegExp(String.raw`^\s*${CD_WORD}\s+${CD_OPTIONS}${RAW_WORD}\s*&&`, "i");
+const LEADING_CD = costly(
+  new RegExp(String.raw`^\s*${CD_WORD}\s+${CD_OPTIONS}${RAW_WORD}\s*&&`, "i"),
+);
 /**
  * `-C dir` and `-Cdir` (git, make, tar, env), `--directory dir` or
  * `--directory=dir` (make, tar), and `--chdir dir` or `--chdir=dir` (env).
  */
-const DIR_OPTION = new RegExp(
-  String.raw`\s(?:-C(?:=|\s*)|--directory(?:=|\s+)|--chdir(?:=|\s+))${RAW_WORD}`,
-  "g",
+const DIR_OPTION = costly(
+  new RegExp(String.raw`\s(?:-C(?:=|\s*)|--directory(?:=|\s+)|--chdir(?:=|\s+))${RAW_WORD}`, "g"),
 );
+/** The text read on from each version-control tool: up to a separator or a quote. */
+const betweenTools = readings({
+  run: /[^;&|\n']+/g,
+  head: /git|hg|svn|jj|bzr/gi,
+  spaces: true,
+});
 /**
  * A single-quoted `-m` or `--message` of a version-control tool in command
  * position (first in its segment, after wrappers and assignments): a message
  * that never runs, so a `cd` inside it moves nothing. Anywhere else, as in
  * `bash -c -m '...'`, the quoted text may be a script (RV7-R3).
  */
-const VCS_MESSAGE =
-  /((?:^|[;&|\n(])\s*(?:[\w./=-]+\s+)*?(?:git|hg|svn|jj|bzr)(?:\.exe)?\s[^;&|\n']*?)(?:-m|--message)(?:=|\s+)'[^']*'/gi;
+const VCS_MESSAGE = costly(
+  /((?:^|[;&|\n(])\s*(?:[\w./=-]+\s+)*?(?:git|hg|svn|jj|bzr)(?:\.exe)?\s[^;&|\n']*?)(?:-m|--message)(?:=|\s+)'[^']*'/gi,
+  // From each place a command may start, the words before a tool, each tool among them read on from.
+  // Nothing is read in a text that names no tool, message or quote.
+  readings({
+    run: /[\w./=\s-]+/g,
+    head: /^|[;&|\n(]/g,
+    again: /git|hg|svn|jj|bzr/gi,
+    spaces: true,
+  }),
+  betweenTools,
+);
 /** How many folders one command may be read from, at most. */
 const MAX_DIRS = 32;
 
@@ -985,7 +1058,8 @@ function workingDirs(
   let text = command;
   for (let before = ""; before !== text; ) {
     before = text;
-    text = text.replace(VCS_MESSAGE, "$1 ");
+    if (!/git|hg|svn|jj|bzr/i.test(text) || !/-m/i.test(text) || !text.includes("'")) break;
+    text = VCS_MESSAGE.replace(text, "$1 ");
   }
   // A folder named through a variable is read with its value (card HOOK2).
   const resolveIn = (base: string, named: string) => {
@@ -1008,13 +1082,14 @@ function workingDirs(
   if (moved !== undefined && joinedByAndOnly(rest)) dirs = [moved];
   const named: { at: number; dir: string }[] = [];
   for (const re of [CD_TARGET, DIR_OPTION])
-    for (const m of text.matchAll(re))
+    for (const m of re.matchAll(text))
       named.push({ at: m.index ?? 0, dir: unquote(m[1] as string) });
-  for (const m of text.matchAll(CD_HOME)) named.push({ at: m.index ?? 0, dir: home });
+  for (const m of CD_HOME.matchAll(text)) named.push({ at: m.index ?? 0, dir: home });
   named.sort((a, b) => a.at - b.at);
   for (const { dir } of named) {
     for (const base of [...dirs]) {
       if (dirs.length >= MAX_DIRS) break;
+      spend(100 + dir.length);
       const next = resolveIn(base, dir);
       if (!dirs.includes(next)) dirs.push(next);
     }
@@ -1130,6 +1205,8 @@ export function memoryServerToolBypass(toolName: string): Bypass | undefined {
  * The bypass a tool call would be: one of the MCP memory server's delete
  * tools (memoryServerToolBypass), or a path argument, at any depth, inside a
  * store root (or, for a recursive tool, a root inside the path it searches).
+ * A shell tool's command is no path argument: shellBypass reads it, and the
+ * caller leaves it out (card GV65's review).
  */
 export function toolBypass(
   toolName: string,
@@ -1138,12 +1215,26 @@ export function toolBypass(
 ): Bypass | undefined {
   const deletion = memoryServerToolBypass(toolName);
   if (deletion !== undefined) return deletion;
-  const { paths, recursive } = toolPaths(toolName, input);
-  for (const path of paths) {
-    if (reaches(path, check, recursive)) {
-      const shown = path === undefined ? `${toolName} (no path, the cwd)` : `${toolName} ${path}`;
-      return { command: shown, store: check.rootStore, route: "path" };
-    }
-  }
-  return undefined;
+  let at = toolName;
+  // The path being judged is what a refusal names.
+  return orUnread(
+    {
+      get command() {
+        return at;
+      },
+      store: check.rootStore,
+    },
+    check,
+    () =>
+      withinBudget(() => {
+        const { paths, recursive } = toolPaths(toolName, input);
+        for (const path of paths) {
+          at = path === undefined ? `${toolName} (no path, the cwd)` : `${toolName} ${path}`;
+          spend(PATH_WORK + 2 * (path ?? "").length + 120 * check.roots.length);
+          if (reaches(path, check, recursive))
+            return { command: at, store: check.rootStore, route: "path" };
+        }
+        return undefined;
+      }),
+  );
 }

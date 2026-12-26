@@ -90,6 +90,7 @@ import {
   outsideText,
 } from "./discover.ts";
 import { plural } from "./format.ts";
+import { unrecordedText } from "./hook-notes.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { type AuthFlags, credentialFlags } from "./serve.ts";
@@ -1074,6 +1075,9 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
     ),
   );
   await check("serve", () => checkServe(values, io.cwd, at));
+  // Card GV65: only when a hook has left one, so doctor's answer is otherwise as before.
+  const unrecorded = unrecordedText(io.home);
+  if (unrecorded !== undefined) await check("hook records", () => ["warn", unrecorded]);
 
   const failed = checks.filter((c) => c.status === "fail").length;
   const warned = checks.filter((c) => c.status === "warn").length;

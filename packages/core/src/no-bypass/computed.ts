@@ -51,6 +51,7 @@
 // through its real path), and an alias
 // or function defined outside the command.
 import { join } from "node:path";
+import { Costly, costly, readings, SEGMENT, spend, squares, times, wholeFrom } from "./cost.ts";
 
 /** Stands for an unknown variable's value in an expanded command. */
 export const UNKNOWN = "\uE000";
@@ -129,8 +130,17 @@ const NOT_PATHS = new Set(["TRUE", "FALSE", "NULL"]);
  * cmd's `%X%` or `%X:...%` (11, two letters at least, so `%s%s` and `%Y%m`
  * in a format string are not read as variables).
  */
-const VARIABLE =
-  /\$\{env:([A-Za-z_]\w*)\}|\$env:([A-Za-z_]\w*)|\$\{!([^}]*)\}|\$\{([A-Za-z_]\w*)\[[^\]]*\][^}]*\}|\$\{([A-Za-z_]\w*)(:?[-=+])([^}]*)\}|\$\{([A-Za-z_]\w*)(?:[:?%#/^,@][^}]*)?\}|\$([A-Za-z_]\w*)|\$([0-9@*])|%([A-Za-z_]\w+)(?::[^%\s]*)?%/gi;
+const VARIABLE = costly(
+  /\$\{env:([A-Za-z_]\w*)\}|\$env:([A-Za-z_]\w*)|\$\{!([^}]*)\}|\$\{([A-Za-z_]\w*)\[[^\]]*\][^}]*\}|\$\{([A-Za-z_]\w*)(:?[-=+])([^}]*)\}|\$\{([A-Za-z_]\w*)(?:[:?%#/^,@][^}]*)?\}|\$([A-Za-z_]\w*)|\$([0-9@*])|%([A-Za-z_]\w+)(?::[^%\s]*)?%/gi,
+  readings({ run: /[^}]+/g, head: /\$\{/g }),
+  readings({ run: /[^\]]+/g, head: /\$\{\w+\[/g }),
+);
+
+/** A list of string literals joined with nothing between them: `("a","b" -join '')`. */
+const JOINED_LIST = costly(
+  /\(\s*((?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))+)\s*-join\s*(?:''|"")\s*\)/gi,
+  wholeFrom(/\(\s*['"]/g),
+);
 
 /**
  * Adjacent string literals joined, as a program or PowerShell joins them:
@@ -140,10 +150,12 @@ export function joinLiterals(text: string): string {
   let out = text;
   for (let before = ""; before !== out; ) {
     before = out;
+    spend(2 * out.length);
     out = out.replace(/'\s*\+\s*'/g, "").replace(/"\s*\+\s*"/g, "");
   }
-  return out.replace(
-    /\(\s*((?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))+)\s*-join\s*(?:''|"")\s*\)/gi,
+  if (!/-join/i.test(out)) return out;
+  return JOINED_LIST.replace(
+    out,
     (_, list: string) =>
       `'${[...list.matchAll(/'([^']*)'|"([^"]*)"/g)].map((m) => m[1] ?? m[2]).join("")}'`,
   );
@@ -151,9 +163,15 @@ export function joinLiterals(text: string): string {
 
 /** `NAME=value` (posix, after export, local or declare), `$name = value` (PowerShell) and cmd's `set NAME=value`. */
 const ASSIGNMENTS = [
-  /(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=(\$\([^)]*\)|\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/g,
-  /\$(?:env:)?([A-Za-z_]\w*)\s*=\s*(\$\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/gi,
-  /\bset\s+"?([A-Za-z_]\w*)=([^"&|\n]*)"?/gi,
+  costly(
+    /(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=(\$\([^)]*\)|\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/g,
+    readings({ run: /[^)]+/g, head: /=\$?\(/g }),
+  ),
+  costly(
+    /\$(?:env:)?([A-Za-z_]\w*)\s*=\s*(\$\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/gi,
+    readings({ run: /[^)]+/g, head: /=\s*\$\(/g }),
+  ),
+  costly(/\bset\s+"?([A-Za-z_]\w*)=([^"&|\n]*)"?/gi),
 ];
 
 /** A value as the shell reads it, its quotes removed (`'.'engram` is `.engram`). */
@@ -167,7 +185,7 @@ const unquoteValue = (value: string) => value.replace(/["']/g, "");
 function assignedValues(command: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const re of ASSIGNMENTS)
-    for (const m of command.matchAll(re)) {
+    for (const m of re.matchAll(command)) {
       const name = (m[1] as string).toUpperCase();
       const raw = m[2] as string;
       // An array's elements are each a value, beside the unknown its subscript may name.
@@ -175,6 +193,8 @@ function assignedValues(command: string): Map<string, string[]> {
         ? [UNKNOWN, ...raw.slice(1, -1).split(/\s+/).filter(Boolean).map(unquoteValue)]
         : [/^\$\(/.test(raw) ? UNKNOWN : unquoteValue(raw)];
       const values = out.get(name) ?? [];
+      // Each value is looked for among those before it.
+      spend(assigned.length * (values.length + 1) + raw.length);
       for (const value of assigned) if (!values.includes(value)) values.push(value);
       out.set(name, values);
     }
@@ -188,7 +208,6 @@ function assignedValues(command: string): Map<string, string[]> {
  * MAX_VARIANTS, and none when the command names no variable.
  */
 export function expandCommand(command: string, options: ExpandOptions): Expansion[] {
-  VARIABLE.lastIndex = 0;
   if (!VARIABLE.test(command)) return [];
   const defaults = knownVariables(options);
   const assigned = assignedValues(command);
@@ -213,14 +232,25 @@ export function expandCommand(command: string, options: ExpandOptions): Expansio
       widest = Math.max(widest, options.length);
       return options[Math.min(k, options.length - 1)] as string;
     };
+    // A variable's values are worked out once at each depth, however often it is named: values
+    // that name others, read again wherever they stand, multiplied the work at each level, and a
+    // command of 1,224 characters took longer than a hook has (card GV65).
+    const worked = new Map<string, string[]>();
     const valuesOf = (name: string, depth: number): string[] => {
+      const key = `${depth} ${name.toUpperCase()}`;
+      const done = worked.get(key);
+      if (done !== undefined) return done;
       const options = choices.get(name.toUpperCase());
       if (options === undefined || options.length === 0) return [UNKNOWN];
+      spend(20 * options.length);
       // A value naming another variable (`X=$HOME`) is followed, a few levels deep.
-      return options.map((v) => (depth < MAX_DEPTH ? expand(v, depth + 1) : v));
+      const values = options.map((v) => (depth < MAX_DEPTH ? expand(v, depth + 1) : v));
+      worked.set(key, values);
+      return values;
     };
     const expand = (text: string, depth: number): string =>
-      text.replace(VARIABLE, (whole, ...g: (string | undefined)[]) => {
+      VARIABLE.replace(text, (whole: string, ...g: (string | undefined)[]) => {
+        spend(20);
         if (g[2] !== undefined || g[9] !== undefined) return token(UNKNOWN);
         // A subscript is unknown, or one of the elements the command assigns the array.
         if (g[3] !== undefined)
@@ -238,9 +268,16 @@ export function expandCommand(command: string, options: ExpandOptions): Expansio
     const text = expand(command, 0);
     const restore = (word: string) => {
       let w = word;
-      // A value may itself hold a token of a value expanded inside it.
-      for (let round = 0; round <= MAX_DEPTH && /[\uE100-\uF8FF]/.test(w); round++)
-        w = w.replace(TOKEN, (c) => values[c.charCodeAt(0) - TOKEN_BASE] ?? c);
+      // A value may itself hold a token of a value expanded inside it, so its length can grow by
+      // as much again at each round: what is written is charged as it is written.
+      for (let round = 0; round <= MAX_DEPTH && /[\uE100-\uF8FF]/.test(w); round++) {
+        spend(2 * w.length);
+        w = w.replace(TOKEN, (c) => {
+          const value = values[c.charCodeAt(0) - TOKEN_BASE] ?? c;
+          spend(4 + value.length);
+          return value;
+        });
+      }
       return w;
     };
     if (!out.some((e) => e.text === text && e.restore(e.text) === restore(text)))
@@ -253,6 +290,7 @@ export function expandCommand(command: string, options: ExpandOptions): Expansio
 /** The bodies of the command substitutions in `command`: `$(...)` balanced, backticks, `<(...)` and `>(...)`. */
 export function substitutionBodies(command: string): string[] {
   const out: string[] = [];
+  spend(command.length);
   for (let i = 0; i < command.length; i++) {
     const two = command.slice(i, i + 2);
     if ((two === "$(" || two === "<(" || two === ">(") && command[i + 2] !== "(") {
@@ -262,6 +300,8 @@ export function substitutionBodies(command: string): string[] {
         if (command[j] === "(") depth++;
         else if (command[j] === ")") depth--;
       }
+      // One inside another is read again from its own start.
+      spend(j - i);
       out.push(command.slice(i + 2, depth === 0 ? j - 1 : j));
     } else if (command[i] === "`") {
       const end = command.indexOf("`", i + 1);
@@ -281,6 +321,7 @@ export function substitutionBodies(command: string): string[] {
  * one stage. A redirection's `&` (`2>&1`, `&>`) and `|&` are not separators.
  */
 export function pipelines(text: string): string[][] {
+  spend(4 * text.length);
   const out: string[][] = [];
   let stages: string[] = [];
   let current = "";
@@ -342,6 +383,7 @@ const STAGE_WRAPPERS = new Set(["env", "sudo", "command", "exec", "nohup", "time
 
 /** A stage's words, its command name (path, `.exe` and case removed) first, wrappers skipped. */
 function stageWords(stage: string): string[] {
+  spend(2 * stage.length);
   const words = stage.split(/\s+/).filter(Boolean);
   let i = 0;
   while (
@@ -395,8 +437,9 @@ const STDIN_RUNNERS = new Set([
   "eval",
 ]);
 /** Options of those runners that give the program on the command line or name a script. */
-const PROGRAM_GIVEN =
-  /^(?:-c|-[A-Za-z]*c|-e|-E|-m|-p|-r|-x|--eval|--print|-command|-file|-f|\/c|\/k)$/i;
+const PROGRAM_GIVEN = costly(
+  /^(?:-c|-[A-Za-z]*c|-e|-E|-m|-p|-r|-x|--eval|--print|-command|-file|-f|\/c|\/k)$/i,
+);
 
 /** Whether a stage runs a program read from stdin (`sh`, `bash -s`, `python -`, `iex`). */
 function readsProgram(stage: string): boolean {
@@ -476,6 +519,9 @@ const HASHERS = new Set([
   "cksum",
 ]);
 
+/** `-c` among a hash tool's letters, or `--check`. */
+const CHECKS = costly(/^(?:-[A-Za-z]*c[A-Za-z]*|--check)$/, squares(/^-[A-Za-z]+/g));
+
 /** Whether a stage only consumes data: a sink (and `xxd` only without `-r`). */
 function isSink(stage: string): boolean {
   const words = stageWords(stage);
@@ -484,29 +530,57 @@ function isSink(stage: string): boolean {
   if (name === "base64") return !words.some((w) => /^(?:-[A-Za-z]*[dD]|--decode)/.test(w));
   // yq's load() opens a file its input names, unless file operations are off (N3).
   if (name === "yq") return words.includes("--security-disable-file-ops");
-  if (HASHERS.has(name)) return !words.some((w) => /^(?:-[A-Za-z]*c[A-Za-z]*|--check)$/.test(w));
+  if (HASHERS.has(name)) return !words.some((w) => CHECKS.test(w));
   return SINKS.has(name);
 }
 
 /** Decoders whose output is a command or a path only when something uses it. */
 const CLI_DECODERS = [
-  /(?:^|[\s|;&(\x60])base(?:64|32|nc)(?:\.exe)?(?:\s[^|;&\n]*?)?\s(?:-[A-Za-z]*[dD][A-Za-z]*|--decode)\b/i,
-  /(?:^|[\s|;&(\x60])xxd(?:\s[^|;&\n]*?)?\s-[a-z]*r/i,
-  /(?:^|[\s|;&(\x60])openssl\s[^|;&\n]*?\b(?:base64|enc|aes-\S+)\b(?:[^|;&\n]*?)?\s-d\b/i,
-  /(?:^|[\s|;&(\x60])certutil(?:\.exe)?(?:\s[^|;&\n]*?)?\s[-/]decode(?:hex)?\b/i,
-  /(?:^|[\s|;&(\x60])uudecode\b/i,
+  costly(
+    /(?:^|[\s|;&(\x60])base(?:64|32|nc)(?:\.exe)?(?:\s[^|;&\n]*?)?\s(?:-[A-Za-z]*[dD][A-Za-z]*|--decode)\b/i,
+    readings({ run: SEGMENT, head: /base(?:64|32|nc)/gi, also: squares(/-[A-Za-z]+/g) }),
+  ),
+  costly(
+    /(?:^|[\s|;&(\x60])xxd(?:\s[^|;&\n]*?)?\s-[a-z]*r/i,
+    readings({ run: SEGMENT, head: /xxd/gi }),
+  ),
+  costly(
+    /(?:^|[\s|;&(\x60])openssl\s[^|;&\n]*?\b(?:base64|enc|aes-\S+)\b(?:[^|;&\n]*?)?\s-d\b/i,
+    readings({ run: SEGMENT, head: /openssl/gi, again: /base64|enc|aes-/gi }),
+    // A cipher's name may run on past the segment.
+    squares(/\S+/g, /aes-/i),
+  ),
+  costly(
+    /(?:^|[\s|;&(\x60])certutil(?:\.exe)?(?:\s[^|;&\n]*?)?\s[-/]decode(?:hex)?\b/i,
+    readings({ run: SEGMENT, head: /certutil/gi }),
+  ),
+  costly(/(?:^|[\s|;&(\x60])uudecode\b/i),
 ];
 /** Transforms that hide a path: reversal, rot13, escapes, a format filled from arguments. */
 const TRANSFORMS = [
-  /(?:^|[\s|;&(\x60])rev(?:\s|$)/,
-  /(?:^|[\s|;&(\x60])tr\s+['"]?(?:[A-Za-z]-[A-Za-z])+['"]?\s+['"]?(?:[A-Za-z]-[A-Za-z])+/,
-  /(?:^|[\s|;&(\x60])printf\s[^|;&\n]*\\(?:x[0-9A-Fa-f]|[0-7]{3}|u[0-9A-Fa-f])/,
-  /(?:^|[\s|;&(\x60])printf\s+(?:'[^']*%[^']*'|"[^"]*%[^"]*"|\S*%\S*)\s+\S/,
-  /(?:^|[\s|;&(\x60])echo\s+-[a-zA-Z]*e[a-zA-Z]*\s[^|;&\n]*\\(?:x[0-9A-Fa-f]|[0-7]{3})/,
+  costly(/(?:^|[\s|;&(\x60])rev(?:\s|$)/),
+  costly(/(?:^|[\s|;&(\x60])tr\s+['"]?(?:[A-Za-z]-[A-Za-z])+['"]?\s+['"]?(?:[A-Za-z]-[A-Za-z])+/),
+  costly(
+    /(?:^|[\s|;&(\x60])printf\s[^|;&\n]*\\(?:x[0-9A-Fa-f]|[0-7]{3}|u[0-9A-Fa-f])/,
+    readings({ run: SEGMENT, head: /printf/g }),
+  ),
+  costly(
+    /(?:^|[\s|;&(\x60])printf\s+(?:'[^']*%[^']*'|"[^"]*%[^"]*"|\S*%\S*)\s+\S/,
+    readings({ run: /[^']+/g, head: /printf\s+'/g, again: /%/g }),
+    readings({ run: /[^"]+/g, head: /printf\s+"/g, again: /%/g }),
+    readings({ run: /\S+/g, head: /printf\s+/g, again: /%/g }),
+  ),
+  costly(
+    /(?:^|[\s|;&(\x60])echo\s+-[a-zA-Z]*e[a-zA-Z]*\s[^|;&\n]*\\(?:x[0-9A-Fa-f]|[0-7]{3})/,
+    readings({ run: SEGMENT, head: /echo/g }),
+    squares(/-[a-zA-Z]+/g),
+  ),
 ];
 /** Decoders and string builders inside a program. */
-const PROGRAM_DECODERS =
-  /frombase64string|b64decode|b32decode|b85decode|a85decode|unhexlify|bytes\.fromhex|\.fromhex\(|\batob\s*\(|buffer\.from\s*\([^)]*,\s*['"](?:base64|base64url|hex)['"]|codecs\.decode|string\.fromcharcode|\[char\]\s*\d|\[char\[\]\]|\bchr\s*\(\s*\d/i;
+const PROGRAM_DECODERS = costly(
+  /frombase64string|b64decode|b32decode|b85decode|a85decode|unhexlify|bytes\.fromhex|\.fromhex\(|\batob\s*\(|buffer\.from\s*\([^)]*,\s*['"](?:base64|base64url|hex)['"]|codecs\.decode|string\.fromcharcode|\[char\]\s*\d|\[char\[\]\]|\bchr\s*\(\s*\d/i,
+  readings({ run: /[^)]+/g, head: /buffer\.from\s*\(/gi, spaces: true }),
+);
 /** Whether a stage's output is decoded or transformed text. */
 const tainted = (stage: string) =>
   CLI_DECODERS.some((d) => d.test(stage)) || TRANSFORMS.some((t) => t.test(stage));
@@ -571,11 +645,22 @@ function literalEcho(stage: string): boolean {
 }
 
 /** An interpreter given its program on the command line (`python -c`, `node -e`, `perl -e`, ...). */
-const ONE_LINER =
-  /(?:^|[\s;&|(\x60"'])(?:python[\d.]*|py|pypy[\d.]*|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|rscript)(?:\.exe)?\s+(?:[^;&|\n]*\s)?(?:-c|-e|-E|-p|-r|-x|-ne|-pe|--eval|--print|eval)(?:\s|$)/i;
+const ONE_LINER = costly(
+  /(?:^|[\s;&|(\x60"'])(?:python[\d.]*|py|pypy[\d.]*|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|rscript)(?:\.exe)?\s+(?:[^;&|\n]*\s)?(?:-c|-e|-E|-p|-r|-x|-ne|-pe|--eval|--print|eval)(?:\s|$)/i,
+  times(
+    4,
+    readings({
+      run: SEGMENT,
+      head: /(?:python[\d.]*|py|pypy[\d.]*|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|rscript)(?:\.exe)?(?=\s)/gi,
+      spaces: true,
+    }),
+  ),
+);
 /** A one-liner opening a file or running a command. */
-const OPENS_OR_RUNS =
-  /\bopen\s*\(|readfile|read_text|read_bytes|createreadstream|file\.read|io\.read|fopen|file_get_contents|readalltext|readalllines|readallbytes|get-content|os\.system|subprocess|popen|\bexec(?:sync|file)?\s*\(|\bspawn|child_process|\bsystem\s*\(|\bopen\s+\w+\s*,|<\$?\w*>|symlink|os\.link\s*\(|fs\.link|\blinksync\b|createsymboliclink|createhardlink|new-item[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)/i;
+const OPENS_OR_RUNS = costly(
+  /\bopen\s*\(|readfile|read_text|read_bytes|createreadstream|file\.read|io\.read|fopen|file_get_contents|readalltext|readalllines|readallbytes|get-content|os\.system|subprocess|popen|\bexec(?:sync|file)?\s*\(|\bspawn|child_process|\bsystem\s*\(|\bopen\s+\w+\s*,|<\$?\w*>|symlink|os\.link\s*\(|fs\.link|\blinksync\b|createsymboliclink|createhardlink|new-item[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)/i,
+  readings({ run: SEGMENT, head: /new-item/gi, spaces: true }),
+);
 /** A one-liner computing text: joins, formats, path lookups, decoders. */
 const COMPUTES =
   /['"]\s*\+|\+\s*['"]|['"]\s*%\s*[\w('"]|\bf['"]|\$\{|\.format\(|join\(|-join|expanduser|expandvars|homedir|path\.home|environ|getenv|process\.env|\benv\{|\benv\[/i;
@@ -590,6 +675,7 @@ const ASSEMBLY =
  * `xargs`, `find -exec` or `ForEach-Object`.
  */
 export function assemblesText(command: string, expansions: readonly Expansion[]): boolean {
+  spend(4 * command.length);
   return (
     /\$\(|\x60|<\(|>\(/.test(command) ||
     expansions.some((e) => e.unknown) ||
@@ -600,17 +686,31 @@ export function assemblesText(command: string, expansions: readonly Expansion[])
 
 /** The argument `eval`, `iex`, `Invoke-Expression`, `source` or `.` is given, up to the end of its segment. */
 const RUN_ARGUMENT = /(?:^|[\s;&|(])(eval|iex|invoke-expression|source|\.)\s+([^;&|\n]*)/gi;
+/** A substitution with none inside it. */
+const INNER_SUBSTITUTION = costly(/\$\(([^)]*)\)/g, readings({ run: /[^)]+/g, head: /\$\(/g }));
 /** A shell's script argument or a PowerShell command that is wholly a variable or a substitution. */
-const COMPUTED_SCRIPT =
-  /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c\s+["']?(?:\$\(|\x60|\uE000)|(?:^|[\s;&|(])(?:pwsh|powershell)(?:\.exe)?\s+(?:-\S+\s+)*?-(?:c|command)\s+["']?(?:\$\(|\(|\uE000|\$[A-Za-z_])/i;
+const COMPUTED_SCRIPT = costly(
+  /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c\s+["']?(?:\$\(|\x60|\uE000)|(?:^|[\s;&|(])(?:pwsh|powershell)(?:\.exe)?\s+(?:-\S+\s+)*?-(?:c|command)\s+["']?(?:\$\(|\(|\uE000|\$[A-Za-z_])/i,
+  wholeFrom(/(?:sh|bash|zsh|dash|ksh|ash|fish|pwsh|powershell)(?:\.exe)?(?=\s)/gi),
+  squares(/-[A-Za-z]+/g),
+);
 /** A shell reading a process substitution (`bash <(curl ...)`): the body, to judge as an emitter. */
-const PROCESS_SCRIPT = /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish)\s+<\(([^)]*)\)/gi;
+const PROCESS_SCRIPT = costly(
+  /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish)\s+<\(([^)]*)\)/gi,
+  readings({ run: /[^)]+/g, head: /<\(/g }),
+);
 /** A here-string to a shell or an interpreter: its text. */
-const HERE_STRING =
-  /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish|python[\d.]*|py|node|perl|ruby|php|pwsh|powershell)(?:\.exe)?(?:\s+-\S+)*\s*<<<\s*(.*)/gi;
+const HERE_STRING = costly(
+  /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish|python[\d.]*|py|node|perl|ruby|php|pwsh|powershell)(?:\.exe)?(?:\s+-\S+)*\s*<<<\s*(.*)/gi,
+  wholeFrom(
+    /(?:sh|bash|zsh|dash|ksh|ash|fish|python[\d.]*|py|node|perl|ruby|php|pwsh|powershell)(?:\.exe)?(?=[\s<])/gi,
+  ),
+);
 /** A PowerShell encoded command and its payload. */
-const ENCODED =
-  /(?:^|[\s;&|(\x60"'])(?:pwsh|powershell)(?:\.exe)?\s(?:[^|;&\n]*?\s)?-(e|ec|en[a-z]*)\s+["']?([^\s"';&|]*)/gi;
+const ENCODED = costly(
+  /(?:^|[\s;&|(\x60"'])(?:pwsh|powershell)(?:\.exe)?\s(?:[^|;&\n]*?\s)?-(e|ec|en[a-z]*)\s+["']?([^\s"';&|]*)/gi,
+  readings({ run: SEGMENT, head: /(?:pwsh|powershell)(?:\.exe)?(?=\s)/gi, spaces: true }),
+);
 
 /** Whether `token` is a prefix of `-EncodedCommand` (or its `-ec` alias). */
 const encodedFlag = (flag: string) =>
@@ -631,7 +731,7 @@ function decodesToText(payload: string): boolean {
 /** The text of each PowerShell encoded command in `command` that decodes to readable text. */
 export function decodedCommands(command: string): string[] {
   const out: string[] = [];
-  for (const m of command.matchAll(ENCODED)) {
+  for (const m of ENCODED.matchAll(command)) {
     if (!encodedFlag((m[1] as string).toLowerCase())) continue;
     const payload = m[2] as string;
     if (decodesToText(payload)) out.push(Buffer.from(payload, "base64").toString("utf16le"));
@@ -646,6 +746,7 @@ const FILE_WRITERS = new Set(["tee", "out-file", "set-content", "add-content", "
 function writtenFiles(stages: readonly string[]): string[] {
   const out: string[] = [];
   for (const stage of stages) {
+    spend(stage.length);
     for (const m of stage.matchAll(/(?:^|[^<>&\d])>>?\s*["']?([^\s"';&|]+)/g))
       out.push(m[1] as string);
     const words = stageWords(stage);
@@ -663,8 +764,25 @@ function writtenFiles(stages: readonly string[]): string[] {
   return out;
 }
 
+/** A program that may be given a file to run. */
+const RUNNERS =
+  /(?:sh|bash|zsh|dash|ksh|ash|fish|source|\.|&|python[\d.]*|node|perl|ruby|pwsh|powershell|chmod)(?=\s)/gi;
+
+/** Whether a command runs the file `target`: a shell or an interpreter given it, or it by its path, or made to run. */
+export function runsFile(target: string): Costly {
+  const named = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new Costly(
+    new RegExp(
+      `(?:^|[\\s;&|(])(?:(?:sh|bash|zsh|dash|ksh|ash|fish|source|\\.|&|python[\\d.]*|node|perl|ruby|pwsh|powershell)\\s+(?:-\\S+\\s+)*["']?(?:\\.[\\\\/])?${named}|\\.[\\\\/]${named}|chmod\\s+\\S+\\s+["']?${named})`,
+      "i",
+    ),
+    // Each may read on through its options to the end.
+    wholeFrom(RUNNERS),
+  );
+}
+
 /** Why one pipeline makes computed text a command or a path, or undefined. */
-function pipelineReason(stages: readonly string[], later: string): string | undefined {
+function pipelineReason(stages: readonly string[], laterText: () => string): string | undefined {
   // A shell or interpreter reading its program from stdin must be fed a literal echo (HOOK2-4).
   for (let i = 1; i < stages.length; i++)
     if (readsProgram(stages[i] as string)) {
@@ -681,12 +799,8 @@ function pipelineReason(stages: readonly string[], later: string): string | unde
   // Written to a file the command then runs: a `>` target, or the file of
   // tee, Out-File, Set-Content or Add-Content (HOOK2's last pass, N1).
   for (const target of writtenFiles(stages.slice(first))) {
-    const named = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const run = new RegExp(
-      `(?:^|[\\s;&|(])(?:(?:sh|bash|zsh|dash|ksh|ash|fish|source|\\.|&|python[\\d.]*|node|perl|ruby|pwsh|powershell)\\s+(?:-\\S+\\s+)*["']?(?:\\.[\\\\/])?${named}|\\.[\\\\/]${named}|chmod\\s+\\S+\\s+["']?${named})`,
-      "i",
-    );
-    if (run.test(later)) return "decoded text written to a file the command runs";
+    if (runsFile(target).test(laterText()))
+      return "decoded text written to a file the command runs";
   }
   return undefined;
 }
@@ -766,12 +880,16 @@ const PS_ALIASES = new Set([
   "start",
 ]);
 
+/** A cmdlet, a .NET member or a substitution in a script block. */
+const CALLS = costly(/[a-z]+-[a-z]+|::|\$\(/i, squares(/[a-z]+/gi));
+
 /**
  * Whether a stage runs a PowerShell command that may take a path: a
  * Verb-Noun cmdlet or an alias of one, a call operator, or a .NET file call,
  * and no allowlisted sink.
  */
 function psMayOpen(stage: string): boolean {
+  spend(6 * stage.length);
   const body = stage.replace(/^\s*\$[\w:]+\s*=\s*/, "").trim();
   if (
     /\[(?:system\.)?io\.(?:file|directory|path)\]::(?!combine|getfilename|getextension)/i.test(body)
@@ -783,7 +901,7 @@ function psMayOpen(stage: string): boolean {
   if (PS_SINKS.has(name)) {
     if (/^select(?:-object)?$/.test(name)) return /@\{/.test(body);
     if (/^(?:where(?:-object)?|\?)$/.test(name))
-      return /[a-z]+-[a-z]+|::|\$\(/i.test(
+      return CALLS.test(
         body
           .replace(/^\S+\s*/, "")
           .replace(/-(?:eq|ne|like|match|gt|lt|ge|le|notlike|notmatch|contains|in)\b/gi, ""),
@@ -819,15 +937,21 @@ function psComputedPath(text: string): string | undefined {
 export function unjudgeable(command: string, expansions: readonly Expansion[]): string | undefined {
   const texts = [command, ...expansions.map((e) => e.text)];
   for (const text of texts) {
+    // The patterns below that are not `costly` each read the text once.
+    spend(12 * text.length);
     // Decoded or transformed text in a substitution becomes a command or an argument.
     for (const body of substitutionBodies(text))
       if (pipelines(body).some((p) => p.some(tainted))) return "decoded text in a substitution";
     const all = pipelines(text);
     for (let p = 0; p < all.length; p++) {
-      const later = all
-        .slice(p + 1)
-        .map((s) => s.join(" | "))
-        .join("; ");
+      // Read only for a pipeline that writes decoded text to a file.
+      const later = () => {
+        spend(text.length);
+        return all
+          .slice(p + 1)
+          .map((s) => s.join(" | "))
+          .join("; ");
+      };
       const reason = pipelineReason(all[p] as string[], later);
       if (reason !== undefined) return reason;
     }
@@ -836,7 +960,7 @@ export function unjudgeable(command: string, expansions: readonly Expansion[]): 
       const argument = m[2] as string;
       const powershell = verb === "iex" || verb === "invoke-expression";
       // `source` and `.` of a file are a script run by name; only computed text counts.
-      if (powershell && /\(/.test(argument.replace(/\$\(([^)]*)\)/g, "")))
+      if (powershell && /\(/.test(INNER_SUBSTITUTION.replace(argument, "")))
         return `${verb} of a computed argument`;
       if (/\uE000/.test(argument) && (verb === "eval" || powershell))
         return `${verb} of a computed argument`;
@@ -846,9 +970,9 @@ export function unjudgeable(command: string, expansions: readonly Expansion[]): 
     const ps = psComputedPath(text);
     if (ps !== undefined) return ps;
     if (COMPUTED_SCRIPT.test(text)) return "a shell script that is wholly computed";
-    for (const m of text.matchAll(PROCESS_SCRIPT))
+    for (const m of PROCESS_SCRIPT.matchAll(text))
       if (!literalEmitter(m[1] as string)) return "a shell reading a process substitution";
-    for (const m of text.matchAll(HERE_STRING))
+    for (const m of HERE_STRING.matchAll(text))
       if (/\$\(|\x60|\uE000/.test(m[1] as string)) return "a here-string of computed text";
     if (
       ONE_LINER.test(text) &&
@@ -866,7 +990,7 @@ export function unjudgeable(command: string, expansions: readonly Expansion[]): 
     )
       return "a decoded or built string run or opened by PowerShell";
   }
-  for (const m of command.matchAll(ENCODED)) {
+  for (const m of ENCODED.matchAll(command)) {
     if (!encodedFlag((m[1] as string).toLowerCase())) continue;
     const payload = m[2] as string;
     if (payload === "" || !decodesToText(payload)) return "an encoded command that does not decode";
@@ -881,6 +1005,9 @@ export function unjudgeable(command: string, expansions: readonly Expansion[]): 
  * in `ys`, judged floating (card HOOK2's fix pass, card E8.20's probe).
  */
 export function opaqueSubstitutions(command: string): string {
+  spend(4 * command.length);
+  // Whether a backtick is closed is looked up from each: the last one answers for all.
+  const lastTick = command.lastIndexOf("`");
   let out = "";
   for (let i = 0; i < command.length; i++) {
     const two = command.slice(i, i + 2);
@@ -893,7 +1020,7 @@ export function opaqueSubstitutions(command: string): string {
       }
       out += UNKNOWN;
       i = j - 1;
-    } else if (command[i] === "`" && command.indexOf("`", i + 1) > i) {
+    } else if (command[i] === "`" && lastTick > i) {
       out += UNKNOWN;
       i = command.indexOf("`", i + 1);
     } else out += command[i];
@@ -922,8 +1049,11 @@ export function listOnly(command: string): boolean {
 }
 
 /** Commands that make a link: `ln`, `mklink`, `New-Item -ItemType SymbolicLink|Junction|HardLink`. */
-const LINK_MAKER =
-  /(?:^|[\s;&|("'])(?:ln|mklink|cp\s+(?:-\w*s\w*\s+)+)(?:\.exe)?\s|new-item\b[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)|\bni\b[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)/i;
+const LINK_MAKER = costly(
+  /(?:^|[\s;&|("'])(?:ln|mklink|cp\s+(?:-\w*s\w*\s+)+)(?:\.exe)?\s|new-item\b[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)|\bni\b[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)/i,
+  readings({ run: SEGMENT, head: /new-item|ni/gi, spaces: true }),
+  squares(/-\w+/g),
+);
 
 /** Whether a command makes a link (HOOK2-5): each of its words is then judged as a folder walked. */
 export const makesLink = (command: string) => LINK_MAKER.test(command);

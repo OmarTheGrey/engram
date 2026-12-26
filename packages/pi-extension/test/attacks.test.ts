@@ -33,6 +33,7 @@ import {
   allEvents,
   BYPASS_PATH_ID,
   BYPASS_RESULT_ID,
+  BYPASS_UNREAD_ID,
   createPlane,
   keepChain,
   loadPreset,
@@ -44,6 +45,7 @@ import {
 } from "@engram/core";
 import { Type } from "typebox";
 import { afterEach, describe, expect, test } from "vitest";
+import { lastSpent, STEP_BUDGET } from "../../core/src/no-bypass/cost.ts";
 import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import { createEngramExtension, NO_BYPASS_ID, SUMMARY_NOTICE, WITHHELD } from "../src/index.ts";
 import {
@@ -190,6 +192,32 @@ describe("R7-1: store commands and store paths are blocked in a pi session (deci
     expect(allEvents(log.db).filter((e) => e.op === "bypass_blocked")).toHaveLength(
       COMMANDS.length,
     );
+  });
+
+  test("a command that would take too long to check is refused once the budget is spent, not after it (card GV65)", async () => {
+    const { log } = await seeded();
+    const { root } = storeRoot();
+    const ext = createEngramExtension({
+      ...log,
+      policy,
+      actor: OMAR,
+      storeRoots: [root],
+      now: () => AT,
+    });
+    // Variables that name each other: 1,224 characters that took 74 seconds, here in pi's own process.
+    const names = ["b", "c", "d"].map((v) => `$${v}`.repeat(200));
+    const command = `a=${names[0]}; b=${names[1]}; c=${names[2]}; d=1; echo $a`;
+    const run = await session([ext], [call("b1", "bash", { command }), { text: "done" }], ["bash"]);
+    await run.session.prompt("go");
+    // Counted, not timed: the check stopped at the charge that would have passed the budget.
+    expect(lastSpent()).toBeGreaterThan(STEP_BUDGET);
+    const [result] = toolResults(run.sessionManager);
+    expect(result?.isError).toBe(true);
+    expect(textOf(result as { content: unknown })).toContain(BYPASS_UNREAD_ID);
+    expect(textOf(result as { content: unknown })).toContain("split it into shorter commands");
+    expect((await hostUserBash(run.session, command)).exitCode).toBe(126);
+    const blocked = allEvents(log.db).filter((e) => e.op === "bypass_blocked");
+    expect(blocked.map((e) => e.policy_id)).toEqual([BYPASS_UNREAD_ID, BYPASS_UNREAD_ID]);
   });
 
   test("pi's file tools and bash file access are blocked inside a store root", async () => {

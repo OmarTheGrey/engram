@@ -37,7 +37,14 @@
 // denied (R3-6). What a hook cannot do (ADR 0022): see a store reached
 // through a path or name a command computes at run time, or govern what
 // Claude Code already holds in its context.
-import { type Actor, type Bypass, ENGRAM_FILES, shellBypass, toolBypass } from "@engram/core";
+import {
+  type Actor,
+  type Bypass,
+  ENGRAM_FILES,
+  shellBypass,
+  toolBypass,
+  wholeCall,
+} from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 
 /** What the hook guards; relative tool paths resolve against the input's cwd, else `cwd`. */
@@ -117,8 +124,32 @@ export function isHookInput(value: unknown): value is PreToolUseInput {
   );
 }
 
+/**
+ * What a call does, as a refusal that could not read it through names it: the
+ * shell command, or the tool.
+ */
+const callOf = (input: PreToolUseInput): string =>
+  typeof input.tool_input?.command === "string" && input.tool_input.command !== ""
+    ? input.tool_input.command
+    : input.tool_name || "a tool call";
+
+/** Every check of a call under one budget (card GV65's review). */
+const whole = (
+  input: PreToolUseInput,
+  scope: HookScope,
+  checks: () => Bypass | undefined,
+): Bypass | undefined =>
+  wholeCall(
+    { command: callOf(input), store: ENGRAM_FILES },
+    { cwd: input.cwd ?? scope.cwd, roots: [...scope.roots, ...scope.protect] },
+    checks,
+  );
+
 /** The bypass a PreToolUse call would be, if any. Core decides; nothing here is policy. */
-export function hookBypass(input: PreToolUseInput, scope: HookScope): Bypass | undefined {
+export const hookBypass = (input: PreToolUseInput, scope: HookScope): Bypass | undefined =>
+  whole(input, scope, () => claudeCodeBypass(input, scope));
+
+function claudeCodeBypass(input: PreToolUseInput, scope: HookScope): Bypass | undefined {
   const tool = input.tool_name ?? "";
   if (tool.startsWith("mcp__engram__")) return undefined;
   const args = input.tool_input ?? {};
@@ -135,15 +166,18 @@ export function hookBypass(input: PreToolUseInput, scope: HookScope): Bypass | u
       ancestorsBelow: scope.below ?? [],
     },
   ];
+  const { command, ...others } = args;
+  const shell = SHELLS.has(lower) && typeof command === "string";
   for (const check of guarded) {
-    if (SHELLS.has(lower) && typeof args.command === "string") {
-      const found = shellBypass(args.command, {
+    if (shell) {
+      const found = shellBypass(command, {
         ...check,
         shell: lower === "powershell" ? "powershell" : "posix",
       });
       if (found !== undefined) return found;
     }
-    const found = toolBypass(TOOL_KIND[lower] ?? lower, args, check);
+    // The command is read above, as a shell reads it, and is no path of its own.
+    const found = toolBypass(TOOL_KIND[lower] ?? lower, shell ? others : args, check);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -168,15 +202,18 @@ export function isCodexHookInput(value: unknown): value is PreToolUseInput {
 export function patchPaths(patch: string): string[] {
   const out: string[] = [];
   // Codex trims a line before it reads a header (codex-rs/apply-patch/src/streaming_parser.rs).
-  for (const m of patch.matchAll(
-    /^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm,
-  ))
-    out.push(m[1] as string);
+  // The space at a line's end is cut from what is read, never looked for in it: a pattern that did
+  // tried every length of a long run of it (card GV65).
+  for (const m of patch.matchAll(/^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(.+)$/gm))
+    out.push((m[1] as string).trimEnd() || " ");
   return [...new Set(out)];
 }
 
 /** The bypass a Codex PreToolUse call would be, if any. Core decides; nothing here is policy. */
-export function codexHookBypass(input: PreToolUseInput, scope: HookScope): Bypass | undefined {
+export const codexHookBypass = (input: PreToolUseInput, scope: HookScope): Bypass | undefined =>
+  whole(input, scope, () => codexBypass(input, scope));
+
+function codexBypass(input: PreToolUseInput, scope: HookScope): Bypass | undefined {
   const tool = input.tool_name ?? "";
   if (tool.startsWith("mcp__engram__")) return undefined;
   const args = input.tool_input ?? {};
@@ -194,6 +231,8 @@ export function codexHookBypass(input: PreToolUseInput, scope: HookScope): Bypas
     },
   ];
   const command = typeof args.command === "string" ? args.command : undefined;
+  const { command: _read, ...others } = args;
+  const shell = SHELLS.has(lower) && command !== undefined;
   const patched = (text: string, check: (typeof guarded)[number]) => {
     for (const file_path of patchPaths(text)) {
       const found = toolBypass("apply_patch", { file_path }, check);
@@ -207,16 +246,16 @@ export function codexHookBypass(input: PreToolUseInput, scope: HookScope): Bypas
       if (found !== undefined) return found;
       continue;
     }
-    if (SHELLS.has(lower) && command !== undefined) {
-      for (const shell of scope.readings ?? codexReadings()) {
-        const found = shellBypass(command, { ...check, shell });
+    if (shell) {
+      for (const read of scope.readings ?? codexReadings()) {
+        const found = shellBypass(command, { ...check, shell: read });
         if (found !== undefined) return found;
       }
       // A patch applied through the shell (`apply_patch <<'EOF'`) names its files in the text.
       const found = patched(command, check);
       if (found !== undefined) return found;
     }
-    const found = toolBypass(TOOL_KIND[lower] ?? lower, args, check);
+    const found = toolBypass(TOOL_KIND[lower] ?? lower, shell ? others : args, check);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -262,6 +301,22 @@ export const isEngramToolCall = (value: unknown): boolean =>
   value.tool_name.startsWith("mcp__engram__") &&
   (value.hook_event_name === undefined || value.hook_event_name === "PreToolUse");
 
+/** What was blocked, as a deny says it when no event does. */
+const blockedWords = (found: Bypass): string =>
+  `engram: blocked ${found.store} (${found.route ?? "command"})${
+    found.route === "unread"
+      ? ", since the call is too long or too intricate to be checked in the time there is; split it into shorter commands, or write the file with your file tool"
+      : ""
+  }`;
+
+/** What a block that is not in the log says: what was blocked, and why there is no record. */
+export const unrecorded = (found: Bypass, why: string): string =>
+  `${blockedWords(found)}; the block could not be recorded: ${why}`;
+
+/** What a block says whose record was not seen made when the hook must answer. */
+export const recording = (found: Bypass, ms: number): string =>
+  `${blockedWords(found)}; its record was not made within ${ms / 1000} s and may not be in the log; engram doctor names the blocks that are not`;
+
 /** The decider both hooks share: core's checks, a block recorded through the client. */
 export async function harnessHook(
   harness: HookHarness,
@@ -272,7 +327,21 @@ export async function harnessHook(
   if (!isHarnessInput(harness, input))
     return hookDeny("engram: the hook input is not a PreToolUse object");
   const found = harnessBypass(harness, input, options);
-  if (found === undefined) return null;
+  return found === undefined ? null : recordBlock(found, options);
+}
+
+/** Records a block through the client; the deny either way, with the event's reason when there is one. */
+export async function recordBlock(
+  found: Bypass,
+  options: Pick<HookOptions, "client" | "actor"> & {
+    /** Told why, when no event was made. */
+    failed?: (why: string) => void;
+  },
+): Promise<HookDeny> {
+  const not = (why: string) => {
+    options.failed?.(why);
+    return hookDeny(unrecorded(found, why));
+  };
   const actor: Actor = { ...options.actor, source: "model" };
   try {
     const answer = await options.client.POST("/api/v1/bypass", {
@@ -280,14 +349,10 @@ export async function harnessHook(
       body: { actor, bypass: found },
     });
     const event = answer.data?.event;
-    return hookDeny(
-      event === undefined
-        ? `engram: blocked ${found.store} (${found.route ?? "command"}); the block could not be recorded (${answer.response.status})`
-        : `engram: ${event.reason} (${event.policy_id})`,
-    );
+    return event === undefined
+      ? not(String(answer.response.status))
+      : hookDeny(`engram: ${event.reason} (${event.policy_id})`);
   } catch (e) {
-    return hookDeny(
-      `engram: blocked ${found.store} (${found.route ?? "command"}); the block could not be recorded: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    return not(e instanceof Error ? e.message : String(e));
   }
 }

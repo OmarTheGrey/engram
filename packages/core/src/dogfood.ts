@@ -288,6 +288,7 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/bypass/foreign-result",
   "engram/bypass/store-command",
   "engram/bypass/store-path",
+  "engram/bypass/unread",
   // Card TW8: a confirmation of a guess refused (policy/confirm.ts).
   "engram/confirm/already",
   "engram/confirm/delegated",

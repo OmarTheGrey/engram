@@ -2905,7 +2905,7 @@ export const BypassRequest = z.strictObject({
   bypass: z.strictObject({
     command: z.string(),
     store: z.string(),
-    route: z.enum(["command", "path", "result"]).optional(),
+    route: z.enum(["command", "path", "result", "unread"]).optional(),
   }),
 });
 export const EventResponse = z.strictObject({ event: MemoryEvent });
