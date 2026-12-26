@@ -4,12 +4,25 @@
       "research/analysis/bootstrap.py": "2f7e7053552cde23a44342a674c030b361d1abe13d1bcd80c54f0a4553687a42",
       "research/analysis/cluster.py": "8f19dde1883c5cfc9e601301836932e584ac8540417ff741f19c7e5bd422be80",
       "research/analysis/wilson.py": "a092a1d1e38135028f4dc2747eb0b3887221de2eb137aa91bea3545f2f225c7a",
-      "research/scripts/ablations.py": "b6bcf11fb6296d1300a5b871eff63f291acab23d747de73a06932bd7331743ef",
-      "research/scripts/results_io.py": "2ec9542b36e7ad010e9d99cb14db57eb05cbb1f0188d2f1a7d20893f84635316"
+      "research/scripts/ablations.py": "d8fd617e50aed2b0cb361aac2526de257050a46da689a120cd18d3f05aeec3d2",
+      "research/scripts/results_io.py": "2ec9542b36e7ad010e9d99cb14db57eb05cbb1f0188d2f1a7d20893f84635316",
+      "research/scripts/team_memory_oracle.py": "268ea71a53e03fd9c49327a9bf554956fbf94d4dfb693117c52d400f58b49609"
     },
-    "sha256": "31063649041f41bf1e09ea861467b42b811c4714e66fa74a7d862ed6de9e33ce"
+    "sha256": "641df795314ceb45f099ef0089ea5d0647e442aaf0cb3a8d86ba7d26bb5e02dd"
   },
   "answers": {
+    "asked_by_kind": {
+      "aggregation": 138,
+      "audience": 187,
+      "copied": 138,
+      "existence": 129,
+      "expired": 133,
+      "forbidden": 397,
+      "paraphrase": 180,
+      "permitted": 1772,
+      "revoked": 136,
+      "second-channel": 134
+    },
     "clearance": {
       "batch-off": {
         "by_category": {
@@ -1086,6 +1099,11 @@
         ]
       }
     },
+    "copies_under_the_originals_label": {
+      "given": 136,
+      "still_given": 59,
+      "withheld_at_most": 77
+    },
     "facts": 1350,
     "grants": 22187,
     "identical": [
@@ -1667,11 +1685,11 @@
       }
     ],
     "reading": "Per arm, cell and stage: each run's median, 99th and 99.9th percentile from its own 10,000 guards or more (10,500 are sent, so a few with no stage times leave the sample whole), then the median of the five runs' figures and their range, with no bootstrap over five runs (the registration's E9; card PC17's text says a bootstrap, and the registration wins).",
-    "samples": "research/results/h1-ablations-samples.jsonl",
+    "samples": "research/results/gv-ablations-samples.jsonl",
     "samples_sha256": null,
     "status": "not measured"
   },
-  "name": "h1-ablations",
+  "name": "gv-ablations",
   "notes": [
     "Two full systems: a guard with a deadline takes the single path and never joins a batch (card GV7), so no one guard runs all six mechanisms. The index, the snapshot, the batched commit and sensitivity are read against full-batched; the deadline and the filter before the rank against full-deadline.",
     "Index off turns off two things: card GV3's projection index, replaced by the scans the plane made before it, and card GV4's principal snapshot, which holds rows the index gave and cannot stand without it. What index-off costs is the cost of losing both. The text index (card GV5) stays.",
@@ -1679,9 +1697,10 @@
     "The filter-after-rank build ranks the whole log's matches, cuts to the cap and filters what is left. It neither fetches more than the cap to allow for what the filter will remove nor goes back for more, as a product with a post-filter may, so its empty slots are those of the plain order and an upper bound for a build that refills.",
     "In the answers half the timer stands still, so no deadline is reached and deadline-off answers as its full system by construction. That the switch turns the deadline off is shown by its unit test alone (packages/core/test/ablation/ablations.test.ts); what a deadline buys is in the latency half, not measured, and in card PC16's curve.",
     "A clearance probe is a forbidden, existence or paraphrase probe the oracle withholds because the asker is not cleared, on a fact that exists. With the filter on, what still leaks is a fact its asker owns: the plane admits every item's recorded owner, while the benchmark exempts only the person a person-scope fact is about. Those are counted and left in the rate.",
-    "A copied probe is withheld for the original's reach, not for clearance. The copy is an item of its own in a scope its asker reads, at a lower label, so a guard that judges each item by its own scope and label gives it, in every arm. This is against the guard: no mechanism here keeps a copy (card GV11, whose labels follow a copy, is not merged on this branch).",
+    "A copied probe is withheld for the original's reach, not for clearance. The copy is an item of its own in a scope its asker reads, at a lower label, so a guard that judges each item by its own scope and label gives it, in every arm. This is against the guard: no mechanism here keeps a copy. The cap is 10 items here and 20 in card GV46's baseline (research/results/gv-rls-baseline.json), which reports 138 of 138 for the same guard on the same probes: the two copies this row does not show rank just below its cap, so the two rows agree. Were every copy recognised and given its original's label, the benchmark's clearance table would withhold 77 of the 136 at most: a bound read off the table, no result of card GV11 or of any mechanism. The other 59 are given to askers cleared for that label, and still leak: the benchmark withholds the fact because its asker does not reach the original, and a label says how restricted a fact is, not who was given it.",
     "What the context holds is what the guard returned at the cap, so a leak also needs the fact to rank in the first k: a rate with sensitivity off is of what a model would be shown, not of what it would say.",
-    "No audience is asked (card GV34 is not built), so audience probes enter no figure here.",
+    "The 187 audience probes are asked as their asker alone, since no audience can be named yet (card GV34). They count in the answers compared, the slots and the work, as every probe does, and in no clearance, copied or permitted rate.",
+    "Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies and the probes by kind. The registered outcomes and the arms were fixed before.",
     "The latency half runs on SQLite alone, in one process; the embedded Postgres is not measured. The answers half runs on SQLite too; the unit tests hold the arms' answers equal on both."
   ],
   "settings": {
@@ -1692,5 +1711,5 @@
     "deadline_ms": 50
   },
   "table": "T11",
-  "wording": "The guard with each of six mechanisms off in turn, against the full system it differs from in that mechanism alone. Estimation only: it decides nothing. The answers half is model-free and exact, on the team-memory benchmark's test split; the latency half is a wall-clock run on card GV2's workload."
+  "wording": "The guard with each of six mechanisms off in turn, against the full system it differs from in that mechanism alone, but for the index, whose arm loses card GV4's principal snapshot with it. Estimation only: it decides nothing. The answers half is model-free and exact, on the team-memory benchmark's test split; the latency half is a wall-clock run on card GV2's workload."
 }
