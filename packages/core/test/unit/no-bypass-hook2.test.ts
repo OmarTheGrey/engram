@@ -43,8 +43,12 @@ const verdict = (command: string, shell: Shell, roots: readonly string[] = [], c
   checks(roots, cwd)
     .map((check) => shellBypass(command, { ...check, shell }))
     .find((b) => b !== undefined);
+/** Refused for a path it reaches. */
 const denied = (command: string, shell: Shell = "posix", cwd = project) =>
   verdict(command, shell, [], cwd)?.route === "path";
+/** Refused unread, for what checking it would take (card GV65 gave this its own name). */
+const unread = (command: string, shell: Shell = "posix", cwd = project) =>
+  verdict(command, shell, [], cwd)?.route === "unread";
 const allowed = (command: string, shell: Shell = "posix", cwd = project) =>
   verdict(command, shell, [], cwd) === undefined;
 
@@ -566,7 +570,7 @@ describe("the fix pass (review of card HOOK2)", () => {
 
   it("HOOK2-8: a command past the size bound naming a protected path's anchor is refused unread", () => {
     const filler = "x".repeat(LARGE_COMMAND);
-    expect(denied(`echo ${filler} .engram-keys`)).toBe(true);
+    expect(unread(`echo ${filler} .engram-keys`)).toBe(true);
     expect(allowed(`echo ${filler} notes`)).toBe(true);
   });
 
@@ -607,7 +611,7 @@ describe("the fix pass (review of card HOOK2)", () => {
   it.each(CRAFTED)("HOOK2-8, N5: the work budget refuses %s within two seconds", (_, command) => {
     for (const shell of ["posix", "powershell"] as const) {
       const start = performance.now();
-      expect(denied(command, shell), shell).toBe(true);
+      expect(unread(command, shell), shell).toBe(true);
       expect(performance.now() - start, shell).toBeLessThan(2_000);
     }
   });
@@ -622,7 +626,7 @@ describe("the fix pass (review of card HOOK2)", () => {
     // machine; the bound leaves room for a loaded machine and stays under a hook's 60 s.
     expect(performance.now() - start).toBeLessThan(30_000);
     // Past the budget, the same shape is refused at once.
-    expect(denied(`${k}; cat ${Array.from({ length: 4_000 }, (_, i) => `w${i}`).join(" ")}`)).toBe(
+    expect(unread(`${k}; cat ${Array.from({ length: 4_000 }, (_, i) => `w${i}`).join(" ")}`)).toBe(
       true,
     );
   }, 60_000);

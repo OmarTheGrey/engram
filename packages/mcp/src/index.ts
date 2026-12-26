@@ -47,6 +47,9 @@ export {
   isHookInput,
   type PreToolUseInput,
   patchPaths,
+  recordBlock,
+  recording,
+  unrecorded,
 } from "./hook.ts";
 export { INSTRUCTIONS_BUDGET, instructionsFor } from "./instructions.ts";
 export type { McpPrompt, McpResource, McpResourceTemplate, Registry } from "./resources.ts";

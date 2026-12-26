@@ -22,9 +22,14 @@ export const BYPASS_ID = "engram/bypass/store-command";
 export const BYPASS_PATH_ID = "engram/bypass/store-path";
 /** The rule id of a memory result withheld because the extension did not produce it (decision D11). */
 export const BYPASS_RESULT_ID = "engram/bypass/foreign-result";
+/** The rule id of a shell command refused because checking it would take too long (card GV65). */
+export const BYPASS_UNREAD_ID = "engram/bypass/unread";
 
 /** How long the attempt kept in a reason may be, marker included. */
 export const MAX_ATTEMPT_LENGTH = 160;
+/** How much of an attempt is read for that line, and how much of the line is searched for secrets. */
+const MAX_ATTEMPT_READ = 262_144;
+const MAX_ATTEMPT_SEARCHED = 16_384;
 
 /** What replaces a secret the table matches. */
 export const REDACTED_SECRET = "<redacted>";
@@ -79,17 +84,29 @@ export function isSecretName(name: string): boolean {
 
 /** What a bypass event's reason keeps of an attempt: one line, secrets removed, cut to MAX_ATTEMPT_LENGTH. */
 export function bypassAttempt(command: string): string {
-  const kept = redactSecrets(command.replace(/\s*[\r\n]+\s*/g, " ").trim());
+  // Bounded before it is searched (card GV65): the hook records a block before it answers, and
+  // what is kept is a line. A run of space is read once, where a pattern that looked for a line's
+  // end in it tried every place the run could be split.
+  const line = command
+    .slice(0, MAX_ATTEMPT_READ)
+    .replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? " " : space))
+    .trim();
+  const kept = redactSecrets(line.slice(0, MAX_ATTEMPT_SEARCHED));
   return kept.length <= MAX_ATTEMPT_LENGTH ? kept : `${kept.slice(0, MAX_ATTEMPT_LENGTH - 3)}...`;
 }
 
 const BypassShape = z.object({
   command: z.string().min(1),
   store: z.string().min(1),
-  route: z.enum(["command", "path", "result"]).optional(),
+  route: z.enum(["command", "path", "result", "unread"]).optional(),
 });
 
-const RULE = { command: BYPASS_ID, path: BYPASS_PATH_ID, result: BYPASS_RESULT_ID } as const;
+const RULE = {
+  command: BYPASS_ID,
+  path: BYPASS_PATH_ID,
+  result: BYPASS_RESULT_ID,
+  unread: BYPASS_UNREAD_ID,
+} as const;
 
 /**
  * The name the hooks and the pi extension give Engram's own guarded files
@@ -112,6 +129,8 @@ function why(bypass: Bypass): string {
       return bypass.store === ENGRAM_FILES
         ? `${ENGRAM_FILES_CLAUSE}; use the Engram memory tools`
         : `the path is inside the root of store ${bypass.store}; use the Engram memory tools`;
+    case "unread":
+      return "the call is too long or too intricate to be checked against the memory stores in the time there is, so it was refused unread; split it into shorter commands, or write the file with your file tool";
     case "result":
       return "a memory tool result the Engram extension did not produce was withheld from the model";
   }

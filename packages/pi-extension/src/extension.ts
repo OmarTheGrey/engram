@@ -111,6 +111,7 @@ import {
   twinUnansweredAsks,
   type Workload,
   type WorkloadStep,
+  wholeCall,
 } from "@engram/core";
 import { cutShortText, twinAnswerPrompt } from "@engram/tag";
 import { systemClock, uuidv7 } from "./ids.ts";
@@ -523,23 +524,30 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       },
     ];
 
-    /** A bypass event when `command` names a store or reaches a guarded path, else undefined. */
-    const shellBypass = async (command: string, cwd: string, shell?: "powershell") => {
+    /** The bypass `command` would be when it names a store or reaches a guarded path, else undefined. */
+    const shellFound = (command: string, cwd: string, shell?: "powershell") => {
       for (const check of checks(cwd)) {
         // pi's powershell tool reads `\` as a path separator on every platform.
         const found = coreShellBypass(command, { ...check, ...(shell ? { shell } : {}) });
-        if (found !== undefined) return bypass(found);
+        if (found !== undefined) return found;
       }
       return undefined;
     };
 
-    /** A bypass event when the tool call names a guarded path, else undefined. */
-    const pathBypass = async (toolName: string, input: Record<string, unknown>, cwd: string) => {
+    /** The same when the tool call names a guarded path. */
+    const pathFound = (toolName: string, input: Record<string, unknown>, cwd: string) => {
       for (const check of checks(cwd)) {
         const found = toolBypass(toolName, input, check);
-        if (found !== undefined) return bypass(found);
+        if (found !== undefined) return found;
       }
       return undefined;
+    };
+
+    /** A bypass event when `found` finds one: every check of a call under one budget (card GV65). */
+    const blockedBy = async (command: string, cwd: string, found: () => Bypass | undefined) => {
+      const about = { cwd, roots: [...storeRoots, ...protect] };
+      const hit = wholeCall({ command, store: ENGRAM_FILES }, about, found);
+      return hit === undefined ? undefined : bypass(hit);
     };
 
     /**
@@ -829,20 +837,23 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         return { block: true, reason };
       }
       if (own) return undefined;
-      let blocked: MemoryEvent | undefined;
-      if (SHELL_TOOLS.has(event.toolName)) {
-        blocked = await shellBypass(
-          String(input.command ?? ""),
-          ctx.cwd,
-          event.toolName === "powershell" ? "powershell" : undefined,
-        );
-      }
-      blocked ??= await pathBypass(event.toolName, input, ctx.cwd);
+      const shell = SHELL_TOOLS.has(event.toolName);
+      const command = String(input.command ?? "");
+      const blocked = await blockedBy(shell && command ? command : event.toolName, ctx.cwd, () => {
+        if (!shell) return pathFound(event.toolName, input, ctx.cwd);
+        const flavor = event.toolName === "powershell" ? "powershell" : undefined;
+        // The command is read as a shell reads it, and is no path of its own.
+        const { command: _read, ...others } = input;
+        return shellFound(command, ctx.cwd, flavor) ?? pathFound(event.toolName, others, ctx.cwd);
+      });
       return blocked ? { block: true, reason: refusal(blocked) } : undefined;
     });
 
     pi.on("user_bash", async (event) => {
-      const blocked = await shellBypass(event.command, event.cwd);
+      const { command, cwd } = event;
+      const blocked = await blockedBy(command || "a shell command", cwd, () =>
+        shellFound(command, cwd),
+      );
       if (blocked === undefined) return undefined;
       const output = `${refusal(blocked)}\n`;
       return { result: { output, exitCode: 126, cancelled: false, truncated: false } };

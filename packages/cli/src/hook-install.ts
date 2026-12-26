@@ -37,6 +37,7 @@ import { dirname, join, resolve } from "node:path";
 import type { HookHarness } from "@engram/mcp";
 import { parse } from "./commands.ts";
 import { codexHome, HARNESSES, userSettingsPath } from "./harness-settings.ts";
+import { isOwnHandler } from "./hook-guard.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { UsageError } from "./setup.ts";
@@ -64,6 +65,8 @@ export function installTarget(
     : join(where.project, ".claude", "settings.json");
 }
 
+export { isOwnHandler };
+
 /** One hook handler of a settings file, as far as the installer reads it. */
 type Handler = Record<string, unknown>;
 type Group = { matcher?: unknown; hooks?: unknown } & Record<string, unknown>;
@@ -74,23 +77,6 @@ export const hookEntry = (
   launch: Launch,
   argv: readonly string[],
 ): Handler => (harness === "codex" ? codexHookCommand(launch, argv) : hookCommand(launch, argv));
-
-/**
- * Whether a handler is one an installer of this harness wrote, by its
- * command strings: `engram` or a main.ts, then the words `hook <harness>`.
- */
-export function isOwnHandler(harness: HookHarness, handler: unknown): boolean {
-  if (handler === null || typeof handler !== "object") return false;
-  const h = handler as Handler;
-  const words = [h.command, h.commandWindows, ...(Array.isArray(h.args) ? h.args : [])].filter(
-    (w): w is string => typeof w === "string",
-  );
-  const text = words.join(" ");
-  const named = new RegExp(`(?:^|[\\s"'/\\\\])hook["']?\\s+["']?${harness}(?:$|["'\\s])`);
-  return (
-    /(?:^|[\s"'/\\])(?:engram(?:\.exe|\.cmd)?|main\.ts)["']?(?:\s|$)/.test(text) && named.test(text)
-  );
-}
 
 export interface Merge {
   /** The settings as they will be written. */

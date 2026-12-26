@@ -244,6 +244,7 @@ export {
   BYPASS_ID,
   BYPASS_PATH_ID,
   BYPASS_RESULT_ID,
+  BYPASS_UNREAD_ID,
   bypassAttempt,
   ENGRAM_FILES,
   ENGRAM_FILES_CLAUSE,
@@ -596,9 +597,11 @@ export interface Bypass {
   /**
    * `command` (default): a store's CLI in a shell command. `path`: a file tool
    * on a path inside a store's root. `result`: a memory tool result the
-   * Engram extension did not produce, withheld from the model.
+   * Engram extension did not produce, withheld from the model. `unread`: a
+   * shell command that would take too long to check, refused without being
+   * read to its end (card GV65).
    */
-  route?: "command" | "path" | "result";
+  route?: "command" | "path" | "result" | "unread";
 }
 
 /** The id of the `read` event a ReadResult carries; explain looks the read up by it. */

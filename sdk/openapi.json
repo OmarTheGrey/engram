@@ -27843,7 +27843,8 @@
                           "enum": [
                             "command",
                             "path",
-                            "result"
+                            "result",
+                            "unread"
                           ]
                         }
                       },
@@ -29366,7 +29367,8 @@
                 "enum": [
                   "command",
                   "path",
-                  "result"
+                  "result",
+                  "unread"
                 ]
               }
             },

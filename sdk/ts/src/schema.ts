@@ -5268,7 +5268,7 @@ export interface components {
                     command: string;
                     store: string;
                     /** @enum {string} */
-                    route?: "command" | "path" | "result";
+                    route?: "command" | "path" | "result" | "unread";
                 };
             })[];
             retrieval?: {
@@ -5595,7 +5595,7 @@ export interface components {
                 command: string;
                 store: string;
                 /** @enum {string} */
-                route?: "command" | "path" | "result";
+                route?: "command" | "path" | "result" | "unread";
             };
         };
         EventResponse: {
