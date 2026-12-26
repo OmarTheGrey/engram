@@ -1297,7 +1297,9 @@ export function wholeReach(items: readonly MemoryItem[]): Reach {
  * clearance (card GV10) its statements hold only what the reader is cleared
  * for. `left`, a guard's time left (card GV7's review), bounds the wait for
  * the log's lock when the looks before it fall back to reading under it; its
- * running out throws DbLockWaitError.
+ * running out throws DbLockWaitError. `audience` says that the guard names one
+ * (card GV34), which card GV3's oracle reads must be told before they are read
+ * and the indexed reach is told at `now`.
  */
 export function reachOf(
   db: Db,
@@ -1305,6 +1307,7 @@ export function reachOf(
   actor: Actor,
   clear?: ClearSql,
   left?: () => number,
+  audience = false,
 ): Reach {
   const o = projectionOverride(db)?.reach;
   if (o === undefined) return new IndexedReach(db, policy, actor, undefined, clear, left);
@@ -1317,7 +1320,9 @@ export function reachOf(
   // item above clearance is not in it by any of its four reads.
   const reach = o(db, policy, actor);
   // Nor do they of an audience (card GV34), judged item by item over them.
+  // With neither, the oracle's reach is its own, whole (card GV53).
   const kept = clearKept(clear);
+  if (kept === undefined && !audience) return reach;
   const above = new Set(
     kept === undefined ? [] : reach.items.filter((i) => kept(actor, i)).map((i) => i.id),
   );

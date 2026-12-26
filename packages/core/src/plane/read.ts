@@ -762,9 +762,9 @@ export async function prepareRead(
     resolved = byIds
       ? undefined
       : snapshots
-        ? resolvePrincipal(db, policy, actor, clear, left)
+        ? resolvePrincipal(db, policy, actor, clear, left, audience !== undefined)
         : {
-            reach: reachOf(db, policy, actor, clear, left),
+            reach: reachOf(db, policy, actor, clear, left, audience !== undefined),
             scopes: readableScopes(policy, actor),
           };
   } catch (e) {

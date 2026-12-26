@@ -22,6 +22,7 @@ import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
 import { clearanceOf, clearedForAudience, lowestClearance } from "../../../src/policy/clearance.ts";
 import type { MemoryItem, Policy, SensitivityLevel } from "../../../src/schema.ts";
+import { UNINDEXED, useProjectionReads } from "../../helpers/projection.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
 const omar: Actor = {
@@ -273,6 +274,21 @@ describe("the audience narrows a guard to what every recipient may read (card GV
       candidates: [id(2), id(4), id(1)],
     });
     expect(ids(over)).toEqual([id(4), id(1)]);
+  });
+
+  // Card GV53's early return and this card together: the oracle's own reach is
+  // given as it is only when there is neither clearance nor an audience.
+  test("over card GV3's oracle reads the audience still narrows, with no clearance in the policy", async () => {
+    const env = await planted(seedItems());
+    useProjectionReads(env.db, { reach: UNINDEXED.reach });
+    const alone = await env.plane.guard(omar, { question: "release freeze", at: AT });
+    expect(ids(alone).sort()).toEqual([id(1), id(2), id(3), id(4), id(5)]);
+    const heard = await env.plane.guard(omar, {
+      question: "release freeze",
+      at: AT,
+      audience: [sara],
+    });
+    expect(ids(heard).sort()).toEqual([id(1), id(4)]);
   });
 
   test("guards batched together (card GV6) are each held to their own audience", async () => {
