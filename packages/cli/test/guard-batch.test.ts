@@ -329,10 +329,12 @@ describe("engram_doctor over a running engram serve (review of card GV53)", () =
     expect(full.check?.detail).toContain("survives an application crash and a power loss");
   }, 120_000);
 
-  it("states an in-memory log as memory, never as full", async () => {
+  it("warns of an in-memory log, stated as memory, never as full", async () => {
     const memory = await doctorOver(["--db", ":memory:"]);
     expect(memory.stated).toBe("memory");
+    expect(memory.check?.status).toBe("warn");
     expect(memory.check?.detail).toContain("nothing survives the process");
+    expect(memory.warned).toBeGreaterThanOrEqual(1);
   }, 120_000);
 
   const pg = postgresTarget();

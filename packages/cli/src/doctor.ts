@@ -179,7 +179,7 @@ export function checkDigestKey(target: DbTarget): CheckResult {
  * A reported durability mode's status and what a commit under it survives:
  * the one wording of doctor's check and of engram_doctor's over a server
  * (card GV53). Normal is a warning, never a failure: a surface or the
- * database asked for it.
+ * database asked for it. So is an in-memory log, which survives less.
  */
 export function durabilityWords(mode: DurabilityReported): {
   status: "ok" | "warn";
@@ -198,7 +198,7 @@ export function durabilityWords(mode: DurabilityReported): {
           "a committed decision survives an application crash, not a power loss or an operating system crash (on Postgres, nor the server's crash): the last commits can be lost",
       };
     case "memory":
-      return { status: "ok", survives: "nothing survives the process" };
+      return { status: "warn", survives: "nothing survives the process" };
     case "other":
       return {
         status: "warn",

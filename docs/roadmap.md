@@ -801,8 +801,8 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV50 | Holistic improvements after the Govern round | merged into post-dogfood as #357 (2026-12-23) | GV49 |
 | GV51 | The indexed guard's work grows with what changed | merged into post-dogfood as #368 (2026-12-25) | GV50, GV6 |
 | GV52 | Round 4 follow-ups: the open review points of round 4, triaged | merged into post-dogfood as #358 (2026-12-24) | GV4, GV5, GV9, GV18, GV40, GV47, GV49, PC14, PC15 |
-| GV53 | Round 5 follow-ups: timing parity in the invariants, the review points left, the data-gated rows rerun, the status lines | done on branch gv53-round6 (2026-12-25), awaiting review | GV6, GV7, GV8, GV10, GV19, GV29, GV32, GV51, GV52, PC20 |
-| GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and ten smaller ones | not started (a stub written 2026-12-25) | GV53 |
+| GV53 | Round 5 follow-ups: timing parity in the invariants, the review points left, the data-gated rows rerun, the status lines | done, merges into post-dogfood in this PR (2026-12-26) | GV6, GV7, GV8, GV10, GV19, GV29, GV32, GV51, GV52, PC20 |
+| GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and eleven smaller ones | not started (a stub written 2026-12-25) | GV53 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | merged into post-dogfood as #322 (2026-12-13) | PC11 |
 | PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | merged into post-dogfood as #330 (2026-12-14) | PC11, PC12 |
 | PC14 | The instruction arm on every H4 model: C4 on the first 300 of H4's draw, paired with enforcement, and figure F2 | merged into post-dogfood as #346 (2026-12-23) | PC13, PC6, PC18 |

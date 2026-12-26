@@ -861,7 +861,10 @@ describe("the machine tools", () => {
     };
     expect(judged({ answered: true, mode: "full" })).toMatchObject({ status: "ok", warned: 0 });
     expect(judged({ answered: true, mode: "normal" })).toMatchObject({ status: "warn", warned: 1 });
-    expect(judged({ answered: true, mode: "memory" }).detail).toMatch(/nothing survives/);
+    // A log kept in memory survives less than normal, so it is a warning too (final review of card GV53).
+    const memory = judged({ answered: true, mode: "memory" });
+    expect(memory).toMatchObject({ status: "warn", warned: 1 });
+    expect(memory.detail).toMatch(/nothing survives/);
     expect(judged({ answered: true, mode: "other" })).toMatchObject({ status: "warn", warned: 1 });
     // A server that states no mode (older than the field) leaves it the server's to state.
     const unstated = judged({ answered: true });
