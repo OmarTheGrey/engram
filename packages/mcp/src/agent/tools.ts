@@ -547,10 +547,14 @@ function matchedOf(
  * Card GV34: the line a guard's answer adds when it named an audience
  * (distinct ids other than the actor's own): that the items are only what
  * the actor and every one of them may read, so the model shares nothing
- * beyond them. Null with no audience, so the answer is as before.
+ * beyond them. A list that names no one says it protected no one: an agent
+ * whose list came out empty would otherwise take the answer for a guarded
+ * one. Null with no audience, or the actor alone, so the answer is as before.
  */
 function heardWords(audience: readonly string[] | undefined, self: string): string | null {
   const others = new Set((audience ?? []).filter((id) => id !== self)).size;
+  if (audience?.length === 0)
+    return "audience: the list was empty, so this was answered for you alone and no one else was considered; to answer anyone else, ask again naming them";
   if (others === 0) return null;
   return `audience: answered for you and ${others === 1 ? "1 other person" : `${others} other people`} who will see or hear it: only what every one of you may read, at the lowest clearance among you; answer them from these items alone`;
 }

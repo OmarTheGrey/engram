@@ -61,6 +61,10 @@ describe("memory_guard with an audience (card GV34)", () => {
     const self = await call("memory_guard", { question: "the", audience: [DANA_X.id] });
     expect(ids(self.structured)).toEqual(ids(alone.structured));
     expect(self.text).not.toContain("audience:");
+    // An empty list is the guard without one, and says that no one was considered.
+    const none = await call("memory_guard", { question: "the", audience: [] });
+    expect(ids(none.structured)).toEqual(ids(alone.structured));
+    expect(none.text).toContain("audience: the list was empty");
   });
 
   it("refuses an id the server holds no credential for, alike whichever, and decides nothing", async () => {
