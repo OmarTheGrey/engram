@@ -282,11 +282,22 @@ export const SNAPSHOT_MAX_CHARS = 2 ** 27;
 
 /**
  * The length of the payload's JSON, summed a row at a time so no string of
- * the whole is built (each row's own JSON, its separators and the frame):
- * at most a few characters over JSON.stringify(payload).length.
+ * the whole is built: the frame (the payload with its five row tables empty,
+ * so its head, epoch and ids counted as they are) and each row's own JSON
+ * with one separator. Never under JSON.stringify(payload).length, and at
+ * most five over it (one separator per table a row too many). Card GV19's
+ * final review found the earlier fixed frame of 256 an underestimate (3041
+ * against 3062); card GV53 counts the frame instead.
  */
 export function snapshotChars(payload: ProjectionSnapshot): number {
-  let n = 256;
+  let n = JSON.stringify({
+    ...payload,
+    items: [],
+    grants: [],
+    counts: [],
+    reads: [],
+    text: [],
+  }).length;
   const rows = [payload.items, payload.grants, payload.counts, payload.reads, payload.text];
   for (const table of rows) for (const r of table) n += JSON.stringify(r).length + 1;
   return n;

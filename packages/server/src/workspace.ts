@@ -42,6 +42,7 @@ import {
   type DigestKeyring,
   type Durability,
   type DurabilityReport,
+  type DurabilityReported,
   digestKeyReport,
   durabilityReport,
   holdsWrappedKeys,
@@ -783,6 +784,16 @@ export interface Workspace {
   adoption?: BackgroundAdoption;
   /** How the served answers are shaped (card GV31); absent, every route answers as its table says. */
   responses?: ResponseOptions;
+  /**
+   * The durability mode the log's connection commits under (card GV6; stated
+   * on GET /viewer since card GV53), read back from it when the opener
+   * opened the log (durabilityReport), never taken from the flag: with no
+   * flag a Postgres database set to synchronous_commit off is normal, and an
+   * in-memory log is memory. Absent until the log is open, and for a
+   * workspace over deps a caller opened (`workspaceOf`), whose mode is its
+   * caller's.
+   */
+  durability?: DurabilityReported | undefined;
 }
 
 /**
@@ -1176,6 +1187,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let provider: KeyProvider | undefined =
     shred && keyPath !== undefined ? loadOperatorKey(keyPath, place) : undefined;
   let log: Log | undefined;
+  // Card GV53: the mode the log's connection reports, read once when it opens.
+  let durability: DurabilityReported | undefined;
   // Card GV1: the store's background adoption, built below once the plane is.
   let adoption: BackgroundAdoption | undefined;
   // Every user of the workspace gets the one attesting handle (attest.ts,
@@ -1185,6 +1198,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       const raw = openLog(target, mustExist, options.durability);
       const db = attestingDb(raw.db);
       try {
+        durability = durabilityReport(raw.db).mode;
         // The handle the plane uses keeps the chain (E1.6-1).
         keepLogChain(db);
         // A log holding a wrapped key needs the operator key to open it (OKP),
@@ -1286,6 +1300,10 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     viewer: options.viewer ?? null,
     ...(adoption === undefined ? {} : { adoption }),
     ...(options.responses === undefined ? {} : { responses: options.responses }),
+    // Card GV53: the mode the log's connection commits under, which GET /viewer states.
+    get durability() {
+      return durability;
+    },
     // Card TW21: the source cache sits in the log's .engram folder (or the
     // home's), so the offboarding that erases the log's person erases it too.
     ingestRoot: ingestRoot(

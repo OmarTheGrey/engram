@@ -21,9 +21,11 @@ import { appendEvent, openProjection, rebuild } from "../../../src/events.ts";
 import { chainVersion, keepChain } from "../../../src/log/chain.ts";
 import { rollupReads } from "../../../src/log/rollup.ts";
 import {
+  captureProjection,
   decodeSnapshot,
   restoreProjection,
   SNAPSHOTS_KEPT,
+  snapshotChars,
   snapshotRows,
 } from "../../../src/log/snapshot.ts";
 import { verifyChain } from "../../../src/log/verify.ts";
@@ -234,6 +236,23 @@ forEachBackend((backend) => {
       expect(r.snapshot_skipped).toMatch(/characters of JSON, above the 64 a snapshot holds/);
       expect(snapshotRows(db)).toEqual([]);
       expect(rebuild(db).from).toBe("events");
+      db.close();
+    });
+
+    test("the size counted is never under the JSON's length, and at most five over it (card GV53)", async () => {
+      // Card GV19's final review: a fixed frame of 256 undercounted a payload
+      // whose head and ids are longer (3041 against 3062).
+      const db = backend.open();
+      const s = system(db);
+      const empty = captureProjection(db);
+      await s.plane.write(DANA, dana(80, { scope: "role:lead" }), AT);
+      await s.plane.write(DANA, dana(81, { scope: "role:lead" }), AT);
+      await s.plane.read(DANA, { at: AT });
+      for (const payload of [empty, captureProjection(db)]) {
+        const exact = JSON.stringify(payload).length;
+        expect(snapshotChars(payload)).toBeGreaterThanOrEqual(exact);
+        expect(snapshotChars(payload)).toBeLessThanOrEqual(exact + 5);
+      }
       db.close();
     });
 

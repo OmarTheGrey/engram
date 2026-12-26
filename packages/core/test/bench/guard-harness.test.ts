@@ -9,7 +9,6 @@
 // research/scripts/perf_budget.py reads. Timings are never asserted beyond
 // bounds a stall makes certain; shapes, counts and decisions are.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -54,6 +53,7 @@ import {
   topicWord,
 } from "../../bench/workload.ts";
 import { postgresUrl } from "../db/backends.ts";
+import { quickGuardConfig } from "./quick-config.ts";
 
 const REPO = join(import.meta.dirname, "../../../..");
 const CONFIG = join(REPO, "research/configs/perf-budget.json");
@@ -675,26 +675,7 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
 describe("the harness, run tiny", () => {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv2-test-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
-  // The committed config, with a workload whose quiet check is quick: the
-  // machine running the tests is not quiet, and these runs say so.
-  const config = JSON.parse(readFileSync(CONFIG, "utf8"));
-  // Sweep cells of one 1-second run, so a test's sweep step is short; the
-  // workload file states the same sample sizes as the protocol.
-  const smallSweep = { runs: 1, seconds: 1, min_guards_per_run: 20, min_samples: 20, min_runs: 1 };
-  const quickWorkload = {
-    ...workload,
-    quiet: { ...workload.quiet, sample_seconds: 0.5, wait_seconds: 0, calibration_seconds: 2 },
-    verdict: { ...workload.verdict, sweep: smallSweep },
-  };
-  const workloadPath = join(dir, "guard-workload.json");
-  writeFileSync(workloadPath, JSON.stringify(quickWorkload), "utf8");
-  config.guard.protocol.sweep = smallSweep;
-  config.guard.workload = {
-    path: workloadPath,
-    sha256: createHash("sha256").update(readFileSync(workloadPath)).digest("hex"),
-  };
-  const quick = join(dir, "perf-budget.json");
-  writeFileSync(quick, JSON.stringify(config), "utf8");
+  const { quick, quickWorkload } = quickGuardConfig(dir, workload);
 
   async function records(backend: "sqlite" | "postgres", overrides: object = {}, path = quick) {
     const out: GuardRecord[] = [];

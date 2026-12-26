@@ -1426,7 +1426,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       guard: Type.Optional(
         Type.Boolean({
           description:
-            "Explain the guard's answer to the same query instead: its whole-word match on a text index, the fetch's cut (fetch-cut) and the cap's (cap-cut).",
+            "Explain the guard's answer to the same query instead: its whole-word match on a text index, the fetch's cut (fetch-cut), the cap's (cap-cut) and the read limit's (rank-cut).",
         }),
       ),
       k: Type.Optional(

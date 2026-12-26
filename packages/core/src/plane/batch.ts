@@ -109,7 +109,12 @@ export function checkBatch(batch: unknown): Required<CommitBatch> {
   };
 }
 
-/** What one plane's batches did since it was built (tests and engram doctor; never served per actor). */
+/**
+ * What one plane's batches did since it was built: read in process only
+ * (batchStats), by tests today. No surface serves it; card GV54 states it on
+ * one, with card GV31's disclosure class, since the counts are other actors'
+ * acts and the record error's message may quote one.
+ */
 export interface BatchStats {
   /** Batches run. */
   batches: number;
@@ -121,6 +126,15 @@ export interface BatchStats {
   redecided: number;
   /** Guards answered with an error: nothing released, nothing queued. */
   failed: number;
+  /**
+   * Batches decided again because a guard's record threw inside the batch's
+   * commit (card GV6's review, closed by card GV53): counted even when the
+   * single path then records that guard, so a failure only the batch meets
+   * is not lost.
+   */
+  recordFailures: number;
+  /** The last such record error's message, kept as RecordFailed's cause; absent before the first. */
+  lastRecordFailure?: string;
   /** The most guards one batch held. */
   largest: number;
 }
@@ -152,6 +166,7 @@ class Collector {
     committed: 0,
     redecided: 0,
     failed: 0,
+    recordFailures: 0,
     largest: 0,
   };
 
@@ -228,10 +243,13 @@ function timeAt(head: string | undefined, requested: string): string {
   return head !== undefined && compareTimestamps(head, requested) > 0 ? head : requested;
 }
 
-/** A guard's record threw inside the batch's transaction: rolled back, the batch decided again. */
+/**
+ * A guard's record threw inside the batch's transaction: rolled back, the
+ * batch decided again. The record's own error is its cause (card GV53).
+ */
 class RecordFailed extends Error {
-  constructor() {
-    super("a guard's record failed in the batch's commit");
+  constructor(cause: unknown) {
+    super("a guard's record failed in the batch's commit", { cause });
   }
 }
 async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): Promise<void> {
@@ -303,8 +321,8 @@ async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): 
         return order.map(({ m, d }) => {
           try {
             return { m, r: m.scope.runInAsyncScope(() => d.record()) };
-          } catch {
-            throw new RecordFailed();
+          } catch (e) {
+            throw new RecordFailed(e);
           }
         });
       });
@@ -319,6 +337,9 @@ async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): 
         for (const { m } of order) fail(m, e);
         return;
       }
+      // Card GV53: counted, and its cause kept, before the single path runs.
+      stats.recordFailures++;
+      stats.lastRecordFailure = e.cause instanceof Error ? e.cause.message : String(e.cause);
       results = null;
     }
     if (results !== null) {

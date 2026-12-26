@@ -8,7 +8,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { plans } from "@engram/core";
+import { type DurabilityReported, plans } from "@engram/core";
 import { canonical as canonicalArgs } from "@engram/mcp";
 import {
   DISCLOSURES,
@@ -19,6 +19,7 @@ import {
   OPERATOR_KEY_ENV,
   revokeKey,
 } from "@engram/server";
+import { durabilityWords } from "../doctor.ts";
 import { CUTS_FOLDER, canonical, within } from "../secret-places.ts";
 import { publicKeyText } from "../signing.ts";
 import {
@@ -152,27 +153,78 @@ export const DOCTOR: CliTool = {
       ],
       ctx,
     );
-    const answer = answerOf(this.name, r, { 0: "every check passed", 1: "a check failed" });
-    return served ? serversDurability(answer, ctx.launch.server ?? "") : answer;
+    const answer = answerOf(this.name, r, DOCTOR_VERDICTS);
+    if (!served) return answer;
+    // Card GV53 (card GV6's review): the server states its mode on GET /viewer.
+    // One that refuses the question or does not answer states nothing: the
+    // check stays skipped, saying which.
+    const viewer = await ctx.client.GET("/api/v1/viewer").then(
+      ({ data, response }): ServedMode =>
+        data === undefined
+          ? { answered: false, why: `refused it (HTTP ${response.status})` }
+          : { answered: true, mode: data.durability },
+      (): ServedMode => ({ answered: false, why: "did not answer it" }),
+    );
+    return serversDurability(answer, ctx.launch.server ?? "", viewer);
   },
 };
 
+/** engram doctor's verdict by its exit code. */
+const DOCTOR_VERDICTS = { 0: "every check passed", 1: "a check failed" } as const;
+
+/** What GET /viewer said of the server's durability mode: the mode, none (a server older than the field), or no answer. */
+export type ServedMode =
+  | { answered: true; mode?: DurabilityReported | undefined }
+  | { answered: false; why: string };
+
 /**
- * Card GV6's review: over --server the log is the server's, opened under the
- * server's own --durability, which no check on this machine can read (a
- * SQLite connection's synchronous is its own), so the durability check says
- * the mode is the server's to state rather than the default of a log here.
+ * Card GV6's review: over --server the log is the server's, whose mode no
+ * check on this machine can read (a SQLite connection's synchronous is its
+ * own). Card GV53: the server states the mode its connection reports on GET
+ * /viewer, and the check gives it the status and the words doctor gives a
+ * log on this machine (durabilityWords), so normal is a warning here too. A
+ * server that states none, refuses the question or does not answer leaves
+ * the check skipped, saying which. The verdict and the counts are then
+ * recomputed from the checks as they now stand, so an answer never says a
+ * check failed when the one that failed here was the durability check this
+ * replaced.
  */
-function serversDurability(answer: ToolAnswer, server: string): ToolAnswer {
-  const s = answer.structured as { checks?: { name: string; status: string; detail: string }[] };
-  if (!Array.isArray(s?.checks)) return answer;
+export function serversDurability(
+  answer: ToolAnswer,
+  server: string,
+  viewer: ServedMode,
+): ToolAnswer {
+  const s = answer.structured as {
+    checks?: { name: string; status: string; detail: string }[];
+    exit?: number;
+    verdict?: string;
+  };
+  if (!answer.ok || !Array.isArray(s?.checks)) return answer;
   for (const c of s.checks)
     if (c.name === "durability") {
-      c.status = "skip";
-      c.detail = `the log is the server's (${server}): its durability mode is the server's to state, the --durability engram serve was started with`;
+      if (!viewer.answered || viewer.mode === undefined) {
+        const silent = viewer.answered
+          ? "this server does not state it on GET /viewer"
+          : `asked on GET /viewer, this server ${viewer.why}`;
+        c.status = "skip";
+        c.detail = `the log is the server's (${server}): its durability mode is the server's to state, and ${silent}`;
+      } else {
+        const { status, survives } = durabilityWords(viewer.mode);
+        c.status = status;
+        c.detail = `the log is the server's (${server}), which states on GET /viewer that it commits under durability ${viewer.mode}: ${survives}`;
+      }
     }
-  return answer;
+  const failed = s.checks.filter((c) => c.status === "fail").length;
+  const warned = s.checks.filter((c) => c.status === "warn").length;
+  const exit = failed > 0 ? 1 : 0;
+  const verdict = DOCTOR_VERDICTS[exit];
+  return {
+    ...answer,
+    text: `${DOCTOR.name}: ${verdict}`,
+    structured: { ...s, failed, warned, verdict, exit },
+  };
 }
+
 export const DISCOVER: CliTool = {
   name: "engram_discover",
   toolset: "machine",

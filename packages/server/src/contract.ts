@@ -44,6 +44,7 @@ import {
   DRAFT_BODY_MAX,
   DRAFT_INTENT_MAX,
   DRAFT_THREAD_MAX,
+  DURABILITY_REPORTED,
   Explanation,
   FACET_GRANT_MAX,
   Facet,
@@ -1095,7 +1096,7 @@ export const ExplainAbsentRequest = z.strictObject({
     .optional()
     .meta({
       description:
-        "Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut) and the cap's (cap-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted.",
+        "Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut), the cap's (cap-cut) and, on the core pipeline, its read limit's (rank-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted.",
     }),
   purpose: readPurpose,
 });
@@ -2818,6 +2819,10 @@ export const ViewerResponse = z.strictObject({
   noninterference: z.literal(true).optional().meta({
     description:
       "Present, and true, when the server answers under responses.noninterference (`engram serve --noninterference`, card GV31): the fields its declared list removes are not answered (an event's seq, a read's counts, a subject report's withheld counts, a statement's chain head), so a client says they are not answered rather than reading their absence as zero or as an older format. Absent otherwise, so the answer is as before.",
+  }),
+  durability: z.enum(DURABILITY_REPORTED).optional().meta({
+    description:
+      "Card GV6's review, closed by card GV53: the durability mode the server's log commits under, read back from its connection when it opened the log (db/durability.ts), not taken from `engram serve --durability`: `full` (a commit survives a power loss), `normal` (SQLite's synchronous NORMAL, Postgres's synchronous_commit off, whether the flag or the database set it, so a power loss can lose the last commits), `memory` (an in-memory log: nothing survives the process) or `other` (a setting neither mode names). A setting of the server and its database, the same for every viewer; `engram_doctor` over --server reads it. Absent from a workspace over a log its caller opened, and from a server older than this field.",
   }),
 });
 

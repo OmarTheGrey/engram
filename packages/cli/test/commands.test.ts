@@ -287,9 +287,10 @@ explain --absent options:
                               lists the same answer as the memory_why_not tool
   --guard [--k <1..100>]      explain engram guard's answer to the query instead (card GV7):
                               its own match (by whole words with --retrieval index, so a word
-                              inside a longer word is no match), the fetch's cut (fetch-cut)
-                              and the cap's (cap-cut), from the guard's own decision, recorded
-                              nowhere; the guard explained has no deadline
+                              inside a longer word is no match), the fetch's cut (fetch-cut),
+                              the cap's (cap-cut) and, on the core pipeline, its read limit's
+                              (rank-cut), from the guard's own decision, recorded nowhere; the
+                              guard explained has no deadline
   --purpose <purpose>         one of the policy's purposes.list (card GV10): the read or guard
                               explained is made for it, under your clearance for it; an item
                               above that clearance is refused as an unknown id

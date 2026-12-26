@@ -22,12 +22,18 @@
 // with the same --durability commits under, as the backend reports it. A
 // SQLite connection's synchronous is its own setting: doctor cannot read the
 // mode of another running process (engram serve), only state what that mode
-// gives; engram_doctor passes its session's own.
+// gives; engram_doctor passes its session's own. A served workspace reads its
+// own connection back when it opens the log and states the mode on GET
+// /viewer (card GV53), which engram_doctor over --server reads.
 import type { Db, Dialect } from "./db.ts";
 
 /** The two modes (`--durability full|normal`). */
 export const DURABILITY_MODES = ["full", "normal"] as const;
 export type Durability = (typeof DURABILITY_MODES)[number];
+
+/** What a connection may report (durabilityReport): a mode, `memory` or `other`. GET /viewer states it (card GV53). */
+export const DURABILITY_REPORTED = [...DURABILITY_MODES, "memory", "other"] as const;
+export type DurabilityReported = (typeof DURABILITY_REPORTED)[number];
 
 /** What a committed decision survives under a mode. */
 export interface Survives {
@@ -53,7 +59,7 @@ export const SURVIVES: Record<Dialect, Record<Durability, Survives>> = {
 export interface DurabilityReport {
   backend: Dialect;
   /** The mode the setting is, or `memory` for an in-memory SQLite log (nothing survives), or `other` for a setting neither mode names. */
-  mode: Durability | "memory" | "other";
+  mode: DurabilityReported;
   /** The backend's own setting: `synchronous=FULL`, `synchronous_commit=off`. */
   setting: string;
   /** What a committed decision survives; null for `other`. */

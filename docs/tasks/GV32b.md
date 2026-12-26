@@ -39,3 +39,5 @@ How it is shown offline, and what it needs: edit a fixture workspace's policy an
 How it stays governed: governance events are appended through the same queue and chain as every event; the history is shown to the auditor scope and to each actor for itself. Guard (plan section 4, rule 7, the first case): the option is never set by a research handle, so every registered run's events are byte for byte today's; rerun the configs in the Makefile's `RUNNER_FIXTURES` and `make bench BENCH=gatemem`.
 
 Out of scope: a policy editor; who may edit the files (the operating system's); the directory import (card GV33).
+
+Added on 2026-12-26 by card GV53 (its triage, rows 21 to 23): the three schema version points above (the caller's version 3 write, disclosure.ts's ranges, the zod against JSON Schema matrix) are this card's; why the ranges wait for it is in docs/log/2026-12-25-gv53-decision-disclosure-ranges-to-gv32b.md.

@@ -20,11 +20,14 @@
 // 3. The read event's clause parses back (readGuard's deadline), names the
 //    counts only, never an item, and its fetched count is the candidates'.
 // 4. A deadline of 0 returns an empty context.
+// 5. On the core pipeline with a read limit (card GV53, from card GV7's
+//    review), the reason's count of items the limit cut is the ranked items
+//    beyond it: all the admitted ones beyond it when uncut.
 //
-// Guards against vacuity: runs cut at each of the three stages and uncut
-// runs with something returned. ENGRAM_DEADLINE_RUNS sets the run count on
-// SQLite (Postgres runs backend.runs of it). A failure prints fast-check's
-// seed and path.
+// Guards against vacuity: runs cut at each of the three stages, uncut runs
+// with something returned, and runs whose read limit cut an item.
+// ENGRAM_DEADLINE_RUNS sets the run count on SQLite (Postgres runs
+// backend.runs of it). A failure prints fast-check's seed and path.
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
@@ -101,6 +104,8 @@ interface Case {
   path: Path;
   /** The plane's own fetch limit on the text index. */
   fetch: number;
+  /** The core pipeline's read limit (card GV7's review, closed by card GV53); absent, none. */
+  limit: number | undefined;
   deadline: number;
   /** How many timer reads pass before the deadline has passed. */
   jump: number;
@@ -140,6 +145,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
   k: fc.integer({ min: 1, max: 12 }),
   path: fc.constantFrom<Path>("index", "index", "index", "store", "plane", "core", "candidates"),
   fetch: fc.integer({ min: 1, max: 3 }),
+  limit: fc.option(fc.integer({ min: 1, max: 4 }), { nil: undefined }),
   deadline: fc.constantFrom(0, 0.02, 0.05, 0.1, 1, 1000),
   jump: fc.integer({ min: 0, max: 30 }),
   step: fc.constantFrom(0, 0.001, 0.01),
@@ -163,6 +169,7 @@ const EXAMPLE: Case = {
   k: 10,
   path: "index",
   fetch: 3,
+  limit: undefined,
   deadline: 1000,
   jump: 1000,
   step: 0,
@@ -179,6 +186,10 @@ const EXAMPLES: Case[] = [
   // A retriever's five ids, the rank stopped after the first: the reason's
   // admitted count is still the filter's (the review's first finding).
   { ...EXAMPLE, seeds: [...LIVE, ...LIVE.slice(0, 2)], path: "candidates", jump: 6 },
+  // The core pipeline's read limit of 2 cuts one admitted item, in time (card GV53).
+  { ...EXAMPLE, path: "core", limit: 2 },
+  // The same, the rank stopped after the filter: the read limit's count is the ranked items'.
+  { ...EXAMPLE, path: "core", limit: 2, jump: 6 },
   // In time and in full.
   EXAMPLE,
 ];
@@ -307,13 +318,22 @@ interface Seen {
   uncut: number;
   /** Rank cuts of a guard over a retriever's ids. */
   candidatesRank: number;
+  /** Guards on the core pipeline whose read limit cut an admitted item (card GV53). */
+  limitCut: number;
 }
 
+// W (no fetch named) runs with neither the fetch's limit nor the read limit,
+// so it admits and returns every match; B and D run with both.
 const retrievalOf = (c: Case, fetch?: number): Pick<PlaneDeps, "retrieval"> =>
   c.path === "index"
     ? { retrieval: { pipeline: "index", ...(fetch === undefined ? {} : { fetch }) } }
     : c.path === "core"
-      ? { retrieval: { pipeline: "core" } }
+      ? {
+          retrieval: {
+            pipeline: "core",
+            ...(fetch === undefined || c.limit === undefined ? {} : { limit: c.limit }),
+          },
+        }
       : {};
 
 async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
@@ -400,6 +420,19 @@ async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
       if (d.cut?.stage === "rank") seen.candidatesRank++;
     }
 
+    // The core pipeline's read limit (card GV7's review, closed by card GV53):
+    // its cut count is the ranked items beyond the limit, so it depends on the
+    // deadline (the items the rank reached), never on admission: all the
+    // admitted items beyond it when uncut, the ranked ones beyond it when cut.
+    if (c.path === "core" && c.limit !== undefined) {
+      const admitted = counts.candidates - counts.filtered;
+      const ranked = d.cut === null ? admitted : d.cut.ranked;
+      expect(counts.cut).toBe(Math.max(0, ranked - c.limit));
+      expect(counts.cut ?? 0).toBeLessThanOrEqual(Math.max(0, admitted - c.limit));
+      expect(d.items.length).toBeLessThanOrEqual(Math.min(c.k, c.limit));
+      if ((counts.cut ?? 0) > 0) seen.limitCut++;
+    } else expect(counts.cut).toBeUndefined();
+
     // 3. The clause: counts only, the fetched count the candidates'.
     for (const s of c.seeds.keys()) expect(logged.reason).not.toContain(ID(s + 1));
     if (d.cut === null) {
@@ -436,7 +469,7 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
   forEachBackend((backend) => {
     const name = "a deadline changes what is fetched, ranked and returned, never what is admitted";
     test(name, async () => {
-      const seen: Seen = { lock: 0, fetch: 0, rank: 0, uncut: 0, candidatesRank: 0 };
+      const seen: Seen = { lock: 0, fetch: 0, rank: 0, uncut: 0, candidatesRank: 0, limitCut: 0 };
       await fc.assert(
         fc.asyncProperty(arbCase, (c) => run(backend, c, seen)),
         // At least 30 on Postgres, and the stated examples first, so every
@@ -452,6 +485,7 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
       expect(seen.rank, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.uncut, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.candidatesRank, JSON.stringify(seen)).toBeGreaterThan(0);
+      expect(seen.limitCut, JSON.stringify(seen)).toBeGreaterThan(0);
     }, 600_000);
 
     // The review's second finding: under write churn the head moves between

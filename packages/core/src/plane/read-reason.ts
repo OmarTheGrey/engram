@@ -134,8 +134,10 @@ export function formatReadReason(
 
 /**
  * What a guard's read records of its cap (card GV1): `cut` is null when the
- * guard returned every admitted item, else the cap `k` and the `of` admitted
- * items it cut them from (k < of).
+ * guard returned every item it ranked, else the cap `k` and the `of` items
+ * ranked that it cut them from (k < of): all the admitted items unless a
+ * deadline cut the rank (card GV7), when `of` is the ranked count and can be
+ * fewer than `candidates.admitted` (card GV7's review, closed by card GV53).
  */
 export interface GuardMark {
   cut: { k: number; of: number } | null;
