@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Other cards' suites shared the machine. Windows logged no hold of the disk over 30 seconds that night.
 
-**Result.** Each file passes alone at its unchanged limit; secrets and leakage needed a second try alone. leakage runs on SQLite, which the card does not touch, and passes alike on the code before it. The wait now takes its time from the two readings the call already made, so claim C44's count stays true; the pinned lines moved.
+**Result.** Each file passes alone at its unchanged limit; secrets and leakage needed a second try alone. leakage runs on SQLite, which the card does not touch, and passes alike on the code before it. The wait was then given the call's own two readings, and since the review a monotonic clock, for which claim C44's words and row changed.
 
 **Consequence.** None for the code.
