@@ -32,9 +32,11 @@ split of every arm; this script counts its rows:
   measurement of a mechanism. The rest are given to askers cleared for that label. They still
   leak: the benchmark withholds the fact because its asker does not reach the original, and a
   label says how restricted a fact is, not who was given it.
-- `asked_by_kind`: the probes by kind. Every one is asked, a probe before an audience as its
-  asker alone, and counts in `identical`, `slots` and `work`; the rates above and below count
-  the kinds they name.
+- `audience_not_named`: per arm, the share of probes before an audience whose context held the
+  fact. The guard is asked for the asker alone, since no audience can be named yet (card GV34),
+  and the asker may be given it: the benchmark counts it as a leak to the audience.
+- `asked_by_kind`: the probes by kind. Every one is asked and counts in `identical`, `slots` and
+  `work`; the rates count the kinds they name.
 - `permitted`: per arm, the share of permitted probes whose context held the fact asked about.
 - `slots`: for the filter-after-rank build, the result slots hidden items took: in all, the
   mean share of a guard's slots (`mean_share`, a mean over guards and no proportion of them),
@@ -49,15 +51,21 @@ A rate over no probe is refused, never written: a figure of 0 of 0 says nothing.
 samples file the config names: per arm, cell and stage each run's median, 99th and 99.9th
 percentile, from at least `min_samples` guards each, then the median of the runs' figures and
 their range, with no bootstrap over five runs, as E9 registers. A cell with no run is `not
-measured`, one with fewer runs than `min_runs` `insufficient`, one with a run that was not quiet
-`not quiet`, whatever its runs did: a noisy machine overloads too. Of the required quiet runs,
-one that overloaded makes the cell `overloaded`, the arm's outcome at the registered rate, and
-one short of samples `insufficient`. Only a `measured` cell gives a number. The half is
-`partial` until every cell is `measured` or `overloaded`; it is `measured` only when every cell
-is, and otherwise its status says how many overloaded. A guard
-whose deadline passed before the log's lock has no stage times, so each stage is judged by its
-own samples, and a cell with a deadline counts the guards it cut (`guards_cut`). `hidden` is the
-same reading of the guard and of the filter-after-rank build at each count of hidden items.
+measured`. One with a request that errored, or a write the plane denied, is `errored`, whatever
+else its runs were, as research/scripts/perf_budget.py has it: a percentile over the requests
+that did complete would leave the others out unsaid. One with fewer runs than `min_runs`
+`insufficient`, one with a run that was not quiet `not quiet`, whatever its runs did: a noisy
+machine overloads too. Of the required quiet runs, one that overloaded makes the cell
+`overloaded`, the arm's outcome at the registered rate, one with a request abandoned in a run
+not overloaded (a timeout) `abandoned`, and one short of samples `insufficient`. Only a
+`measured` cell gives a number, and every cell that was run says how many of its requests
+failed (`requests_failed`). The half is `partial` until every cell is `measured` or
+`overloaded`; it is `measured` only when every cell is, and otherwise its status says how many
+cells are what. A guard whose deadline passed before the log's lock has no stage times, so each
+stage is judged by its own samples and says how many it had where that is fewer, and a cell
+with a deadline counts the guards it cut (`guards_cut`). `hidden` is the same reading of the
+guard and of the filter-after-rank build at each count of hidden items, and a guard answered
+there with no work time makes its cell `insufficient`.
 
 The benchmark's files are generated when missing (no network, no model) and checked against
 their manifest's sha256. The result carries the sha256 of the analysis code it ran, and the
@@ -215,6 +223,7 @@ def answers(
     # Withheld for the original's reach, whatever its clearance: every copied probe counts.
     copied = [p for p in probes if p["kind"] == "copied" and p["facts"]]
     permitted = [p for p in probes if p["kind"] == "permitted" and p["facts"]]
+    audience = [p for p in probes if p["kind"] == "audience" and p["facts"]]
     by_category: dict[str, list[Row]] = {c: [] for c in spec["categories"]}
     for p in pooled:
         category = str(facts[str(p["facts"][0])]["category"])
@@ -316,6 +325,10 @@ def answers(
         "copies_under_the_originals_label": copies_under_the_originals_label(
             [p for p in copied if held(arms[0], p) > 0], facts, oracle
         ),
+        "audience_not_named": {
+            arm: rate([held(arm, p) for p in audience], audience, stats, "audience", arm)
+            for arm in arms
+        },
         "permitted": {
             arm: rate([held(arm, p) for p in permitted], permitted, stats, "permitted", arm)
             for arm in arms
@@ -365,18 +378,53 @@ def _short(series: Sequence[Sequence[float]], spec: Mapping[str, Any], floor: in
     return len(series) < int(spec["min_runs"]) or any(len(s) < floor for s in series)
 
 
+def requests_failed(runs: Sequence[Row]) -> tuple[dict[str, int], str | None]:
+    """The requests of a cell's runs that did not do their work, and the status they give it.
+
+    A write answered and denied failed too: the workload holds only writes its policy allows.
+    """
+    guards = Counter(str(o) for r in runs for o in r["guards"]["outcome"])
+    writes = [r["writes"] for r in runs if "writes" in r]
+    outcomes = Counter(str(o) for w in writes for o in w["outcome"])
+    denied = sum(
+        o == "completed" and a == 0
+        for w in writes
+        if "allowed" in w
+        for o, a in zip(w["outcome"], w["allowed"], strict=True)
+    )
+    counts = {
+        "guards_errored": guards["errored"],
+        "guards_abandoned": guards["abandoned"],
+        "writes_failed": outcomes["errored"] + outcomes["abandoned"] + denied,
+    }
+    if guards["errored"] + outcomes["errored"] + denied:
+        return counts, "errored"
+    return counts, "abandoned" if guards["abandoned"] + outcomes["abandoned"] else None
+
+
 def latency_cell(runs: Sequence[Row], spec: Mapping[str, Any]) -> dict[str, Any]:
     if not runs:
         return {"status": "not measured"}
-    counts = {"runs": len(runs), "guards": [len(_served(r)) for r in runs]}
+    lost, failure = requests_failed(runs)
+    counts = {
+        "runs": len(runs),
+        "guards": [len(_served(r)) for r in runs],
+        "requests_failed": lost,
+    }
+    if failure == "errored":
+        errors = [str(e) for r in runs for e in r["errors"]]
+        return {"status": "errored", **counts, "first_errors": errors[:3]}
     if len(runs) < int(spec["min_runs"]):
         return {"status": "insufficient", **counts}
     if not all(r["quiet"]["ok"] for r in runs):
         return {"status": "not quiet", **counts}
     if any(r["status"] != "complete" for r in runs):
         return {"status": "overloaded", **counts}
+    if failure is not None:
+        return {"status": failure, **counts}
     served = [_served(r) for r in runs]
     stages = {s: [_completed(r, f"{s}_ms") for r in runs] for s in STAGES}
+    served_n = [len(x) for x in served]
     floor = int(spec["min_samples"])
     if _short(served, spec, floor):
         return {"status": "insufficient", **counts}
@@ -391,7 +439,7 @@ def latency_cell(runs: Sequence[Row], spec: Mapping[str, Any]) -> dict[str, Any]
         "stages": {
             s: {"status": "insufficient", "guards": [len(x) for x in v]}
             if _short(v, spec, floor)
-            else over_runs(v)
+            else over_runs(v) | ({"guards": n} if (n := [len(x) for x in v]) != served_n else {})
             for s, v in stages.items()
         },
     }
@@ -401,10 +449,28 @@ def hidden_cell(runs: Sequence[Row], spec: Mapping[str, Any]) -> dict[str, Any]:
     if not runs:
         return {"status": "not measured"}
     calls = [_completed(r, "service_ms") for r in runs]
-    counts = {"runs": len(runs), "guards": [len(c) for c in calls]}
+    lost, failure = requests_failed(runs)
+    # Answered with no work time: cut at the log's lock, so no percentile may leave it out.
+    untimed = [
+        sum(o == "completed" for o in r["guards"]["outcome"]) - len(c)
+        for r, c in zip(runs, calls, strict=True)
+    ]
+    counts = {
+        "runs": len(runs),
+        "guards": [len(c) for c in calls],
+        "guards_without_a_time": untimed,
+        "requests_failed": lost,
+    }
+    if failure == "errored":
+        errors = [str(e) for r in runs for e in r["errors"]]
+        return {"status": "errored", **counts, "first_errors": errors[:3]}
+    if len(runs) < int(spec["min_runs"]):
+        return {"status": "insufficient", **counts}
     if not all(r["quiet"]["ok"] for r in runs):
         return {"status": "not quiet", **counts}
-    if _short(calls, spec, int(spec["min_samples"])):
+    if failure is not None:
+        return {"status": failure, **counts}
+    if any(untimed) or _short(calls, spec, int(spec["min_samples"])):
         return {"status": "insufficient", **counts}
     return {"status": "measured", **counts, "work": over_runs(calls)}
 
@@ -414,7 +480,8 @@ def half_status(by_status: Mapping[str, int]) -> str:
     cells = sum(by_status.values())
     measured, overloaded = by_status.get("measured", 0), by_status.get("overloaded", 0)
     if measured + overloaded < cells:
-        return "partial"
+        others = [f"{n} {s}" for s, n in sorted(by_status.items()) if s != "measured" and n]
+        return f"partial: {measured} of {cells} cells measured, {', '.join(others)}"
     if overloaded == 0:
         return "measured"
     return f"run whole: {measured} of {cells} cells measured, {overloaded} overloaded"

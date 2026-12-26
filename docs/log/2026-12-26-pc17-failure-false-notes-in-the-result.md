@@ -20,4 +20,4 @@ supersedes: none
 
 **Result.** The result counts the probes by kind, and how many copies the clearance table would withhold under their originals' labels: 77 of 136 at most, a bound and no result of a mechanism. Tests hold the notes and claims to those counts. The claim now says a copied fact reaches its asker.
 
-**Consequence.** The committed result is stale until its one rerun, after card GV46 merges.
+**Consequence.** The result was rerun after card GV46 merged, with the notes corrected; no figure moved.

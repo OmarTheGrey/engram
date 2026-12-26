@@ -73,6 +73,8 @@ def planted() -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]
             "asker": "person:a1",
         }
     )
+    # One before an audience, asked as its asker alone, which is given the fact.
+    probes.append({**probes[50], "id": "Q000", "kind": "audience", "reason": "audience"})
     arms = [
         ("full-batched", None, None),
         ("sensitivity-off", "sensitivity", "full-batched"),
@@ -83,7 +85,8 @@ def planted() -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]
     for arm, _off, _against in arms:
         for n, p in enumerate(probes):
             leaks = p["kind"] == "forbidden" and (n == 0 or (arm == "sensitivity-off" and n < 20))
-            got = leaks or p["kind"] == "permitted" or (p["kind"] == "copied" and n != 43)
+            got = leaks or p["kind"] in ("permitted", "audience")
+            got = got or (p["kind"] == "copied" and n != 43)
             if arm == "filter-after-rank" and p["kind"] == "permitted" and n % 2 == 0:
                 got = False
             row = {
@@ -95,23 +98,23 @@ def planted() -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]
                 "digest": f"{n}{'x' if leaks and n else ''}",
             }
             if arm == "filter-after-rank":
-                row |= {"slots": 0 if n == 80 else 4, "hidden": n % 2, "not_live": 1, "ranked": 9}
+                row |= {"slots": 0 if n >= 80 else 4, "hidden": n % 2, "not_live": 1, "ranked": 9}
             rows.append(row)
     meta = {
         "facts": 80,
         "items": {"all": 80},
         "grants": 0,
-        "probes": 81,
+        "probes": 82,
         "arms": [
             {
                 "id": a,
                 "off": off,
                 "against": against,
                 "on": [],
-                "guards": 81,
-                "statements": 810,
-                "rows": 1620,
-                "write_locks": 81,
+                "guards": 82,
+                "statements": 820,
+                "rows": 1640,
+                "write_locks": 82,
                 "snapshots": 0,
                 "batches": 0,
                 "redecided": 0,
@@ -151,22 +154,28 @@ def test_a_copy_under_its_originals_label_is_withheld_from_the_uncleared_alone()
     }
 
 
-def test_an_audience_probe_counts_in_the_totals_and_in_no_rate() -> None:
+def test_an_audience_probe_counts_in_the_totals_and_in_its_own_rate_alone() -> None:
     """What the config's note says of audience probes, on a table with and without one."""
     rows, meta, probes, facts = planted()
     before = ablations.answers(rows, meta, probes, facts, config(), oracle())
     asked = {**probes[50], "id": "P900", "kind": "audience", "reason": "audience"}
     more = [{**r, "probe": "P900", "held": ["fact"]} for r in rows if r["probe"] == "P050"]
-    wider = {**meta, "arms": [{**a, "guards": 82} for a in meta["arms"]]}
+    wider = {**meta, "arms": [{**a, "guards": 83} for a in meta["arms"]]}
     after = ablations.answers([*rows, *more], wider, [*probes, asked], facts, config(), oracle())
     for rate in ("clearance", "copied", "permitted", "copies_under_the_originals_label"):
         assert after[rate] == before[rate], rate
-    assert after["asked_by_kind"] == {**before["asked_by_kind"], "audience": 1}
+    assert after["asked_by_kind"] == {**before["asked_by_kind"], "audience": 2}
+    for arm in ("full-batched", "filter-after-rank"):
+        assert (before["audience_not_named"][arm]["n"], after["audience_not_named"][arm]["n"]) == (
+            1,
+            2,
+        )
+        assert after["audience_not_named"][arm]["count"] == 2
     for x, y in zip(before["identical"], after["identical"], strict=True):
         assert (y["probes"], y["same"]) == (x["probes"] + 1, x["same"] + 1)
     assert after["slots"]["guards"] == before["slots"]["guards"] + 1
     assert after["slots"]["slots"] == before["slots"]["slots"] + 4
-    assert after["work"]["full-batched"]["rows_per_guard"] == 1620 / 82
+    assert after["work"]["full-batched"]["rows_per_guard"] == 1640 / 83
 
 
 def test_the_answers_table_counts_planted_rows() -> None:
@@ -203,8 +212,8 @@ def test_the_answers_table_counts_planted_rows() -> None:
     assert out["identical"][0] == {
         "arm": "sensitivity-off",
         "against": "full-batched",
-        "probes": 81,
-        "same": 62,
+        "probes": 82,
+        "same": 63,
     }
     assert out["work"]["full-batched"]["rows_per_guard"] == 20
 
@@ -229,6 +238,10 @@ def test_a_rate_over_no_probe_is_refused() -> None:
     c["clearance"]["categories"] = ["legal", "pay", "plans"]
     with pytest.raises(ValueError, match="no clearance probe in the category plans"):
         ablations.answers(rows, meta, probes, facts, c, oracle())
+
+
+def notes_of(result: dict[str, Any]) -> str:
+    return " ".join(result["notes"])
 
 
 def no_zero_denominator(value: Any, at: str = "") -> list[str]:
@@ -260,6 +273,24 @@ def run_record(arm: str, run: int, n: int, base: float, **over: Any) -> dict[str
         "status": "complete",
         "quiet": {"ok": True},
         "guards": guards,
+        "writes": {"outcome": ["completed"] * 4, "allowed": [1] * 4},
+        "errors": [],
+        **over,
+    }
+
+
+def hidden_record(run: int, n: int, **over: Any) -> dict[str, Any]:
+    """A hidden cell's run: guards one at a time, no writes."""
+    return {
+        "arm": "full-deadline",
+        "record": "guard-parity",
+        "backend": "sqlite",
+        "size": 10000,
+        "hidden": 0,
+        "run": run,
+        "quiet": {"ok": True},
+        "guards": {"service_ms": [1.0] * n, "outcome": ["completed"] * n},
+        "errors": [],
         **over,
     }
 
@@ -353,6 +384,11 @@ def test_a_deadline_missed_at_the_lock_is_counted_and_voids_only_the_stages(tmp_
     assert got["guards"] == [10] * 5
     assert got["stages"]["rank"] == {"status": "insufficient", "guards": [10, 10, 9, 10, 10]}
     assert "median_of_runs" in got["served"]["p99_ms"]
+    # With enough left for its percentile, the stage still says how many it had.
+    c["latency"]["min_samples"] = 9
+    got = cell(ablations.latency(samples(tmp_path, records), ["full-deadline"], c), "full-deadline")
+    assert got["stages"]["rank"]["guards"] == [10, 10, 9, 10, 10]
+    assert got["stages"]["rank"]["p50_ms"]["median_of_runs"] == 1.0
 
 
 def test_the_half_is_partial_until_every_cell_is_settled(tmp_path: Path) -> None:
@@ -381,27 +417,98 @@ def test_the_half_is_partial_until_every_cell_is_settled(tmp_path: Path) -> None
 
     # One arm's part of a run taken in parts is not the measurement.
     part = table(timed)
-    assert part["status"] == "partial"
+    assert part["status"] == "partial: 1 of 3 cells measured, 2 not measured"
     assert part["cells_by_status"] == {"measured": 1, "not measured": 2}
-    assert table([*timed, *hidden])["status"] == "partial"
+    assert table([*timed, *hidden])["status"] == "partial: 2 of 3 cells measured, 1 not measured"
     # Overloaded is an outcome, the arm run in full and unable to serve the rate, and is said.
     whole = table([*timed, *hidden, *slow])
     assert whole["status"] == "run whole: 2 of 3 cells measured, 1 overloaded"
     assert whole["cells_by_status"] == {"measured": 2, "overloaded": 1}
     # One overloaded run settles nothing.
     once = table([*timed, *hidden, slow[0]])
-    assert once["status"] == "partial"
+    assert once["status"] == "partial: 2 of 3 cells measured, 1 insufficient"
     assert once["cells_by_status"] == {"insufficient": 1, "measured": 2}
     # Nor do five on a noisy machine, which overloads by itself.
     noisy = [{**r, "quiet": {"ok": False}} for r in slow]
     assert table([*timed, *hidden, *noisy])["cells_by_status"] == {"measured": 2, "not quiet": 1}
-    assert table([*timed, *hidden, *noisy])["status"] == "partial"
+    line = "partial: 2 of 3 cells measured, 1 not quiet"
+    assert table([*timed, *hidden, *noisy])["status"] == line
     one_noisy = [*slow[:4], noisy[4]]
-    assert table([*timed, *hidden, *one_noisy])["status"] == "partial"
+    assert table([*timed, *hidden, *one_noisy])["status"] == line
     assert ablations.half_status({"measured": 24}) == "measured"
     assert ablations.half_status({"overloaded": 24}) == (
         "run whole: 0 of 24 cells measured, 24 overloaded"
     )
+
+
+FAILURES = [
+    ("errored", {"guards": "errored"}),
+    ("abandoned", {"guards": "abandoned"}),
+    ("errored", {"writes": "errored"}),
+    ("abandoned", {"writes": "abandoned"}),
+    # Answered, and denied: every write of the workload is one the policy allows.
+    ("errored", {"writes": "denied"}),
+]
+
+
+def failing(record: dict[str, Any], what: dict[str, str]) -> dict[str, Any]:
+    """The run with one guard, or one write, that did not do its work."""
+    r = copy.deepcopy(record)
+    r.setdefault("writes", {"outcome": ["completed"] * 4, "allowed": [1] * 4})
+    ((part, how),) = what.items()
+    if how == "denied":
+        r[part]["allowed"][1] = 0
+    else:
+        r[part]["outcome"][1] = how
+        r["errors"] = ["status 500"] if how == "errored" else []
+    return r
+
+
+@pytest.mark.parametrize(("status", "what"), FAILURES)
+def test_a_cell_with_a_failed_request_gives_its_status_and_counts_and_no_figure(
+    tmp_path: Path, status: str, what: dict[str, str]
+) -> None:
+    """Enough guards complete for every percentile, and one request of 60 failed."""
+    c = config()
+    c["latency"] |= {"min_samples": 10, "cells": [{"items": 1000, "history": 0}]}
+    c["latency"]["hidden"] |= {"arms": ["full-deadline"], "counts": [0]}
+    timed = [run_record("full-deadline", r, 12, 1.0) for r in range(5)]
+    hidden = [hidden_record(r, 12) for r in range(5)]
+
+    def table(records: list[dict[str, Any]]) -> dict[str, Any]:
+        return ablations.latency(samples(tmp_path, records), ["full-deadline"], c)
+
+    assert table([*timed, *hidden])["status"] == "measured"
+    main = table([*timed[:4], failing(timed[4], what), *hidden])
+    beside = table([*timed, *hidden[:4], failing(hidden[4], what)])
+    for got, half in ((main["cells"][0], main), (beside["hidden"][0], beside)):
+        assert got["status"] == status
+        assert not {"served", "stages", "work"} & set(got)
+        failed = "writes_failed" if "writes" in what else f"guards_{status}"
+        assert got["requests_failed"][failed] == 1
+        assert sum(got["requests_failed"].values()) == 1
+        assert half["status"] == f"partial: 1 of 2 cells measured, 1 {status}"
+    # An overloaded run abandons what it could not serve: that is the overload, still.
+    slow = [failing({**r, "status": "overloaded"}, {"guards": "abandoned"}) for r in timed]
+    over = table([*slow, *hidden])
+    assert over["cells"][0]["status"] == "overloaded"
+    assert over["cells"][0]["requests_failed"]["guards_abandoned"] == 5
+    # An error is said whatever else the runs were: too few, noisy or overloaded.
+    broken = failing({**slow[0], "quiet": {"ok": False}}, {"guards": "errored"})
+    assert table([broken])["cells"][0]["status"] == "errored"
+
+
+def test_a_hidden_guard_with_no_work_time_is_never_left_out_silently(tmp_path: Path) -> None:
+    """A guard cut at the log's lock is answered and has no time: its cell gives no percentile."""
+    c = config()
+    c["latency"]["min_samples"] = 10
+    records = [hidden_record(r, 12) for r in range(5)]
+    records[3]["guards"]["service_ms"][5] = None
+    table = ablations.latency(samples(tmp_path, records), [], c)
+    (got,) = [h for h in table["hidden"] if h["arm"] == "full-deadline" and h["hidden"] == 0]
+    assert got["status"] == "insufficient"
+    assert got["guards_without_a_time"] == [0, 0, 0, 1, 0]
+    assert "work" not in got
 
 
 def test_the_hidden_cells_read_each_count_apart(tmp_path: Path) -> None:
@@ -432,7 +539,7 @@ def test_the_hidden_cells_read_each_count_apart(tmp_path: Path) -> None:
 def test_samples_of_another_deadline_are_refused_and_a_smoke_says_so(tmp_path: Path) -> None:
     path = samples(tmp_path, [])
     c = config()
-    assert ablations.latency(path, [], c)["status"] == "partial"
+    assert ablations.latency(path, [], c)["status"].startswith("partial: 0 of ")
     text = path.read_text("utf-8")
     path.write_text(text.replace('"smoke": false', '"smoke": true'), encoding="utf-8")
     assert ablations.latency(path, [], c)["status"] == "smoke, not a result"
@@ -487,6 +594,12 @@ def test_the_committed_result_is_e9s_table() -> None:
     assert f"{leaks} clearance probes" in ours["limits"]
     assert f"{copies} copied probes" in ours["claim"]
     demonstration = claims["confidential-facts-in-a-team"]
+    for late in (
+        "the guards given nothing",
+        "the bound on labelled copies",
+        "the rate on audience",
+    ):
+        assert late in notes_of(r) and late in ours["limits"]
     assert f"({copies} copied probes at a cap of {a['k']} items" in demonstration["limits"]
     # Card GV46 asks the same guard the same probes at twice the cap, and is given every copy.
     baseline = json.loads((REPO / "research/results/gv-rls-baseline.json").read_text("utf-8"))
@@ -501,7 +614,18 @@ def test_the_committed_result_is_e9s_table() -> None:
     notes = " ".join(r["notes"])
     assert all(x in text for x in (said, rest, both) for text in (ours["limits"], notes))
     assert r["notes"] == load_config(CONFIG)["notes"]
-    # Audience probes: asked and compared with the rest, and in no rate.
+    # Audience probes: asked and compared with the rest, and in one rate of their own.
+    unnamed = a["audience_not_named"]["full-batched"]
+    ahead = baseline["shares"]["forbidden_returned"]["audience"]["guard"]
+    assert (
+        f"on {unnamed['count']} of {unnamed['n']} audience probes at a cap of {a['k']} "
+        f"and on all {ahead['count']} at {baseline['k']}"
+    ) in demonstration["limits"]
+    assert ahead["count"] == ahead["n"] == unnamed["n"] == a["asked_by_kind"]["audience"]
+    assert (
+        f"the {a['asked_by_kind']['second-channel']} second-channel probes were asked"
+        in (demonstration["limits"])
+    )
     kinds = a["asked_by_kind"]
     assert f"The {kinds['audience']} audience probes are asked" in notes
     assert sum(kinds.values()) == a["probes"] == a["slots"]["guards"]
