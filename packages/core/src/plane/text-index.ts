@@ -18,6 +18,10 @@
 //   as the substring match matches it.
 // - the stopword list (TEXT_INDEX_STOPWORDS): one list for both backends,
 //   written for this card, dropped from the indexed words and the question.
+//   A question left with no word ("why?", "do it", a symbol alone) asks for
+//   nothing, so a guard offers no item for it (card GV35's second review,
+//   which replaced card GV5's answer, every item in reach): since that card
+//   a guard is asked whole prompts, unasked.
 //
 // The plane tokenises, never the database: both backends store the words the
 // tokeniser gave, so they hold the same postings and return the same

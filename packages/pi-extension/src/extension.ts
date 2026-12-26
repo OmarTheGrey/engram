@@ -88,6 +88,7 @@ import {
   eventById,
   eventsAfter,
   GUARD_DEADLINE_ID,
+  InvalidCallError,
   type KeyProvider,
   keepChain,
   keepsChain,
@@ -186,11 +187,15 @@ export interface EngramExtensionOptions {
    *
    * `retrieval: "index"` builds the plane with the text index (card GV5;
    * engram serve --retrieval index), which Plane.guard alone uses: a prompt
-   * then finds items by the words it shares with them, and the deadline
-   * bounds the fetch. Without it a guard matches as Plane.read does, by the
-   * store's own search, and a files store asks for every word of the prompt
-   * in the item, which a question in a person's own words seldom meets. Each
-   * guard step names it, so the session replays.
+   * then finds items by the words it shares with them, and one with no such
+   * word ("why?", "do it", an emoji) finds none. The deadline lowers how many
+   * matches the fetch offers; it does not bound the fetch's seeks, one per
+   * distinct word of the prompt in each partition the person reads, so a
+   * pasted page of thousands of words can run past it (card GV56). Without
+   * the index a guard matches as Plane.read does, by the store's own search,
+   * and a files store asks for every word of the prompt in the item, which a
+   * question in a person's own words seldom meets. Each guard step names it,
+   * so the session replays.
    */
   guard?: { deadline_ms: number; k?: number; purpose?: string; retrieval?: "index" };
   /**
@@ -443,7 +448,11 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
      * option. Recorded as a guard step only when it decided, inside the call
      * so the entry precedes its event; a guard whose deadline passed before
      * the lock decided and recorded nothing (ADR 0073, decision 9), so
-     * nothing is shown and nothing is read in its place. A cut by the
+     * nothing is shown and nothing is read in its place. A guard that threw,
+     * its store having failed, leaves its call too, as an unguarded read
+     * does; one the plane refused as malformed (InvalidCallError: a cap out
+     * of range, a purpose the policy does not list) leaves none, since a
+     * replay would refuse it again and fail. A cut by the
      * deadline is told to the person through `notify` (pi's own notice; a
      * mode with no interface drops it): one at the lock leaves no other sign.
      * A fetch the text index ended at its own limit is not: on a large store
@@ -462,18 +471,23 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         ...(g.purpose === undefined ? {} : { purpose: g.purpose }),
         deadline_ms: g.deadline_ms,
       };
+      const step: WorkloadStep = {
+        op: "guard",
+        as: "agent",
+        at,
+        question,
+        ...asked,
+        ...(g.retrieval === undefined ? {} : { retrieval: g.retrieval }),
+      };
       const result = await planeCall(async () => {
-        const r = await plane.guard(agent, { question, at, ...asked });
-        if (r.event !== null)
-          recordCall({
-            op: "guard",
-            as: "agent",
-            at,
-            question,
-            ...asked,
-            ...(g.retrieval === undefined ? {} : { retrieval: g.retrieval }),
-          });
-        return r;
+        try {
+          const r = await plane.guard(agent, { question, at, ...asked });
+          if (r.event !== null) recordCall(step);
+          return r;
+        } catch (e) {
+          if (!(e instanceof InvalidCallError)) recordCall(step);
+          throw e;
+        }
       });
       if (result.event === null) {
         notify(

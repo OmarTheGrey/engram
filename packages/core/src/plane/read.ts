@@ -81,7 +81,6 @@ import {
   projectionOverride,
   type Reach,
   type ReachLookup,
-  type ReachNow,
 } from "../projection-seam.ts";
 import {
   type Explanation,
@@ -315,6 +314,24 @@ function ruleTtlPassed(policy: PlaneDeps["policy"], row: FetchedRow, at: string)
   return end !== null && compareTimestamps(end, at) <= 0;
 }
 
+/** What a guard's fetch on the text index offers (indexCandidates). */
+interface IndexedCandidates {
+  items: MemoryItem[];
+  cut: boolean;
+  hits: ReadonlyMap<string, number>;
+}
+
+/**
+ * What a question with no indexed word offers a guard on the text index: no
+ * candidate, and no cut, since it asked for nothing (card GV35's second
+ * review). Card GV5 answered it with every item in reach, as a read without
+ * terms answers; since card GV35 a guard is asked whole prompts nobody chose
+ * to ask, and "why?" or "do it" then put the ten latest memories, on
+ * anything, in the model's prompt, and read the whole reach past any
+ * deadline to choose them.
+ */
+const NOTHING_ASKED: IndexedCandidates = { items: [], cut: false, hits: new Map() };
+
 /**
  * A guard's candidates on a plane built with the text index (card GV5,
  * text-index.ts), under the log's lock, in id order: the items of `pool`
@@ -340,17 +357,17 @@ function ruleTtlPassed(policy: PlaneDeps["policy"], row: FetchedRow, at: string)
  * call not live (after which none is live), so the candidates are the first
  * `limit` of the pool's own matches whatever another actor withholds. The
  * fetch asks for one more than `limit`, so a cut is known; a limit of 0 (a
- * deadline with no time left, card GV7) offers nothing and still knows. No
- * words (a question of stopwords alone) asks for every item, as a read
- * without terms does, whatever the limit.
+ * deadline with no time left, card GV7) offers nothing and still knows. It is
+ * never called for a question with no indexed word (common words or symbols
+ * alone), which offers nothing (NOTHING_ASKED above).
  *
  * Card GV51: the pool is asked by id (`pool.get`) and for the items a grant
- * reaches (`pool.outside`), never listed unless there are no words, so with
- * a pool given by the reach's lookup (items.ts) the work grows with the
- * fetch, the granted and the sealed items, not with the reach. The chosen
- * items come in the pool's order, as before, and `hits` gives each the
- * number of distinct question words it holds (the fetch's count, or the
- * plane's own for an item matched over its content), which the ranking adds.
+ * reaches (`pool.outside`), never listed, so with a pool given by the reach's
+ * lookup (items.ts) the work grows with the fetch, the granted and the sealed
+ * items, not with the reach. The chosen items come in the pool's order, as
+ * before, and `hits` gives each the number of distinct question words it
+ * holds (the fetch's count, or the plane's own for an item matched over its
+ * content), which the ranking adds.
  */
 function indexCandidates(
   deps: Pick<PlaneDeps, "db" | "policy">,
@@ -362,9 +379,8 @@ function indexCandidates(
   wholeOf: (items: readonly MemoryItem[]) => MemoryItem[],
   admits: (item: MemoryItem) => boolean,
   clear?: ClearSql,
-): { items: MemoryItem[]; cut: boolean; hits: ReadonlyMap<string, number> } {
+): IndexedCandidates {
   const { db, policy } = deps;
-  if (words.length === 0) return { items: [...pool.list()], cut: false, hits: new Map() };
   const readable = new Set(scopes);
   const sealed = sealedIn(db, scopes).flatMap((id) => {
     const i = pool.get(id);
@@ -421,11 +437,10 @@ function indexCandidates(
 
 /**
  * A guard's pool on the text index (card GV51): asked by id, for the items
- * outside the readable scopes, and for chosen ids in its own order; listed
- * whole only when asked to.
+ * outside the readable scopes, and for chosen ids in its own order; never
+ * listed whole.
  */
 interface Pool {
-  list(): readonly MemoryItem[];
   get(id: string): MemoryItem | undefined;
   outside(readable: ReadonlySet<string>): readonly MemoryItem[];
   /** The items under `ids` (each in the pool), in the pool's order. */
@@ -440,7 +455,6 @@ function listPool(items: readonly MemoryItem[]): Pool {
     return byId;
   };
   return {
-    list: () => items,
     get: (id) => map().get(id),
     outside: (readable) => items.filter((i) => !readable.has(i.scope)),
     inOrder: (ids) => {
@@ -451,14 +465,12 @@ function listPool(items: readonly MemoryItem[]): Pool {
 }
 
 /**
- * A pool over the reach's lookup (card GV51): `live` is in id order, which
+ * A pool over the reach's lookup (card GV51): the reach is in id order, which
  * for the projection's ids is their code-unit order (items.ts), so chosen ids
- * sorted so are in the pool's order; `live` is built only for a question of
- * stopwords alone.
+ * sorted so are in the pool's order, and no list of the reach is built.
  */
-function lookupPool(now: ReachNow, lookup: ReachLookup): Pool {
+function lookupPool(lookup: ReachLookup): Pool {
   return {
-    list: () => now.live,
     get: (id) => lookup.get(id),
     outside: (readable) => lookup.outside(readable),
     inOrder: (ids) =>
@@ -940,21 +952,25 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   const limit = indexed && left !== undefined ? deadlineFetchLimit(planeLimit, left()) : planeLimit;
   // Card GV10: under clearance, a partition is asked for only when its items
   // are cleared for this reader as another's reader (indexCandidates).
-  const fetched = indexed
-    ? indexCandidates(
-        deps,
-        within === undefined && now.lookup !== undefined
-          ? lookupPool(now, now.lookup)
-          : listPool(pool()),
-        scopes,
-        words,
-        limit,
-        { at, validAt },
-        wholeOf,
-        (i) => evaluateRead(policy, actor, i, at, validAt).admitted,
-        clear,
-      )
-    : undefined;
+  // Card GV35's second review: a question with no indexed word asks for
+  // nothing, so nothing is fetched and no item of the reach is looked at.
+  const fetched = !indexed
+    ? undefined
+    : words.length === 0
+      ? NOTHING_ASKED
+      : indexCandidates(
+          deps,
+          within === undefined && now.lookup !== undefined
+            ? lookupPool(now.lookup)
+            : listPool(pool()),
+          scopes,
+          words,
+          limit,
+          { at, validAt },
+          wholeOf,
+          (i) => evaluateRead(policy, actor, i, at, validAt).admitted,
+          clear,
+        );
   // A guard's proposals, each answered by one item at most (above): its
   // exact spelling, else lower case, else upper case, among the items this
   // reader may ask for by id, so an exact spelling out of reach answers as

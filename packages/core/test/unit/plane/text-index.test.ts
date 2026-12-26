@@ -927,7 +927,7 @@ forEachBackend((backend: Backend) => {
       expect(own.items.map((i) => i.id)).toEqual([id(1)]);
     });
 
-    test("a guard with no indexed word reads the same rows over a small and a large reach, a withhold in force or not, and lists none of it", async () => {
+    test("a guard with no indexed word reads the same rows over a small and a large reach, a withhold in force or not", async () => {
       const rowsOver = async (n: number, withheld: boolean) => {
         const inner = backend.open();
         let rows = 0;
@@ -968,13 +968,11 @@ forEachBackend((backend: Backend) => {
           })),
         );
         if (withheld) {
-          // One item of team:a kept from every reader but its owner (card TW11).
-          const { event } = await env.plane.withhold(
-            WRITER,
-            { item_id: id(1) },
-            AT,
-          );
-          expect(event.decision, event.reason).toBe("allow");
+          // An item WRITER granted to the reader, then kept back (card TW11).
+          const own = { scope: WRITER.id, owner: WRITER.id, content: "release", grants: [GRANT] };
+          await seed(env, [{ by: WRITER, item: item(500, own) }]);
+          const held = await env.plane.withhold(WRITER, { item_id: id(500) }, AT);
+          expect(held.decision, held.event.reason).toBe("allow");
         }
         // The reach is resolved once and kept (card GV4), so what is counted
         // is what the question costs.
@@ -996,7 +994,9 @@ forEachBackend((backend: Backend) => {
       for (const withheld of [false, true]) {
         const small = await rowsOver(4, withheld);
         const large = await rowsOver(60, withheld);
-        expect(large, `withheld ${withheld}`).toEqual(small);
+        expect(large.counted, `withheld ${withheld}`).toEqual(small.counted);
+        // With a withhold in force the kept reach is filtered in memory for
+        // every read and guard (items.ts), reading no row.
         if (!withheld) expect(large.listed).toBe(0);
         expect(Math.max(...large.counted)).toBeLessThan(20);
       }

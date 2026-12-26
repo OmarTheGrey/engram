@@ -115,7 +115,11 @@ const spec: fc.Arbitrary<Spec> = fc.record({
   ended: fc.boolean(),
 });
 
-/** What the guard returns, computed from the projection as the code before card GV51 ranked it. */
+/**
+ * What the guard returns, computed from the projection as the code before card
+ * GV51 ranked it; a question of common words alone offers nothing since card
+ * GV35's second review, where card GV5 offered every reached item.
+ */
 function expected(
   items: readonly MemoryItem[],
   policy: Policy,
@@ -133,7 +137,7 @@ function expected(
   );
   const offered: Fetched[] = reached.flatMap((i) => {
     const hits = matchedTerms(i.content, words).length;
-    return hits > 0 || words.length === 0
+    return hits > 0
       ? [
           {
             id: i.id,
@@ -145,15 +149,12 @@ function expected(
         ]
       : [];
   });
-  const chosen =
-    words.length === 0
-      ? new Set(reached.map((i) => i.id))
-      : new Set(
-          [...offered]
-            .sort(fetchOrder)
-            .slice(0, fetch)
-            .map((f) => f.id),
-        );
+  const chosen = new Set(
+    [...offered]
+      .sort(fetchOrder)
+      .slice(0, fetch)
+      .map((f) => f.id),
+  );
   const candidates = reached.filter((i) => chosen.has(i.id));
   const admitted = candidates
     .filter((i) => evaluateRead(policy, READER, i, at, at).admitted)
