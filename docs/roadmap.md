@@ -785,7 +785,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV34 | The audience: an answer cleared for everyone who will see or hear it | done, merges into post-dogfood in this PR (2026-12-26); the why-not's audience is card GV34b | GV10 |
 | GV34b | Why not, for an audience: why a guard naming an audience leaves an item out | not started (written 2026-12-25) | GV34 |
 | GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | done, merges into post-dogfood in this PR (2026-12-26) | GV1, GV7 |
-| GV36 | The gateway: its own command and package, an OpenAI-shaped endpoint that guards, tags, forwards and streams, in annotate or strict mode | not started | GV1, GV7 |
+| GV36 | The gateway: its own command and package, an OpenAI-shaped endpoint that guards, tags, forwards and streams, in annotate or strict mode | done, merges into post-dogfood in this PR (2026-12-26); the added time to the first token is Backlog, for a quiet machine | GV1, GV7 |
 | GV37 | Fill a team's memory: Markdown, Confluence and Slack channel exports as reviewed candidates | not started | GV11 |
 | GV38 | Installed in ten minutes: one executable, `engram init govern`, the licence-closure check | not started | GV10, GV11, GV36 |
 | GV39 | Ask for access: a request to a scope's reviewers that reveals nothing; optional break-glass with a review | not started | GV10, GV13, GV31 |

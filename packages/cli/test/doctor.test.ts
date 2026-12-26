@@ -223,6 +223,8 @@ describe("engram doctor on this checkout", () => {
       "node",
       "harness memory",
       "serve",
+      // Card GV36.
+      "gateway",
     ]);
     expect(report.failed).toBe(0);
   });

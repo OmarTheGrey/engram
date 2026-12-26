@@ -262,6 +262,8 @@ describe("the frame's keys", () => {
         "guard",
         // The guard statistics: G on the serve screen (card GV23).
         "guard stats",
+        // The gateway: W on the serve screen (card GV36).
+        "gateway",
       ]).toContain(s.name);
     await wide.quit();
   });

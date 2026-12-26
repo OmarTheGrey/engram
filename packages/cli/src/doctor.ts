@@ -2,7 +2,8 @@
 // creates, migrates or otherwise changes a log (SQLite is opened read-only,
 // Postgres sees SELECTs only), never prints a provider key's value (only its
 // length is tested), and reaches no network beyond the Postgres server a
-// postgres:// target names. A target's URL is printed only from the parts a
+// postgres:// target names and the gateway's upstream when one is given
+// (gateway.ts checkGateway). A target's URL is printed only from the parts a
 // strict parse accepted (scheme, hosts, ports, database name, four allowed
 // query values); the userinfo, other query values and the fragment become
 // `***`, a URL that does not parse prints as `postgres://<hidden: unparseable>`,
@@ -93,6 +94,7 @@ import {
   outsideText,
 } from "./discover.ts";
 import { plural } from "./format.ts";
+import { checkGateway } from "./gateway.ts";
 import { unrecordedText } from "./hook-notes.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
@@ -1134,6 +1136,8 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   // Card GV65: only when a hook has left one, so doctor's answer is otherwise as before.
   const unrecorded = unrecordedText(io.home);
   if (unrecorded !== undefined) await check("hook records", () => ["warn", unrecorded]);
+  // Card GV36: whether anything answers where engram gateway would send a guarded request.
+  await check("gateway", () => checkGateway(values.upstream, io));
 
   const failed = checks.filter((c) => c.status === "fail").length;
   const warned = checks.filter((c) => c.status === "warn").length;

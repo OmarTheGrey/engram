@@ -1,10 +1,11 @@
 // AGENTS.md rule 4: packages/core and packages/adapters never import pi, nor
 // does packages/ingest (card TW21: no model, no pi in its dependency
-// closure). Biome's noRestrictedImports enforces it (biome.json overrides);
+// closure) or packages/gateway (card GV36: its models are upstreams over
+// HTTP). Biome's noRestrictedImports enforces it (biome.json overrides);
 // this test proves the rule fires on the paths it must cover and nowhere else. Probe
 // files are written beside real sources (git-ignored) and removed afterwards.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, isAbsolute, join } from "node:path";
 import { expect, test } from "vitest";
@@ -67,7 +68,7 @@ const PI_IMPORTS = [
   'import { getModels } from "@earendil-works/pi-ai/compat";\nexport const c = getModels;\n',
 ];
 
-test.each(["core", "adapters", "ingest"])(
+test.each(["core", "adapters", "ingest", "gateway"])(
   "rejects every pi import in packages/%s",
   (pkg) => {
     const run = lint(pkg, PI_IMPORTS);
@@ -78,6 +79,57 @@ test.each(["core", "adapters", "ingest"])(
   },
   SPAWN_TIMEOUT,
 );
+
+/** Every workspace package's own dependencies by name, development ones apart since no user installs them. */
+const MANIFESTS = new Map(
+  ["sdk/ts", ...readdirSync("packages").map((d) => `packages/${d}`)]
+    .filter((d) => existsSync(join(d, "package.json")))
+    .map((d) => {
+      const m = JSON.parse(readFileSync(join(d, "package.json"), "utf8")) as {
+        name: string;
+        dependencies?: Record<string, string>;
+        peerDependencies?: Record<string, string>;
+      };
+      return [m.name, Object.keys({ ...m.dependencies, ...m.peerDependencies })] as const;
+    }),
+);
+
+/** What a package depends on, through every workspace package on the way. */
+function closure(name: string): Set<string> {
+  const seen = new Set<string>();
+  const queue = [name];
+  for (let at = queue.shift(); at !== undefined; at = queue.shift())
+    for (const d of MANIFESTS.get(at) ?? [])
+      if (!seen.has(d)) {
+        seen.add(d);
+        queue.push(d);
+      }
+  return seen;
+}
+
+// AGENTS.md, What not to do: none of these depends on a package that reaches pi or a
+// local model. The control shows the walk finds pi where it is.
+test("no pi package is in the dependency closure of the packages that must not reach it (card GV36)", () => {
+  const reaches = (name: string) =>
+    [...closure(name)].filter((d) => /^@earendil-works\/pi-|^node-llama-cpp$/.test(d));
+  for (const pkg of ["core", "adapters", "tag", "kit", "ai-sdk", "ingest", "server", "gateway"]) {
+    expect(MANIFESTS.has(`@engram/${pkg}`), pkg).toBe(true);
+    expect(reaches(`@engram/${pkg}`), pkg).toEqual([]);
+  }
+  expect(reaches("@engram/runner")).not.toEqual([]);
+});
+
+test("the server neither depends on nor imports the gateway, so the dependency runs one way (card GV36)", () => {
+  expect(closure("@engram/gateway").has("@engram/server")).toBe(true);
+  for (const pkg of closure("@engram/server"))
+    if (MANIFESTS.has(pkg)) expect(closure(pkg).has("@engram/gateway"), pkg).toBe(false);
+  expect(closure("@engram/server").has("@engram/gateway")).toBe(false);
+  const src = join("packages", "server", "src");
+  for (const file of readdirSync(src).filter((f) => f.endsWith(".ts")))
+    expect(readFileSync(join(src, file), "utf8"), file).not.toMatch(
+      /from "(?:@engram\/gateway|[^"]*\/gateway\/)/,
+    );
+});
 
 test("spawns the native Biome binary itself, so the timeout kills Biome and not a wrapper", () => {
   expect(basename(BIOME)).toMatch(/^biome(\.exe)?$/);

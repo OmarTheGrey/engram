@@ -116,6 +116,9 @@ importers:
       '@engram/core':
         specifier: workspace:*
         version: link:../core
+      '@engram/gateway':
+        specifier: workspace:*
+        version: link:../gateway
       '@engram/ingest':
         specifier: workspace:*
         version: link:../ingest
@@ -178,6 +181,31 @@ importers:
       tinybench:
         specifier: 6.2.3
         version: 6.2.3
+
+  packages/gateway:
+    dependencies:
+      '@engram/core':
+        specifier: workspace:*
+        version: link:../core
+      '@engram/server':
+        specifier: workspace:*
+        version: link:../server
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
+      '@hono/node-server':
+        specifier: 2.1.5
+        version: 2.1.5(hono@4.13.13)
+      hono:
+        specifier: 4.13.13
+        version: 4.13.13
+    devDependencies:
+      '@engram/adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      openai:
+        specifier: 7.19.0
+        version: 7.19.0(@aws-sdk/credential-provider-node@3.972.86)(@smithy/signature-v4@5.7.4)(undici@8.10.2)(ws@8.22.0)(zod@4.6.7)
 
   packages/ingest:
     dependencies:

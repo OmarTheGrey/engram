@@ -45,6 +45,9 @@
 // names the actors the loop's workspace holds credentials for, as engram
 // serve --keys or --audience-keys does, so memory_guard's audience ids
 // resolve to them; any other id is refused.
+// `<!-- engram-call gateway: true -->` (card GV36), in a loop of the CLI's
+// tools, runs an engram gateway over the loop's workspace in front of a
+// scripted upstream, named to the session as ENGRAM_GATEWAY_URL.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,6 +98,8 @@ export interface SkillLoop {
   retrieval?: "index";
   /** The actors an audience id resolves to in the loop's workspace (card GV34). */
   audience?: { id: string; level: string; memberships: string[] }[];
+  /** A gateway runs over the loop's workspace (card GV36). */
+  gateway?: true;
   calls: SkillCall[];
 }
 
@@ -125,6 +130,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
   let asked: { by: string; question: string } | undefined;
   let retrieval: "index" | undefined;
   let audience: { id: string; level: string; memberships: string[] }[] | undefined;
+  let gateway = false;
   let block: { start: number; body: string[] } | undefined;
   lines.forEach((line, i) => {
     if (block === undefined && line.startsWith("## ")) {
@@ -137,7 +143,9 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
       asked = undefined;
       retrieval = undefined;
       audience = undefined;
+      gateway = false;
     }
+    if (block === undefined && line.trim() === "<!-- engram-call gateway: true -->") gateway = true;
     const question = /^<!-- engram-call asked: (.*) -->$/.exec(line.trim());
     if (block === undefined && question !== null) asked = JSON.parse(question[1] as string);
     const over = /^<!-- engram-call policy: (.*) -->$/.exec(line.trim());
@@ -183,6 +191,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
           ...(asked === undefined ? {} : { asked }),
           ...(retrieval === undefined ? {} : { retrieval }),
           ...(audience === undefined ? {} : { audience }),
+          ...(gateway ? { gateway: true as const } : {}),
           calls: [],
         };
         loops.push(current);

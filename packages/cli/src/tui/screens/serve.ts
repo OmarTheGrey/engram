@@ -400,7 +400,7 @@ export class ServeScreen extends ProcessScreen {
     );
   }
   protected override ownActions(): readonly string[] {
-    return ["stop", "open", "keys", "guard-stats"];
+    return ["stop", "open", "keys", "guard-stats", "gateway"];
   }
   protected override extra(name: string, ctx: Ctx): boolean | Promise<boolean> {
     if (name === "stop") return this.halt(ctx).then(() => true);
@@ -410,6 +410,11 @@ export class ServeScreen extends ProcessScreen {
       if (spec === undefined) return true;
       const url = this.running?.url();
       ctx.openCommand(spec, url === undefined ? {} : { server: url });
+      return true;
+    }
+    if (name === "gateway") {
+      const spec = command("gateway");
+      if (spec !== undefined) ctx.openCommand(spec);
       return true;
     }
     if (name === "keys") {
@@ -448,5 +453,72 @@ export class ServeScreen extends ProcessScreen {
     return this.running === undefined
       ? "enter choose  k keys  tab next"
       : "s stop  o copy the inspector's address  k keys";
+  }
+}
+
+/** The flags naming who asks, which mean something only where no credential does. */
+const ASKER_FLAGS = ["as", "level", "member"];
+
+/** The gateway (card GV36): Serve's answers, an upstream and a mode, run until stopped. */
+export class GatewayScreen extends ProcessScreen {
+  override title(): string {
+    return "Guard a model";
+  }
+  protected override hidden(): ReadonlySet<string> {
+    return new Set([...super.hidden(), ...(this.auth === "none" ? [] : ASKER_FLAGS)]);
+  }
+  protected override top(): Row[] {
+    return [
+      {
+        kind: "field",
+        id: "upstream",
+        hint: "the OpenAI-compatible server's base URL; its key is ENGRAM_GATEWAY_UPSTREAM_KEY",
+      },
+      { kind: "field", id: "mode" },
+      ...this.authRows(),
+      ...(this.auth === "none"
+        ? [{ kind: "field" as const, id: "as", hint: "who every request asks as" }]
+        : []),
+      { kind: "field", id: "port", hint: "default 7315" },
+    ];
+  }
+  protected override buttons() {
+    return [
+      this.running === undefined
+        ? { id: "button:start", label: "Start", press: (c: Ctx) => this.start(c) }
+        : { id: "button:stop", label: "Stop", press: (c: Ctx) => this.halt(c) },
+    ];
+  }
+  /** Its bind is not engram serve's, so Doctor and the hook take nothing from it. */
+  protected override remember(): void {}
+  protected override ownActions(): readonly string[] {
+    return ["stop", "open"];
+  }
+  protected override extra(name: string, ctx: Ctx): boolean | Promise<boolean> {
+    if (name === "stop") return this.halt(ctx).then(() => true);
+    if (name === "open") {
+      const url = this.running?.url();
+      if (url === undefined) ctx.say("the gateway is not running: enter on Start starts it");
+      else ctx.copy(`${url}/v1`);
+      return true;
+    }
+    return false;
+  }
+  protected override footer(ctx: Ctx, width: number): Row[] {
+    const lines = this.processLines(ctx, width);
+    if (this.running === undefined && this.ended === undefined)
+      lines.push(
+        "",
+        ...para(
+          "Start runs engram gateway in this TUI's process until you stop it. An OpenAI client pointed at it asks the upstream as before; each question is guarded first, as whoever asks.",
+          width,
+        ),
+      );
+    return [{ kind: "text", lines }];
+  }
+  protected override keyHints(): string {
+    return this.running === undefined
+      ? "enter choose  tab next"
+      : "s stop  o copy the client's base URL";
   }
 }

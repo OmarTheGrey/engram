@@ -53,6 +53,7 @@ commands:
   twin held         your twin's answers held for you: release, edit or decline each
   twin delivered    the answers a person released to you after their review, or the one refusal
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
+  gateway           an OpenAI-shaped endpoint that guards each question before a model is asked
   mcp               the MCP server for any agent harness, as one fixed principal
   mcp install <harness>  put Engram into an agent harness: the MCP entry, the skill, the rules, idempotently
   hook claude-code  a Claude Code PreToolUse hook that blocks store bypasses
@@ -678,6 +679,37 @@ serve options:
   guard naming an audience and every 60 seconds, and each actor whose memberships, level or
   source changed is recorded (engram policy history, card GV32b)
   the workspace flags above; runs until stopped
+
+gateway options (card GV36): POST /v1/chat/completions, so a team changes one base URL
+  --upstream <url>            the OpenAI-compatible server the guarded request goes to
+                              (default $ENGRAM_GATEWAY_UPSTREAM): https, or http on loopback;
+                              its key is read from $ENGRAM_GATEWAY_UPSTREAM_KEY, never printed,
+                              and taken out of what the upstream says where it is written whole
+  --mode <mode>               annotate (default): the reply passes, its citations of memory
+                              checked, with the AI label and the released items' ids in headers
+                              and a last chunk; strict: for short answers from a model told to
+                              cite every sentence: the whole reply when each cites a released
+                              item, else one sentence saying it was withheld; it does not
+                              stream; a citation shows that an item was released, not that it
+                              supports the sentence
+  --keys, --issuer and serve's other credential flags: who asks is the request's credential
+  --insecure-loopback         no authentication: every request asks as --as (and --member)
+  --deadline-ms <0..60000>    what each guard may take (default 50); one cut short releases
+                              less, never more, and x-engram-guard says so; on a busy log it is
+                              undecided: no memory, the chat goes on without it, strict refuses
+  --guard-admission <limits>  as for serve (default 64/8,10/20,1000, or off): a guard refused is
+                              503 or 429 with Retry-After, and the model is not called
+  --k <1..100>                the most items released (default 10)
+  --upstream-timeout-ms <n>   how long the upstream may stay silent (default 300000); a whole
+                              reply may take half an hour
+  --port <n>                  the port (default 7315); --host as for serve
+  a request may name who else will see the answer, x-engram-audience: <id>,<id>, a purpose,
+  x-engram-purpose, or ask for strict, x-engram-mode: strict
+  the guard finds memory by the text index alone, by whole words, over what the log holds: a
+  store's own search is not used, and a record another tool wrote is found once adopted (a pass
+  at start, then one a minute); it takes the log's writer lease, as serve does, so of the two
+  on one log the second is refused; what is promised is what the guard released to the model,
+  not the reply
 
 mcp options:
   --as <principal>            the one actor every tool call is made as, with source model

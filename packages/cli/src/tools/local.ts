@@ -45,6 +45,7 @@ import {
   workspaceFolder,
   writeSecret,
 } from "./context.ts";
+import { GATEWAY_PROBE } from "./gateway.ts";
 
 const str = (description: string) => ({ type: "string" as const, description });
 const strs = (description: string) => ({
@@ -1362,4 +1363,5 @@ export const LOCAL_TOOLS: readonly CliTool[] = [
   AUDIT_ROPA,
   VERIFY_RECEIPT,
   HOOK_INSTALL,
+  GATEWAY_PROBE,
 ];

@@ -386,13 +386,21 @@ export async function openSession(
   };
 }
 
-/** One TUI session on `work`, driven by `keys`; the frame it ends on, as the terminal holds it. */
-async function session(work: string, v: Variant, keys: (d: Driver) => Promise<void>) {
+/**
+ * One TUI session on `work`, driven by `keys`; what `take` makes of the frame it
+ * ends on, taken before the session closes, since quitting clears the terminal.
+ */
+async function session<T>(
+  work: string,
+  v: Variant,
+  keys: (d: Driver) => Promise<void>,
+  take: (xt: xterm.Terminal, text: string) => T,
+): Promise<T> {
   const { d, close } = await openSession(work, v);
   try {
     await keys(d);
     await d.text();
-    return { xt: d.xt, text: await d.text() };
+    return take(d.xt, await d.text());
   } finally {
     await close();
   }
@@ -1235,19 +1243,20 @@ const fileName = (name: string, v: Variant) => (v === "dark" ? name : `${name}-$
 export async function shoot(spec: ScreenSpec, v: Variant, work: string): Promise<Shot> {
   await buildWorkspace(work);
   await spec.seed?.(work);
-  const { xt, text } = await session(work, v, spec.drive);
-  for (const want of spec.expect)
-    if (!text.includes(want))
-      throw new Error(`${spec.name} (${v}) does not show ${JSON.stringify(want)}:\n${text}`);
   const file = fileName(spec.name, v);
   const stable = spec.standIns ?? ((s: string) => s);
-  return {
-    file,
-    ansi: stable(ansiOf(xt)),
-    html: stable(htmlOf(xt, v, `engram tui: ${file}`)),
-    text: stable(text),
-    columns: xt.cols,
-  };
+  return session(work, v, spec.drive, (xt, text) => {
+    for (const want of spec.expect)
+      if (!text.includes(want))
+        throw new Error(`${spec.name} (${v}) does not show ${JSON.stringify(want)}:\n${text}`);
+    return {
+      file,
+      ansi: stable(ansiOf(xt)),
+      html: stable(htmlOf(xt, v, `engram tui: ${file}`)),
+      text: stable(text),
+      columns: xt.cols,
+    };
+  });
 }
 
 /**

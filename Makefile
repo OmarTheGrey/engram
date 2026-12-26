@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui ui-frozen console-screens tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations redteam rls-baseline team-memory-bench team-memory-audit pattern-steps
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui ui-frozen console-screens tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations gateway-ttft redteam rls-baseline team-memory-bench team-memory-audit pattern-steps
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -304,6 +304,9 @@ guard-surfaces: ## card GV23: one fixed question guarded through each surface (i
 
 guard-load: ## card GV22: the guard served by engram serve's app on loopback with admission control on, driven open-loop by card GV2's generator at rates past the level (packages/core/bench/guard-load.ts), each answer replayed unloaded; research/scripts/guard_load.py writes research/results/gv-guard-load.json and its samples only from a full, quiet run without ALLOW_LOADED whose admission check holds, else its table to .engram/guard-load marked not a result; exits 1 when it does not hold; SMOKE=1 runs the config's smoke block (seconds), never a result; the full run is hours
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/guard_load.py --config research/configs/guard-load.json --measure $(if $(SMOKE),--smoke) $(if $(ALLOW_LOADED),--allow-loaded)
+
+gateway-ttft: ## card GV36: the time engram gateway adds before the first token, in pairs against a scripted upstream asked directly, per mode, under card GV2's quiet-machine protocol (packages/gateway/bench/ttft.ts); research/scripts/gateway_ttft.py writes research/results/gv-gateway-ttft.json and its samples only from a quiet, whole run, else its table to .engram/gateway-ttft marked not a result; ALLOW_LOADED=1 runs without waiting for quiet, UPSTREAM= and MODEL= ask a server already on loopback, and neither is ever a result
+	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/gateway_ttft.py --config research/configs/gateway-ttft.json --measure $(if $(ALLOW_LOADED),--allow-loaded) $(if $(UPSTREAM),--upstream $(UPSTREAM) --model $(MODEL))
 
 # Runner configs whose cassettes are fixtures, recorded from their scripted model by `make fixtures`.
 RUNNER_FIXTURES := rn1-gatemem-probe

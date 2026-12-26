@@ -1,0 +1,40 @@
+{
+  "name": "gateway-ttft",
+  "kind": "measurement",
+  "card": "GV36",
+  "hypothesis": "none",
+  "status": "proof of concept",
+  "wording": "the time engram gateway adds before the first token: one fixed question asked in pairs, once of a scripted upstream directly and once of the same upstream through the gateway, each timed by the caller to the first piece of prose; the added time is the paired difference, per mode. Reported with no target (ADR 0073, decision 14); never card GV2's measured level of the guard",
+  "filed_under": "research/results/gv-* is not a hypothesis's results glob: its first committed row is filed as the other gv- rows are",
+  "seed": 20261226,
+  "question": "release freeze",
+  "pairs": 300,
+  "warm_pairs": 10,
+  "deadline_ms": 50,
+  "modes": ["annotate", "strict"],
+  "fixture": {
+    "store": "fixtures/stores/claude-code-memory",
+    "owner": "dana",
+    "valid_from": "2026-10-01T00:00:00.000Z"
+  },
+  "workload": {
+    "path": "research/configs/guard-workload.json",
+    "sha256": "19bd7aee7e3401e3386259ff3fd81e44dce9f36514e8d48b3f35cc61557d9e29"
+  },
+  "quiet_limits": {
+    "path": "research/configs/guard-quiet-limits.json",
+    "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
+  },
+  "timeout_ms": 120000,
+  "samples": "research/results/gv-gateway-ttft-samples.jsonl",
+  "result": "research/results/gv-gateway-ttft.json",
+  "loaded": ".engram/gateway-ttft",
+  "rule": "A result is written into research/results, with its samples beside it, only from a run on the scripted upstream whose every mode was quiet before and during, judged from its recorded figures under research/configs/guard-quiet-limits.json, with no error, every guard decided, and never from a run made with --allow-loaded. Any other run writes its table under .engram/gateway-ttft, marked not a result, and research/results is left as it was.",
+  "limits": [
+    "The upstream answers at once, so the figure is what the gateway adds on this machine, not what a person waits: a model's own time to its first token is in neither arm.",
+    "The added time holds a second loopback connection, the API key's check (remembered after its first use), the guard with its read event committed, the memory tag, and the mode's filter.",
+    "strict shows nothing of a reply before it has ended (card GV36's second review), so its first token comes with its last: what is timed there is the whole reply.",
+    "One question on one small fixture log, one request at a time, with admission control off (card GV22), since one asker sends every pair: the guard's cost at scale and under load is card GV2's and card GV22's to measure.",
+    "A quantile past the median from 300 pairs rests on few of them; each is given with the number of pairs."
+  ]
+}

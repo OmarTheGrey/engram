@@ -50,7 +50,8 @@
         "packages/tag/**",
         "packages/kit/**",
         "packages/ai-sdk/**",
-        "packages/ingest/**"
+        "packages/ingest/**",
+        "packages/gateway/**"
       ],
       "linter": {
         "rules": {
@@ -59,16 +60,16 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@earendil-works/pi-ai": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
-                  "@earendil-works/pi-coding-agent": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
-                  "@earendil-works/pi-durable": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
-                  "@earendil-works/pi-tui": "AGENTS.md What not to do and ADR 0044: pi-tui is the CLI's terminal library, reached only from packages/cli/src/tui; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest draw no terminal.",
-                  "node-llama-cpp": "AGENTS.md rule 4 and card TW48: node-llama-cpp runs a local model, reached only from packages/model; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest call no model."
+                  "@earendil-works/pi-ai": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-coding-agent": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-durable": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-tui": "AGENTS.md What not to do and ADR 0044: pi-tui is the CLI's terminal library, reached only from packages/cli/src/tui; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway draw no terminal.",
+                  "node-llama-cpp": "AGENTS.md rule 4 and card TW48: node-llama-cpp runs a local model, reached only from packages/model; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway call no model."
                 },
                 "patterns": [
                   {
                     "group": ["@earendil-works/pi-*/**"],
-                    "message": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead."
+                    "message": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead."
                   }
                 ]
               }
@@ -86,16 +87,16 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@earendil-works/pi-ai": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
-                  "@earendil-works/pi-coding-agent": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
-                  "@earendil-works/pi-durable": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
-                  "@earendil-works/pi-tui": "AGENTS.md What not to do and ADR 0044: pi-tui is the CLI's terminal library, reached only from packages/cli/src/tui; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest draw no terminal.",
-                  "node-llama-cpp": "AGENTS.md rule 4 and card TW48: node-llama-cpp runs a local model, reached only from packages/model; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest call no model."
+                  "@earendil-works/pi-ai": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-coding-agent": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-durable": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-tui": "AGENTS.md What not to do and ADR 0044: pi-tui is the CLI's terminal library, reached only from packages/cli/src/tui; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway draw no terminal.",
+                  "node-llama-cpp": "AGENTS.md rule 4 and card TW48: node-llama-cpp runs a local model, reached only from packages/model; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway call no model."
                 },
                 "patterns": [
                   {
                     "group": ["@earendil-works/pi-*/**"],
-                    "message": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead."
+                    "message": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk, packages/ingest and packages/gateway never import pi; inject a ModelCall instead."
                   },
                   {
                     "group": ["**/cli/src/**", "**/server/src/**", "**/mcp/src/**", "**/sdk/ts/**"],

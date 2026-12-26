@@ -152,6 +152,25 @@ args: {"item_id": "$offered", "query": "When does the release freeze start?", "g
 expect: ok
 ```
 
+## Check that a gateway guards a model
+
+A team may put `engram gateway` in front of its model: each question an OpenAI-compatible client sends it is guarded first, as whoever asks, and what that person may read goes to the model in the memory tag. When the user asks whether that works, or what a question would release there, call `engram_gateway_probe` with the question and the model's name. It sends one real request as you, so the upstream model is called once and one read is recorded: do not repeat it to sample answers. It returns the mode (`annotate` passes the reply with its citations checked, `strict` gives the whole reply when every sentence cites what was released, else says it was withheld and why; a citation shows the item was released, not that it supports the sentence), how the guard ended (`complete`, `cut` short by its deadline, `undecided` when the deadline left nothing), the ids released to the model and the times seen, never what the model said. Ask your own memory with memory_guard instead: it needs no model. What a gateway promises is what the guard released, not that the model's reply is right or holds nothing else. Pass `audience` when others will see the answer. A probe the gateway guarded as someone else shows nothing: the operator gives this server your own credential.
+
+<!-- engram-call cli: [] -->
+<!-- engram-call gateway: true -->
+
+```engram-call
+tool: engram_gateway_probe
+args: {"question": "Where is the team's vault phrase?", "model": "local-model"}
+expect: ok
+```
+
+```engram-call
+tool: engram_gateway_probe
+args: {"question": "Where is the team's vault phrase?", "model": "local-model", "mode": "strict"}
+expect: ok
+```
+
 ## Guard within a deadline
 
 When the answer must come quickly, give memory_guard `deadline_ms`, the most milliseconds the whole call may take. It bounds the wait for the log's lock, how many candidates are fetched on the text index and the ranking; never the check of what you may read, so a call cut short returns fewer items, never one you may not read. When it was cut, the structured content's complete is false and its cut says where (lock, fetch or rank) with how many candidates were fetched and ranked, and a line after the tag says so. When the lock was not taken in time nothing was decided or recorded: there is no memory tag and no decision_id, so answer without memory or ask again with a longer deadline; never fill the gap from what you recall.

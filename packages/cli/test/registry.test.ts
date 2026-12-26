@@ -158,6 +158,8 @@ const ADDED = [
   "log seal",
   // Card GV19.
   "log rebuild",
+  // Card GV36.
+  "gateway",
 ];
 
 describe("HELP from the registry", () => {
@@ -374,6 +376,8 @@ describe("the registry's entries", () => {
       ["twin held decline", {}, {}, "retire"],
       ["twin delivered", ROOT, SERVER, "none"],
       ["serve", {}, {}, "process"],
+      // Card GV36.
+      ["gateway", {}, {}, "process"],
       ["mcp", {}, {}, "process"],
       ["mcp", { http: "7314" }, {}, "process"],
       ["hook claude-code", {}, {}, "audit"],

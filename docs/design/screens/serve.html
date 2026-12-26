@@ -14,18 +14,18 @@ font-variant-ligatures:none}
    Host             (o) 127.0.0.1   ( ) ::1   ( ) localhost                                                             
  &gt; Port             [ 7391<span style="color:#1e1e1e;background:#d4d4d4"> </span>                                    ]  default 7313                                          
    Viewer           [ person:dana                              ]  shown by the inspector                                
-   ▸ More flags: 14, set: --root --owner --policy --db --insecure-loopback --member                                     
+   ▸ More flags: 21, set: --root --owner --policy --db --insecure-loopback --member                                     
                                                                                                                         
  [ Stop ]                                                                                                               
                                                                                                                         
  <span style="color:#56b4e9">●</span> running                                                                                                              
  engram serve: listening on http://127.0.0.1:7391 (log ~/demo/engram.db, fixture.inspector v1, store files at           
- ~/demo/mem, viewer person:dana, insecure loopback: actors are self-asserted)                                           
+ ~/demo/mem, viewer person:dana, insecure loopback: actors are self-asserted, guard admission 64 held (8 an actor),     
+ 10/s per actor (burst 20), wait 1000 ms)                                                                               
+ engram serve: holds the log's writer lease, epoch 1; a second server on this log is refused until this one stops       
                                                                                                                         
  Inspector  <span style="text-decoration:underline">http://127.0.0.1:7391/</span>   o copies it                                                                        
  It stops when you press s or quit the TUI.                                                                             
-                                                                                                                        
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

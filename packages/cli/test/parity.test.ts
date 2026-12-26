@@ -882,6 +882,11 @@ const EXEMPT: Record<string, { reason: string; holds?: string[] }> = {
     holds: ["hook", "install", "codex", "--project", "."],
   },
   // Card E8.19.
+  // Card GV36.
+  gateway: {
+    reason:
+      "a server that runs until stopped: what a request through it is shown is POST /guard's answer to its caller, which packages/server/test/leakage.test.ts probes, and packages/gateway/test/gateway.test.ts holds that nothing else of the log reaches a caller or the upstream",
+  },
   "mcp install": {
     reason:
       "it merges the MCP entry, the skill and the rules pointer into a harness's files; it reaches no plane and reads no memory",
