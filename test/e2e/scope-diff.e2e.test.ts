@@ -74,8 +74,10 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await first.getByLabel("Time (UTC)").fill(from);
     await page.getByRole("button", { name: "Compare" }).click();
     await expect
-      .poll(() => page.getByTestId("scope-diff-side-from").textContent())
-      .toContain(`at ${from}`);
+      .poll(() =>
+        page.getByTestId("scope-diff-side-from").locator("time").first().getAttribute("datetime"),
+      )
+      .toBe(from);
   }
 
   beforeAll(async () => {
@@ -123,7 +125,7 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await page.getByRole("button", { name: "Compare" }).click();
     await expect
       .poll(() => page.getByTestId("scope-diff-side-from").textContent())
-      .toContain("at 2026-11-04T12:00:00.000Z");
+      .toContain("at 4 Nov 2026, 12:00 UTC");
     expect(await counts(page)).toEqual({ added: "0", removed: "0", changed: "0", unchanged: "4" });
   });
 
@@ -202,7 +204,7 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await page.getByRole("button", { name: "Compare" }).click();
     await expect
       .poll(() => page.getByTestId("scope-diff-side-to").textContent())
-      .toContain("at 2026-11-03T00:00:00.000Z");
+      .toContain("at 3 Nov 2026, 00:00 UTC");
     await page.reload();
     await page.getByTestId("scope-diff").waitFor();
     await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
@@ -255,7 +257,7 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await page.getByRole("button", { name: "Compare" }).click();
     await expect
       .poll(() => page.getByTestId("scope-diff-side-from").textContent())
-      .toContain("at 2026-11-04T12:00:00.000Z");
+      .toContain("at 4 Nov 2026, 12:00 UTC");
     // The refused visit is gone; the comparison up to now that replaced it is kept.
     expect(await page.evaluate(`window.localStorage.getItem(${JSON.stringify(VISIT_KEY)})`)).toBe(
       KEPT,

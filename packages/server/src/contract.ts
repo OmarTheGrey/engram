@@ -125,6 +125,8 @@ import {
   VoiceInput,
   VoiceSample,
   WhoCanReadAnswer,
+  WITHHELD_MINIMUM,
+  WITHHELD_STEP,
   WITHHOLD_LEVELS,
   Widening,
   Workload,
@@ -574,8 +576,146 @@ export const GuardStatsResponse = z.strictObject({
       stopped_hung: z.boolean(),
     })
     .nullable(),
+  snapshot: z
+    .strictObject({
+      hits: z.int().nonnegative().meta({
+        description:
+          "Reads and guards whose reach was served from a principal snapshot (card GV4).",
+      }),
+      builds: z.int().nonnegative().meta({ description: "Snapshots built from the projection." }),
+      carried: z.int().nonnegative().meta({
+        description:
+          "Snapshots brought forward from a shell by its events (card GV51), in place of a build.",
+      }),
+      refused: z.int().nonnegative().meta({
+        description:
+          "Snapshots refused under the log's lock (an event that can change reach appended between the look and the lock), so the read ran again whole.",
+      }),
+      hit_rate: z.number().min(0).max(1).nullable().meta({
+        description: "hits divided by hits, builds and carried; null before any read resolved.",
+      }),
+    })
+    .nullable()
+    .meta({
+      description:
+        "The principal snapshot's counts on this server's log handle since it opened (card GV4; card GV52's row 10, the console's latency panel): every reader's reads and guards together, never per actor, scope or item; null when the server keeps no handle counts. Like the rest of the statistics, the operator's, and refused under responses.noninterference.",
+    }),
   notes: z.array(z.string()),
   slo: SloReport.optional(),
+});
+
+// View as (card GV24): which of the items the viewer may read a named
+// actor's guard would be given. Like the guard's, its answer carries no
+// event, so no seq; it names the viewer's read event by id.
+export const ViewAsRequest = z.strictObject({
+  /** The viewer: whose read bounds the answer. */
+  actor: Actor,
+  /** The actor whose guard is viewed, as the viewer describes it; whatever it describes, the answer stays inside the viewer's own read. */
+  as: Actor,
+  question: z.string().min(1).meta({
+    description:
+      "The question that actor's assistant would be asked; refused (400) without a word in it.",
+  }),
+  purpose: z.string().optional().meta({
+    description:
+      "The viewed guard's purpose (card GV10): one of the policy's purposes.list (refused, 400, otherwise). The viewer's own read declares none.",
+  }),
+  k: z
+    .int()
+    .min(1)
+    .max(GUARD_K_MAX)
+    .optional()
+    .meta({
+      description: `The viewed guard's cap: 1 to ${GUARD_K_MAX}, default ${GUARD_K_DEFAULT}.`,
+    }),
+});
+
+export const ViewAsRow = z.strictObject({
+  /** The item as the viewer's own read disclosed it. */
+  item: MemoryItem,
+  rank: z.int().positive().meta({ description: "Its rank in the viewer's read." }),
+  /** The viewer's own explanation of it. */
+  explanation: Explanation.nullable(),
+  admitted_by: z.string().meta({
+    description:
+      "The read rule that admitted it to the actor viewed (a scope's row, or a grant's).",
+  }),
+  level: z.enum(["public", "normal", "private", "sensitive"]).meta({
+    description: "Its effective sensitivity level under the policy (card GV10).",
+  }),
+  category: z
+    .string()
+    .meta({ description: "Its effective category under the policy (card GV10)." }),
+});
+
+export const ViewAsResponse = z.strictObject({
+  viewed: z
+    .strictObject({ id: z.string(), level: Actor.shape.level, memberships: z.array(z.string()) })
+    .meta({
+      description:
+        "The actor viewed as the viewer described it, its scopes distinct and sorted. The server did not check the description, so the answer is about an actor with this level and these scopes, not about the person the id names.",
+    }),
+  purpose: z.string().nullable(),
+  rows: z.array(ViewAsRow).meta({
+    description: `The items the viewed actor's guard would be given among the viewer's own read of the question (its first ${GUARD_CANDIDATES_MAX} by rank), in the viewer's rank order, capped at k. Nothing about an item the viewer may not read, and no count: an item the viewed actor reaches beyond the viewer is not named, counted or hinted at. An item they reach only through a grant is shown to the item's owner alone, since who an item is granted to is its owner's to know (ADR 0047); it takes no place under the cap. The viewed actor's own guard ranks everything it reaches, so it may rank these items below its cap.`,
+  }),
+  decision_id: z.string().meta({
+    description:
+      "The id of the viewer's read event, whose reason ends `; viewing as <actor> (level <level>, member of <scopes>)` (and ` for purpose <p>`), the actor as the viewer described it; nothing is recorded in the viewed actor's name.",
+  }),
+  policy_id: z.string().meta({ description: "The read rule the viewer's read was decided under." }),
+  policy: z.string().meta({ description: "The policy: <id> v<version>." }),
+});
+
+// The withheld-recall counts (card GV24): per purpose, never content.
+export const WithheldRequest = z.strictObject({
+  minimum: z
+    .int()
+    .min(WITHHELD_MINIMUM)
+    .multipleOf(WITHHELD_STEP)
+    .optional()
+    .meta({
+      description: `The smallest count answered: a count from 1 to minimum - 1 is answered null. At least ${WITHHELD_MINIMUM} (the default) and a multiple of ${WITHHELD_STEP}, the step counts are told in; more hides more.`,
+    }),
+});
+
+export const WithheldRow = z.strictObject({
+  purpose: z
+    .string()
+    .nullable()
+    .meta({ description: "The purpose, or null for guards declaring none." }),
+  shown: z.boolean().meta({ description: "Whether the purpose's guards are shown." }),
+  guards: z.int().nonnegative().nullable().meta({
+    description:
+      "Guards declaring it, from the log's own record, as the step it lies in, rounded down (n means n to n + step - 1); null, not shown, from 1 to minimum - 1, or when the rest of every guard in the log, or of POST /guard/stats' guards, would be from 1 to 4.",
+  }),
+  released_nothing: z.int().nonnegative().nullable().meta({
+    description:
+      "Of those, the guards that returned no item, as its step; null when it is from 1 to minimum - 1, the rest of the purpose's guards from 1 to 4, or the purpose not shown.",
+  }),
+  cut_by_clearance: z
+    .array(
+      z.strictObject({
+        category: z.string(),
+        items: z.int().nonnegative().nullable(),
+      }),
+    )
+    .meta({
+      description:
+        "Per declared category (then undeclared, when any item is in a category the policy no longer declares): the active items no clearance for this purpose reaches, so no reader but their owner is given them under it, as its step; null from 1 to minimum - 1; empty when the policy turns clearance off.",
+    }),
+});
+
+export const WithheldResponse = z.strictObject({
+  minimum: z.int().min(WITHHELD_MINIMUM),
+  step: z.int().positive().meta({
+    description:
+      "The step counts are told in: a count n means n to n + step - 1, and 0 means none.",
+  }),
+  clearance: z.boolean().meta({ description: "Whether the policy turns the clearance filter on." }),
+  purposes: z.array(WithheldRow),
+  notes: z.array(z.string()),
+  policy: z.string(),
 });
 
 export const ExplainRequest = z.strictObject({ actor: Actor });
@@ -2917,6 +3057,7 @@ export const ErrorResponse = z.strictObject({
     code: z.enum([
       "bad_request",
       "invalid_call",
+      "broken_chain",
       "not_found",
       "unsupported_media_type",
       "payload_too_large",
@@ -2977,6 +3118,12 @@ export const COMPONENTS = {
   SloReport,
   GuardStatsRequest,
   GuardStatsResponse,
+  ViewAsRequest,
+  ViewAsRow,
+  ViewAsResponse,
+  WithheldRequest,
+  WithheldRow,
+  WithheldResponse,
   ScopesRequest,
   VisibleScope,
   ScopesResponse,

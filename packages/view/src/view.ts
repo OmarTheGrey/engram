@@ -888,12 +888,18 @@ export const itemHref = (itemId: string) => `#/item/${encodeURIComponent(itemId)
 export function parseRoute(hash: string): Route {
   const twin = parseTwinRoute(hash);
   if (twin !== undefined) return { page: "twin", person: twin.person };
+  const itemId = parseItemRoute(hash);
+  return itemId === null ? { page: "workspace" } : { page: "item", itemId };
+}
+
+/** The item a location hash names, or null. */
+export function parseItemRoute(hash: string): string | null {
   const match = /^#\/item\/([^/]+)$/.exec(hash);
-  if (match === null) return { page: "workspace" };
+  if (match === null) return null;
   try {
-    return { page: "item", itemId: decodeURIComponent(match[1] as string) };
+    return decodeURIComponent(match[1] as string);
   } catch {
-    return { page: "workspace" };
+    return null;
   }
 }
 

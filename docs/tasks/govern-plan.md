@@ -231,7 +231,7 @@ The five lines of work after the review (ADR 0073, decision 23):
 |---|---|
 | 1. Guard path | GV1 to GV8, then GV31, GV22, GV25, GV46 |
 | 2. Sensitivity and team AI | GV9 to GV11, GV13, GV12, GV34, GV16, GV39, GV37, GV26; after gate D, GV42 |
-| 3. Scale, identity and operations | GV23, GV18, GV32, GV33, GV19, GV21, GV24, GV38; after gate D, GV43, GV44 |
+| 3. Scale, identity and operations | GV23, GV18, GV32, GV33, GV19, GV21, GV24 (with GV24b, GV24c, GV24d and GV24e, 2026-12-25), GV38; after gate D, GV43, GV44 |
 | 4. Experiments | PC11, PC12, PC13, GV45, GV47, the interim and paid runs, GV29 |
 | 5. Product surface and the record | GV35, GV36, GV17, GV14 with GV15, GV30; after gate D, GV40, GV41; from 15 February 2027, GV27, GV28; the deck, the papers, the thesis |
 | Backlog, optional | GV20, GV48: no line schedules them |

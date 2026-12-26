@@ -27,7 +27,7 @@
 // alike.
 import { readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
-import type { GuardTimings } from "@engram/core";
+import type { GuardTimings, PrincipalStats } from "@engram/core";
 import type { z } from "zod";
 import type { AppAuth } from "./app.ts";
 import { type Attestation, currentAttestation } from "./attest.ts";
@@ -219,7 +219,7 @@ export const STATS_NOTES = [
   "What a reader can still infer, so trust a stats reader as you would a reader of the export: by polling between guards, each guard's bucket per stage and roughly when it ran; how many guards every asker made and through which surface; and, since fetch and filter grow with how many of the asker's reachable items matched, how much an asker's question matched. Never an actor, a scope, an item or a word.",
   "The first guard after start is kept apart (cold.first_after_start), bucketed like the rest: it pays what the process does once.",
   "after_policy_reload holds the first guard after a start whose open recorded a policy change (engram/policy/change, card GV32b), kept there in place of first_after_start; the server reads its policy once, at start, so it is null unless the start changed the policy.",
-  "after_reach_epoch stays null: the plane checks the reach epoch (card GV4) inside its principal cache, and nothing yet tells this collector when it moved, so a guard that rebuilt its reach is counted as warm.",
+  "after_reach_epoch stays null: these statistics do not tell the first guard after the reach epoch moved from any other, so one that rebuilt its reach is counted as warm.",
   "released_nothing.overload counts guards admission control refused as an overload, a full queue or a wait past its bound, and released_nothing.rate those refused for their actor's rate or its share of the queue (card GV22; zero on a server built without admission control, the in-process app); released_nothing.deadline counts guards whose deadline left nothing (card GV7); unavailable counts guards the log could not answer. A refused guard is in no histogram.",
   "deadlines counts the guards with a deadline, the ones cut, and the ones answered later than their deadline plus tolerance_ms on the server's timer: the deadline-miss rate (card GV7).",
 ] as const;
@@ -394,13 +394,20 @@ export class GuardStats {
     };
   }
 
-  /** The statistics as POST /guard/stats answers them; `adoption` is the background loop's own counts. */
-  snapshot(adoption?: {
-    passes: number;
-    failures: number;
-    last_error: string | null;
-    stopped_hung: boolean;
-  }): Snapshot {
+  /**
+   * The statistics as POST /guard/stats answers them; `adoption` is the
+   * background loop's own counts, `principal` the log handle's principal
+   * snapshot counts (card GV4; card GV52's row 10), null when not given.
+   */
+  snapshot(
+    adoption?: {
+      passes: number;
+      failures: number;
+      last_error: string | null;
+      stopped_hung: boolean;
+    },
+    principal?: Pick<PrincipalStats, "hits" | "builds" | "carried" | "refused">,
+  ): Snapshot {
     const bounds = this.shownBounds;
     const coldShown = (g: Group | null) =>
       g === null
@@ -457,6 +464,19 @@ export class GuardStats {
                   : (/^([A-Za-z][A-Za-z0-9]*):/.exec(adoption.last_error)?.[1] ?? "Error"),
               stopped_hung: adoption.stopped_hung,
             },
+      snapshot:
+        principal === undefined
+          ? null
+          : {
+              hits: principal.hits,
+              builds: principal.builds,
+              carried: principal.carried,
+              refused: principal.refused,
+              hit_rate:
+                principal.hits + principal.builds + principal.carried === 0
+                  ? null
+                  : principal.hits / (principal.hits + principal.builds + principal.carried),
+            },
       notes: [...STATS_NOTES],
     };
   }
@@ -468,7 +488,7 @@ export class GuardStats {
  * table compares, which is not the level's measurement.
  */
 export const SLO_WHAT =
-  "observed service times on this server since it started, compared with card GV2's proposed level as card GV2's table compares them: each stage's median against its proposed share, the served time's median and p99 against the level, a bucket taken as the interval (within when it ends at or under the limit, over when it starts at or above it); served ends when the answer is built, so the response leaving, the transport and the decision export after it are not in it; not the registered measurement, which only card GV2's table judges under its workload, its recorded calibration and confirmed quiet limits (research/configs/guard-quiet-limits.json); cold paths left out";
+  "observed service times on this server since it started, compared with the proposed service level as the performance budget's table compares them: each stage's median against its proposed share, the served time's median and p99 against the level, a bucket taken as the interval (within when it ends at or under the limit, over when it starts at or above it); served ends when the answer is built, so the response leaving, the transport and the decision export after it are not in it; not the registered measurement, which only that table judges under its workload, its recorded calibration and confirmed quiet limits (research/configs/guard-quiet-limits.json); cold paths left out";
 
 /** The fewest warm guards a percentile needs before its bucket says anything: 2 for p50, 100 for p99. */
 export const SLO_NEEDS = { p50: 2, p99: 100 } as const;

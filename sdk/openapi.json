@@ -793,6 +793,252 @@
         }
       }
     },
+    "/api/v1/guard/view-as": {
+      "post": {
+        "operationId": "guardViewAs",
+        "summary": "View as (card GV24): for a named actor and purpose, which of the items the viewer may read that actor's guard would be given: the viewer's own read of the question (one read event, its reason ending `; viewing as <actor> (level <level>, member of <scopes>)`, the actor as the viewer described it, which the server does not check), then the named actor's guard over the viewer's returned ids, decided and recorded nowhere. Nothing about an item the viewer may not read, and no count; an item they reach only through a grant is shown to its owner alone. Runs no sweep and no adoption, as the guard runs none. Refused with 403 unverified_actor under --insecure-loopback, where the viewer is self-asserted.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewAsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewAsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a view as by a self-asserted viewer under --insecure-loopback (unverified_actor, card GV24)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/guard/withheld": {
+      "post": {
+        "operationId": "guardWithheld",
+        "summary": "The withheld-recall counts (card GV24): per purpose, the guards made and those that returned nothing, from the guards' read events; per purpose and category, the active items no clearance for that purpose reaches. Counts only, never an item, actor or scope, in steps of five, a count from 1 to the minimum (at least 5) less one answered null, and so is one whose rest of a known total would be from 1 to 4. One act can still move a count across a step. It counts every asker's guards, so it is the operator's, answered as POST /guard/stats is: in process, under the waiver, and on a server with credentials only to the actors --stats-reader names; anyone else gets one 403 whatever the log holds; refused (400) under responses.noninterference.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithheldRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithheldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Whole seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/scopes": {
       "post": {
         "operationId": "listScopes",
@@ -14251,6 +14497,64 @@
               }
             ]
           },
+          "snapshot": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "hits": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Reads and guards whose reach was served from a principal snapshot (card GV4)."
+                  },
+                  "builds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Snapshots built from the projection."
+                  },
+                  "carried": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Snapshots brought forward from a shell by its events (card GV51), in place of a build."
+                  },
+                  "refused": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Snapshots refused under the log's lock (an event that can change reach appended between the look and the lock), so the read ran again whole."
+                  },
+                  "hit_rate": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "hits divided by hits, builds and carried; null before any read resolved."
+                  }
+                },
+                "required": [
+                  "hits",
+                  "builds",
+                  "carried",
+                  "refused",
+                  "hit_rate"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The principal snapshot's counts on this server's log handle since it opened (card GV4; card GV52's row 10, the console's latency panel): every reader's reads and guards together, never per actor, scope or item; null when the server keeps no handle counts. Like the rest of the statistics, the operator's, and refused under responses.noninterference."
+          },
           "notes": {
             "type": "array",
             "items": {
@@ -14271,7 +14575,296 @@
           "released_nothing",
           "deadlines",
           "adoption",
+          "snapshot",
           "notes"
+        ],
+        "additionalProperties": false
+      },
+      "ViewAsRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "as": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The question that actor's assistant would be asked; refused (400) without a word in it."
+          },
+          "purpose": {
+            "description": "The viewed guard's purpose (card GV10): one of the policy's purposes.list (refused, 400, otherwise). The viewer's own read declares none.",
+            "type": "string"
+          },
+          "k": {
+            "description": "The viewed guard's cap: 1 to 100, default 10.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "actor",
+          "as",
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "ViewAsRow": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/MemoryItem"
+          },
+          "rank": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Its rank in the viewer's read."
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Explanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "admitted_by": {
+            "type": "string",
+            "description": "The read rule that admitted it to the actor viewed (a scope's row, or a grant's)."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "public",
+              "normal",
+              "private",
+              "sensitive"
+            ],
+            "description": "Its effective sensitivity level under the policy (card GV10)."
+          },
+          "category": {
+            "type": "string",
+            "description": "Its effective category under the policy (card GV10)."
+          }
+        },
+        "required": [
+          "item",
+          "rank",
+          "explanation",
+          "admitted_by",
+          "level",
+          "category"
+        ],
+        "additionalProperties": false
+      },
+      "ViewAsResponse": {
+        "type": "object",
+        "properties": {
+          "viewed": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "role",
+                  "team",
+                  "org"
+                ]
+              },
+              "memberships": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "level",
+              "memberships"
+            ],
+            "additionalProperties": false,
+            "description": "The actor viewed as the viewer described it, its scopes distinct and sorted. The server did not check the description, so the answer is about an actor with this level and these scopes, not about the person the id names."
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewAsRow"
+            },
+            "description": "The items the viewed actor's guard would be given among the viewer's own read of the question (its first 200 by rank), in the viewer's rank order, capped at k. Nothing about an item the viewer may not read, and no count: an item the viewed actor reaches beyond the viewer is not named, counted or hinted at. An item they reach only through a grant is shown to the item's owner alone, since who an item is granted to is its owner's to know (ADR 0047); it takes no place under the cap. The viewed actor's own guard ranks everything it reaches, so it may rank these items below its cap."
+          },
+          "decision_id": {
+            "type": "string",
+            "description": "The id of the viewer's read event, whose reason ends `; viewing as <actor> (level <level>, member of <scopes>)` (and ` for purpose <p>`), the actor as the viewer described it; nothing is recorded in the viewed actor's name."
+          },
+          "policy_id": {
+            "type": "string",
+            "description": "The read rule the viewer's read was decided under."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy: <id> v<version>."
+          }
+        },
+        "required": [
+          "viewed",
+          "purpose",
+          "rows",
+          "decision_id",
+          "policy_id",
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "WithheldRequest": {
+        "type": "object",
+        "properties": {
+          "minimum": {
+            "description": "The smallest count answered: a count from 1 to minimum - 1 is answered null. At least 5 (the default) and a multiple of 5, the step counts are told in; more hides more.",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 9007199254740991,
+            "multipleOf": 5
+          }
+        },
+        "additionalProperties": false
+      },
+      "WithheldRow": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "description": "The purpose, or null for guards declaring none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shown": {
+            "type": "boolean",
+            "description": "Whether the purpose's guards are shown."
+          },
+          "guards": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Guards declaring it, from the log's own record, as the step it lies in, rounded down (n means n to n + step - 1); null, not shown, from 1 to minimum - 1, or when the rest of every guard in the log, or of POST /guard/stats' guards, would be from 1 to 4."
+          },
+          "released_nothing": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of those, the guards that returned no item, as its step; null when it is from 1 to minimum - 1, the rest of the purpose's guards from 1 to 4, or the purpose not shown."
+          },
+          "cut_by_clearance": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string"
+                },
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "category",
+                "items"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Per declared category (then undeclared, when any item is in a category the policy no longer declares): the active items no clearance for this purpose reaches, so no reader but their owner is given them under it, as its step; null from 1 to minimum - 1; empty when the policy turns clearance off."
+          }
+        },
+        "required": [
+          "purpose",
+          "shown",
+          "guards",
+          "released_nothing",
+          "cut_by_clearance"
+        ],
+        "additionalProperties": false
+      },
+      "WithheldResponse": {
+        "type": "object",
+        "properties": {
+          "minimum": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 9007199254740991
+          },
+          "step": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The step counts are told in: a count n means n to n + step - 1, and 0 means none."
+          },
+          "clearance": {
+            "type": "boolean",
+            "description": "Whether the policy turns the clearance filter on."
+          },
+          "purposes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WithheldRow"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "minimum",
+          "step",
+          "clearance",
+          "purposes",
+          "notes",
+          "policy"
         ],
         "additionalProperties": false
       },
@@ -29275,6 +29868,7 @@
                 "enum": [
                   "bad_request",
                   "invalid_call",
+                  "broken_chain",
                   "not_found",
                   "unsupported_media_type",
                   "payload_too_large",

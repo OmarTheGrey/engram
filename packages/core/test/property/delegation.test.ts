@@ -4911,6 +4911,16 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     { path: "/guard", body: { question: "note" } },
     { path: "/guard", body: { question: "note", k: 1 } },
   ],
+  // Card GV24: view as, the caller's own read naming another; one read event, the caller's.
+  guardViewAs: () => [
+    {
+      path: "/guard/view-as",
+      body: {
+        as: { id: "person:zed", level: "person", memberships: ["person:zed"] },
+        question: "note",
+      },
+    },
+  ],
   explain: (s) => [{ path: `/explain/${s.readId}`, body: {} }],
   explainAbsent: (s) => [{ path: "/explain-absent", body: { item_id: s.shared } }],
   whoCanReadItem: (s) => [{ path: "/who-can-read/item", body: { item_id: s.person } }],

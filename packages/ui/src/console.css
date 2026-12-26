@@ -1,0 +1,1436 @@
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--c-bg);
+  color: var(--c-text-muted);
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+/* A count: the interface's own face, its figures of one width. Monospace is for ids, rules and hashes. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.right {
+  text-align: right;
+}
+
+/* An id: its head and its end, which no two share, with the whole on hover, on
+   focus and to copy; never over two lines. The text is the whole id, so a
+   selection and a screen reader take all of it. */
+.id-set {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.id {
+  position: relative;
+  white-space: nowrap;
+}
+
+.id-rest {
+  font-size: 0;
+}
+
+.id-rest::before {
+  font-size: var(--fs-xs);
+  content: "\2026";
+}
+
+/* A state as one small label: its word, in its colour, on its tint. */
+.label {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.label-allow {
+  background: var(--c-allow-weak);
+  color: var(--c-allow);
+}
+
+.label-deny {
+  background: var(--c-deny-weak);
+  color: var(--c-deny);
+}
+
+.label-held {
+  background: var(--c-ask-weak);
+  color: var(--c-ask);
+}
+
+.label-ask {
+  background: var(--c-warn-weak);
+  color: var(--c-warn);
+}
+
+.label-none {
+  background: var(--c-surface-2);
+  color: var(--c-text-muted);
+}
+
+/* ---------------------------------------------------------------- controls */
+
+input,
+select,
+button,
+textarea {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 5px var(--sp-2);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--c-bg);
+  color: var(--c-text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+
+input[type="radio"],
+input[type="checkbox"] {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--c-text-muted);
+  opacity: 1;
+}
+
+/* The browser's own select, with the console's arrow and padding. */
+select {
+  padding-right: 28px;
+  appearance: none;
+  background-image: url("./console/chevron-light.svg");
+  background-position: right 9px center;
+  background-repeat: no-repeat;
+}
+
+/* A second act is a plain button; a task has one filled one, a destructive act
+   is in its colour, and a control of the page itself is quiet. */
+button {
+  border-color: var(--c-border-strong);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--c-text-muted);
+}
+
+button.primary {
+  border-color: var(--c-accent);
+  background-color: var(--c-accent);
+  color: var(--c-bg);
+  font-weight: 600;
+}
+
+button.danger {
+  border-color: var(--c-deny);
+  color: var(--c-deny);
+}
+
+button.quiet {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--c-accent);
+}
+
+button.small {
+  min-height: 24px;
+  padding: 1px 6px;
+  font-size: var(--fs-sm);
+}
+
+button:disabled {
+  border-color: var(--c-border);
+  background-color: var(--c-surface-2);
+  color: var(--c-text-muted);
+  cursor: not-allowed;
+}
+
+.copy {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 20px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--c-text-muted);
+}
+
+.copy:hover,
+.copy:focus-visible {
+  color: var(--c-accent);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* A page's own control stands beside its name. */
+.page-actions label {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.console-content a {
+  color: var(--c-accent);
+}
+
+/* A box to tick stands before its words. */
+label:has(> input[type="radio"]),
+label:has(> input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+textarea {
+  box-sizing: border-box;
+}
+
+fieldset {
+  margin: 0;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+caption {
+  padding-bottom: var(--sp-2);
+  text-align: left;
+}
+
+/* ---------------------------------------------------------------- shell */
+
+.console {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.skip {
+  position: absolute;
+  left: var(--sp-2);
+  top: -40px;
+  z-index: 30;
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--c-accent);
+  color: var(--c-bg);
+  border-radius: var(--radius-sm);
+}
+
+.skip:focus {
+  top: var(--sp-2);
+}
+
+.sidebar {
+  background: var(--c-surface);
+  border-right: 1px solid var(--c-border);
+}
+
+.sidebar-inner {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
+}
+
+.brand {
+  padding: 0 var(--sp-2);
+}
+
+/* The pages' menu, below 900 px alone (the last section). */
+.menu-toggle {
+  display: none;
+}
+
+.brand-name {
+  display: block;
+  font-weight: 650;
+  font-size: var(--fs-lg);
+  letter-spacing: -0.01em;
+}
+
+.brand-sub {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--c-text-muted);
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.nav-heading {
+  padding: 0 var(--sp-2);
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sidebar li a {
+  display: block;
+  padding: 5px var(--sp-2);
+  border-radius: var(--radius-sm);
+  color: var(--c-text);
+  text-decoration: none;
+  font-size: var(--fs-md);
+}
+
+.sidebar li a:hover {
+  background: var(--c-surface-2);
+}
+
+.sidebar li a.active {
+  background: var(--c-accent-weak);
+  color: var(--c-accent);
+  font-weight: 600;
+}
+
+.palette-open {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+  border: 1px solid var(--c-border);
+  background: var(--c-bg);
+  color: var(--c-text-muted);
+  border-radius: var(--radius);
+  padding: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.console-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-2) var(--sp-5);
+  background: var(--c-bg);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.crumbs .crumb + .crumb::before {
+  content: "/";
+  margin-right: var(--sp-1);
+  color: var(--c-border-strong);
+}
+
+.crumbs li a {
+  color: var(--c-text-muted);
+  text-decoration: none;
+}
+
+.crumbs li a:hover {
+  color: var(--c-accent);
+}
+
+.crumbs [aria-current="page"] {
+  color: var(--c-text);
+  font-weight: 600;
+}
+
+.topbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-left: auto;
+}
+
+/* When the page's figures are of, and Refresh. */
+.topbar-live {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* A named fact of the header: its name muted, its value plain. */
+.fact {
+  max-width: 320px;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The server answers under an option that changes what is shown. */
+.fact-warn {
+  font-weight: 600;
+  color: var(--c-warn);
+}
+
+.fact-key {
+  margin-right: 2px;
+  color: var(--c-text-muted);
+}
+
+.topbar-viewer {
+  display: flex;
+}
+
+.topbar-viewer .viewer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.topbar-viewer .viewer label {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.topbar-viewer .viewer input,
+.topbar-viewer .viewer select,
+.topbar-viewer .viewer button {
+  padding: 2px 6px;
+  font-size: var(--fs-sm);
+}
+
+.topbar-viewer .viewer input {
+  width: 120px;
+}
+
+.topbar-viewer .viewer label:nth-of-type(3) input {
+  width: 200px;
+}
+
+.console-content {
+  padding: var(--sp-5);
+  min-width: 0;
+}
+
+.console-content:focus {
+  outline: none;
+}
+
+/* A time: the exact UTC on hover, on its own focus, and when its row, button or link has the focus. */
+.time {
+  position: relative;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.time:hover::after,
+.time:focus::after,
+tr:focus .time::after,
+button:focus-visible .time::after,
+a:focus-visible .time::after,
+.id:hover::after,
+a:focus-visible .id::after,
+.id-set:focus-within .id::after {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  z-index: 5;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+  content: attr(data-exact);
+}
+
+/* The inspector's earlier screens inside the shell keep their own layout. */
+.console-content > div,
+.console-content > section {
+  margin-top: 0;
+}
+
+/* ---------------------------------------------------------------- pages */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 1280px;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.page-summary {
+  margin: 2px 0 0;
+  max-width: 110ch;
+  color: var(--c-text-muted);
+}
+
+/* Where a page's figures come from, at its foot. */
+.page-about {
+  border-top: 1px solid var(--c-border);
+  padding-top: var(--sp-3);
+}
+
+.page-about p {
+  max-width: 90ch;
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.page-actions {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+/* A page's panels, two to a row where they fit; a wide one takes the row. */
+.panels {
+  display: grid;
+  gap: var(--sp-6) var(--sp-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+}
+
+/* A panel is a section of the page under a rule, not a card: the page is one sheet. */
+.panel {
+  min-width: 0;
+  border-top: 1px solid var(--c-border);
+  padding-top: var(--sp-3);
+}
+
+.panel.wide {
+  grid-column: 1 / -1;
+}
+
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-3);
+}
+
+.panel-note {
+  margin: 0;
+  max-width: 90ch;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.panel-body {
+  padding-top: var(--sp-3);
+}
+
+/* The figures of a page: one ruled strip, not a row of cards. */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  overflow: hidden;
+  background: var(--c-border);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+}
+
+.stat {
+  flex: 1 1 130px;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-bg);
+}
+
+.stat-label {
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.stat-value {
+  margin-top: 2px;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.stat-sub {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+/* A figure is plain unless it needs someone: then its line says so in the colour. */
+.tone-allow .stat-sub {
+  color: var(--c-allow);
+}
+
+.tone-deny .stat-sub {
+  color: var(--c-deny);
+}
+
+.tone-ask .stat-sub {
+  color: var(--c-ask);
+}
+
+.tone-warn .stat-sub {
+  color: var(--c-warn);
+}
+
+/* What waits for someone, each a link to where it is dealt with. */
+.attention {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.attention li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.attention li:last-child {
+  border-bottom: none;
+}
+
+.attention .count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.split {
+  display: grid;
+  gap: var(--sp-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.legend li::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--sp-1);
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: currentColor;
+}
+
+.legend .key-allow::before {
+  background: var(--c-allow);
+}
+
+.legend .key-deny::before {
+  background: var(--c-deny);
+}
+
+.legend .key-held::before {
+  background: var(--c-ask);
+}
+
+.legend .key-ask::before {
+  background: var(--c-warn);
+}
+
+.legend .key-accent::before {
+  background: var(--c-accent);
+}
+
+.legend .key-over::before {
+  background: var(--c-warn);
+}
+
+.notes {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-3);
+}
+
+.form-row input[type="text"],
+.form-row input:not([type], .short) {
+  min-width: 180px;
+}
+
+/* ---------------------------------------------------------------- states */
+
+.panel-state {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--c-border-strong);
+  color: var(--c-text-muted);
+}
+
+.panel-state p {
+  margin: 0;
+}
+
+.panel-state-title {
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.panel-state .panel-state-message {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+.panel-state .panel-state-next {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--c-accent);
+}
+
+.panel-state-error {
+  border-style: solid;
+  border-color: var(--c-deny);
+  background: var(--c-deny-weak);
+}
+
+.panel-state-error .panel-state-title {
+  color: var(--c-deny);
+}
+
+.panel-state-quiet {
+  border-style: solid;
+  border-color: var(--c-border);
+  background: var(--c-surface);
+}
+
+.panel-state-loading {
+  border: none;
+  padding-left: 0;
+}
+
+/* A sensitivity level: the higher it is, the heavier its word. */
+.level-private {
+  font-weight: 600;
+}
+
+.level-sensitive {
+  font-weight: 600;
+  color: var(--c-warn);
+}
+
+/* ---------------------------------------------------------------- charts */
+
+/* A chart is drawn at the width it has, so its words keep their size on a phone. */
+.chart-frame {
+  min-width: 0;
+}
+
+.chart {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.chart .grid {
+  stroke: var(--c-border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.chart .tick {
+  fill: var(--c-text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.chart .axis-label {
+  fill: var(--c-text-muted);
+  font-size: 11px;
+}
+
+.chart .direct-label {
+  fill: var(--c-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chart .seg-allow {
+  fill: var(--c-allow);
+}
+
+.chart .seg-deny {
+  fill: var(--c-deny);
+}
+
+.chart .seg-held {
+  fill: var(--c-ask);
+}
+
+.chart .seg-ask {
+  fill: var(--c-warn);
+}
+
+.chart .bar-accent {
+  fill: var(--c-accent);
+}
+
+.chart .bar-over {
+  fill: var(--c-warn);
+}
+
+.chart .limit {
+  stroke: var(--c-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.chart .line-accent {
+  fill: none;
+  stroke: var(--c-accent);
+  stroke-width: 2;
+}
+
+.chart .dot-accent {
+  fill: var(--c-accent);
+}
+
+.chart g:hover rect,
+.chart circle:hover {
+  opacity: 0.8;
+}
+
+.meter-seg.seg-plain {
+  background: var(--c-accent);
+}
+
+.meter-seg {
+  display: block;
+  height: 100%;
+}
+
+.meter-seg.seg-allow {
+  background: var(--c-allow);
+}
+
+.meter-seg.seg-deny {
+  background: var(--c-deny);
+}
+
+.meter-seg.seg-held {
+  background: var(--c-ask);
+}
+
+.meter-seg.seg-ask {
+  background: var(--c-warn);
+}
+
+.barlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barlist-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+/* A name is read whole: two rules of one policy differ only at their end. */
+.barlist-key {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.barlist-track {
+  display: flex;
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.barlist-count {
+  text-align: right;
+}
+
+/* Beside a count, the outcomes a short bar cannot show. */
+.barlist.split .barlist-row {
+  grid-template-columns: minmax(120px, 34%) minmax(0, 1fr) minmax(128px, max-content);
+}
+
+.barlist.names .barlist-key {
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+}
+
+.barlist-split {
+  margin-left: 6px;
+  color: var(--c-text-muted);
+}
+
+.barlist.split .barlist-count {
+  text-align: left;
+}
+
+.barlist-more {
+  padding-top: var(--sp-1);
+}
+
+/* ---------------------------------------------------------------- tables */
+
+.table-scroll,
+.datatable-scroll {
+  overflow: auto;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.table-scroll > table,
+.datatable-scroll > table {
+  border: none;
+  border-radius: 0;
+}
+
+.table-scroll:has(> .event-table) {
+  max-height: 60vh;
+}
+
+.table-scroll th,
+.datatable-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* A head that sorts is its button, over the whole cell. */
+th:has(> .sort) {
+  padding: 0;
+}
+
+.sort {
+  width: 100%;
+  min-height: 0;
+  padding: 7px var(--sp-2);
+  border: none;
+  background: transparent;
+  color: var(--c-text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: inherit;
+}
+
+th[aria-sort="ascending"] .sort,
+th[aria-sort="descending"] .sort {
+  color: var(--c-text);
+}
+
+button.quiet.more {
+  min-height: 20px;
+  padding: 0;
+}
+
+/* A count beside fields stands on their line. */
+.filters > .muted {
+  line-height: 32px;
+}
+
+/* A long reason shows its first line until it is opened; the text is all there. */
+.reason-text.short {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.datatable-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+
+.datatable-tools input[type="search"] {
+  width: 260px;
+}
+
+.datatable-scroll {
+  overflow: auto;
+  max-height: 520px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.datatable th[aria-sort="ascending"] .sort,
+.datatable th[aria-sort="descending"] .sort {
+  color: var(--c-text);
+}
+
+.datatable td code,
+.datatable td.num {
+  white-space: nowrap;
+}
+
+/* Prose wraps, and is read in full: it takes the width the other columns leave. */
+.datatable td.prose,
+.datatable th.prose {
+  min-width: 300px;
+}
+
+.datatable tr.spacer td {
+  border: none;
+  padding: 0;
+}
+
+.datatable tbody tr:hover td {
+  background: var(--c-surface);
+}
+
+.datatable tbody tr:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: -2px;
+}
+
+.datatable tbody tr.openable {
+  cursor: pointer;
+}
+
+/* Where a table's frame is too narrow for its prose, a row becomes a few lines:
+   its short cells first, then the reason across the whole width. */
+.table-scroll,
+.datatable-scroll {
+  container-type: inline-size;
+}
+
+@container (max-width: 880px) {
+  .event-table {
+    min-width: 0;
+  }
+
+  .event-table,
+  .event-table :is(thead, tbody, tr:not(.spacer)) {
+    display: block;
+  }
+
+  .event-table tr:not(.spacer) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-3);
+    padding: var(--sp-1) 6px;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .event-table tr:not(.spacer) > :is(th, td) {
+    width: auto;
+    padding: 1px 0;
+    border: none;
+  }
+
+  .event-table thead th {
+    position: static;
+    background: none;
+  }
+
+  /* The heads stand over no column here: they are what the rows can be sorted by. */
+  :is(.event-table, table:has(td.prose)) thead {
+    background: var(--c-surface);
+  }
+
+  :is(.event-table, table:has(td.prose)) thead tr::before {
+    color: var(--c-text-muted);
+    content: "Sort by";
+  }
+
+  .event-table th .sort {
+    padding: 0;
+    color: var(--c-accent);
+  }
+
+  .event-table tr:not(.spacer) > :last-child {
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 880px) {
+  table:has(td.prose),
+  table:has(td.prose) :is(thead, tbody, tr:not(.spacer)) {
+    display: block;
+  }
+
+  table:has(td.prose) tr:not(.spacer) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-3);
+    padding: var(--sp-1) var(--sp-2);
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  table:has(td.prose) tr:not(.spacer) > :is(th, td) {
+    min-width: 0;
+    padding: 1px 0;
+    border: none;
+  }
+
+  table:has(td.prose) th {
+    position: static;
+    background: none;
+  }
+
+  table:has(td.prose) th .sort {
+    padding: 0;
+    color: var(--c-accent);
+  }
+
+  table:has(td.prose) tr:not(.spacer) > .prose {
+    flex-basis: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- palette */
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgb(15 17 21 / 45%);
+}
+
+.palette {
+  width: min(640px, 92vw);
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.palette .palette-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: none;
+  border-bottom: 1px solid var(--c-border);
+  border-radius: 0;
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-lg);
+}
+
+.palette .palette-input:focus-visible {
+  outline: none;
+}
+
+.palette .palette-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-1);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.palette .palette-option {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.palette .palette-option.selected {
+  background: var(--c-accent-weak);
+}
+
+.palette-title {
+  font-weight: 600;
+}
+
+.palette-section {
+  font-size: var(--fs-xs);
+  color: var(--c-text-muted);
+  text-align: right;
+}
+
+.palette-summary {
+  grid-column: 1 / -1;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.palette-none {
+  padding: var(--sp-3);
+}
+
+.palette-help {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+
+/* ---------------------------------------------------------------- view as and withheld */
+
+.form-row .short {
+  width: 56px;
+}
+
+.rows-note {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-md);
+}
+
+/* What limits a view-as answer, and what the chain page cannot say. */
+.limits {
+  margin: var(--sp-3) 0 0;
+  padding-left: var(--sp-4);
+  max-width: 90ch;
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.chain-says {
+  max-width: 100ch;
+}
+
+.chain-says p {
+  margin: 0;
+}
+
+.chain-says h2 {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.cell-null {
+  color: var(--c-text-muted);
+  font-style: italic;
+}
+
+/* A heading takes the focus when a menu opened its page; it is no control. */
+.console-content h1:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- small screens and motion */
+
+@media (max-width: 900px) {
+  /* minmax, not 1fr: a wide table scrolls in its frame and never widens the page. */
+  .console {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .sidebar-inner {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .brand {
+    padding: 0;
+    margin-right: auto;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: block;
+  }
+
+  .sidebar nav,
+  .palette-open {
+    display: none;
+  }
+
+  .sidebar[data-open="true"] nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    flex-basis: 100%;
+    align-items: start;
+    padding: var(--sp-2) 0;
+  }
+
+  .topbar {
+    position: static;
+    gap: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .topbar-meta {
+    margin-left: 0;
+    min-width: 0;
+  }
+
+  .fact {
+    max-width: 100%;
+  }
+
+  .topbar-viewer,
+  .topbar-viewer .viewer label:nth-of-type(3) input {
+    max-width: 100%;
+  }
+
+  .console-content {
+    padding: var(--sp-4) var(--sp-3);
+  }
+
+  /* The earlier pages' tables, forms and lanes scroll or wrap in their own frame. */
+  .console-content :is(section, form, fieldset, dl) {
+    min-width: 0;
+  }
+
+  .console-content :is(.queue, .told, .findings, .knowledge) section {
+    overflow-x: auto;
+  }
+
+  .console-content :is(input, select, textarea) {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .datatable-tools .filter {
+    flex: 1;
+  }
+
+  .datatable-tools input[type="search"] {
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .barlist-row {
+    grid-template-columns: minmax(80px, 45%) minmax(0, 1fr) 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  /* The figures two to a row. */
+  .stat {
+    flex-basis: 130px;
+    padding: var(--sp-2) var(--sp-3);
+  }
+}
+
+/* Motion only for those who have not asked for less (prefers-reduced-motion): nothing moves otherwise. */
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar li a,
+  .datatable tbody tr td,
+  .palette .palette-option {
+    transition: background-color 80ms ease-out;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  select {
+    background-image: url("./console/chevron-dark.svg");
+  }
+}

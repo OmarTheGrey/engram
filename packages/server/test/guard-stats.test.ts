@@ -189,7 +189,8 @@ describe("the histograms", () => {
     expect(s.cold.after_reach_epoch).toBeNull();
     const notes = s.notes.join("\n");
     expect(notes).toMatch(/reads its policy once/);
-    expect(notes).toMatch(/GV4/);
+    // The epoch exists since card GV4; the statistics do not tell its cold guard apart.
+    expect(notes).toMatch(/do not tell the first guard after the reach epoch moved/);
     expect(notes).toMatch(/bucket/);
     // What a reader can still infer is said, and what each released-nothing count counts (card GV22).
     expect(notes).toMatch(/trust a stats reader as you would a reader of the export/);

@@ -28,14 +28,20 @@ import {
   versionText,
 } from "@engram/view";
 import { useMemo, useState } from "react";
+import { FROZEN } from "#frozen";
 import type { DisclosureRecord, MemoryEvent } from "./api/index.ts";
-import { ToldPanel } from "./Disclosures.tsx";
+import { Panel, State, toneOf } from "./console/parts.tsx";
+import { Time } from "./console/Time.tsx";
 import type { Inspection } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
-import { nodeLabel, ProvenanceGraphView } from "./ProvenanceGraph.tsx";
-import { EventDetail, Pair } from "./parts.tsx";
+import { NodeLine, ProvenanceGraphView } from "./ProvenanceGraph.tsx";
+import { EventDetail } from "./parts.tsx";
 import { TextDiff } from "./TextDiff.tsx";
+import { ToldPanel as Told } from "./Told.tsx";
 import { type Ask, WhoCanRead } from "./WhoCanRead.tsx";
+
+/** Who was told this: this build's panel. */
+const ToldPanel = FROZEN?.ToldPanel ?? Told;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -72,115 +78,129 @@ export default function ItemPage({
     }
   };
 
+  const detail = (e: MemoryEvent) => (
+    <EventDetail
+      event={e}
+      attestation={inspection.attestations.get(e.id)}
+      attested
+      viewer={inspection.viewer.id}
+    />
+  );
+
   return (
-    <section className="item-page" data-testid="item-page" data-id={itemId}>
-      <p>
-        <a href="#/" data-testid="item-back">
-          Back to the workspace
-        </a>
-      </p>
-      <h2>
-        Item <code>{itemId}</code>
-      </h2>
-      <WhoCanRead itemId={itemId} onAsk={onAsk} />
-      {onTold !== undefined && <ToldPanel itemId={itemId} onTold={onTold} />}
+    <div className="page" data-testid="item-page" data-id={itemId}>
       {graph === null || focus === null ? (
         <p className="empty" data-testid="item-unknown">
           Nothing this viewer may see shows this item.
         </p>
       ) : (
-        <div className="item-grid">
-          <section className="item-summary" data-testid="item-summary">
-            {focus.state === null ? (
-              <p className="muted">
-                This viewer sees the decisions about this item, not its content.
-              </p>
-            ) : (
-              <>
-                <p>{versionText(focus.state)}</p>
-                <dl>
-                  <Pair term="scope">{focus.state.scope}</Pair>
-                  <Pair term="class">{focus.state.class}</Pair>
-                  <Pair term="status">{focus.state.status}</Pair>
-                  <Pair term="version">{String(focus.state.version)}</Pair>
-                  <Pair term="owner">{focus.state.owner}</Pair>
-                </dl>
-              </>
-            )}
-          </section>
-
-          <section className="provenance" data-testid="provenance">
-            <h3>Provenance</h3>
-            <p className="muted" data-testid="graph-summary">
-              {plural(graph.items, "item", "items")} and{" "}
-              {plural(graph.decisions, "decision", "decisions")} this viewer may see.
+        <section data-testid="item-summary">
+          {focus.state === null ? (
+            <p className="empty">
+              This viewer sees the decisions about this item, not its content.
             </p>
-            <ProvenanceGraphView graph={graph} onActivate={activate} />
-            <div className="graph-list">
-              <h4>The graph as a list</h4>
-              <ul data-testid="graph-list">
-                {graph.nodes.map((n) => (
-                  <li key={n.id} data-testid="graph-list-item" data-id={n.id} data-kind={n.kind}>
-                    {n.kind === "item" ? (
-                      <a href={itemHref(n.id)}>{nodeLabel(n)}</a>
-                    ) : (
-                      <button type="button" onClick={() => activate(n)}>
-                        {nodeLabel(n)}
-                      </button>
-                    )}
-                  </li>
+          ) : (
+            <>
+              <p className="item-words">{versionText(focus.state)}</p>
+              <dl className="fact-row">
+                {(
+                  [
+                    ["Status", focus.state.status],
+                    ["Scope", focus.state.scope],
+                    ["Owner", focus.state.owner],
+                    ["Class", focus.state.class],
+                    ["Version", String(focus.state.version)],
+                  ] as const
+                ).map(([term, value]) => (
+                  <div key={term}>
+                    <dt>{term}</dt>
+                    <dd>{value}</dd>
+                  </div>
                 ))}
-              </ul>
-            </div>
-          </section>
-
-          <aside className="item-aside">
-            {active !== null && (
-              <section data-testid="graph-active">
-                <h3>{active.focus ? "This item" : "Item"}</h3>
-                <p>{nodeLabel(active)}</p>
-                {!active.focus && <a href={itemHref(active.id)}>Its page</a>}
-              </section>
-            )}
-            {selected !== null && (
-              <EventDetail
-                event={selected}
-                attestation={inspection.attestations.get(selected.id)}
-                attested
-                viewer={inspection.viewer.id}
-              />
-            )}
-            {active === null && selected === null && (
-              <p className="empty">Select a node, or an event in the table, to see it here.</p>
-            )}
-          </aside>
-
-          <Versions versions={versions} />
-
-          <section className="item-events">
-            <h3>Events naming this item</h3>
-            <EventTable
-              prefix="item-"
-              events={naming}
-              attestations={inspection.attestations}
-              viewer={inspection.viewer.id}
-              filter={filter}
-              onFilter={setFilter}
-              selected={selected}
-              onSelect={(e) => {
-                setActive(null);
-                setSelected(e);
-              }}
-            />
-          </section>
-        </div>
+              </dl>
+            </>
+          )}
+        </section>
       )}
-    </section>
+      <div className="panels">
+        <WhoCanRead itemId={itemId} onAsk={onAsk} />
+        {onTold !== undefined && <ToldPanel itemId={itemId} onTold={onTold} />}
+        {graph !== null && focus !== null && (
+          <>
+            <Panel
+              title="Provenance"
+              note={
+                <span data-testid="graph-summary">
+                  {plural(graph.items, "item", "items")} and{" "}
+                  {plural(graph.decisions, "decision", "decisions")} this viewer may see.
+                </span>
+              }
+              wide
+              testid="provenance"
+            >
+              <ProvenanceGraphView graph={graph} onActivate={activate} />
+              {active !== null && (
+                <section className="chosen" data-testid="graph-active">
+                  <div className="wide">
+                    <h3>{active.focus ? "This item" : "Item"}</h3>
+                    <p>
+                      <NodeLine node={active} />
+                    </p>
+                    {!active.focus && (
+                      <p>
+                        <a href={itemHref(active.id)}>Its page</a>
+                      </p>
+                    )}
+                  </div>
+                </section>
+              )}
+              {selected !== null && detail(selected)}
+              <details className="graph-list">
+                <summary data-testid="graph-list-open">The graph as a list</summary>
+                <ul data-testid="graph-list">
+                  {graph.nodes.map((n) => (
+                    <li key={n.id} data-testid="graph-list-item" data-id={n.id} data-kind={n.kind}>
+                      {n.kind === "item" ? (
+                        <a href={itemHref(n.id)}>
+                          <NodeLine node={n} />
+                        </a>
+                      ) : (
+                        <button type="button" onClick={() => activate(n)}>
+                          <NodeLine node={n} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </Panel>
+
+            <Versions versions={versions} />
+
+            <Panel title="Events naming this item" note="Choose one to read it whole." wide>
+              <EventTable
+                prefix="item-"
+                events={naming}
+                attestations={inspection.attestations}
+                viewer={inspection.viewer.id}
+                filter={filter}
+                onFilter={setFilter}
+                selected={selected}
+                onSelect={(e) => {
+                  setActive(null);
+                  setSelected(e);
+                }}
+              />
+            </Panel>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
 /** Two versions side by side, the later one's event below; the last two by default. */
-function Versions({ versions }: { versions: Version[] }) {
+export function Versions({ versions }: { versions: Version[] }) {
   const [beforeKey, setBefore] = useState(versions.at(-2)?.key ?? "");
   const [afterKey, setAfter] = useState(versions.at(-1)?.key ?? "");
   const before = versions.find((v) => v.key === beforeKey);
@@ -190,11 +210,16 @@ function Versions({ versions }: { versions: Version[] }) {
       {v.label}
     </option>
   ));
+  const pair = versions.length >= 2 && before !== undefined && after !== undefined;
   return (
-    <section className="versions" data-testid="versions">
-      <h3>Versions</h3>
-      {versions.length < 2 || before === undefined || after === undefined ? (
-        <p className="muted" data-testid="versions-one">
+    <Panel
+      title="Versions"
+      note={pair ? "Two versions, side by side." : undefined}
+      wide
+      testid="versions"
+    >
+      {!pair ? (
+        <p className="empty" data-testid="versions-one">
           This viewer may see one version of this item
           {versions[0] ? `: ${versions[0].label}.` : "."}
         </p>
@@ -236,13 +261,14 @@ function Versions({ versions }: { versions: Version[] }) {
           ) : (
             <p data-testid="version-event" data-event={after.event.id}>
               Made by {eventName(after.event)}, {after.event.op}{" "}
-              <span className={`decision ${after.event.decision}`}>{after.event.decision}</span>, by{" "}
-              {after.event.actor} at {after.event.ts}, under <code>{after.event.policy_id}</code>:{" "}
-              {after.event.reason}
+              <State tone={toneOf(after.event.decision)}>{after.event.decision}</State>, by{" "}
+              {after.event.actor} at <Time iso={after.event.ts} />, under{" "}
+              <code>{after.event.policy_id}</code>:{" "}
+              <span data-recorded="">{after.event.reason}</span>
             </p>
           )}
         </>
       )}
-    </section>
+    </Panel>
   );
 }

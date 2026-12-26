@@ -3535,6 +3535,8 @@ async function withholdCase(
  * refuses an outsider as for an unknown id with no item and no scope, and
  * `expireRequests` sweeps only a scope the caller is a member of (card E2.19);
  * `explainAbsent` returns no item (card E2.17);
+ * `viewAs` shows the outsider only its own read, as whomever it views
+ * (card GV24; its own property is test/property/view-as.test.ts);
  * `consent` answers an outsider with nothing, as for a scope holding no
  * opt-out, `withdrawConsent` refuses it as for an unknown id naming no
  * scope, and `declareConsent` for another's scope names none (card TW40);
@@ -3609,6 +3611,7 @@ async function planeSurfaceLeaksNothing() {
     "seeNotice",
     "seeVoiceNotice",
     "simulate",
+    "viewAs",
     "voiceLock",
     "voicePaths",
     "whoCanRead",
@@ -3672,6 +3675,11 @@ async function planeSurfaceLeaksNothing() {
   // Card GV1: the guard is the read with a cap, capped or not.
   leaks("guard", await plane.guard(outsider, { question: "vault", at }));
   leaks("guard (k 1)", await plane.guard(outsider, { question: "vault code", k: 1, at }));
+  // Card GV24: view as the secret's owner, who reads it: nothing of it, in
+  // the rows or the event.
+  const viewed = await plane.viewAs(outsider, { actor: owner, question: "code", at });
+  leaks("viewAs", viewed);
+  expect(viewed.rows).toEqual([]);
   // A read of the hidden item by its id (card E8.14): nothing returned, and
   // the same answer as for an id that names nothing.
   // A second hidden item carries a grant to the outsider for another class,

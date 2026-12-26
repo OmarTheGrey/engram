@@ -1444,6 +1444,10 @@ const NO_ID = "00000000-0000-0000-0000-000000000000";
  * Under card GV3's oracle (projection-seam.ts) it is the oracle's one-item
  * read once per id. For a guard naming an audience (card GV34) an item
  * `heard` keeps is not in `live` either, and the count is heardCount's.
+ * With `counted` false (card GV24, view as) the reader's reach is not counted
+ * and the out-of-reach count is zero: that reader is one the caller described,
+ * and what it is granted elsewhere is not the caller's to learn, not even by
+ * the work of counting it.
  */
 export function reachSome(
   db: Db,
@@ -1453,6 +1457,7 @@ export function reachSome(
   withheld: Withheld | undefined,
   clear?: ClearSql,
   heard?: Heard,
+  counted = true,
 ): ReachNow {
   const o = projectionOverride(db)?.one;
   if (o) {
@@ -1476,23 +1481,25 @@ export function reachSome(
     (clear === undefined || clearMatches(clear, i)) &&
     (heard === undefined || !heard.kept(actor, i));
   const live = [...found.values()].filter((i) => reachable(policy, actor, i) && kept(i)).sort(byId);
-  const reached =
-    heard !== undefined
-      ? heardCount(
-          db,
-          policy,
-          actor,
-          heard,
-          outsideCount(db, policy, actor, heard, clear),
-          ownedAbove(db, policy, actor, heard.audience, clear),
-          clear,
-        )
-      : withheld === undefined
-        ? reachableCount(db, policy, actor, clear)
-        : reachedUnwithheld(db, policy, actor, withheld, clear);
+  const outOfReach = !counted
+    ? 0
+    : projectedTotal(db) -
+      (heard !== undefined
+        ? heardCount(
+            db,
+            policy,
+            actor,
+            heard,
+            outsideCount(db, policy, actor, heard, clear),
+            ownedAbove(db, policy, actor, heard.audience, clear),
+            clear,
+          )
+        : withheld === undefined
+          ? reachableCount(db, policy, actor, clear)
+          : reachedUnwithheld(db, policy, actor, withheld, clear));
   return {
     live,
-    outOfReach: projectedTotal(db) - reached,
+    outOfReach,
     whole: (want) => new Map(live.filter((i) => want.includes(i.id)).map((i) => [i.id, i])),
     current: (itemId) =>
       live.find((i) => i.id === itemId) ?? itemInReach(db, policy, actor, itemId),

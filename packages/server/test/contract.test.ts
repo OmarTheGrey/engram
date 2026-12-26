@@ -152,6 +152,35 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(body.guards).toBe(1);
     expect(body.surfaces).toEqual({ in_process: 1 });
     expect(body).not.toHaveProperty("slo");
+    // Card GV52's row 10, for card GV24's latency panel: the snapshot's counts.
+    expect(body.snapshot).not.toBeNull();
+    expect(body.snapshot?.hits).toBeGreaterThanOrEqual(0);
+  });
+
+  it("guardViewAs: the viewer's own read, the named actor's guard over it, no event and no count (card GV24)", async () => {
+    const { client } = testWorkspace();
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: itemFor(1) },
+    });
+    const { data, response } = await client.POST("/api/v1/guard/view-as", {
+      body: { actor: dana, as: { ...dana, id: "person:sam" }, question: "fact" },
+    });
+    hit.add("guardViewAs");
+    expect(response.status).toBe(200);
+    const body = C.ViewAsResponse.parse(data);
+    expect(body.viewed).toMatchObject({ id: "person:sam" });
+    expect(body).not.toHaveProperty("event");
+    expect(body).not.toHaveProperty("filtered");
+  });
+
+  it("guardWithheld: the withheld-recall counts, in process, counts only (card GV24)", async () => {
+    const { client } = testWorkspace();
+    const { data, response } = await client.POST("/api/v1/guard/withheld", { body: {} });
+    hit.add("guardWithheld");
+    expect(response.status).toBe(200);
+    const body = C.WithheldResponse.parse(data);
+    expect(body.minimum).toBe(5);
+    expect(body.purposes.map((p) => p.purpose)).toEqual([null]);
   });
 
   it("events: an event in a scope the read matrix keeps from the viewer is not shown (R3-4, RV-CORE-4)", async () => {
@@ -2158,7 +2187,9 @@ describe("the routes, through the generated client, on the fake store", () => {
       body: { actor: dana, ...window },
     });
     expect(refused.response.status).toBe(400);
-    expect(refused.error).toMatchObject({ error: { message: /does not verify/ } });
+    expect(refused.error).toMatchObject({
+      error: { code: "broken_chain", message: expect.stringMatching(/does not verify/) },
+    });
   });
 
   it("twinAskPerson, twinAsks and answerAsk: a question waits in its owner's queue, is answered with a granted note, and the asker reads it (card TW16)", async () => {

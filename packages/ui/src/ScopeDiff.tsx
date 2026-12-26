@@ -25,6 +25,10 @@ import {
 } from "@engram/view";
 import { useCallback, useEffect, useId, useState } from "react";
 import type { Actor, DiffPoint, EngramClient, ScopeDiff } from "./api/index.ts";
+import { Id } from "./console/Id.tsx";
+import { useLatest, useRefresh } from "./console/live.ts";
+import { Page } from "./console/parts.tsx";
+import { Timed } from "./console/Time.tsx";
 import { ApiError, fetchDiff } from "./data.ts";
 import { TextDiff } from "./TextDiff.tsx";
 import { browserStorage, readVisit, type StorageOf, writeVisit } from "./visit.ts";
@@ -64,6 +68,8 @@ export function ScopeDiffScreen({
   const [busy, setBusy] = useState(false);
   const scopeField = useId();
 
+  const refresh = useRefresh();
+  const latest = useLatest();
   const compare = useCallback(
     (forScope: string, a: PointDraft, b: PointDraft) => {
       const pa = pointFrom(a.kind, a.text);
@@ -72,15 +78,19 @@ export function ScopeDiffScreen({
         setProblem(typeof pa === "string" ? `First point: ${pa}` : `Second point: ${pb}`);
         return;
       }
+      // A comparison of the scope left behind never lands under the scope chosen since.
+      const newest = latest();
       setBusy(true);
       setProblem(null);
       fetchDiff(client, viewer, forScope, pa as DiffPoint | undefined, pb as DiffPoint | undefined)
         .then((d) => {
+          if (!newest()) return;
           setDiff(d);
           const visit = visitToRemember(b.kind, d);
           if (visit !== null) writeVisit(storage, viewer.id, forScope, visit);
         })
         .catch((e) => {
+          if (!newest()) return;
           // A kept visit the server refuses as after now (a clock that went back):
           // forget it, ask the default. Any other refusal is shown, and From and
           // the kept visit stay as they were (verification V-2).
@@ -96,45 +106,47 @@ export function ScopeDiffScreen({
           }
           setProblem(message(e));
         })
-        .finally(() => setBusy(false));
+        .finally(() => newest() && setBusy(false));
     },
-    [client, viewer, storage],
+    [client, viewer, storage, latest],
   );
 
-  // The first comparison runs on arrival, from the last visit (or a day ago) to now.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only on arrival
+  // The first comparison runs on arrival, from the last visit (or a day ago) to now, and again on Refresh.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival and on Refresh alone
   useEffect(() => {
     if (scope !== "") compare(scope, from, to);
-  }, []);
+  }, [refresh]);
 
   const chooseScope = (next: string) => {
+    // What was asked for the scope left behind is no longer waited for.
+    latest();
+    setBusy(false);
     setScope(next);
     setFrom(fromDraft(storage, viewer.id, next));
     setDiff(null);
   };
 
   return (
-    <main className="scope-diff" data-testid="scope-diff">
-      <section>
-        <h2>Scope diff</h2>
-        <p className="muted">
-          What a scope you may read as a member held at one point and not at another, and how what
-          it held at both changed. Each side is what a read would have shown you then. A version the
-          timeline would not show you now is withheld, and an item you could read at neither point
-          is not counted. Comparing records nothing.
+    <Page
+      title="Scope diff"
+      summary="What came into a scope, what left it and what changed, between two points of the log."
+      about="A scope you may read as a member. Each side is what a read would have shown you then. A version the timeline would not show you now is withheld, and an item you could read at neither point is not counted. Comparing records nothing."
+      aboutTitle="What is compared, and what is not counted"
+      testid="scope-diff"
+    >
+      {scopes.length === 0 ? (
+        <p className="empty" data-testid="scope-diff-no-scope">
+          The viewer is a member of no scope. Name its member scopes above.
         </p>
-        {scopes.length === 0 ? (
-          <p className="empty" data-testid="scope-diff-no-scope">
-            The viewer is a member of no scope. Name its member scopes above.
-          </p>
-        ) : (
-          <form
-            className="scope-diff-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              compare(scope, from, to);
-            }}
-          >
+      ) : (
+        <form
+          className="scope-diff-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            compare(scope, from, to);
+          }}
+        >
+          <div>
             <label htmlFor={scopeField}>Scope</label>
             <select
               id={scopeField}
@@ -146,35 +158,35 @@ export function ScopeDiffScreen({
                 <option key={s}>{s}</option>
               ))}
             </select>
-            <PointField
-              name="From"
-              testId="scope-diff-from"
-              draft={from}
-              defaultText="a day before now"
-              onChange={setFrom}
-            />
-            <PointField
-              name="To"
-              testId="scope-diff-to"
-              draft={to}
-              defaultText="now"
-              onChange={setTo}
-            />
-            <button type="submit" data-testid="scope-diff-run" disabled={busy}>
-              Compare
-            </button>
-          </form>
-        )}
-        {problem !== null && (
-          <p className="error" role="alert" data-testid="scope-diff-problem">
-            {problem}
-          </p>
-        )}
-        <div aria-live="polite" aria-busy={busy}>
-          {diff !== null && <Answer diff={diff} />}
-        </div>
-      </section>
-    </main>
+          </div>
+          <PointField
+            name="From"
+            testId="scope-diff-from"
+            draft={from}
+            defaultText="a day before now"
+            onChange={setFrom}
+          />
+          <PointField
+            name="To"
+            testId="scope-diff-to"
+            draft={to}
+            defaultText="now"
+            onChange={setTo}
+          />
+          <button type="submit" className="primary" data-testid="scope-diff-run" disabled={busy}>
+            Compare
+          </button>
+        </form>
+      )}
+      {problem !== null && (
+        <p className="error" role="alert" data-testid="scope-diff-problem">
+          {problem}
+        </p>
+      )}
+      <div aria-live="polite" aria-busy={busy}>
+        {diff !== null && <Answer diff={diff} />}
+      </div>
+    </Page>
   );
 }
 
@@ -196,23 +208,26 @@ function PointField({
   const value = useId();
   return (
     <fieldset className="scope-diff-point">
-      <legend>{name}</legend>
+      <legend className="sr-only">{name}</legend>
       {/* Each control's name carries its fieldset's, so From and To never share one (E8.10-8). */}
-      <label htmlFor={kind}>
-        <span className="sr-only">{name}: </span>Kind
-      </label>
-      <select
-        id={kind}
-        data-testid={`${testId}-kind`}
-        value={draft.kind}
-        onChange={(e) => onChange({ ...draft, kind: e.target.value as PointKind })}
-      >
-        <option value="default">{defaultText}</option>
-        <option value="at">a time</option>
-        <option value="seq">an event seq</option>
-      </select>
+      <div>
+        <label htmlFor={kind}>
+          <span>{name}</span>
+          <span className="sr-only">: Kind</span>
+        </label>
+        <select
+          id={kind}
+          data-testid={`${testId}-kind`}
+          value={draft.kind}
+          onChange={(e) => onChange({ ...draft, kind: e.target.value as PointKind })}
+        >
+          <option value="default">{defaultText}</option>
+          <option value="at">a time</option>
+          <option value="seq">an event seq</option>
+        </select>
+      </div>
       {draft.kind !== "default" && (
-        <>
+        <div>
           <label htmlFor={value}>
             <span className="sr-only">{name}: </span>
             {draft.kind === "at" ? "Time (UTC)" : "Seq"}
@@ -224,13 +239,13 @@ function PointField({
             value={draft.text}
             placeholder={draft.kind === "at" ? "2026-11-01" : "-1"}
             onChange={(e) => onChange({ ...draft, text: e.target.value })}
-          />
+          />{" "}
           <span id={hint} className="muted">
             {draft.kind === "at"
               ? "a UTC day or time, as 2026-11-01 or 2026-11-01T12:00:00Z"
               : "after this event; -1 is before the first"}
           </span>
-        </>
+        </div>
       )}
     </fieldset>
   );
@@ -248,9 +263,11 @@ function Answer({ diff }: { diff: ScopeDiff }) {
     <div data-testid="scope-diff-answer" data-scope={diff.scope}>
       <dl className="scope-diff-sides">
         <dt>First point</dt>
-        <dd data-testid="scope-diff-side-from">{diff.from && sideText(diff.from)}</dd>
+        <dd data-testid="scope-diff-side-from">
+          {diff.from && <Timed text={sideText(diff.from)} />}
+        </dd>
         <dt>Second point</dt>
-        <dd data-testid="scope-diff-side-to">{diff.to && sideText(diff.to)}</dd>
+        <dd data-testid="scope-diff-side-to">{diff.to && <Timed text={sideText(diff.to)} />}</dd>
       </dl>
       <p data-testid="scope-diff-counts">
         <strong>{countsText(diff)}</strong>{" "}
@@ -293,15 +310,13 @@ function Section({ section }: { section: DiffSection }) {
 function Row({ row }: { row: DiffRow }) {
   return (
     <li
-      className="card"
+      className="entry"
       data-testid="scope-diff-entry"
       data-change={row.change}
       data-id={row.itemId}
     >
       <p>
-        <a href={itemHref(row.itemId)}>
-          <code>{row.itemId}</code>
-        </a>{" "}
+        <Id id={row.itemId} href={itemHref(row.itemId)} />{" "}
         <span className="muted" data-testid="scope-diff-cause">
           {row.cause}
         </span>
@@ -343,8 +358,12 @@ function Row({ row }: { row: DiffRow }) {
               .map((f) => (
                 <tr key={f.field} data-testid="scope-diff-field" data-field={f.field}>
                   <th scope="row">{f.label}</th>
-                  <td>{f.before}</td>
-                  <td>{f.after}</td>
+                  <td>
+                    <Timed text={f.before} />
+                  </td>
+                  <td>
+                    <Timed text={f.after} />
+                  </td>
                 </tr>
               ))}
           </tbody>

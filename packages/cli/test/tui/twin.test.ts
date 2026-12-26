@@ -197,7 +197,7 @@ describe("the twin profile screen (card TW10)", () => {
     // Each line's source, and who can read it as the plane answered.
     expect(text).toContain("your own words");
     expect(text).toContain("the twin's guess");
-    expect(text).toContain("person:sam (grant until 2026-12-31)");
+    expect(text).toContain("person:sam (grant until 2026-12-31T00:00:00Z)");
     expect(text).toContain("only you");
     expect(text).toContain("read by person:sam: 2 lines");
 

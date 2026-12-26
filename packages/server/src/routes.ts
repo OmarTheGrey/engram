@@ -58,6 +58,7 @@ import {
   policyDiff,
   policyHistory,
   policySha256,
+  principalStats,
   procedureQueue,
   purposeProblem,
   REPLAY_THRESHOLD,
@@ -92,6 +93,8 @@ import {
   visibleEvents,
   voiceDraftPrompt,
   voiceStyleMark,
+  WITHHELD_STEP,
+  withheldCounts,
   withholdLookup,
   writeClosures,
   writeFact,
@@ -266,6 +269,13 @@ export const UNVERIFIED = {
     document:
       "a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16)",
   },
+  viewAs: {
+    clause:
+      "shows what another actor's guard would be given among what the viewer reads, which reads as the viewer and records the view in the viewer's name, so it answers only a verified viewer",
+    remedy: "view in process",
+    document:
+      "a view as by a self-asserted viewer under --insecure-loopback (unverified_actor, card GV24)",
+  },
   erase: {
     clause:
       "erases a person scope for good, which is taken only from a verified member of every scope it names (card GV50, ADR 0071's amendment of 2026-12-23)",
@@ -287,6 +297,14 @@ export class UnverifiedActorError extends Error {
       `${what} ${clause}: this server takes actors as they assert themselves (--insecure-loopback); serve with --keys or --issuer, or ${remedy}`,
     );
     this.name = "UnverifiedActorError";
+  }
+}
+
+/** A log whose hash chain does not verify, so nothing is stated over it (card GV24): 400 `broken_chain`. */
+export class BrokenChainError extends InvalidCallError {
+  constructor(message: string) {
+    super(message);
+    this.name = "BrokenChainError";
   }
 }
 
@@ -333,6 +351,15 @@ function afterCursor<T>(
     );
   return list.slice(at + 1);
 }
+
+/** What every withheld-recall answer notes (card GV24): what the counts are, and what they are not. */
+export const WITHHELD_NOTES = [
+  "guards and released_nothing count the guards' read events by the purpose each declared, from the log's own record; a plain read is no guard, a read rolled up keeps no guard's reason, and a guard its deadline cut at the log's lock recorded nothing, so none of them is counted",
+  "cut_by_clearance counts the active items no clearance entry for the purpose reaches, or whose level its reach stops below: what no asker but the item's owner is given under it, the floor of what clearance costs that purpose; a guard reads no partition above its asker's clearance, so no guard's event counts what its own clearance cut",
+  `counts are told in steps of ${WITHHELD_STEP}: n means n to n + ${WITHHELD_STEP - 1}, and zero means none; a count from 1 to minimum - 1 is null, not shown, and so is one whose rest, of a total its reader knows, would be from 1 to ${WITHHELD_STEP - 1}`,
+  "one act can still move a count across a step, so a reader who asks before and after an act may learn of it; a reader can also arrange the crossing, bringing a purpose's count to the edge of a step with guards of its own, which tells the exact count and shows the next act of anyone: an actor --stats-reader names is trusted as a reader of the decision export is",
+  "no item, actor or scope is named: purposes and categories are the policy's own words",
+] as const;
 
 /**
  * Refuses (400) a purpose the workspace's policy does not list (card GV10,
@@ -757,10 +784,70 @@ export const ROUTES: readonly Route[] = [
     observed: "stats",
     handler: async ({ workspace, body, guardStats, statsAllowed }) => {
       if (statsAllowed?.() !== true || guardStats === undefined) throw new StatsRefusedError();
-      const snapshot = guardStats.snapshot(workspace.adoption?.stats());
+      // Card GV52's row 10: the principal snapshot's hit rate, the operator's too.
+      const snapshot = guardStats.snapshot(
+        workspace.adoption?.stats(),
+        principalStats(workspace.deps.db),
+      );
       return body.budget === undefined
         ? snapshot
         : { ...snapshot, slo: sloReport(snapshot, body.budget) };
+    },
+  }),
+  route<z.infer<typeof C.ViewAsRequest>>({
+    id: "guardViewAs",
+    acts: "content",
+    method: "post",
+    path: "/guard/view-as",
+    summary:
+      "View as (card GV24): for a named actor and purpose, which of the items the viewer may read that actor's guard would be given: the viewer's own read of the question (one read event, its reason ending `; viewing as <actor> (level <level>, member of <scopes>)`, the actor as the viewer described it, which the server does not check), then the named actor's guard over the viewer's returned ids, decided and recorded nowhere. Nothing about an item the viewer may not read, and no count; an item they reach only through a grant is shown to its owner alone. Runs no sweep and no adoption, as the guard runs none. Refused with 403 unverified_actor under --insecure-loopback, where the viewer is self-asserted.",
+    request: C.ViewAsRequest,
+    response: C.ViewAsResponse,
+    errors: [400, 403],
+    unverified: "viewAs",
+    handler: async ({ workspace, body, now, selfAsserted }) => {
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /guard/view-as", "viewAs");
+      const r = await workspace.plane.viewAs(body.actor, {
+        actor: body.as,
+        question: body.question,
+        at: now(),
+        ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
+        ...(body.k === undefined ? {} : { k: body.k }),
+      });
+      // The event stays in the log: the answer names it by id alone, as the guard's does.
+      return {
+        viewed: r.viewed,
+        purpose: r.purpose,
+        rows: r.rows,
+        decision_id: r.decision_id,
+        policy_id: r.policy_id,
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.WithheldRequest>>({
+    id: "guardWithheld",
+    acts: "none",
+    method: "post",
+    path: "/guard/withheld",
+    summary:
+      "The withheld-recall counts (card GV24): per purpose, the guards made and those that returned nothing, from the guards' read events; per purpose and category, the active items no clearance for that purpose reaches. Counts only, never an item, actor or scope, in steps of five, a count from 1 to the minimum (at least 5) less one answered null, and so is one whose rest of a known total would be from 1 to 4. One act can still move a count across a step. It counts every asker's guards, so it is the operator's, answered as POST /guard/stats is: in process, under the waiver, and on a server with credentials only to the actors --stats-reader names; anyone else gets one 403 whatever the log holds; refused (400) under responses.noninterference.",
+    request: C.WithheldRequest,
+    response: C.WithheldResponse,
+    errors: [400, 403],
+    observed: "stats",
+    handler: async ({ workspace, body, guardStats, statsAllowed }) => {
+      if (statsAllowed?.() !== true) throw new StatsRefusedError();
+      // The same reader is told this server's guards exactly by POST /guard/stats.
+      const told = guardStats?.snapshot(undefined).guards;
+      const counts = withheldCounts({
+        ...(told === undefined ? {} : { totals: [told] }),
+        events: workspace.plane.events(),
+        policy: workspace.policy,
+        items: currentItems(workspace.deps.db),
+        ...(body.minimum === undefined ? {} : { minimum: body.minimum }),
+      });
+      return { ...counts, notes: [...WITHHELD_NOTES], policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.ScopesRequest>>({
@@ -1476,7 +1563,8 @@ export const ROUTES: readonly Route[] = [
       // caller gets a 400 that names the broken link, not a 500.
       const chain = verifyChain(db, { verify: signatureCheck, ...pin });
       if (chain.first_break !== null)
-        throw new InvalidCallError(
+        // Told by its code (card GV24): a client never reads the words for it.
+        throw new BrokenChainError(
           // Card GV31's fourth review: under the option the break's detail
           // (a chain position, a seq) is not given, only that it broke.
           workspace.responses?.noninterference === true

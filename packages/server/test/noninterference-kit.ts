@@ -2278,6 +2278,15 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       },
     },
   ],
+  // Card GV24: view as bob (who reaches team:y, which ann does not) and cat;
+  // with the clearance policy's purpose (audit), which every other refuses.
+  guardViewAs: ({ asker }) => [
+    { body: { actor: asker, as: BOB, question: "deploy" } },
+    { body: { actor: asker, as: CAT, question: "deploy", k: 1 } },
+    { body: { actor: asker, as: BOB, question: "deploy", purpose: "audit" } },
+  ],
+  // Card GV24's withheld-recall counts: every asker's guards, refused under the option.
+  guardWithheld: () => [{ body: {} }, { body: { minimum: 10 } }],
   viewer: () => [{}],
   health: () => [{}],
 };

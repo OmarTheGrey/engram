@@ -27,6 +27,7 @@ import {
 } from "@engram/view";
 import { useState } from "react";
 import type { Actor, EngramClient, TwinProfileResponse } from "./api/index.ts";
+import { Time, Timed, Window } from "./console/Time.tsx";
 import { confirmGuess, fetchProfile } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -44,7 +45,9 @@ export function ProfilePanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [at, setAt] = useState("");
-  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<{ text: string; reason?: string | undefined } | null>(
+    null,
+  );
   // Card TW8's review, finding 9: the guess asked about, its words shown first.
   const [pending, setPending] = useState<{ itemId: string; label: string; words: string } | null>(
     null,
@@ -64,7 +67,10 @@ export function ProfilePanel({
     setError(null);
     confirmGuess(client, viewer, itemId)
       .then((c) => {
-        setConfirmed(c.event === null ? c.message : `${c.message} (${c.event.policy_id})`);
+        setConfirmed({
+          text: c.event === null ? c.message : `${c.message} (${c.event.policy_id})`,
+          reason: c.event?.reason,
+        });
         return fetchProfile(client, viewer, person, at.trim()).then(setAnswer);
       })
       .catch((e) => setError(message(e)))
@@ -73,14 +79,10 @@ export function ProfilePanel({
   return (
     <section className="profile" data-testid="profile-panel" data-person={person}>
       <button type="button" data-testid="profile-open" onClick={open} disabled={busy}>
-        {answer === null ? "Twin profile" : "Read the twin profile again"}
+        {answer === null ? "Show the profile here" : "Read the profile again"}
       </button>{" "}
-      {/* Card TW10: the full screen, where the person corrects, retires, confirms and withholds. */}
-      <a href={twinHref(person)} data-testid="profile-full">
-        The full profile screen
-      </a>{" "}
       <label>
-        as of{" "}
+        As of{" "}
         <input
           type="text"
           data-testid="profile-at"
@@ -88,7 +90,11 @@ export function ProfilePanel({
           value={at}
           onChange={(e) => setAt(e.target.value)}
         />
-      </label>
+      </label>{" "}
+      {/* Card TW10: the full screen, where the person corrects, retires, confirms and withholds. */}
+      <a href={twinHref(person)} data-testid="profile-full">
+        Open the Twin profile page
+      </a>
       {error !== null && (
         <p className="error" role="alert">
           {error}
@@ -122,7 +128,7 @@ export function ProfilePanel({
       )}
       {confirmed !== null && (
         <p className="muted" role="status" data-testid="profile-confirm-result">
-          {confirmed}
+          <Timed text={confirmed.text} recorded={confirmed.reason} />
         </p>
       )}
       {answer !== null && (
@@ -158,7 +164,8 @@ function Rows({
           <br />
           <span className="muted">
             {r.kind}
-            {r.scope === null ? "" : `, in ${r.scope}`}, {r.validity}
+            {r.scope === null ? "" : `, in ${r.scope}`},{" "}
+            <Window from={r.valid_from} to={r.valid_to} />
             {r.policy_id === null ? "" : `, ${r.policy_id}`}
             {r.problem === undefined ? "" : `; ${r.problem}`}
           </span>
@@ -252,7 +259,10 @@ function ProfileBody({
           ""
         ) : (
           <>
-            , as of <span data-testid="profile-valid-at">{answer.profile.valid_at}</span>
+            , as of{" "}
+            <span data-testid="profile-valid-at">
+              <Time iso={answer.profile.valid_at} />
+            </span>
           </>
         )}
         ): <span data-testid="profile-counts">{profileCounts(v)}</span>;{" "}

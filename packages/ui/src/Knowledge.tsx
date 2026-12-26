@@ -34,6 +34,10 @@ import type {
   OpenConflict,
   SourceSummary,
 } from "./api/index.ts";
+import { Id } from "./console/Id.tsx";
+import { useClearOnRefresh, useRefresh } from "./console/live.ts";
+import { Page, State, toneOf, Waiting } from "./console/parts.tsx";
+import { Timed } from "./console/Time.tsx";
 import { resolveFinding } from "./data.ts";
 import { fetchConflicts, fetchLineage, fetchSources, supersedeConflict } from "./knowledge-data.ts";
 
@@ -49,11 +53,14 @@ export function Knowledge({ client, viewer }: { client: EngramClient; viewer: Ac
   const [outcome, setOutcome] = useState<ConflictOutcome | null>(null);
   // A resolution reads the sources, the lineage and the conflicts again.
   const [reload, setReload] = useState(0);
+  const refresh = useRefresh();
+  useClearOnRefresh(setProblem);
   const outcomeRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     let live = true;
     void reload;
+    void refresh;
     Promise.all([fetchSources(client, viewer), fetchConflicts(client, viewer)])
       .then(([s, c]) => {
         if (!live) return;
@@ -65,11 +72,12 @@ export function Knowledge({ client, viewer }: { client: EngramClient; viewer: Ac
     return () => {
       live = false;
     };
-  }, [client, viewer, reload]);
+  }, [client, viewer, reload, refresh]);
 
   useEffect(() => {
     let live = true;
     void reload;
+    void refresh;
     if (selected === null) return setLineage(null);
     fetchLineage(client, viewer, selected)
       .then((l) => live && setLineage(l))
@@ -77,7 +85,7 @@ export function Knowledge({ client, viewer }: { client: EngramClient; viewer: Ac
     return () => {
       live = false;
     };
-  }, [client, viewer, selected, reload]);
+  }, [client, viewer, selected, reload, refresh]);
 
   // The plane's decision takes the focus, so a keyboard or screen reader user hears it.
   useEffect(() => {
@@ -97,68 +105,82 @@ export function Knowledge({ client, viewer }: { client: EngramClient; viewer: Ac
       .catch((e) => setProblem(message(e)));
 
   return (
-    <main className="knowledge" data-testid="knowledge">
+    <Page
+      title="Knowledge"
+      summary="Where the memories you may read come from, and where two of them disagree."
+      about={
+        <>
+          A source is a document by its path and the hash of the revision each item records, or any
+          other provenance ref. A conflict is an open contradiction finding between two items you
+          may see, under policy <code data-testid="conflicts-policy">{policy}</code>. Superseding
+          ends the earlier item's validity where the later one starts; each resolution writes one
+          version through the plane, which decides it and records it as an event. The{" "}
+          <a href={FINDINGS_HASH}>findings view</a> offers the other resolve actions.
+        </>
+      }
+      aboutTitle="What a source and a conflict are"
+      testid="knowledge"
+    >
       {problem !== null && (
         <p className="error" role="alert" data-testid="knowledge-problem">
           {problem}
         </p>
       )}
-      <section aria-labelledby="sources-title" className="sources">
-        <h2 id="sources-title">Sources</h2>
-        <p className="muted">
-          Each source the items you may read cite: a document by its path and the hash of the
-          revision each item records, or any other provenance ref. Choose one for its lineage.
-        </p>
-        {sources === null ? (
-          <p className="empty">Reading the sources.</p>
-        ) : sources.length === 0 ? (
-          <p className="empty" data-testid="sources-empty">
-            No item you may read cites a source.
-          </p>
-        ) : (
-          <ul className="source-list">
-            {sources.map((s) => (
-              <li key={s.ref}>
-                <button
-                  type="button"
-                  data-testid="source"
-                  data-ref={s.ref}
-                  aria-pressed={selected === s.ref}
-                  onClick={() => setSelected(s.ref)}
-                >
-                  <code>{s.ref}</code>
-                </button>{" "}
-                <span className="muted">{sourceLabel(s)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+      <section aria-labelledby="sources-title" className="panel">
+        <header className="panel-head">
+          <h2 id="sources-title">Sources</h2>
+          <p className="panel-note">Choose one to see every item that cites it.</p>
+        </header>
+        <div className="panel-body">
+          {sources === null ? (
+            <Waiting what="the sources" failed={problem !== null} />
+          ) : sources.length === 0 ? (
+            <p className="empty" data-testid="sources-empty">
+              No item you may read cites a source.
+            </p>
+          ) : (
+            <ul className="source-list">
+              {sources.map((s) => (
+                <li key={s.ref}>
+                  <button
+                    type="button"
+                    className="quiet"
+                    data-testid="source"
+                    data-ref={s.ref}
+                    aria-pressed={selected === s.ref}
+                    onClick={() => setSelected(s.ref)}
+                  >
+                    <code>{s.ref}</code>
+                  </button>{" "}
+                  <span className="muted">{sourceLabel(s)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
       {lineage !== null && <Lineage lineage={lineage} />}
-      <section aria-labelledby="conflicts-title" className="conflicts" data-testid="conflicts">
-        <h2 id="conflicts-title">Conflicts</h2>
-        <p className="muted">
-          The open contradiction findings between two items you may see, under policy{" "}
-          <code data-testid="conflicts-policy">{policy}</code>. Settle one by superseding the
-          earlier item with the later, which ends the earlier one's validity where the later one
-          starts, or by retiring the later; each writes one version through the plane, which decides
-          it and records it as an event. The <a href={FINDINGS_HASH}>findings view</a> offers the
-          other resolve actions.
-        </p>
-        {outcome !== null && <Outcome outcome={outcome} focusRef={outcomeRef} />}
-        {conflicts === null ? (
-          <p className="empty">Reading the conflicts.</p>
-        ) : conflicts.length === 0 ? (
-          <p className="empty" data-testid="conflicts-empty">
-            No open conflict you may see.
-          </p>
-        ) : (
-          conflicts.map((c) => (
-            <Conflict key={c.finding.id} conflict={conflictView(c)} onSettle={settle} />
-          ))
-        )}
+      <section aria-labelledby="conflicts-title" className="panel" data-testid="conflicts">
+        <header className="panel-head">
+          <h2 id="conflicts-title">Conflicts</h2>
+          <p className="panel-note">Keep the later item, or keep the earlier.</p>
+        </header>
+        <div className="panel-body entries">
+          {outcome !== null && <Outcome outcome={outcome} focusRef={outcomeRef} />}
+          {conflicts === null ? (
+            <Waiting what="the conflicts" failed={problem !== null} />
+          ) : conflicts.length === 0 ? (
+            <p className="empty" data-testid="conflicts-empty">
+              No open conflict you may see.
+            </p>
+          ) : (
+            conflicts.map((c) => (
+              <Conflict key={c.finding.id} conflict={conflictView(c)} onSettle={settle} />
+            ))
+          )}
+        </div>
       </section>
-    </main>
+    </Page>
   );
 }
 
@@ -167,39 +189,43 @@ function Lineage({ lineage }: { lineage: LineageResponse }) {
   return (
     <section
       aria-labelledby="lineage-title"
-      className="lineage"
+      className="panel"
       data-testid="lineage"
       data-ref={lineage.ref}
     >
-      <h2 id="lineage-title">
-        Lineage of <code>{lineage.ref}</code>
-      </h2>
-      <p className="muted">
-        {rows.length} {rows.length === 1 ? "item" : "items"} you may read cite it, from{" "}
-        {lineage.hashes.length} {lineage.hashes.length === 1 ? "revision" : "revisions"}
-        {lineage.hashes.length > 0 && ": "}
-        {lineage.hashes.map((h, i) => (
-          <span key={h}>
-            {i > 0 && ", "}
-            {i + 1} <code title={h}>{shortHash(h)}</code>
-          </span>
-        ))}
-        ; {readCount(lineage)} of your reads returned them.
-      </p>
-      <p className="muted" data-testid="lineage-reads-note">
-        {READS_NOTE}
-      </p>
-      {rows.length === 0 ? (
-        <p className="empty" data-testid="lineage-empty">
-          No item you may read now cites this source.
-        </p>
-      ) : (
-        <ol className="lineage-items">
-          {rows.map((row) => (
-            <LineageEntry key={row.id} row={row} />
+      <header className="panel-head">
+        <h2 id="lineage-title">
+          Lineage of <code>{lineage.ref}</code>
+        </h2>
+        <p className="panel-note">
+          {rows.length} {rows.length === 1 ? "item" : "items"} you may read cite it, from{" "}
+          {lineage.hashes.length} {lineage.hashes.length === 1 ? "revision" : "revisions"}
+          {lineage.hashes.length > 0 && ": "}
+          {lineage.hashes.map((h, i) => (
+            <span key={h}>
+              {i > 0 && ", "}
+              {i + 1} <code title={h}>{shortHash(h)}</code>
+            </span>
           ))}
-        </ol>
-      )}
+          ; {readCount(lineage)} of your reads returned them.
+        </p>
+      </header>
+      <div className="panel-body">
+        {rows.length === 0 ? (
+          <p className="empty" data-testid="lineage-empty">
+            No item you may read now cites this source.
+          </p>
+        ) : (
+          <ol className="entries">
+            {rows.map((row) => (
+              <LineageEntry key={row.id} row={row} />
+            ))}
+          </ol>
+        )}
+        <p className="muted" data-testid="lineage-reads-note">
+          {READS_NOTE}
+        </p>
+      </div>
     </section>
   );
 }
@@ -212,9 +238,7 @@ function Links({ label, ids, testid }: { label: string; ids: LinkedId[]; testid:
       {ids.map((l, i) => (
         <span key={l.id} data-testid={testid} data-id={l.id} data-listed={String(l.listed)}>
           {i > 0 && ", "}
-          <a href={itemHref(l.id)}>
-            <code>{l.id}</code>
-          </a>
+          <Id id={l.id} href={itemHref(l.id)} />
           {!l.listed && " (not from this source, or not readable now)"}
         </span>
       ))}
@@ -225,11 +249,13 @@ function Links({ label, ids, testid }: { label: string; ids: LinkedId[]; testid:
 function LineageEntry({ row }: { row: LineageRow }) {
   const title = `lineage-${row.id}`;
   return (
-    <li className="card" data-testid="lineage-item" data-id={row.id} aria-labelledby={title}>
-      <h3 id={title}>{row.text}</h3>
+    <li className="entry" data-testid="lineage-item" data-id={row.id} aria-labelledby={title}>
+      <h3 className="entry-title" id={title}>
+        {row.text}
+      </h3>
       <p className="muted">
-        <code>{row.id}</code> in {row.scope}, owned by {row.owner}, {row.status}, {row.validity}.
-        From revision {row.revision} of {row.revisions}{" "}
+        <Id id={row.id} /> in {row.scope}, owned by {row.owner}, {row.status},{" "}
+        <Timed text={row.validity} />. From revision {row.revision} of {row.revisions}{" "}
         <code title={row.hash}>{shortHash(row.hash)}</code>.{" "}
         <a href={itemHref(row.id)} data-testid="lineage-item-open">
           The item's page and its provenance graph
@@ -241,7 +267,7 @@ function LineageEntry({ row }: { row: LineageRow }) {
       <ul>
         {row.versions.map((v) => (
           <li key={v.key} data-testid="lineage-version" data-event={v.key}>
-            {v.label}
+            <Timed text={v.label} />
           </li>
         ))}
       </ul>
@@ -259,7 +285,7 @@ function LineageEntry({ row }: { row: LineageRow }) {
               data-event={r.eventId}
               data-by-id={String(r.byId)}
             >
-              {r.label}
+              <Timed text={r.label} />
             </li>
           ))}
         </ul>
@@ -278,20 +304,17 @@ function Side({
   testid: string;
 }) {
   return (
-    <div className="conflict-side" data-testid={testid} data-id={side.id}>
+    <div data-testid={testid} data-id={side.id}>
       <h4>{title}</h4>
       {side.text === null ? (
         <p className="muted">
-          <code>{side.id}</code>: you may not read this item now; it is named by its id alone.
+          <Id id={side.id} />: you may not read this item now; it is named by its id alone.
         </p>
       ) : (
         <>
           <p>{side.text}</p>
           <p className="muted">
-            <a href={itemHref(side.id)}>
-              <code>{side.id}</code>
-            </a>
-            , {side.validity}
+            <Id id={side.id} href={itemHref(side.id)} /> <Timed text={side.validity ?? ""} />
           </p>
         </>
       )}
@@ -315,31 +338,43 @@ function Conflict({
   const title = `conflict-${c.findingId}`;
   return (
     <article
-      className="conflict"
+      className="entry"
       data-testid="conflict"
       data-finding={c.findingId}
       data-flagged={c.flagged.id}
       data-other={c.other.id}
       aria-labelledby={title}
     >
-      <h3 id={title}>
-        In {c.scope}: <span data-testid="conflict-message">{c.message}</span>
+      <h3 className="entry-title" id={title}>
+        Two items in {c.scope} contradict each other
       </h3>
-      <div className="conflict-sides">
+      <p className="muted">
+        The lint's words:{" "}
+        <span data-testid="conflict-message" data-recorded="">
+          {c.message}
+        </span>
+      </p>
+      <div className="sides">
         <Side title="Earlier" side={c.other} testid="conflict-other" />
         <Side title="Later, flagged" side={c.flagged} testid="conflict-flagged" />
       </div>
       {asking === null ? (
-        <p>
+        <div className="actions">
           <button
             type="button"
+            className="primary"
             data-testid="conflict-supersede"
             disabled={!c.canSupersede}
             onClick={() => setAsking("supersede")}
           >
             Supersede the earlier by the later
           </button>{" "}
-          <button type="button" data-testid="conflict-retire" onClick={() => setAsking("retire")}>
+          <button
+            type="button"
+            className="danger"
+            data-testid="conflict-retire"
+            onClick={() => setAsking("retire")}
+          >
             Retire the later, keep the earlier
           </button>
           {!c.canSupersede && (
@@ -349,14 +384,17 @@ function Conflict({
               validity windows do not let the later one end it.
             </span>
           )}
-        </p>
+        </div>
       ) : (
         <p role="alertdialog" aria-label="Confirm the resolution" data-testid="conflict-confirm">
           <span data-testid="conflict-question">
-            {asking === "supersede" ? supersedeQuestion(c) : retireFlaggedQuestion(c)}
+            <Timed
+              text={asking === "supersede" ? supersedeQuestion(c) : retireFlaggedQuestion(c)}
+            />
           </span>{" "}
           <button
             type="button"
+            className={asking === "retire" ? "danger" : "primary"}
             data-testid="conflict-confirm-yes"
             ref={confirmRef}
             onClick={() => {
@@ -387,7 +425,7 @@ function Outcome({
       ref={focusRef}
       tabIndex={-1}
       role="status"
-      className={`outcome decision-${o.decision}`}
+      className="outcome"
       data-testid="knowledge-outcome"
       data-finding={o.findingId}
       data-resolution={o.resolution}
@@ -396,8 +434,11 @@ function Outcome({
       data-item={o.itemId ?? ""}
       data-event={o.eventId}
     >
-      <span className={`decision ${o.decision}`}>{o.decision}</span>
-      {` ${o.resolution} on ${o.itemId ?? "the item"}: ${o.op} event, ${o.reason}`}{" "}
+      <State tone={toneOf(o.decision)}>{o.decision}</State>
+      {` ${o.resolution} on `}
+      {o.itemId === null ? "the item" : <Id id={o.itemId} copy={false} />}
+      {`: ${o.op} event, `}
+      <span data-recorded="">{o.reason}</span>{" "}
       <code data-testid="knowledge-outcome-policy">{o.policyId}</code>
     </p>
   );

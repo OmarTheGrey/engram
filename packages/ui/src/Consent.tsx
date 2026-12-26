@@ -24,6 +24,9 @@ import type {
   ConsentOptOut,
   EngramClient,
 } from "./api/index.ts";
+import { useClearOnRefresh, useRefresh } from "./console/live.ts";
+import { Waiting } from "./console/parts.tsx";
+import { Time, Timed } from "./console/Time.tsx";
 import { declareConsent, fetchConsent, seeConsent, withdrawConsent } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -100,6 +103,8 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ConsentChangeResponse | null>(null);
   const [reload, setReload] = useState(0);
+  const refresh = useRefresh();
+  useClearOnRefresh(setProblem);
   const [draft, setDraft] = useState<ConsentDraft>({
     every: false,
     topic: "",
@@ -112,13 +117,14 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
   useEffect(() => {
     let live = true;
     void reload;
+    void refresh;
     fetchConsent(client, viewer)
       .then((l) => live && setList(l))
       .catch((e) => live && setProblem(message(e)));
     return () => {
       live = false;
     };
-  }, [client, viewer, reload]);
+  }, [client, viewer, reload, refresh]);
 
   const changed = (call: Promise<ConsentChangeResponse>) =>
     call
@@ -133,9 +139,9 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
   const notice = list?.answered ? consentNotice(list) : null;
 
   return (
-    <main className="consent" data-testid="consent">
+    <div className="consent" data-testid="consent">
       <section>
-        <h2>What is not recorded</h2>
+        <h1>Not recorded</h1>
         <p className="muted">
           The opt-outs of your person scope <code>{viewer.id}</code>: a write naming a topic, from a
           source or inside a window is refused, never recorded, and its refusal names the opt-out,
@@ -154,7 +160,7 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
         )}
         {outcome !== null && <Outcome answer={outcome} />}
         {list === null ? (
-          <p className="empty">Reading what is not recorded.</p>
+          <Waiting what="what is not recorded" failed={problem !== null} />
         ) : !list.answered ? (
           <p className="empty" data-testid="consent-refused">
             {list.reason}
@@ -188,10 +194,13 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
                         {o.active ? "in force" : "outside its window"}
                       </td>
                       <td>
-                        {optOutText(o)} <code className="muted">{o.id}</code>
+                        <Timed text={optOutText(o)} /> <code className="muted">{o.id}</code>
                       </td>
                       <td data-testid="consent-whose" data-agent={String(o.agent)}>
-                        {consentWhose(o)} <span className="muted">{o.declared_at}</span>
+                        {consentWhose(o)}{" "}
+                        <span className="muted">
+                          <Time iso={o.declared_at} />
+                        </span>
                         {o.notice && <span className="muted"> (not yet seen)</span>}
                       </td>
                       <td>
@@ -226,7 +235,7 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
               <ul className="consent-policy">
                 {list.policy_opt_outs.map((p) => (
                   <li key={p.index} data-testid="consent-policy" data-active={String(p.active)}>
-                    {optOutText(p.opt_out)}{" "}
+                    <Timed text={optOutText(p.opt_out)} />{" "}
                     <span className="muted">
                       ({p.active ? "in force" : "outside its window"}; consent.opt_outs[{p.index}]
                       of {list.policy}, changed only in its file)
@@ -323,7 +332,7 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
           {TOPIC_MATCH_NOTE}.
         </p>
       </section>
-    </main>
+    </div>
   );
 }
 
@@ -333,6 +342,7 @@ function Outcome({ answer }: { answer: ConsentChangeResponse }) {
     <p
       className={`outcome decision-${answer.decision}`}
       data-testid="consent-outcome"
+      data-recorded=""
       data-decision={answer.decision}
     >
       {`${answer.decision}: ${e.reason}`} <code>{e.policy_id}</code>

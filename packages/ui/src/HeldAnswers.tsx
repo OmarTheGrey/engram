@@ -28,7 +28,7 @@
 //   hold-mark-kind, hold-mark-facet, hold-mark-asker, hold-mark-set,
 //   hold-mark-outcome (data-decision, data-rule).
 
-import { contentText, itemHref } from "@engram/view";
+import { contentText, humanText, itemHref } from "@engram/view";
 import { useEffect, useState } from "react";
 import type {
   Actor,
@@ -40,6 +40,7 @@ import type {
   HoldMarksResponse,
   MemoryEvent,
 } from "./api/index.ts";
+import { Time, Timed } from "./console/Time.tsx";
 import {
   declineHeld,
   editHeld,
@@ -214,7 +215,8 @@ export function HeldAnswers({
   );
 }
 
-function ActOutcome({ acted }: { acted: Acted }) {
+/** What the plane answered to an act, exported for its test. */
+export function ActOutcome({ acted }: { acted: Acted }) {
   const e = acted.event;
   const decision = acted.outcome === "denied" ? "deny" : "allow";
   return (
@@ -225,8 +227,11 @@ function ActOutcome({ acted }: { acted: Acted }) {
       data-event={e.id}
       data-rule={e.policy_id}
     >
-      {`${acted.outcome} on ${acted.itemId}: ${acted.message}`}
-      {acted.outcome === "denied" && acted.message !== e.reason && ` (${e.reason})`}{" "}
+      {`${acted.outcome} on ${acted.itemId}: `}
+      <Timed text={acted.message} recorded={e.reason} />
+      {acted.outcome === "denied" && !acted.message.includes(e.reason) && (
+        <span data-recorded=""> ({e.reason})</span>
+      )}{" "}
       <code>{e.policy_id}</code>
     </p>
   );
@@ -261,7 +266,10 @@ function HeldRow({
         {stateText(h)}
       </td>
       <td>
-        {h.asker} <span className="muted">{h.opened_at}</span>
+        {h.asker}{" "}
+        <span className="muted">
+          <Time iso={h.opened_at} />
+        </span>
       </td>
       <td>
         {h.text === null ? (
@@ -300,12 +308,12 @@ function HeldRow({
           <code>{h.held_under}</code>
         </span>
       </td>
-      <td>{h.expires_at ?? "no expiry"}</td>
+      <td>{h.expires_at === null ? "no expiry" : <Time iso={h.expires_at} />}</td>
       <td>
         {!open ? (
           h.closed_at !== null && (
             <span className="muted" data-testid="held-closed">
-              at {h.closed_at}
+              at <Time iso={h.closed_at} />
               {h.closed_by !== null && (
                 <>
                   {" "}
@@ -326,7 +334,7 @@ function HeldRow({
             <button
               type="button"
               data-testid="held-release"
-              title={h.plans.release}
+              title={humanText(h.plans.release)}
               onClick={onRelease}
             >
               Release
@@ -373,7 +381,7 @@ function HeldRow({
             <button
               type="button"
               data-testid="held-decline"
-              title={h.plans.decline}
+              title={humanText(h.plans.decline)}
               disabled={reason.trim() === ""}
               onClick={() => onDecline(reason.trim())}
             >
@@ -423,7 +431,8 @@ function ReviewFirst({
           data-decision={marked.decision}
           data-rule={marked.event.policy_id}
         >
-          {marked.message} <code>{marked.event.policy_id}</code>
+          <Timed text={marked.message} recorded={marked.event.reason} />{" "}
+          <code>{marked.event.policy_id}</code>
         </p>
       )}
       {marks.marks.length === 0 ? (
@@ -436,13 +445,13 @@ function ReviewFirst({
             <li key={m.id} data-testid="hold-mark" data-id={m.id} data-target={m.target}>
               {markWords(m)}{" "}
               <span className="muted">
-                set at {m.set_at}
+                set at <Time iso={m.set_at} />
                 {m.agent ? " by your agent" : ""}
               </span>{" "}
               <button
                 type="button"
                 data-testid="hold-unmark"
-                title={m.plan}
+                title={humanText(m.plan)}
                 onClick={() => onClear(m.id)}
               >
                 Clear
@@ -487,6 +496,7 @@ function ReviewFirst({
         {kind === "asker" && (
           <input
             data-testid="hold-mark-asker"
+            aria-label="the asker's id"
             placeholder="the asker's id, such as person:sam"
             value={asker}
             onChange={(e) => setAsker(e.target.value)}

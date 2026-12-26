@@ -1041,6 +1041,14 @@ interface GuardStatsAnswer {
     rate?: number;
     unavailable: number;
   };
+  /** Card GV24: the principal snapshot's counts on the server's log handle. */
+  snapshot?: {
+    hits: number;
+    builds: number;
+    carried: number;
+    refused: number;
+    hit_rate: number | null;
+  } | null;
   /** Card GV7: the deadline-miss rate. */
   deadlines?: {
     guards: number;
@@ -1151,6 +1159,11 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
       ? []
       : [
           `deadlines (card GV7): ${g.deadlines.guards} guards with one, ${g.deadlines.cut} cut short, ${g.deadlines.late} of ${g.deadlines.timed} timed answered later than the deadline plus ${g.deadlines.tolerance_ms} ms, miss rate ${g.deadlines.miss_rate === null ? "-" : g.deadlines.miss_rate.toFixed(3)}`,
+        ]),
+    ...(g.snapshot === undefined || g.snapshot === null
+      ? []
+      : [
+          `principal snapshot (card GV4): hit rate ${g.snapshot.hit_rate === null ? "-" : g.snapshot.hit_rate.toFixed(3)}, ${g.snapshot.hits} reads and guards served from one, ${g.snapshot.builds} built, ${g.snapshot.carried} carried forward, ${g.snapshot.refused} refused under the lock`,
         ]),
   );
   const a = g.adoption;

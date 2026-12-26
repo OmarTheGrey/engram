@@ -64,7 +64,14 @@ import { noninterferenceRefusal, noninterferent } from "./disclosure.ts";
 import type { DecisionExport } from "./export.ts";
 import { GuardStats, StatsRefusedError } from "./guard-stats.ts";
 import type { KeyStore } from "./keys.ts";
-import { API_PREFIX, admissionAnswer, ROUTES, type Route, UnverifiedActorError } from "./routes.ts";
+import {
+  API_PREFIX,
+  admissionAnswer,
+  BrokenChainError,
+  ROUTES,
+  type Route,
+  UnverifiedActorError,
+} from "./routes.ts";
 import { isApiPath, uiResponse } from "./static.ts";
 import { NoStoreError, type Workspace } from "./workspace.ts";
 
@@ -152,6 +159,8 @@ export function allowedHosts(port: number): string[] {
 
 /** The status and body an error thrown by a handler maps to. */
 function mapError(e: unknown, onError: AppOptions["onError"]): Response {
+  // Card GV24: before the error it extends.
+  if (e instanceof BrokenChainError) return failure(400, "broken_chain", e.message);
   if (e instanceof InvalidCallError) return failure(400, "invalid_call", e.message);
   if (e instanceof UnknownReadError) return failure(404, "not_found", e.message);
   // Card E8.7: an id that names no open finding the actor may see, all alike.

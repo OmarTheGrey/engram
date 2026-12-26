@@ -99,7 +99,7 @@ import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
 import { isAsk } from "./ask-mark.ts";
 import { itemOrigins } from "./origins.ts";
 import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./principal.ts";
-import { formatReadReason, shownReadReason } from "./read-reason.ts";
+import { formatReadReason, shownReadReason, type Viewing } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import {
   type Fetched,
@@ -529,6 +529,21 @@ export interface ReadHooks {
    * return, once it has ranked.
    */
   observe?: (o: DecisionView) => void;
+  /**
+   * Card GV24: the read is a viewer's for view as (plane/view-as.ts); its
+   * reason names the actor viewed (formatReadReason's `viewing`). A read
+   * passes it with no cap, so it stays a plain read in every other respect.
+   */
+  viewing?: Viewing;
+  /**
+   * Card GV24: the decision is view as's own, over items the viewer read
+   * (`candidates`), for an actor the viewer described, and is recorded
+   * nowhere (decideUnrecorded). These are the scopes of those items: only
+   * their persons' withhold rows are read, never those of the scopes and
+   * grants the described actor holds elsewhere, and its reach is not counted,
+   * so the work says nothing of either (view-as-parity.test.ts).
+   */
+  viewedScopes?: readonly string[];
 }
 
 /** What a decision decided, for an explanation of it (card GV7; ReadHooks.observe). */
@@ -895,9 +910,13 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // narrowed read reads its person's pause whether or not the reader
   // reaches anything of theirs (TW13's refusal is alike in words and
   // events, not in time).
-  const rows = withholdMarked(db)
-    ? withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner)
-    : [];
+  // Card GV24: view as reads the rows of the viewer's own items' scopes.
+  const viewed = hooks?.viewedScopes;
+  const rows = !withholdMarked(db)
+    ? []
+    : viewed !== undefined
+      ? withholdRowsReached(db, viewed, [], undefined)
+      : withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner);
   // Card GV10: an item above the reader's clearance for the read's purpose
   // (policy/clearance.ts) is out of its reach as a withheld item is, by one
   // predicate composed with the withhold's; under a policy without the
@@ -930,7 +949,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     reach !== undefined
       ? reach.now(own, heard)
       : proposed !== undefined
-        ? reachSome(db, policy, actor, spellings, ownersHold, clear, heard)
+        ? reachSome(db, policy, actor, spellings, ownersHold, clear, heard, viewed === undefined)
         : reachOne(db, policy, actor, only as string, ownersHold, clear);
   // Card GV51: `live` is asked for only where the read needs it listed; a
   // guard on the text index over an unnarrowed reach asks its lookup.
@@ -1268,6 +1287,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
             : { audience: { size: hooks.audience.size, digest: hooks.audience.digest } }),
         },
     query.purpose,
+    hooks?.viewing,
   );
   const record = (): ReadResult => {
     const appended = appendEvent(db, {

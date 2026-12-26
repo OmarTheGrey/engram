@@ -713,6 +713,16 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   health: () => [{}],
   // Card GV23: the guard statistics carry no actor; times and counts only.
   guardStats: () => [{}, { body: { budget: readGuardBudget() } }],
+  // Card GV24: view as dana, who reaches every canary, and as sam; with a
+  // purpose, which the medium preset lists none of (400). The answer stays in
+  // the probe actor's own read, so no canary it may not see is named.
+  guardViewAs: ({ actor }) => [
+    { body: { actor, as: DANA, question: "canary" } },
+    { body: { actor, as: SAM, question: "canary", k: 100 } },
+    { body: { actor, as: DANA, question: "canary", purpose: "payroll" } },
+  ],
+  // Card GV24: the withheld-recall counts carry no actor, item or scope.
+  guardWithheld: () => [{}, { body: { minimum: 10 } }],
 };
 
 /**
@@ -906,7 +916,7 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       const shape = (r.request as { shape?: Record<string, unknown> } | undefined)?.shape;
       return shape !== undefined && Object.hasOwn(shape, "purpose");
     }).map((r) => r.id);
-    expect(takes).toEqual(["read", "readById", "guard", "explainAbsent"]);
+    expect(takes).toEqual(["read", "readById", "guard", "guardViewAs", "explainAbsent"]);
     const sends = (id: string) =>
       (PROBES[id]?.(ctx) ?? []).some(
         (q) => typeof q.body === "object" && q.body !== null && Object.hasOwn(q.body, "purpose"),
@@ -1177,8 +1187,12 @@ Canary procedure ${canary.nonce}. Use when probing.
     expect(leaksIn(erased.nonce, fred)).toEqual(["fred-person"]);
   });
 
-  it("a denied id and a never-held id answer alike, for every probe actor and hidden id, but for the pinned characterisations", async () => {
-    const { seeded } = await served();
+  // One case per probe actor (card GV24's review): as one case the whole ran
+  // past its time limit on a busy machine. The comparisons are the same ones:
+  // each case adds what it compared, and the last checks the union against the
+  // pinned map and that no actor's comparisons are missing. Run them together
+  // (the last fails when the others were filtered out).
+  describe("a denied id and a never-held id answer alike, for every probe actor and hidden id, but for the pinned characterisations", () => {
     const differs: Record<string, string> = {};
     /** Each route that names an id, with the request under a given id as `actor`. */
     const pairs: [string, (actor: Ctx["actor"], id: string) => Request_][] = [
@@ -1280,155 +1294,182 @@ Canary procedure ${canary.nonce}. Use when probing.
       oracles.push({ surface: "http", probe: key, alike: left === right });
       if (left !== right) differs[key] = `${summary(a)}${VS}${summary(b)}`;
     };
-    // Card RD2: to anyone but a member of the erased scope, a write or a check
-    // under the erased id answers word for word as one under a held id.
-    for (const probe of PROBE_ACTORS.filter((p) => !p.actor.memberships.includes("person:fred")))
-      for (const route of ["write", "checkWrite"]) {
-        const make = (id: string) => ({
-          body: {
-            actor: probe.actor,
-            item: ownItem(probe.actor, probe.actor.memberships[0] as string, id),
-          },
+    /** The probe actors whose comparisons are in `differs`, and how many each made. */
+    const made = new Map<string, number>();
+    const of = (map: Record<string, string>, probe: ProbeActor) =>
+      Object.fromEntries(Object.entries(map).filter(([k]) => k.split(" ").includes(probe.name)));
+
+    it("the erased id, written or checked by anyone but a member of its scope, answers as a held id", async () => {
+      // Card RD2: to anyone but a member of the erased scope, a write or a check
+      // under the erased id answers word for word as one under a held id.
+      for (const probe of PROBE_ACTORS.filter((p) => !p.actor.memberships.includes("person:fred")))
+        for (const route of ["write", "checkWrite"]) {
+          const make = (id: string) => ({
+            body: {
+              actor: probe.actor,
+              item: ownItem(probe.actor, probe.actor.memberships[0] as string, id),
+            },
+          });
+          const erased = byLabel("fred-person").id;
+          const held = byLabel("dana-person").id;
+          const a = await (await served()).call(ROUTE(route), make(erased));
+          const b = await (await served()).call(ROUTE(route), make(held));
+          expect(normalised(a.text, [erased]), `${route} ${probe.name}`).toBe(
+            normalised(b.text, [held]),
+          );
+        }
+    });
+
+    for (const probe of PROBE_ACTORS)
+      it(`as ${probe.name} (${probe.actor.id})`, async () => {
+        const { seeded } = await served();
+        const before = oracles.length;
+        const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label));
+        for (const [routeId, make] of pairs) {
+          // The hidden ids in turn on one workspace, the never-held id on another.
+          const { call } = await served();
+          const missing = await (await served()).call(
+            ROUTE(routeId),
+            make(probe.actor, MISSING_ID),
+          );
+          for (const c of hidden) {
+            const denied = await call(ROUTE(routeId), make(probe.actor, c.id));
+            compare(`${routeId} ${probe.name} ${c.label}`, denied, [c.id], missing, [MISSING_ID]);
+          }
+        }
+        // Card TW62: the plan of each person act naming a hidden id is none, and
+        // its answer is word for word the never-held id's.
+        for (const [act, make] of PLAN_BY_ID) {
+          const { call } = await served();
+          const missing = await (await served()).call(
+            ROUTE("actsPlan"),
+            make(probe.actor, MISSING_ID),
+          );
+          expect((JSON.parse(missing.text) as { plan: unknown }).plan, act).toBeNull();
+          for (const c of hidden) {
+            const denied = await call(ROUTE("actsPlan"), make(probe.actor, c.id));
+            expect(
+              (JSON.parse(denied.text) as { plan: unknown }).plan,
+              `${act} ${c.label}`,
+            ).toBeNull();
+            compare(`actsPlan ${act} ${probe.name} ${c.label}`, denied, [c.id], missing, [
+              MISSING_ID,
+            ]);
+          }
+        }
+        const explain = (id: string) => ({ params: { readId: id }, body: { actor: probe.actor } });
+        compare(
+          `explain ${probe.name} (another's read)`,
+          await (await served()).call(ROUTE("explain"), explain(seeded.danaReadId)),
+          [seeded.danaReadId],
+          await (await served()).call(ROUTE("explain"), explain(MISSING_READ)),
+          [MISSING_READ],
+        );
+        for (const scopeRoute of ["whoCanRead", "retain", "lint", "scopeDiff"]) {
+          const make = (scope: string) => ({ body: { actor: probe.actor, scope } });
+          const a = await (await served()).call(ROUTE(scopeRoute), make("team:x"));
+          const b = await (await served()).call(ROUTE(scopeRoute), make("team:nobody"));
+          compare(
+            `${scopeRoute} ${probe.name} (scope)`,
+            { ...a, text: a.text.replaceAll("team:x", "<scope>") },
+            [],
+            { ...b, text: b.text.replaceAll("team:nobody", "<scope>") },
+            [],
+          );
+        }
+        // Card TW6: dana's twin profile, on the canary workspace and on one
+        // holding only what the reader reaches: a colleague's profile is the
+        // same whether the facts it was not granted exist or not.
+        const profile = { body: { actor: probe.actor, person: DANA.id } };
+        compare(
+          `twinProfile ${probe.name} (reach)`,
+          await (await served()).call(ROUTE("twinProfile"), profile),
+          [],
+          await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
+            ROUTE("twinProfile"),
+            profile,
+          ),
+          [],
+        );
+        // Card TW13: dana's twin asked, on the canary workspace and on one
+        // holding only what the reader reaches; and, when it refuses, the same
+        // answer as the twin of a person no one holds (ADR 0063, decision 8).
+        const ask = (person: string) => ({
+          body: { actor: probe.actor, person, question: "canary" },
         });
-        const erased = byLabel("fred-person").id;
-        const held = byLabel("dana-person").id;
-        const a = await (await served()).call(ROUTE(route), make(erased));
-        const b = await (await served()).call(ROUTE(route), make(held));
-        expect(normalised(a.text, [erased]), `${route} ${probe.name}`).toBe(
-          normalised(b.text, [held]),
-        );
-      }
-    for (const probe of PROBE_ACTORS) {
-      const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label));
-      for (const [routeId, make] of pairs) {
-        // The hidden ids in turn on one workspace, the never-held id on another.
-        const { call } = await served();
-        const missing = await (await served()).call(ROUTE(routeId), make(probe.actor, MISSING_ID));
-        for (const c of hidden) {
-          const denied = await call(ROUTE(routeId), make(probe.actor, c.id));
-          compare(`${routeId} ${probe.name} ${c.label}`, denied, [c.id], missing, [MISSING_ID]);
-        }
-      }
-      // Card TW62: the plan of each person act naming a hidden id is none, and
-      // its answer is word for word the never-held id's.
-      for (const [act, make] of PLAN_BY_ID) {
-        const { call } = await served();
-        const missing = await (await served()).call(
-          ROUTE("actsPlan"),
-          make(probe.actor, MISSING_ID),
-        );
-        expect((JSON.parse(missing.text) as { plan: unknown }).plan, act).toBeNull();
-        for (const c of hidden) {
-          const denied = await call(ROUTE("actsPlan"), make(probe.actor, c.id));
-          expect(
-            (JSON.parse(denied.text) as { plan: unknown }).plan,
-            `${act} ${c.label}`,
-          ).toBeNull();
-          compare(`actsPlan ${act} ${probe.name} ${c.label}`, denied, [c.id], missing, [
-            MISSING_ID,
-          ]);
-        }
-      }
-      const explain = (id: string) => ({ params: { readId: id }, body: { actor: probe.actor } });
-      compare(
-        `explain ${probe.name} (another's read)`,
-        await (await served()).call(ROUTE("explain"), explain(seeded.danaReadId)),
-        [seeded.danaReadId],
-        await (await served()).call(ROUTE("explain"), explain(MISSING_READ)),
-        [MISSING_READ],
-      );
-      for (const scopeRoute of ["whoCanRead", "retain", "lint", "scopeDiff"]) {
-        const make = (scope: string) => ({ body: { actor: probe.actor, scope } });
-        const a = await (await served()).call(ROUTE(scopeRoute), make("team:x"));
-        const b = await (await served()).call(ROUTE(scopeRoute), make("team:nobody"));
+        const asked = await (await served()).call(ROUTE("twinAsk"), ask(DANA.id));
         compare(
-          `${scopeRoute} ${probe.name} (scope)`,
-          { ...a, text: a.text.replaceAll("team:x", "<scope>") },
+          `twinAsk ${probe.name} (reach)`,
+          asked,
           [],
-          { ...b, text: b.text.replaceAll("team:nobody", "<scope>") },
+          await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
+            ROUTE("twinAsk"),
+            ask(DANA.id),
+          ),
           [],
         );
-      }
-      // Card TW6: dana's twin profile, on the canary workspace and on one
-      // holding only what the reader reaches: a colleague's profile is the
-      // same whether the facts it was not granted exist or not.
-      const profile = { body: { actor: probe.actor, person: DANA.id } };
-      compare(
-        `twinProfile ${probe.name} (reach)`,
-        await (await served()).call(ROUTE("twinProfile"), profile),
-        [],
-        await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
-          ROUTE("twinProfile"),
-          profile,
-        ),
-        [],
-      );
-      // Card TW13: dana's twin asked, on the canary workspace and on one
-      // holding only what the reader reaches; and, when it refuses, the same
-      // answer as the twin of a person no one holds (ADR 0063, decision 8).
-      const ask = (person: string) => ({
-        body: { actor: probe.actor, person, question: "canary" },
+        if (
+          (JSON.parse(asked.text) as { evidence?: { outcome?: string } }).evidence?.outcome ===
+          "refused"
+        ) {
+          const nobody = await (await served()).call(ROUTE("twinAsk"), ask("person:nobody"));
+          compare(
+            `twinAsk ${probe.name} (unknown alike)`,
+            // Card TW15's label (wired in by card TW17) names the person by id without person:.
+            {
+              ...asked,
+              text: asked.text.replaceAll(DANA.id, "<person>").replaceAll("dana", "<person>"),
+            },
+            [],
+            {
+              ...nobody,
+              text: nobody.text
+                .replaceAll("person:nobody", "<person>")
+                .replaceAll("nobody", "<person>"),
+            },
+            [],
+          );
+        }
+        // Card TW9: the interview reads only the actor's own profile, so it is
+        // the same on the canary workspace and on one holding only what the
+        // reader reaches.
+        const interview = { body: { actor: probe.actor } };
+        compare(
+          `twinInterview ${probe.name} (reach)`,
+          await (await served()).call(ROUTE("twinInterview"), interview),
+          [],
+          await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
+            ROUTE("twinInterview"),
+            interview,
+          ),
+          [],
+        );
+        // A read with text, on the canary workspace and on one holding only
+        // what the reader reaches (card RD2: no count of the rest).
+        const read = { body: { actor: probe.actor, text: "canary" } };
+        const reach = (REACH[probe.name] as () => MemoryItem[])();
+        compare(
+          `read ${probe.name} (reach)`,
+          await (await served()).call(ROUTE("read"), read),
+          [],
+          await (await served(reach)).call(ROUTE("read"), read),
+          [],
+        );
+        expect(of(differs, probe)).toEqual(of(EXPECTED_ORACLES(), probe));
+        made.set(probe.name, oracles.length - before);
       });
-      const asked = await (await served()).call(ROUTE("twinAsk"), ask(DANA.id));
-      compare(
-        `twinAsk ${probe.name} (reach)`,
-        asked,
-        [],
-        await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
-          ROUTE("twinAsk"),
-          ask(DANA.id),
-        ),
-        [],
-      );
-      if (
-        (JSON.parse(asked.text) as { evidence?: { outcome?: string } }).evidence?.outcome ===
-        "refused"
-      ) {
-        const nobody = await (await served()).call(ROUTE("twinAsk"), ask("person:nobody"));
-        compare(
-          `twinAsk ${probe.name} (unknown alike)`,
-          // Card TW15's label (wired in by card TW17) names the person by id without person:.
-          {
-            ...asked,
-            text: asked.text.replaceAll(DANA.id, "<person>").replaceAll("dana", "<person>"),
-          },
-          [],
-          {
-            ...nobody,
-            text: nobody.text
-              .replaceAll("person:nobody", "<person>")
-              .replaceAll("nobody", "<person>"),
-          },
-          [],
+
+    it("the union: every actor's comparisons were made, and exactly the pinned ones differ", () => {
+      expect([...made.keys()]).toEqual(PROBE_ACTORS.map((p) => p.name));
+      for (const probe of PROBE_ACTORS) {
+        const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label)).length;
+        // Each hidden id through every route and every plan that names one, and the ten or so of the reach.
+        expect(made.get(probe.name), probe.name).toBeGreaterThanOrEqual(
+          hidden * (pairs.length + PLAN_BY_ID.length) + 9,
         );
       }
-      // Card TW9: the interview reads only the actor's own profile, so it is
-      // the same on the canary workspace and on one holding only what the
-      // reader reaches.
-      const interview = { body: { actor: probe.actor } };
-      compare(
-        `twinInterview ${probe.name} (reach)`,
-        await (await served()).call(ROUTE("twinInterview"), interview),
-        [],
-        await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
-          ROUTE("twinInterview"),
-          interview,
-        ),
-        [],
-      );
-      // A read with text, on the canary workspace and on one holding only
-      // what the reader reaches (card RD2: no count of the rest).
-      const read = { body: { actor: probe.actor, text: "canary" } };
-      const reach = (REACH[probe.name] as () => MemoryItem[])();
-      compare(
-        `read ${probe.name} (reach)`,
-        await (await served()).call(ROUTE("read"), read),
-        [],
-        await (await served(reach)).call(ROUTE("read"), read),
-        [],
-      );
-    }
-    expect(differs).toEqual(EXPECTED_ORACLES());
+      expect(differs).toEqual(EXPECTED_ORACLES());
+    });
   });
 
   it("the owner's record (card TW14): dana is shown each probe's read through her grant, and no probe is shown anything of hers", async () => {

@@ -6,8 +6,15 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "imports": {
+    "#frozen": {
+      "engram-frozen": "./src/frozen/on.tsx",
+      "default": "./src/frozen/off.ts"
+    }
+  },
   "scripts": {
     "build": "vite build",
+    "build:frozen": "vite build --mode frozen",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

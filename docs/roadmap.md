@@ -762,7 +762,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | not started | GV2, GV3, GV6 |
 | GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | done, merges into post-dogfood in this PR; the full soak and the million-event run are Backlog | GV2, GV6, GV7, GV18 |
 | GV23 | Guard observability: per-stage spans and histograms, `engram guard stats` | merged into post-dogfood as #335 (2026-12-21) | GV1, GV2 |
-| GV24 | The Govern console: policy edit with test, diff and simulate, sensitivity, view as, latency | not started | GV10, GV23 |
+| GV24 | The Govern console, Engram Govern alone (no page of a frozen product): the shell, the dashboards, view as, latency, withheld recall, the log, and the inspector's Govern screens; the rest in GV24b to GV24e | in review | GV10, GV23 |
 | GV25 | The fail-closed audit: injected faults never yield an ungoverned context; new mutants | not started | GV5, GV6, GV7, GV19, GV22, GV33, GV36 |
 | GV26 | The threat model and the red-team rerun with the labellers; side-channel tests | not started | GV8, GV11, GV16, GV17, GV31 |
 | GV27 | The local speech loop: microphone, guard, model, sentence gate, speech; no audio stored | not started | GV14, GV17, GV34, GV36 |

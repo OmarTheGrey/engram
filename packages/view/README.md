@@ -12,6 +12,9 @@ The pure view logic the inspector (`packages/ui`) and the terminal interface (`p
 
 | module | what it holds |
 |---|---|
+| `src/govern.ts` | card GV24: the console's pages, addresses, breadcrumbs and palette, and each dashboard's figures from a route's answer or the viewer's own events (grouping by rule is `packages/ui/src/rules.ts`, since this package reads no policy id but to draw it) |
+| `src/frozen-pages.ts` | the frozen products' pages, in no console that ships ([docs/design/frozen-products.md](../../docs/design/frozen-products.md)) |
+| `src/tokens.ts` | card GV24: the design tokens (typefaces, scales, both themes' colours) and the contrast pairs a test holds to WCAG 2.2 AA |
 | `src/interview.ts` | card TW9: the twin interview's words (how to answer, what is held, the progress, the answers by facet and the summary), as `engram twin interview`, the TUI's interview screen and the inspector's interview panel show them; the finish line is the state's |
 | `src/profile.ts` | card TW6: `profileView` and `profileLines`, the twin profile as `engram twin profile`, the TUI's profile screen and the inspector's profile panel show it; card TW7: `proposalText`, what a waiting candidate would do to its slot |
 | `src/twin-ask.ts` | card TW43: `twinAskView`, a twin's answer as the inspector's `#/ask` page and the TUI's Ask a twin screen draw it for the colleague who asked: card TW15's label first (from `TwinLabelling`, @engram/tag's functions the surface injects, or the label the route carries once card TW17 adds it), each cited item with its trust, validity, admitting membership or grant and rule, the one refusal laid out alike for every reason with the offer to ask the person, the stamp in one line, and prose only through `twinProseOf`, card TW17's seam, never without its label; `ASK_HASH`, `askHref`, `parseAskRoute` |

@@ -1,86 +1,118 @@
-/* The inspector's styles: system fonts only, nothing loaded from elsewhere. */
+/* The inspector's and the Govern console's styles (card GV24, docs/design/govern-console.md).
+   System fonts only, nothing loaded from elsewhere. The colour tokens are packages/view/src/tokens.ts's,
+   value for value (packages/ui/test/tokens.test.ts holds them together); the older names below
+   (--bg, --fg, --muted, ...) are aliases of them, so the inspector's earlier screens take the same palette. */
 :root {
-  --bg: #ffffff;
-  --fg: #1d1f23;
-  --muted: #5c6370;
-  --line: #d8dbe0;
-  --panel: #f5f6f8;
-  --accent: #2557c7;
-  --allow: #1f7a3d;
-  --deny: #b42318;
-  --ask: #9a6700;
-  --added-bg: #dcf5e3;
-  --removed-bg: #fbe0dd;
+  --c-bg: #ffffff;
+  --c-surface: #f7f8fa;
+  --c-surface-2: #eef0f3;
+  --c-border: #dfe2e7;
+  --c-border-strong: #c3c8d1;
+  --c-text: #16181d;
+  --c-text-muted: #565d6b;
+  --c-accent: #3451b2;
+  --c-accent-weak: #eef1fb;
+  --c-allow: #17732f;
+  --c-deny: #c42b2b;
+  --c-ask: #8a5d00;
+  --c-warn: #a34f00;
+  --c-allow-weak: #e7f5ec;
+  --c-deny-weak: #fbeaea;
+  --c-ask-weak: #fbf3e0;
+  --c-warn-weak: #fcefe3;
+  --c-focus: #3451b2;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fs-xxl: 24px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --shadow-lg: 0 12px 32px rgb(16 24 40 / 18%);
+
+  --bg: var(--c-bg);
+  --fg: var(--c-text);
+  --muted: var(--c-text-muted);
+  --line: var(--c-border);
+  --panel: var(--c-surface);
+  --accent: var(--c-accent);
+  --allow: var(--c-allow);
+  --deny: var(--c-deny);
+  --ask: var(--c-ask);
+  --added-bg: var(--c-allow-weak);
+  --removed-bg: var(--c-deny-weak);
   /* Whose act (card TW4): one hue per way an act was verified. */
   --verified: #2557c7;
-  --verified-bg: #e6edfb;
   --delegated: #6d28d9;
-  --delegated-bg: #efe7fd;
   --agent: #0f6f7f;
-  --agent-bg: #e0f3f5;
-  --asserted: #9a6700;
-  --asserted-bg: #fbf1dc;
+  --asserted: #8a5d00;
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 14px;
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: 1.45;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #16181c;
-    --fg: #e4e6ea;
-    --muted: #9aa1ad;
-    --line: #2e323a;
-    --panel: #1e2126;
-    --accent: #7aa2f7;
-    --allow: #5cc285;
-    --deny: #f0776c;
-    --ask: #e0b252;
-    --added-bg: #1d3b28;
-    --removed-bg: #4a221f;
+    --c-bg: #0f1115;
+    --c-surface: #161920;
+    --c-surface-2: #1d2129;
+    --c-border: #2a2f39;
+    --c-border-strong: #3b414d;
+    --c-text: #e6e8ec;
+    --c-text-muted: #a3aab7;
+    --c-accent: #93a6fb;
+    --c-accent-weak: #1d2440;
+    --c-allow: #4fc472;
+    --c-deny: #f4776d;
+    --c-ask: #d9ad3a;
+    --c-warn: #f0904a;
+    --c-allow-weak: #15291c;
+    --c-deny-weak: #331b1a;
+    --c-ask-weak: #2e2612;
+    --c-warn-weak: #33210f;
+    --c-focus: #93a6fb;
+    --shadow-lg: 0 12px 32px rgb(0 0 0 / 55%);
     --verified: #8fb0f7;
-    --verified-bg: #1d2a45;
     --delegated: #c4a7fb;
-    --delegated-bg: #2e2147;
     --agent: #6fd0dc;
-    --agent-bg: #143439;
     --asserted: #e0b252;
-    --asserted-bg: #3a2f15;
   }
 }
-
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
 }
 
-.app {
-  padding: 16px;
-}
-
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 12px;
-}
-
 h1 {
-  font-size: 18px;
   margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: 15px;
-  margin: 0 0 8px;
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
 }
 
 h3 {
-  font-size: 13px;
-  margin: 0 0 8px;
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .viewer,
@@ -88,63 +120,10 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 8px;
+  gap: var(--sp-2) var(--sp-3);
 }
 
-label {
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
-  color: var(--muted);
-  gap: 2px;
-}
-
-input,
-select,
-button {
-  font: inherit;
-  color: var(--fg);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 4px 6px;
-}
-
-button {
-  cursor: pointer;
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  grid-template-areas: "lanes lanes" "timeline aside";
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.lanes {
-  grid-area: lanes;
-}
-
-.timeline {
-  grid-area: timeline;
-  overflow-x: auto;
-}
-
-aside {
-  grid-area: aside;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
-.explain {
-  overflow-x: auto;
-}
-
+/* The readers of Who was told, side by side. */
 .lane-row {
   display: grid;
   grid-auto-flow: column;
@@ -153,58 +132,39 @@ aside {
   overflow-x: auto;
 }
 
-.lane {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 8px;
-}
-
-.lane-group {
-  margin-bottom: 12px;
-}
-
-.lane-group-note {
-  margin: 0 0 8px;
-}
-
 h4 {
-  font-size: 13px;
-  margin: 0 0 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-text-muted);
 }
 
+/* An item's grants, on one line under its row while there is nothing to change. */
 .grants {
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
   font-size: 12px;
 }
 
 .grants p {
-  margin: 0 0 4px;
+  margin: 0;
 }
 
 .grants ul {
-  margin: 0 0 6px;
-  padding-left: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   overflow-wrap: anywhere;
 }
 
-.who-can-read {
-  margin-top: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 6px;
-  font-size: 12px;
-}
-
-.who-can-read p {
-  margin: 4px 0;
-}
-
-.who-can-read ul {
-  margin: 0 0 6px;
-  padding-left: 16px;
-  overflow-wrap: anywhere;
+.grants details[open],
+.grants > [data-testid="grant-outcome"] {
+  flex-basis: 100%;
 }
 
 .grant-form {
@@ -219,33 +179,22 @@ h4 {
   width: 120px;
 }
 
-summary {
-  cursor: pointer;
-  color: var(--accent);
-}
-
-.card {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 8px;
-  margin-bottom: 8px;
-}
-
-.card p {
-  margin: 0 0 6px;
-}
-
 dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 2px 8px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 dt {
   color: var(--muted);
+}
+
+/* A field's name starts with a capital, as a column's does. */
+dt::first-letter,
+.scope-diff-fields th::first-letter {
+  text-transform: uppercase;
 }
 
 dd {
@@ -253,32 +202,45 @@ dd {
   overflow-wrap: anywhere;
 }
 
+/* One table everywhere: a ruled frame, a quiet head, rows of one height and padding. */
 table {
-  border-collapse: collapse;
   width: 100%;
-  font-size: 12px;
-  margin-top: 8px;
+  border: 1px solid var(--c-border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
 }
 
 th,
 td {
+  padding: 7px var(--sp-2);
+  border-bottom: 1px solid var(--c-border);
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--line);
-  padding: 4px 6px;
+  overflow-wrap: break-word;
+}
+
+th {
+  font-weight: 600;
+}
+
+thead th {
+  white-space: nowrap;
+  background: var(--c-surface);
+  color: var(--c-text-muted);
+}
+
+tbody th {
+  font-weight: 400;
+}
+
+tbody:last-child > tr:last-child > * {
+  border-bottom: none;
 }
 
 tbody tr[data-testid$="timeline-row"] {
   cursor: pointer;
-}
-
-/* The event table (card E8.11): one line per row, fixed columns, virtualised. */
-.table-scroll {
-  max-height: 60vh;
-  overflow: auto;
-  margin-top: 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
 }
 
 .event-table {
@@ -287,23 +249,9 @@ tbody tr[data-testid$="timeline-row"] {
   min-width: 900px;
 }
 
-.event-table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--bg);
-  z-index: 1;
-}
-
-.event-table tbody tr[data-testid$="timeline-row"] {
-  height: 29px;
-}
-
-.event-table tbody td {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: middle;
-  height: 20px;
+/* Columns of one width: a name longer than its own breaks in it. */
+.event-table td {
+  overflow-wrap: anywhere;
 }
 
 .event-table tr.spacer td {
@@ -321,69 +269,57 @@ tbody tr[data-testid$="timeline-row"] {
 }
 
 .event-table .col-seq {
-  width: 48px;
+  width: 40px;
 }
 
 .event-table .col-time {
-  width: 170px;
+  width: 128px;
 }
 
 .event-table .col-op,
 .event-table .col-decision {
-  width: 70px;
+  width: 72px;
 }
 
 .event-table .col-actor,
 .event-table .col-scope {
-  width: 120px;
-}
-
-.event-table .col-policy {
-  width: 180px;
+  width: 104px;
 }
 
 .event-table .col-whose {
-  width: 150px;
+  width: 128px;
 }
 
-/* Whose act (card TW4): a badge per event, the same in the legend and the detail. */
+/* Whose act (card TW4): a word in its hue after a small mark, the same in the
+   legend and the detail; no pill (card GV24's review). */
 .whose {
   display: inline-block;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 1px 8px 1px 18px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  padding: 0 0 0 14px;
   font-size: 12px;
   line-height: 18px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   position: relative;
-  vertical-align: middle;
 }
 
 .whose::before {
   content: "";
   position: absolute;
-  left: 7px;
-  top: 50%;
+  left: 0;
+  top: 6px;
   width: 7px;
   height: 7px;
-  margin-top: -3.5px;
   border-radius: 50%;
   background: currentColor;
 }
 
 .whose-verified {
   color: var(--verified);
-  background: var(--verified-bg);
 }
 
 .whose-delegated {
   color: var(--delegated);
-  background: var(--delegated-bg);
 }
 
 /* A delegated act is an agent's on a person's authority: a ring, not a dot. */
@@ -394,7 +330,6 @@ tbody tr[data-testid$="timeline-row"] {
 
 .whose-agent {
   color: var(--agent);
-  background: var(--agent-bg);
 }
 
 /* An agent's own key: a square mark. */
@@ -403,13 +338,7 @@ tbody tr[data-testid$="timeline-row"] {
 }
 
 /* Unverified (review of card TW4, finding 4): a person's or an agent's act no
-   surface verified, in its hue but dashed and hollow, never the verified look. */
-.whose-person-unverified,
-.whose-agent-unverified {
-  background: transparent;
-  border-style: dashed;
-}
-
+   surface verified, in its hue but its mark hollow, never the verified look. */
 .whose-person-unverified {
   color: var(--verified);
 }
@@ -431,22 +360,17 @@ tbody tr[data-testid$="timeline-row"] {
 
 .whose-self-asserted {
   color: var(--asserted);
-  background: var(--asserted-bg);
-  border-style: dashed;
 }
 
 /* Card GV1's fix pass: the server's own background adoption pass. */
 .whose-server {
   color: var(--muted);
-  background: transparent;
   font-weight: 500;
 }
 
 .whose-unattested,
 .whose-withheld {
   color: var(--muted);
-  background: transparent;
-  border-style: dashed;
   font-weight: 500;
 }
 
@@ -465,7 +389,7 @@ tbody tr[data-testid$="timeline-row"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 8px 0 0;
+  margin: var(--sp-3) 0;
   padding: 0;
   border: none;
 }
@@ -477,72 +401,30 @@ tbody tr[data-testid$="timeline-row"] {
   font-size: 12px;
 }
 
+/* The legend filters: each a plain button, its mark inside. */
 .whose-legend button.whose {
+  min-height: 26px;
   cursor: pointer;
+  padding: 2px 8px 2px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.whose-legend button.whose::before {
+  left: 8px;
+  top: calc(50% - 4px);
 }
 
 .whose-legend button.whose[aria-pressed="true"] {
-  outline: 2px solid currentColor;
-  outline-offset: 1px;
+  border-color: currentColor;
+  background: var(--panel);
 }
 
 .whose-count {
   margin-left: 4px;
   font-weight: 400;
   opacity: 0.8;
-}
-
-.whose-act {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--muted);
-  border-radius: 4px;
-  background: var(--panel);
-}
-
-.whose-act h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
-  font-size: 14px;
-}
-
-.whose-act p {
-  margin: 0 0 8px;
-}
-
-.whose-act-verified {
-  border-left-color: var(--verified);
-}
-
-.whose-act-delegated {
-  border-left-color: var(--delegated);
-}
-
-.whose-act-agent {
-  border-left-color: var(--agent);
-}
-
-.whose-act-self-asserted {
-  border-left-color: var(--asserted);
-}
-
-.whose-act-person-unverified {
-  border-left: 4px dashed var(--verified);
-}
-
-.whose-act-agent-unverified {
-  border-left: 4px dashed var(--agent);
-}
-
-button.sort {
-  border: none;
-  padding: 0;
-  font-weight: 600;
-  color: var(--fg);
-  background: none;
 }
 
 tr:focus-visible,
@@ -555,49 +437,6 @@ button:focus-visible,
 
 a {
   color: var(--accent);
-}
-
-/* The item page (card E8.11). */
-.item-page {
-  margin-top: 16px;
-}
-
-.item-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  grid-template-areas: "summary aside" "graph aside" "versions versions" "events events";
-  gap: 16px;
-}
-
-.item-summary {
-  grid-area: summary;
-}
-
-.provenance {
-  grid-area: graph;
-  min-width: 0;
-}
-
-.item-aside {
-  grid-area: aside;
-  min-width: 0;
-}
-
-.versions {
-  grid-area: versions;
-  overflow-x: auto;
-}
-
-.item-events {
-  grid-area: events;
-  overflow-x: auto;
-}
-
-.graph {
-  height: 480px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
 }
 
 .graph-node {
@@ -646,19 +485,6 @@ a {
   stroke: var(--accent);
 }
 
-.graph-list ul {
-  margin: 4px 0 0;
-  padding-left: 16px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.graph-list button {
-  border: none;
-  padding: 0;
-  text-align: left;
-}
-
 .text-diff table {
   table-layout: fixed;
 }
@@ -696,150 +522,33 @@ tbody tr.selected {
   outline: 1px solid var(--accent);
 }
 
-.reason {
-  max-width: 420px;
-}
-
-.decision.allow {
-  color: var(--allow);
-}
-
-.decision.deny {
-  color: var(--deny);
-}
-
-.decision.ask {
-  color: var(--ask);
-}
-
 .muted {
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--c-text-muted);
+  font-size: var(--fs-sm);
 }
 
 .error {
   color: var(--deny);
 }
 
+/* Nothing to show: said in the place the thing would have. */
 .empty {
-  color: var(--muted);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  color: var(--c-text-muted);
 }
 
 code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-}
-
-@media (max-width: 800px) {
-  main {
-    grid-template-columns: 1fr;
-    grid-template-areas: "lanes" "timeline" "aside";
-  }
-
-  .item-grid {
-    grid-template-columns: 1fr;
-    grid-template-areas: "summary" "graph" "aside" "versions" "events";
-  }
-}
-
-/* The approval queue (card E8.8) and the key field. */
-nav {
-  display: flex;
-  gap: 1rem;
-}
-.queue {
-  display: block;
-}
-.queue-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-/* Every cell of the queue's table, header or body. */
-.queue-table > * > tr > * {
-  border-bottom: 1px solid var(--line);
-  padding: 0.35rem 0.5rem;
-  text-align: left;
-  vertical-align: top;
-}
-.state-pending {
-  color: var(--ask);
-}
-.state-approved {
-  color: var(--allow);
-}
-.state-denied,
-.state-expired {
-  color: var(--deny);
-}
-.queue-decide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-}
-/* Held answers (card TW18): the text as it waits, its lines kept, and its citations. */
-.held-text {
-  white-space: pre-wrap;
-  margin: 0 0 0.35rem;
-  padding-left: 0.6rem;
-  border-left: 3px solid var(--line);
-}
-.held-citations {
-  margin: 0.25rem 0;
-  padding-left: 1.2rem;
-}
-.held-marks {
-  margin-top: 0.75rem;
-}
-.key {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 0.5rem 1rem;
-  margin: 0.5rem 0;
-}
-
-/* What is not recorded (card TW40): the queue's table and form, for opt-outs. */
-.consent {
-  display: block;
-}
-.consent-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-.consent-table > * > tr > * {
-  border-bottom: 1px solid var(--line);
-  padding: 0.35rem 0.5rem;
-  text-align: left;
-  vertical-align: top;
-}
-.consent-declare {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  align-items: center;
-}
-
-/* Who was told what (card TW14): one lane per reader, then every read and ask. */
-.told {
-  display: block;
-}
-.told-summary {
-  font-size: 14px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
 }
 .told-lanes {
   margin-bottom: 16px;
 }
 .told-lanes .lane-row {
   grid-auto-columns: minmax(280px, 1fr);
-}
-.told-lane h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  margin: 0 0 4px;
-  overflow-wrap: anywhere;
 }
 .told-grants {
   margin: 0 0 2px;
@@ -851,61 +560,17 @@ nav {
   margin: 0;
   padding: 0;
 }
-.told-item {
-  border-top: 1px solid var(--line);
-  padding: 6px 0;
-  overflow-wrap: anywhere;
-}
 .told-how {
   font-size: 12px;
   margin-top: 2px;
-}
-.told-now {
-  display: inline-block;
-  padding: 0 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid currentColor;
-}
-.told-now-held {
-  color: var(--ask);
-}
-.told-now-ended,
-.told-now-removed {
-  color: var(--muted);
 }
 .told-revoke {
   font-size: 12px;
   margin: 6px 0 0;
 }
-.told-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-.told-table > * > tr > * {
-  border-bottom: 1px solid var(--line);
-  padding: 0.35rem 0.5rem;
-  text-align: left;
-  vertical-align: top;
-}
 .told-table .told-item {
   border-top: none;
   padding: 0 0 4px;
-}
-/* Card TW17: what a twin's answer said, plain text, its label first. */
-.told-said {
-  margin: 6px 0 0;
-}
-.told-said .told-inference {
-  background: var(--warn-bg, rgba(255, 196, 0, 0.25));
-  color: inherit;
-}
-.told-said pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 2px 0 0;
-  font: inherit;
 }
 @media (max-width: 640px) {
   .told-table thead {
@@ -919,21 +584,6 @@ nav {
     display: block;
     border-bottom: 1px solid var(--line);
   }
-}
-
-/* The diff screen (card E8.10). */
-.scope-diff-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: flex-end;
-}
-.scope-diff-point {
-  border: 1px solid var(--line);
-  padding: 0.25rem 0.75rem 0.5rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
 }
 .scope-diff-sides {
   display: grid;
@@ -956,98 +606,10 @@ nav {
   border-left: 4px solid var(--ask);
   padding-left: 0.5rem;
 }
-.scope-diff-fields {
-  border-collapse: collapse;
-}
-/* Every cell of a changed item's field table, header or body. */
-.scope-diff-fields > * > tr > * {
-  border-bottom: 1px solid var(--line);
-  padding: 0.25rem 0.5rem;
-  text-align: left;
-  vertical-align: top;
-}
 select:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-/* Text for assistive technology only: read in a control's name, not shown. */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-/* The Procedures screens (card E9.6). */
-.procedures {
-  display: block;
-}
-.procedures-table,
-.presentations,
-.replay-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-.procedures-table > * > tr > *,
-.presentations > * > tr > *,
-.replay-table > * > tr > * {
-  border-bottom: 1px solid var(--line);
-  padding: 0.35rem 0.5rem;
-  text-align: left;
-  vertical-align: top;
-}
-.skill {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 0.5rem 1rem;
-  overflow-x: auto;
-  white-space: pre-wrap;
-}
-.admission {
-  border-top: 1px solid var(--line);
-  margin-top: 1rem;
-}
-/* The findings view (card E8.7). */
-.findings {
-  display: block;
-}
-.finding-group {
-  margin: 1rem 0;
-}
-.finding {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 0.5rem 1rem;
-  margin: 0.5rem 0;
-}
-.finding h4 {
-  margin: 0.2rem 0;
-}
-.severity-error {
-  color: var(--deny);
-}
-.severity-warn {
-  color: var(--ask);
-}
-.severity-info,
-.severity-none {
-  color: var(--muted);
-}
-.resolve fieldset {
-  border: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-.resolve-kinds {
-  display: flex;
-  gap: 0.75rem;
 }
 .resolve input:focus-visible,
 .resolve select:focus-visible,
@@ -1055,368 +617,8 @@ input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-
-/* The Knowledge screens (card E9.3). */
-.knowledge {
-  display: block;
-}
-.source-list {
-  list-style: none;
-  padding: 0;
-}
-.source-list button[aria-pressed="true"] {
-  outline: 2px solid var(--accent);
-}
-.lineage-items {
-  padding-left: 1.2rem;
-}
-.lineage-items .card h3 {
-  margin: 0.2rem 0;
-}
-.conflict {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 0.5rem 1rem;
-  margin: 0.5rem 0;
-}
-.conflict-sides {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-.conflict-side {
-  flex: 1 1 16rem;
-  border-left: 3px solid var(--line);
-  padding-left: 0.5rem;
-}
 .knowledge button:focus-visible,
 .knowledge a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-/* The twin profile panel on a person scope's lane (card TW6). */
-.profile {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 0.5rem;
-  margin: 0.5rem 0;
-}
-.profile ul {
-  list-style: none;
-  padding-left: 0;
-  margin: 0.25rem 0;
-}
-.profile li {
-  margin: 0.25rem 0;
-}
-.profile h5 {
-  margin: 0.5rem 0 0.25rem;
-}
-.standing {
-  font-size: 0.8em;
-  border: 1px solid currentColor;
-  padding: 0 0.3em;
-}
-.standing.confirmed {
-  color: var(--allow);
-}
-.standing.guessed {
-  color: var(--ask);
-}
-.standing.external {
-  color: var(--deny);
-}
-.profile .standings {
-  display: flex;
-  gap: 0.75rem;
-}
-.standing.adopted {
-  color: var(--accent);
-}
-
-/* The twin interview panel on the viewer's own person lane (card TW9). */
-.interview {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  padding: 0.5rem;
-  margin: 0.5rem 0;
-}
-.interview h5 {
-  margin: 0.5rem 0 0.25rem;
-}
-.interview input,
-.interview textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-}
-.interview-buttons {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-}
-.interview ul {
-  list-style: none;
-  padding-left: 0;
-  margin: 0.25rem 0;
-}
-
-/* The twin profile screen (card TW10): the twin by facet, each line with its
-   source and readers, and the person's acts on it. */
-.twin {
-  margin-top: 16px;
-}
-.twin-hero {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--verified-bg), var(--panel) 60%);
-}
-.twin-hero h2 {
-  font-size: 20px;
-  margin: 0 0 4px;
-}
-.twin-hero p {
-  margin: 4px 0;
-  max-width: 72ch;
-}
-.twin-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-}
-.twin-controls label {
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
-  color: var(--muted);
-}
-.twin-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 0;
-}
-.twin-standings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.twin-standings .muted {
-  font-size: 12px;
-}
-.twin-audience {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.chip {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 12px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-}
-.chip.reader.grant {
-  border-color: var(--verified);
-  background: var(--verified-bg);
-}
-.chip.held {
-  border-color: var(--ask);
-  background: var(--asserted-bg);
-  color: var(--ask);
-  margin-left: 6px;
-}
-.twin-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 12px;
-}
-.twin-facet {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: var(--bg);
-}
-.twin-facet-title {
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin: 0 0 6px;
-}
-.twin-notes,
-.twin-waiting {
-  margin-top: 12px;
-}
-.twin-line {
-  border-left: 3px solid var(--line);
-  padding: 6px 0 6px 10px;
-  margin: 6px 0;
-}
-.twin-line.confirmed {
-  border-left-color: var(--allow);
-}
-.twin-line.guessed {
-  border-left-color: var(--ask);
-  background: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 6px,
-    var(--asserted-bg) 6px,
-    var(--asserted-bg) 7px
-  );
-}
-.twin-line.external {
-  border-left-color: var(--deny);
-}
-.twin-line.adopted {
-  border-left-color: var(--accent);
-}
-.twin-line.withheld {
-  opacity: 0.85;
-  border-left-style: dashed;
-}
-.twin-line-head {
-  font-size: 14px;
-}
-.twin-value {
-  margin-left: 2px;
-}
-.twin-line-meta,
-.twin-readers {
-  font-size: 12px;
-  margin-top: 3px;
-}
-.reach {
-  font-weight: 600;
-}
-.reach.private {
-  color: var(--muted);
-}
-.reach.shared {
-  color: var(--verified);
-}
-.reach.held {
-  color: var(--ask);
-}
-.twin-why {
-  display: inline-block;
-  margin-left: 6px;
-}
-.twin-why summary {
-  cursor: pointer;
-  color: var(--accent);
-}
-.twin-why ul {
-  margin: 4px 0;
-  padding-left: 16px;
-}
-.standing.note,
-.standing.waiting {
-  color: var(--muted);
-}
-.twin-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.twin-act {
-  font: inherit;
-  font-size: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--fg);
-  padding: 2px 8px;
-  cursor: pointer;
-}
-.twin-act:hover,
-.twin-act:focus-visible {
-  border-color: var(--accent);
-  outline: none;
-}
-.twin-act.confirm {
-  border-color: var(--allow);
-  color: var(--allow);
-}
-.twin-act.retire {
-  color: var(--deny);
-}
-.twin-dialog {
-  border: 1px solid var(--accent);
-  border-radius: 10px;
-  background: var(--panel);
-  padding: 12px 16px;
-  margin: 12px 0;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
-}
-.twin-correct {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.twin-correct textarea {
-  font: inherit;
-  width: 100%;
-  box-sizing: border-box;
-}
-.twin-outcome {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 12px;
-  margin: 12px 0;
-}
-.twin-outcome.allow {
-  border-color: var(--allow);
-}
-.twin-outcome.deny {
-  border-color: var(--deny);
-}
-
-/* Ask a twin (card TW43): the label first and plain, then the evidence or the one refusal. */
-.twin-ask-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: flex-end;
-  margin: 8px 0 12px;
-}
-
-.twin-ask-form textarea {
-  min-width: min(480px, 100%);
-}
-
-.twin-ask-answer {
-  margin: 12px 0;
-}
-
-.twin-ask-label {
-  border-left: 4px solid var(--accent);
-  padding: 4px 8px;
-  font-weight: 600;
-}
-
-.twin-ask-prose {
-  margin: 8px 0;
-}
-
-.twin-ask-person {
-  margin: 8px 0;
-}
-
-.twin-asks ul {
-  padding-left: 18px;
 }

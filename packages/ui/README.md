@@ -1,6 +1,6 @@
 # @engram/ui
 
-The inspector: a browser view of one workspace as one viewer, served by `engram serve` at `/` beside the API (cards E8.5, E8.6, E9.4, E8.11 and E2.13). React 19 and Vite. Back to the [root README](../../README.md).
+The Govern console: a browser application over one workspace as one viewer, served by `engram serve` at `/` beside the API. Card GV24 put the inspector's screens (cards E8.5, E8.6, E9.4, E8.11 and E2.13) and its own pages in one shell; its design, its pages and what it does not show yet are in [docs/design/govern-console.md](../../docs/design/govern-console.md), with [pictures](../../docs/design/console/index.md). React 19 and Vite. Back to the [root README](../../README.md).
 
 ## Rules
 
@@ -11,6 +11,8 @@ The inspector: a browser view of one workspace as one viewer, served by `engram 
 
 ## What it shows
 
+- **The console's own pages** (card GV24), under `#/govern`: the overview, guard latency against the service level, decisions by rule, scope and actor, view as, withheld recall, and the event log and chain. They count only the events the viewer may see, or show the operator's figures to a viewer the operator named; arriving at one records nothing.
+
 - **Scope lanes**, grouped into the viewer's person scope, its role scopes, its team and org scopes, and what it reached through a grant; each item with its grants.
 - **The event table** of the events the viewer may see (card E8.11, in place of the earlier timeline): sortable by any column, filtered by operation, decision, actor and scope, and virtualised, so tens of thousands of events stay fast; selecting an event shows its detail.
 - **The item page** (card E8.11), at `#/item/<id>`: the item's provenance and decision graph, a diff between two versions with the event that made the later one, and the events naming it. No node appears for an item the viewer cannot read.
@@ -18,18 +20,25 @@ The inspector: a browser view of one workspace as one viewer, served by `engram 
 - **Explain**: for a read the viewer made, which items came back with their score components and admitting rule, and how many were filtered and why. Another actor's read shows its event and says only its reader may explain it.
 - **The grants editor**, in scopes the viewer is a member of: add or remove a grant; the plane decides, and the editor shows the decision with its rule and reason.
 - **The approval queue** (card E8.8), at `#/queue`: the requests the viewer may see, approved or rejected through the plane.
-- **The Procedures screens** (card E9.6), at `#/procedures` and `#/procedures/<id>`: the procedural candidates in the scopes a user-sourced viewer reads as a member, each with the validation record the log holds, the safety scan and drift; a procedure's SKILL.md, its sessions and its events; and its admission by the replay file the runner recorded, which the plane counts and the promotion gate decides (`POST /procedures/admit`, refused under `--insecure-loopback`).
+- **Who was told** (card TW14), at `#/told` and on an item's page: every read others made of the viewer's items through a grant the viewer gave.
 
 ## Main modules
 
 | module | what it holds |
 |---|---|
-| `src/App.tsx`, `src/main.tsx`, `src/style.css` | the screens |
+| `src/App.tsx`, `src/main.tsx`, `src/style.css` | the screens, and the design tokens as custom properties |
+| `src/console/`, `src/console.css` | card GV24: the shell and its palette, the page frame and its states, the table, the charts |
+| `src/pages.css` | the styles of the pages over one memory (the Workspace, an item, Knowledge, the queue and the rest), on `console.css`'s frame, tables and controls |
+| `src/Overview.tsx`, `src/Latency.tsx`, `src/Decisions.tsx`, `src/ViewAs.tsx`, `src/Withheld.tsx`, `src/Log.tsx`, `src/govern-data.ts` | card GV24: the console's own pages and their calls |
 | `src/data.ts` | what the inspector asks the server: `inspect`, `fetchExplain`, `fetchViewer`, `changeGrants` |
 | `src/view.ts`, `src/provenance.ts` | one-line re-exports of [`@engram/view`](../view/README.md), which holds the pure functions from what the API returned to what each view shows (card E8.15c); the paths stay because log entries cite them |
 | `src/api/` | the generated client and types (do not edit) |
 
-The item page (card E8.11) is `src/ItemPage.tsx`, `src/ProvenanceGraph.tsx` with `src/layout.ts`, `src/TextDiff.tsx` with `src/diff.ts`, and `src/EventTable.tsx` (TanStack Table and Virtual); the who-can-read panel is `src/WhoCanRead.tsx` (card E2.13); the twin profile panel on a person scope's lane is `src/Profile.tsx` (card TW6), and the full twin profile screen at `#/twin` and `#/twin/<person>` is `src/TwinProfile.tsx` (card TW10): each line's source and readers, and the person's acts on it, correct (`POST /twin/facts`), retire (`POST /items`, the next version retired, after `POST /read/{itemId}`), confirm (`POST /twin/confirm`) and withhold or release (`POST /withhold`, `/withhold/release`); the twin interview panel on the viewer's own person lane is `src/Interview.tsx` (card TW9), which writes the viewer's typed answers through `POST /twin/interview/answer`, the inspector's one route that writes an item. Ask a twin at `#/ask` and `#/ask/<person>` is `src/TwinAsk.tsx` (card TW43): the colleague's side, a question to a person's twin as the viewer (`POST /twin/ask`), its answer under card TW15's label (`src/twin-label.ts` injects `@engram/tag`'s functions into `@engram/view`'s `twinAskView`), the one refusal with Ask the person (`POST /twin/ask-person`), and the viewer's own questions (`POST /twin/asks`); every word is a React text node, and under the loopback waiver the page says the server refuses to ask.
+The item page (card E8.11) is `src/ItemPage.tsx`, `src/ProvenanceGraph.tsx` with `src/layout.ts`, `src/TextDiff.tsx` with `src/diff.ts`, and `src/EventTable.tsx` (TanStack Table and Virtual); the who-can-read panel is `src/WhoCanRead.tsx` (card E2.13).
+
+## The frozen products
+
+The console is Engram Govern. The screens of the frozen products are kept in this package and are in no bundle that ships: `src/frozen/types.ts` is the seam, `make ui-frozen` the build their own browser tests run on, and [docs/design/frozen-products.md](../../docs/design/frozen-products.md) says what each was.
 
 ## Use
 
@@ -46,7 +55,7 @@ engram serve --root <store folder> --owner alice --insecure-loopback --as person
 ```sh
 pnpm --filter ui exec vitest run       # data.ts and view.ts, through the client in process, on fixture workspaces
 pnpm exec playwright install chromium  # once
-make test-e2e                          # runs make ui itself, then the inspector in Chromium on fixtures/workspaces/inspector and fixtures/workspaces/twin
+make test-e2e                          # runs make ui itself, then the inspector in Chromium on the fixture workspaces, on both builds
 ```
 
 ## What is next

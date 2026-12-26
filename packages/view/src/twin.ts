@@ -109,7 +109,7 @@ export interface TwinReader {
 
 /** Who can read one line, from POST /who-can-read/item as the viewer. */
 export interface TwinReaders {
-  /** One line: "only you", "you and person:sam (grant until 2026-12-31)". */
+  /** One line: "only you", "you and person:sam (grant until 2026-12-31T00:00:00.000Z)". */
   summary: string;
   readers: TwinReader[];
   /** Whether a reader other than the person (a grantee, another scope's members) reads it now. */
@@ -154,6 +154,9 @@ export interface TwinLine {
   /** The scope, named when it is not the person's own. */
   scope: string | null;
   validity: string;
+  /** The window itself, so a page can keep its exact times. */
+  valid_from: string;
+  valid_to: string | null;
   /** The rule that admitted it to the viewer; null for a candidate. */
   policyId: string | null;
   /** The grants the read used to admit it to the viewer. */
@@ -222,8 +225,6 @@ export function sourceWords(kind: Kind, standing: Standing | null, own: boolean)
   }
 }
 
-const day = (ts: string | null | undefined) => (ts == null ? "no expiry" : ts.slice(0, 10));
-
 /** Who can read a line, labelled for the viewer from the plane's answer. */
 export function twinReaders(a: WhoCanReadAnswer, viewer: string, person: string): TwinReaders {
   const readers: TwinReader[] = a.readers.map((r) =>
@@ -237,7 +238,11 @@ export function twinReaders(a: WhoCanReadAnswer, viewer: string, person: string)
         }
       : {
           who: r.to === viewer ? "you" : r.to,
-          how: `grant until ${day(r.grant_detail.expires)}`,
+          // The full time: a day alone reads as good through that day, which a grant ending at its start is not.
+          how:
+            r.grant_detail.expires == null
+              ? "grant with no expiry"
+              : `grant until ${r.grant_detail.expires}`,
           kind: "grant",
           policyId: r.policy_id,
           reason: r.reason,
@@ -360,6 +365,8 @@ export function twinScreen(
       kind: r.kind,
       scope: r.scope,
       validity: r.validity,
+      valid_from: r.valid_from,
+      valid_to: r.valid_to,
       policyId: r.policy_id,
       grantsUsed: e?.grants ?? [],
       notes: [r.corrects, r.confirms, r.problem, r.proposal].filter(

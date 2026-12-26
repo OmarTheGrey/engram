@@ -64,6 +64,8 @@ import {
   termsNamed,
   type UnansweredAsk,
   VOICE_LOCKED_ID,
+  WITHHELD_MINIMUM,
+  WITHHELD_STEP,
   type WorkloadStep,
   wordTerms,
 } from "@engram/core";
@@ -429,6 +431,14 @@ interface GuardStatsAnswer {
     tolerance_ms: number;
     miss_rate: number | null;
   };
+  /** Card GV24: the principal snapshot's counts. */
+  snapshot?: {
+    hits: number;
+    builds: number;
+    carried: number;
+    refused: number;
+    hit_rate: number | null;
+  } | null;
   slo?: {
     what: string;
     source: string;
@@ -487,6 +497,11 @@ function guardStatsText(s: GuardStatsAnswer): string {
       : [
           `deadlines: ${s.deadlines.guards} guards with one, ${s.deadlines.cut} cut short, ${s.deadlines.late} of ${s.deadlines.timed} timed answered later than the deadline plus ${s.deadlines.tolerance_ms} ms (miss rate ${s.deadlines.miss_rate === null ? "-" : s.deadlines.miss_rate.toFixed(3)})`,
         ]),
+    ...(s.snapshot === undefined || s.snapshot === null
+      ? []
+      : [
+          `principal snapshot: hit rate ${s.snapshot.hit_rate === null ? "-" : s.snapshot.hit_rate.toFixed(3)} (${s.snapshot.hits} served from one, ${s.snapshot.builds} built, ${s.snapshot.carried} carried forward, ${s.snapshot.refused} refused under the lock)`,
+        ]),
     "times are buckets only, never exact; a reader of these is trusted as a reader of the decision export is",
   ];
   if (s.slo !== undefined) {
@@ -504,6 +519,77 @@ function guardStatsText(s: GuardStatsAnswer): string {
       );
   }
   return lines.join("\n");
+}
+
+/** What POST /guard/view-as answers, as far as memory_view_as reads it (card GV24). */
+interface ViewAsAnswer {
+  viewed: { id: string; level: string; memberships: string[] };
+  purpose: string | null;
+  rows: {
+    item: { id: string; scope: string };
+    rank: number;
+    admitted_by: string;
+    level: string;
+    category: string;
+  }[];
+  decision_id: string;
+  policy: string;
+}
+
+/**
+ * memory_view_as's text (card GV24): one line an item, its level and category
+ * and the rule admitting it to the actor viewed. The actor is the one this
+ * session described, which nothing checked, so the text says so and states
+ * nothing of the person its id names (card GV24's review).
+ */
+function viewAsText(v: ViewAsAnswer, question: string): string {
+  const { id, level, memberships } = v.viewed;
+  const head = `engram: view as an actor described as ${id}, level ${level}, member of ${memberships.length === 0 ? "no scope" : memberships.join(", ")}${v.purpose === null ? "" : `, for purpose ${v.purpose}`}: of your own read of ${JSON.stringify(question)} (read ${v.decision_id}, ${v.policy}), it would be given ${v.rows.length === 0 ? "none" : v.rows.length}`;
+  return [
+    head,
+    `the server did not check this description: with another level or other scopes the answer is another, so do not state it as a fact about ${id}. That actor's own guard ranks everything it reaches, so it may rank these items below its cap. Nothing you may not read is named or counted, and an item it reaches only through a grant is shown to its owner alone`,
+    ...v.rows.map(
+      (r) =>
+        `${r.item.id} in ${r.item.scope}: ${r.level}, ${r.category}; your rank ${r.rank}; admitted to it by ${r.admitted_by}`,
+    ),
+  ].join("\n");
+}
+
+/** What POST /guard/withheld answers, as far as memory_withheld_counts reads it (card GV24). */
+interface WithheldAnswer {
+  minimum: number;
+  step: number;
+  clearance: boolean;
+  purposes: {
+    purpose: string | null;
+    shown: boolean;
+    guards: number | null;
+    released_nothing: number | null;
+    cut_by_clearance: { category: string; items: number | null }[];
+  }[];
+  policy: string;
+}
+
+/** A count as the withheld panel says it: its step's range, zero as zero, or not shown. */
+const shownWords = (n: number | null, step: number) =>
+  n === null ? "not shown" : n === 0 ? "0" : `${n} to ${n + step - 1}`;
+
+/** memory_withheld_counts's text (card GV24): one line a purpose. */
+function withheldText(w: WithheldAnswer): string {
+  return [
+    `engram: withheld recall under ${w.policy}, the operator's (counts only, never an item, actor or scope, in steps of ${w.step}; a count from 1 to ${w.minimum - 1} is not shown, nor one whose rest of a known total is a few; one act can still move a count across a step)${w.clearance ? "" : "; the policy turns clearance off, so nothing is cut by it"}`,
+    ...w.purposes.map((p) => {
+      const name = p.purpose === null ? "no purpose" : `purpose ${p.purpose}`;
+      const guards = p.shown
+        ? `${shownWords(p.guards, w.step)} guards, ${shownWords(p.released_nothing, w.step)} found nothing`
+        : "guards not shown";
+      const cut =
+        p.cut_by_clearance.length === 0
+          ? ""
+          : `; cut by clearance: ${p.cut_by_clearance.map((c) => `${c.category} ${shownWords(c.items, w.step)}`).join(", ")}`;
+      return `${name}: ${guards}${cut}`;
+    }),
+  ].join("\n");
 }
 
 /** The guard's context as the memory tag carries it, its decision id as the read id. */
@@ -1665,9 +1751,127 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           released_nothing: s.released_nothing,
           // Card GV7: the deadline-miss rate.
           ...(s.deadlines === undefined ? {} : { deadlines: s.deadlines }),
+          ...(s.snapshot === undefined ? {} : { snapshot: s.snapshot }),
           ...(s.slo === undefined ? {} : { slo: s.slo }),
         },
       };
+    },
+  }),
+  tool({
+    // Card GV24: view as, the govern toolset's; read as this session's actor.
+    name: "memory_view_as",
+    title: "Memory view as",
+    description:
+      "What the guard of an actor you describe would be given for a question, among what you may read yourself: each item with its level, category and admitting rule. The description is yours and unchecked. Nothing you may not read, no count. Your read is recorded naming them; nothing in theirs.",
+    parameters: Type.Object({
+      whose: Type.Object(
+        {
+          id: Type.String({ description: "Their id, such as person:sam." }),
+          level: Type.Union(
+            ["person", "role", "team", "org"].map((l) => Type.Literal(l)),
+            { description: "Their reader level." },
+          ),
+          memberships: Type.Array(Type.String(), {
+            description: "The scopes they are a member of, as you know them.",
+          }),
+        },
+        { description: "The actor whose guard you view, as you describe them." },
+      ),
+      question: Type.String({ description: "The question their assistant would be asked." }),
+      k: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: GUARD_K_MAX,
+          description: `Their guard's cap: 1 to ${GUARD_K_MAX}, default ${GUARD_K_DEFAULT}.`,
+        }),
+      ),
+      purpose: Type.Optional(
+        Type.String({
+          description:
+            "Their guard's purpose: one of the policy's purposes (policy.purposes.list), refused otherwise; your own read declares none.",
+        }),
+      ),
+    }),
+    annotations: RO,
+    toolset: "govern",
+    acts: actsOf("guardViewAs"),
+    example: {
+      whose: { id: "person:sam", level: "person", memberships: ["person:sam", "team:core"] },
+      question: "release freeze",
+    },
+    async run(args, ctx) {
+      const whose = args.whose as { id: unknown; level: unknown; memberships: unknown };
+      const answer = await post(ctx.client)("/api/v1/guard/view-as", {
+        body: {
+          actor: ctx.content,
+          as: {
+            id: String(whose?.id ?? ""),
+            level: String(whose?.level ?? "person"),
+            memberships: Array.isArray(whose?.memberships) ? whose.memberships.map(String) : [],
+            source: "user",
+          },
+          question: String(args.question),
+          ...(args.k === undefined ? {} : { k: args.k }),
+          ...(args.purpose === undefined ? {} : { purpose: String(args.purpose) }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const v = answer.data as ViewAsAnswer;
+      // An item's words reach the model only inside the memory tag, so the
+      // rows name each by id: memory_get shows its words.
+      return {
+        text: viewAsText(v, String(args.question)),
+        structured: {
+          viewed: v.viewed,
+          purpose: v.purpose,
+          decision_id: v.decision_id,
+          policy: v.policy,
+          rows: v.rows.map((r) => ({
+            item_id: r.item.id,
+            scope: r.item.scope,
+            rank: r.rank,
+            level: r.level,
+            category: r.category,
+            admitted_by: r.admitted_by,
+          })),
+        },
+      };
+    },
+  }),
+  tool({
+    // Card GV24: the withheld-recall counts, the operator's, as the statistics are.
+    name: "memory_withheld_counts",
+    title: "Memory withheld recall",
+    description:
+      "The operator's view of what clearance costs recall, per purpose: guards made and those that found nothing, and per category the items no clearance for it reaches. Counts only, in steps of 5, never an item, actor or scope; a count below the minimum (at least 5) is not shown.",
+    parameters: Type.Object({
+      minimum: Type.Optional(
+        Type.Integer({
+          minimum: WITHHELD_MINIMUM,
+          multipleOf: WITHHELD_STEP,
+          description: `The smallest count shown: a multiple of ${WITHHELD_STEP}, at least ${WITHHELD_MINIMUM} (the default).`,
+        }),
+      ),
+    }),
+    annotations: RO,
+    toolset: "govern",
+    acts: actsOf("guardWithheld"),
+    example: {},
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/guard/withheld", {
+        body: args.minimum === undefined ? {} : { minimum: Number(args.minimum) },
+      });
+      if (answer.data === undefined && answer.response.status === 403)
+        return errorResult(
+          "deny",
+          "memory_withheld_counts: the withheld-recall counts are the operator's, and this session's actor is not one the operator chose to show them to; the answer is the same whatever the server holds",
+          {
+            line: "this is final for this session; carry on without them, and if the user needs them, tell the user the operator of this server can read them.",
+          },
+        );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const w = answer.data as WithheldAnswer;
+      return { text: withheldText(w), structured: { ...w } };
     },
   }),
   tool({
@@ -5474,6 +5678,8 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   readById: "memory_get",
   guard: "memory_guard",
   guardStats: "memory_guard_stats",
+  guardViewAs: "memory_view_as",
+  guardWithheld: "memory_withheld_counts",
   listScopes: "memory_context",
   explain: "memory_explain",
   explainAbsent: "memory_why_not",

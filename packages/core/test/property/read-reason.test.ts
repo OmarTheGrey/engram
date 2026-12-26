@@ -15,6 +15,8 @@ import {
   readCounts,
   readerCounts,
   readGuard,
+  readPurpose,
+  readViewedAs,
   shownReadReason,
 } from "../../src/plane/read-reason.ts";
 import { type Actor, createPlane } from "../../src/plane.ts";
@@ -528,5 +530,54 @@ describe("the read reason", () => {
     expect(open.items).toHaveLength(5);
     expect(readCounts(open.event)).not.toHaveProperty("cut");
     expect(open.event.reason).not.toContain("cut by the read limit");
+  });
+
+  // Card GV24: a viewer's read for view as names the actor viewed, and the
+  // viewed guard's purpose when it declared one; the counts parse as before,
+  // the viewer is shown the clause, and no other clause reads it.
+  test("a view-as clause round-trips, with and without the viewed guard's purpose", () => {
+    const actor = fc.stringMatching(/^(?:person|team|role):[A-Za-z0-9._@-]{1,12}$/);
+    const purpose = fc.option(fc.stringMatching(/^[a-z][a-z0-9]{0,8}(?:-[a-z0-9]{1,4})?$/), {
+      nil: undefined,
+    });
+    const level = fc.constantFrom<"person" | "role" | "team" | "org">(
+      "person",
+      "role",
+      "team",
+      "org",
+    );
+    const scopes = fc.uniqueArray(
+      fc.oneof(
+        fc.stringMatching(/^(?:person|team|role):[A-Za-z0-9._\-/]{1,12}$/),
+        fc.constant("org"),
+      ),
+      { maxLength: 4 },
+    );
+    const described = fc.record({ actor, level, memberships: scopes });
+    fc.assert(
+      fc.property(arbCounts, described, purpose, purpose, (counts, who, viewed, own) => {
+        const viewing = { ...who, ...(viewed === undefined ? {} : { purpose: viewed }) };
+        const reason = formatReadReason(
+          counts,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          own,
+          viewing,
+        );
+        expect(parseReadReason(reason)).toEqual(counts);
+        const event = { op: "read" as const, reason };
+        expect(readViewedAs(event)).toEqual({ ...who, purpose: viewed ?? null });
+        expect(readPurpose(event)).toBe(own ?? null);
+        expect(readGuard(event)).toBeNull();
+        expect(
+          shownReadReason(reason).endsWith(reason.slice(reason.indexOf("; viewing as "))),
+        ).toBe(true);
+        expect(readViewedAs({ op: "read", reason: formatReadReason(counts) })).toBeNull();
+      }),
+      { numRuns: RUNS, seed: seedFor("read-reason/viewing") },
+    );
   });
 });

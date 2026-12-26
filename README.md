@@ -342,7 +342,7 @@ make ui              # build the inspector once, into packages/ui/dist
 engram serve --db engram.db --root memory --owner alice --insecure-loopback --as person:alice --member person:alice
 ```
 
-Then open `http://127.0.0.1:7313/` for the inspector (scope lanes, the explain view, item pages with a provenance graph, an event table and a version diff, who can read, the twin screens, the grants editor and the approval queue) and `/api/v1/health` for the API. Without `--keys`, `--issuer` or `--insecure-loopback` the server refuses to start.
+Then open `http://127.0.0.1:7313/` for the inspector (scope lanes, the explain view, item pages with a provenance graph, an event table and a version diff, who can read, who was told, the grants editor and the approval queue; Engram Govern alone, since Twin and Distill are frozen, their commands and routes unchanged) and `/api/v1/health` for the API. Without `--keys`, `--issuer` or `--insecure-loopback` the server refuses to start.
 
 **pi.** `npm i -g @earendil-works/pi-coding-agent@1.3.0`, then `pi` in the clone: [`.pi/settings.json`](.pi/settings.json) loads the Engram pi package, so the session gets the memory tools, the `engram` skill and the `/engram` prompt template.
 

@@ -3,9 +3,12 @@
 // scope in view.ts, sorted by any column through TanStack Table, and
 // virtualised by TanStack Virtual, so only the rows in view and a margin
 // around them are in the page: tens of thousands of events stay fast.
-// Rows are one line high (a long reason is cut, its full text in the event's
-// detail and the row's title); headers sort by mouse or keyboard, and a row
-// is selected by click, Enter or Space.
+// A row is as high as its reason needs, which is read in full in its cell
+// (card GV24's review), so each row is measured as it is drawn; headers sort
+// by mouse or keyboard, and a row is selected by click, Enter or Space. The
+// rows are one tab stop, walked by the arrow keys, Home and End, as
+// console/DataTable.tsx's are (card GV24's recheck), so the Tab key passes a
+// log of any length in one press.
 //
 // Whose act it was (card TW4): when the attestations are given, a column of
 // badges (@engram/view's attestationBadge) tells a person's own act, an
@@ -38,8 +41,10 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EventAttestation, MemoryEvent } from "./api/index.ts";
+import { State, toneOf } from "./console/parts.tsx";
+import { Time } from "./console/Time.tsx";
 import { governanceMark } from "./governance-mark.ts";
 
 const features = tableFeatures({
@@ -49,16 +54,20 @@ const features = tableFeatures({
 });
 const helper = createColumnHelper<typeof features, MemoryEvent>();
 const before = [
-  helper.accessor("seq", { id: "seq", header: "seq" }),
-  helper.accessor("ts", { id: "time", header: "time", sortFn: "text" }),
-  helper.accessor("op", { id: "op", header: "op", sortFn: "text" }),
-  helper.accessor("decision", { id: "decision", header: "decision", sortFn: "text" }),
-  helper.accessor("actor", { id: "actor", header: "actor", sortFn: "text" }),
+  helper.accessor("seq", { id: "seq", header: "Seq" }),
+  helper.accessor("ts", { id: "time", header: "Time (UTC)", sortFn: "text" }),
+  helper.accessor("op", { id: "op", header: "Operation", sortFn: "text" }),
+  helper.accessor("decision", { id: "decision", header: "Decision", sortFn: "text" }),
+  helper.accessor("actor", { id: "actor", header: "Actor", sortFn: "text" }),
 ];
 const after = [
-  helper.accessor((e) => scopeText(e), { id: "scope", header: "scope", sortFn: "text" }),
-  helper.accessor("policy_id", { id: "policy", header: "policy id", sortFn: "text" }),
-  helper.accessor("reason", { id: "reason", header: "reason", enableSorting: false }),
+  helper.accessor((e) => scopeText(e), { id: "scope", header: "Scope", sortFn: "text" }),
+  // The rule and, under it, the reason in full: one column, which takes the width the others leave.
+  helper.accessor("policy_id", {
+    id: "policy",
+    header: "Rule, then the reason",
+    sortFn: "text",
+  }),
 ];
 
 /** The columns, with whose act each was when the attestations are given (card TW4). */
@@ -75,7 +84,7 @@ const columnsFor = (
             (e) => attestationBadge(attestations.get(e.id), e.actor === viewer)?.label ?? "",
             {
               id: "whose",
-              header: "whose act",
+              header: "Whose act",
               sortFn: "text",
             },
           ),
@@ -83,16 +92,16 @@ const columnsFor = (
         ],
   );
 
-/** A row's height in pixels; the stylesheet holds every row to it. */
+/** A row's height in pixels before it is measured. */
 const ROW_HEIGHT = 29;
 /** Rows rendered beyond each edge of the view. */
 const OVERSCAN = 30;
 
 const FILTERS = [
-  ["scope", "scope"],
-  ["op", "type"],
-  ["decision", "decision"],
-  ["actor", "actor"],
+  ["scope", "Scope"],
+  ["op", "Operation"],
+  ["decision", "Decision"],
+  ["actor", "Actor"],
 ] as const satisfies readonly (readonly [keyof TimelineFilter, string])[];
 
 const optionsOf = {
@@ -161,6 +170,29 @@ export function EventTable({
     getItemKey: (i) => rows[i]?.id ?? i,
   });
   const visible = virtualizer.getVirtualItems();
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [active, setActive] = useState(0);
+  // The row a key asked for, focused once it is in the page.
+  const wanted = useRef<number | null>(null);
+  // The one row the Tab key reaches: the active one, or the first in view when it is out of the page.
+  const stop = visible.some((v) => v.index === active) ? active : (visible[0]?.index ?? 0);
+  const rowAt = (i: number) =>
+    body.current?.querySelector<HTMLTableRowElement>(`tr[data-index="${i}"]`);
+  const focusRow = (i: number) => {
+    const next = Math.max(0, Math.min(rows.length - 1, i));
+    setActive(next);
+    const here = rowAt(next);
+    if (here) return here.focus();
+    wanted.current = next;
+    virtualizer.scrollToIndex(next, { align: next === 0 ? "start" : "auto" });
+  };
+  useEffect(() => {
+    if (wanted.current === null) return;
+    const row = rowAt(wanted.current);
+    if (!row) return;
+    wanted.current = null;
+    row.focus();
+  });
   const padTop = visible[0]?.start ?? 0;
   const padBottom = Math.max(0, virtualizer.getTotalSize() - (visible.at(-1)?.end ?? 0));
   const width = columns.length;
@@ -209,7 +241,7 @@ export function EventTable({
         </fieldset>
       )}
       <div className="table-scroll" ref={scroll} data-testid={`${prefix}timeline-scroll`}>
-        <table className="event-table">
+        <table className="event-table" aria-rowcount={rows.length + 1}>
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
@@ -244,7 +276,7 @@ export function EventTable({
               </tr>
             ))}
           </thead>
-          <tbody>
+          <tbody ref={body}>
             {padTop > 0 && (
               <tr className="spacer" style={{ height: padTop }}>
                 <td colSpan={width} />
@@ -258,24 +290,45 @@ export function EventTable({
               return (
                 <tr
                   key={row.id}
+                  ref={virtualizer.measureElement}
+                  data-index={v.index}
                   data-testid={`${prefix}timeline-row`}
                   data-id={e.id}
                   data-op={e.op}
-                  tabIndex={0}
+                  aria-rowindex={v.index + 2}
+                  tabIndex={v.index === stop ? 0 : -1}
+                  onFocus={() => setActive(v.index)}
                   aria-selected={selected?.id === e.id}
                   className={selected?.id === e.id ? "selected" : undefined}
                   onClick={choose}
                   onKeyDown={(k) => {
-                    if (k.key === "Enter" || k.key === " ") {
+                    const to =
+                      k.key === "ArrowDown"
+                        ? v.index + 1
+                        : k.key === "ArrowUp"
+                          ? v.index - 1
+                          : k.key === "Home"
+                            ? 0
+                            : k.key === "End"
+                              ? rows.length - 1
+                              : null;
+                    if (to !== null) {
+                      k.preventDefault();
+                      focusRow(to);
+                    } else if (k.key === "Enter" || k.key === " ") {
                       k.preventDefault();
                       choose();
                     }
                   }}
                 >
                   <td>{typeof e.seq === "number" ? e.seq : "-"}</td>
-                  <td>{e.ts}</td>
+                  <td>
+                    <Time iso={e.ts} zoned />
+                  </td>
                   <td>{e.op}</td>
-                  <td className={`decision ${e.decision}`}>{e.decision}</td>
+                  <td>
+                    <State tone={toneOf(e.decision)}>{e.decision}</State>
+                  </td>
                   <td>{e.actor}</td>
                   {attestations !== undefined && (
                     <td data-testid={`${prefix}whose-cell`} data-kind={badgeOf(e)?.kind ?? "none"}>
@@ -287,7 +340,7 @@ export function EventTable({
                     <code>{e.policy_id}</code>
                     {governanceMark(e) !== null && (
                       <span
-                        className="governance-mark"
+                        className="governance-mark label label-none"
                         data-testid={`${prefix}governance-mark`}
                         data-mark={governanceMark(e) ?? undefined}
                       >
@@ -305,9 +358,11 @@ export function EventTable({
                         {policyShaText(e)}
                       </code>
                     )}
-                  </td>
-                  <td className="reason" title={e.reason}>
-                    {e.reason}
+                    <Reason
+                      text={e.reason}
+                      folds={e.op === "read" && e.decision === "allow"}
+                      stop={v.index === stop}
+                    />
                   </td>
                 </tr>
               );
@@ -320,6 +375,44 @@ export function EventTable({
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+/** An allowed read's reason longer than this is shown by its first line until it is opened. */
+const LONG = 160;
+
+/**
+ * An event's reason, exactly as the log keeps it. An allowed read's (`folds`)
+ * says the same four lines each time, so a long one shows its first line and a
+ * button for the rest; the whole text is in the page either way. A refusal's
+ * is what someone came to read, and is never folded. The button is a stop of the
+ * Tab key only on the row that is one.
+ */
+function Reason({ text, folds, stop }: { text: string; folds: boolean; stop: boolean }) {
+  const [open, setOpen] = useState(false);
+  const long = folds && text.length > LONG;
+  return (
+    <>
+      <div className={`reason reason-text${long && !open ? " short" : ""}`} data-recorded="">
+        {text}
+      </div>
+      {long && (
+        <button
+          type="button"
+          className="quiet small more"
+          aria-expanded={open}
+          tabIndex={stop ? 0 : -1}
+          data-testid="reason-more"
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(!open);
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          {open ? "First line only" : "Whole reason"}
+        </button>
+      )}
     </>
   );
 }

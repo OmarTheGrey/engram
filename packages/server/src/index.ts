@@ -127,6 +127,7 @@ export {
   percentileBound,
   readGuardBudget,
   SLO_WHAT,
+  STATS_NOTES,
   STATS_REFUSAL,
   STATS_STAGES,
   StatsRefusedError,
@@ -174,6 +175,8 @@ export {
   ROUTES,
   type Route,
   type RouteContext,
+  UNVERIFIED,
+  WITHHELD_NOTES,
 } from "./routes.ts";
 export { signatureCheck } from "./signature.ts";
 export { builtUi, UI_CSP, UI_DIST, uiFile, uiResponse } from "./static.ts";
