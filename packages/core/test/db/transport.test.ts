@@ -68,6 +68,41 @@ describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
     );
   });
 
+  describe.each(["first", "snapshot"] as const)("on the %s connection", (conn) => {
+    test("a row the driver lost closes the handle: what is left is not given as the answer", async () => {
+      const r = await series(conn, "lost-row");
+      expect(r.struck).toBe(1);
+      expect(r.answers.slice(0, 3)).toEqual([1, 2, 3]);
+      expect(r.answers[3]).toMatch(/the driver gave 0 rows where the server counted 1.*closed$/);
+      for (const a of [...r.answers.slice(4), ...r.after])
+        expect(a).toMatch(/Db is closed: .*rows/);
+    });
+  });
+
+  test("a request answered with the worker's failure is not answered again when its statement ends", async () => {
+    const r = await child<{
+      first: number;
+      error: string;
+      answers: number;
+      after: string;
+      struck: number;
+    }>("throws", {});
+    expect(r.struck).toBe(1);
+    expect(r.first).toBe(1);
+    expect(r.error).toMatch(/the Postgres worker failed: thrown by the test/);
+    expect(r.answers).toBe(1);
+    expect(r.after).toMatch(/closed/);
+  });
+
+  test("the system clock set forward or back during a wait neither ends it nor harms the handle", async () => {
+    const r = await child<Record<"forward" | "back", object> & { struck: number }>("clock", {});
+    expect(r).toEqual({
+      forward: { answer: 2, next: 3 },
+      back: { answer: 2, next: 3 },
+      struck: 2,
+    });
+  });
+
   test("early wakes do not extend the wait: a statement nothing answers still ends at its deadline", async () => {
     const r = await child<{
       first: number;

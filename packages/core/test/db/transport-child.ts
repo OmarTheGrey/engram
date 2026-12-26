@@ -4,6 +4,8 @@
 //
 // `series`: numbered SELECTs on one handle, a fault at the fourth.
 // `sleep`: a statement no server answers in time, under early wakes.
+// `throws`: the worker throws while a statement runs, and the statement ends.
+// `clock`: the system clock set forward or back during a wait with a late wake.
 // `guard`: one guard by a person after another person's, a fault at each of
 //   its requests in turn, on a handle of its own each time.
 //
@@ -76,6 +78,45 @@ async function sleep(): Promise<void> {
   const started = Date.now();
   const error = quiet(() => db.prepare("SELECT pg_sleep(20)").get());
   say({ first, error, ms: Date.now() - started, after: ask(db, 2), struck: f.struck() });
+}
+
+async function throws(): Promise<void> {
+  const f = await faults();
+  const db = openPostgres(url);
+  const first = ask(db, 1);
+  const before = f.answersPosted();
+  f.arm("throws");
+  const error = quiet(() => db.prepare("SELECT pg_sleep(0.3)").get());
+  // Long enough for the statement to end in the worker, which is still there.
+  await new Promise((done) => setTimeout(done, 1500));
+  say({ first, error, answers: f.answersPosted() - before, after: ask(db, 2), struck: f.struck() });
+}
+
+async function clock(): Promise<void> {
+  const f = await faults();
+  const real = Date.now;
+  const out: Record<string, { answer: number | string; next: number | string }> = {};
+  for (const [name, jump] of [
+    ["forward", 3_600_000],
+    ["back", -3_600_000],
+  ] as const) {
+    const db = openPostgres(url);
+    f.arm("late-notify");
+    ask(db, 1);
+    // The clock is set at the second statement, whose sleep the late notify wakes.
+    let reads = 0;
+    Date.now = () => real() + (++reads > 1 ? jump : 0);
+    let answer: number | string;
+    try {
+      answer = db.prepare("SELECT 2 AS n, pg_sleep(0.2)").get()?.n as number;
+    } catch (e) {
+      answer = text(e);
+    }
+    Date.now = real;
+    out[name] = { answer, next: ask(db, 3) };
+    quiet(() => db.close());
+  }
+  say({ ...out, struck: f.struck() });
 }
 
 const PEOPLE = ["person:alice", "person:bob"] as const;
@@ -197,7 +238,9 @@ async function soak(seconds: number): Promise<void> {
 
 if (what === "series") await series();
 else if (what === "sleep") await sleep();
+else if (what === "throws") await throws();
+else if (what === "clock") await clock();
 else if (what === "guard") await guard();
 else if (what === "soak") await soak(Number(url || 60));
-else throw new Error("usage: transport-child.ts series | sleep | guard | soak");
+else throw new Error("usage: transport-child.ts series | sleep | throws | clock | guard | soak");
 process.exit(0);
