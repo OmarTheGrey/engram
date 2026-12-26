@@ -302,7 +302,9 @@ def test_the_expressiveness_table_answers_for_every_path_and_names_what_e4_regis
     assert registered <= set(table)
     # What the plane cannot say is in the table as plainly as what the baselines cannot.
     assert table["a grant to a team, a role or everyone"]["guard"]["answer"] == "no"
-    assert table["an audience"]["guard"]["answer"] == "no"
+    # Card GV34 built it after the run was designed, and the run names none.
+    assert table["an audience"]["guard"]["answer"] == "written"
+    assert "this run asks for the asker alone" in table["an audience"]["guard"]["how"]
     broken = copy.deepcopy(table)
     del broken["a withhold"]["prefilter"]
     with pytest.raises(ValueError, match="must answer for"):
