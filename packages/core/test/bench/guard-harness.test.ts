@@ -53,7 +53,7 @@ import {
   reachShares,
   topicWord,
 } from "../../bench/workload.ts";
-import { postgresUrl } from "../db/backends.ts";
+import { useServerOfItsOwn } from "../db/own-server.ts";
 import { quickGuardConfig } from "./quick-config.ts";
 
 const REPO = join(import.meta.dirname, "../../../..");
@@ -677,10 +677,13 @@ describe("the harness, run tiny", () => {
   const dir = mkdtempSync(join(tmpdir(), "engram-gv2-test-"));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const { quick, quickWorkload } = quickGuardConfig(dir, workload);
+  // Card GV57: the harness makes and drops databases, which on the server the
+  // suite shares waited for every other test's files (own-server.ts).
+  const server = useServerOfItsOwn();
 
   async function records(backend: "sqlite" | "postgres", overrides: object = {}, path = quick) {
     const out: GuardRecord[] = [];
-    const pg = postgresUrl();
+    const pg = server.url();
     for await (const r of runGuardBench({
       configPath: path,
       overrides: {
@@ -704,7 +707,7 @@ describe("the harness, run tiny", () => {
   const stages = ["resolve", "fetch", "filter", "rank", "record"] as const;
 
   for (const backend of ["sqlite", "postgres"] as const) {
-    test.skipIf(backend === "postgres" && postgresUrl() === undefined)(
+    test.skipIf(backend === "postgres" && server.skip)(
       `on ${backend}: per history a seed, a probe and a run; every request completed, with its stages, counts and load`,
       async () => {
         const rs = await records(backend);
