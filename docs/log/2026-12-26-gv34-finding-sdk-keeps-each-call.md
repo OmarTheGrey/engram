@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Older than this card; not changed here. Bodies are limited to 1 MB, and a session ends after 30 idle minutes or when 64 newer ones push it out, so what is held is bounded by how long an agent works, not by the server.
 
-**Consequence.** Card GV54, item 18. These figures are a scratch measurement on one machine, not a result.
+**Consequence.** Card GV54, item 19. These figures are a scratch measurement on one machine, not a result.
