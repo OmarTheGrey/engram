@@ -94,8 +94,8 @@ import {
   outsideText,
 } from "./discover.ts";
 import { plural } from "./format.ts";
-import { unrecordedText } from "./hook-notes.ts";
 import { checkGateway } from "./gateway.ts";
+import { unrecordedText } from "./hook-notes.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { type AuthFlags, credentialFlags } from "./serve.ts";
