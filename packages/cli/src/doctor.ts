@@ -63,6 +63,7 @@ import {
   migrate,
   openSqlite,
   type PlaneDeps,
+  postgresDriverPatched,
   shredding,
 } from "@engram/core";
 import {
@@ -72,8 +73,10 @@ import {
   hasCredentialFlags,
   inspectDigestKey,
   inspectDurability,
+  inspectLease,
   inspectOperatorKeys,
   inspectTextIndex,
+  LEASE_CHECK_MS,
   loadOperatorKey,
   NONINTERFERENCE_LIMITS,
   OPERATOR_KEY_ENV,
@@ -250,6 +253,58 @@ export function checkTextIndex(target: DbTarget): CheckResult {
   return [
     "warn",
     `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; engram log verify --projection names the first item whose row or postings differ from the events`,
+  ];
+}
+
+/**
+ * Card GV21: the log's writer lease and its backend, read by SELECT queries
+ * only, creating nothing: the backend's version, the lease's fencing epoch,
+ * whether a live server holds it now and who (a surface and its process), or
+ * who last held it. A URL that names a replica, or opens a read-only session,
+ * fails: a log is written and read only at its head. A Postgres driver
+ * installed without this repository's patch is a warning: the answers are the
+ * same and each call costs many more exchanges.
+ */
+export function checkLease(
+  target: DbTarget,
+  driverPatched: () => boolean | undefined = postgresDriverPatched,
+): CheckResult {
+  const [status, said] = leaseSaid(target);
+  if (target.backend !== "postgres" || status !== "ok" || driverPatched() !== false)
+    return [status, said];
+  return [
+    "warn",
+    `${said}; the Postgres driver installed here is not the patched one, so each statement with parameters costs one more exchange with the server (about twelve times as many for a guard), its answers the same: run pnpm install, which applies patches/postgres@3.4.9.patch`,
+  ];
+}
+
+function leaseSaid(target: DbTarget): CheckResult {
+  const report = inspectLease(target);
+  if (report === undefined) return ["skip", "no log yet; the first open by a surface creates it"];
+  const { backend, row, held } = report;
+  if (row === undefined)
+    return [
+      "ok",
+      `${backend}; no lease table yet: its migration is pending, and the next open applies it`,
+    ];
+  if (held === true)
+    return [
+      "ok",
+      `${backend}; held by ${row.holder ?? "a server"}, epoch ${row.epoch}, since ${row.taken_at ?? "an unknown time"}: one server writes this log, and a second is refused until it stops`,
+    ];
+  if (row.epoch === 0)
+    return [
+      "ok",
+      `${backend}; epoch 0: no server has served this log; local handles share it under the log's lock`,
+    ];
+  const ended =
+    row.released_at === null
+      ? `not let go: its session ended (a crash or a lost connection)${target.backend === "postgres" ? `, and a server still running takes it back within ${LEASE_CHECK_MS / 1000} seconds` : ""}`
+      : `let go at ${row.released_at}`;
+  const now = held === undefined ? "" : "free now; ";
+  return [
+    "ok",
+    `${backend}; ${now}epoch ${row.epoch}, last held by ${row.holder ?? "a server"} since ${row.taken_at ?? "an unknown time"}, ${ended}; the next server takes epoch ${row.epoch + 1}`,
   ];
 }
 
@@ -1028,6 +1083,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   await check("log", () => checkLog(target));
   await check("digest key", () => checkDigestKey(target));
   await check("text index", () => checkTextIndex(target));
+  await check("writer lease", () => checkLease(target));
   await check("durability", () => checkDurabilityMode(target, durability));
   await check("operator key", () => {
     let shreds = false;

@@ -170,6 +170,7 @@ export { openApiDocument } from "./openapi.ts";
 export * from "./operator-key.ts";
 export {
   API_PREFIX,
+  CHANGES_NOTHING,
   type Method,
   ROUTE_ACTS,
   ROUTES,

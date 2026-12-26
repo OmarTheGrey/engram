@@ -89,6 +89,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
+import { failureWords } from "../db/unavailable.ts";
 import { allEvents, appendEvent, applyEvent, erases } from "../events.ts";
 import { parseIngestRef } from "../ingest.ts";
 import { itemById } from "../items.ts";
@@ -1458,8 +1459,6 @@ function delegatedNotice(
   );
 }
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 async function actOn(
   deps: PlaneDeps,
   actor: Actor,
@@ -1500,8 +1499,8 @@ async function actOn(
     try {
       result = await call(p);
     } catch (e) {
-      stopped = `the ${act} of item ${p.item_id} failed: ${errorText(e)}; the act stopped there, and planning again shows what was decided`;
-      entries.push({ ...p, outcome: "failed", ...blank, reason: errorText(e) });
+      stopped = `the ${act} of item ${p.item_id} failed: ${failureWords(e)}; the act stopped there, and planning again shows what was decided`;
+      entries.push({ ...p, outcome: "failed", ...blank, reason: failureWords(e) });
       continue;
     }
     const e = result.event;

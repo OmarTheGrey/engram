@@ -53,7 +53,7 @@ import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } fr
 import { strictContentHash } from "../content-hash.ts";
 import { sealableOn } from "../crypto/sealed.ts";
 import { DbLockWaitError } from "../db/db.ts";
-import { appendEvent, headAfter, type ProjectionHead } from "../events.ts";
+import { appendEvent, headAfter, noteHead, type ProjectionHead } from "../events.ts";
 import {
   byCode,
   grantHolders,
@@ -98,7 +98,13 @@ import { addSeconds, compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
 import { isAsk } from "./ask-mark.ts";
 import { itemOrigins } from "./origins.ts";
-import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./principal.ts";
+import { EVENTS_AFTER_SQL, guardReads, HEAD_ROW_SQL, notePartitions } from "./prefetch.ts";
+import {
+  confirmUnderLock,
+  holdsSnapshot,
+  resolvePrincipal,
+  StaleSnapshotError,
+} from "./principal.ts";
 import { formatReadReason, shownReadReason, type Viewing } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import {
@@ -401,6 +407,8 @@ function indexCandidates(
   // holds others' items too. A guard naming an audience (card GV34) gives
   // them as `own`, every recipient's, with `scopes` and `clear` its own.
   const partitions = partitionsIn(db, scopes, clear).map(partitionOf).sort();
+  // Card GV21: the next guard of these scopes prefetches its fetch by them.
+  notePartitions(db, scopes, clear, partitions);
   const ownBelow = (own ?? (clear === undefined ? [] : ownUncleared(db, clear, scopes))).flatMap(
     (o) => {
       const i = pool.get(o.id);
@@ -609,6 +617,8 @@ async function readOnce(
   hooks: ReadHooks | undefined,
   snapshots: boolean,
 ): Promise<ReadResult> {
+  if (snapshots && resolvesUnderLock(deps, actor, query, only, hooks))
+    return lockedGuard(deps, actor, query, hooks);
   const prepared = await prepareRead(deps, actor, query, only, hooks, snapshots);
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (see decideRead): the decision, then its record.
@@ -627,6 +637,82 @@ async function readOnce(
     throw e;
   }
   // The record stage ends when the transaction has committed (plan rule 5).
+  hooks?.mark?.("record");
+  return result;
+}
+
+/**
+ * Card GV21: whether a read is a guard on the text index whose asker's
+ * principal snapshot this handle holds, on a backend that pays a round trip
+ * per statement (Db.prefetch): it then resolves its reach under the log's
+ * lock (lockedGuard), with the reads it will make there sent with the begin
+ * (prefetch.ts). Such a guard searches no store, so nothing of it needs the
+ * time outside the lock; a plain read, a read by id, a guard over candidates,
+ * a narrowed read and one on another backend run as before.
+ */
+function resolvesUnderLock(
+  deps: PlaneDeps,
+  actor: Actor,
+  query: ReadQuery,
+  only: string | undefined,
+  hooks: ReadHooks | undefined,
+): boolean {
+  return (
+    deps.db.prefetch !== undefined &&
+    only === undefined &&
+    hooks?.cap !== undefined &&
+    hooks.candidates === undefined &&
+    deps.retrieval?.pipeline === "index" &&
+    query.within === undefined &&
+    query.valid_at === undefined &&
+    purposeProblem(deps.policy, query.purpose) === null &&
+    holdsSnapshot(deps.db, deps.policy, actor, clearSqlOf(deps.policy, actor, query.purpose))
+  );
+}
+
+/** The access time a read would be judged at, guessed from the head this handle last read (card GV21). */
+function guessedAccess(db: PlaneDeps["db"], requested: string): string {
+  const max = heads.get(db)?.max;
+  return max !== undefined && compareTimestamps(max, requested) > 0 ? max : requested;
+}
+
+/**
+ * Card GV21: a guard resolved under the log's lock (resolvesUnderLock): the
+ * reads its decision and its record make sent with the begin, then the read
+ * whole in one transaction. Its principal snapshot's key is read under the
+ * lock, at the head, so the second look reads no event; a key that does not
+ * hold there builds the reach under the lock (as a fallback of the read
+ * before the lock does). The answer is the one readOnce gives: the same
+ * statements decide it, only their round trips differ.
+ */
+function lockedGuard(
+  deps: PlaneDeps,
+  actor: Actor,
+  query: ReadQuery,
+  hooks: ReadHooks | undefined,
+): ReadResult {
+  const { db, policy } = deps;
+  const left = hooks?.left?.();
+  if (left !== undefined && !(left > 0)) throw new DeadlineMissError();
+  db.prefetch?.(
+    guardReads(db, {
+      scopes: readableScopes(policy, actor),
+      clear: clearSqlOf(policy, actor, query.purpose),
+      words: wordTerms(query.text ?? ""),
+      limit: fetchLimit(deps) + 1,
+      times: { at: guessedAccess(db, query.at), validAt: query.at },
+    }),
+  );
+  let result: ReadResult;
+  try {
+    result = db.transaction(
+      () => decideRead(deps, prepareReadSync(deps, actor, query, undefined, hooks, true)).record(),
+      left === undefined ? undefined : { waitMs: left },
+    );
+  } catch (e) {
+    if (left !== undefined && e instanceof DbLockWaitError) throw new DeadlineMissError();
+    throw e;
+  }
   hooks?.mark?.("record");
   return result;
 }
@@ -708,6 +794,25 @@ export async function prepareRead(
   hooks: ReadHooks | undefined,
   snapshots: boolean,
 ): Promise<PreparedRead> {
+  const prepared = prepareReadSync(deps, actor, query, only, hooks, snapshots);
+  const { core, indexed, reach, scopes } = prepared;
+  if (core || indexed || reach === undefined) return prepared;
+  return { ...prepared, searched: await matching(deps, reach, scopes, query.text) };
+}
+
+/**
+ * The part of a read before the lock but the store's search (card GV21: a
+ * guard on the text index, which searches no store, may run it under the
+ * lock, lockedGuard).
+ */
+function prepareReadSync(
+  deps: PlaneDeps,
+  actor: Actor,
+  query: ReadQuery,
+  only: string | undefined,
+  hooks: ReadHooks | undefined,
+  snapshots: boolean,
+): PreparedRead {
   const { db, policy } = deps;
   checkCall(actor, query?.at, only === undefined ? "read" : "readById");
   const requested = query.at;
@@ -801,10 +906,8 @@ export async function prepareRead(
   const indexed = !byIds && hooks?.cap !== undefined && deps.retrieval?.pipeline === "index";
   const terms = queryTerms(query.text);
   const words = indexed ? wordTerms(query.text ?? "") : [];
-  const searched =
-    core || indexed || reach === undefined
-      ? undefined
-      : await matching(deps, reach, scopes, query.text);
+  // The store's search, when the read makes one, is prepareRead's.
+  const searched = undefined;
   return {
     actor,
     query,
@@ -1391,12 +1494,7 @@ export function logHead(db: PlaneDeps["db"]): string | undefined {
 }
 
 function indexedHead(db: PlaneDeps["db"]): HeadMark {
-  const row = db
-    .prepare(
-      `SELECT h.seq, h.event_id, h.max_ts, h.withheld, e.id AS at_seq FROM projection_head h
-       LEFT JOIN events e ON e.seq = h.seq WHERE h.k = 0`,
-    )
-    .get();
+  const row = db.prepare(HEAD_ROW_SQL).get();
   const trusted =
     row !== undefined && (Number(row.seq) === -1 || String(row.at_seq) === String(row.event_id));
   let head: ProjectionHead = trusted
@@ -1410,10 +1508,10 @@ function indexedHead(db: PlaneDeps["db"]): HeadMark {
         unkeyed: 0,
       }
     : { seq: -1, id: "", max: undefined, withheld: false, items: 0, key: null, unkeyed: 0 };
-  const rows = db
-    .prepare("SELECT seq, id, body FROM events WHERE seq > ? ORDER BY seq")
-    .all(head.seq);
+  const rows = db.prepare(EVENTS_AFTER_SQL).all(head.seq);
   for (const r of rows) head = headAfter(head, JSON.parse(String(r.body)) as MemoryEvent);
+  // Card GV21: the head this handle saw, the next guard's guess (prefetch.ts).
+  if (head.seq >= 0) noteHead(db, head.seq);
   return { max: head.max, withheld: head.withheld };
 }
 

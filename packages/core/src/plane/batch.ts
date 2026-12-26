@@ -47,6 +47,7 @@
 import { AsyncResource } from "node:async_hooks";
 import { type Actor, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
+import { type LogUnavailable, logUnavailable } from "../db/unavailable.ts";
 import type { PlaneDeps, ReadQuery, ReadResult } from "../plane.ts";
 import { compareTimestamps } from "../time.ts";
 import { StaleSnapshotError } from "./principal.ts";
@@ -262,10 +263,27 @@ async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): 
     stats.failed++;
     m.reject(e);
   };
+  // Card GV21's second review: a log that cannot answer (its connection lost,
+  // its lease another server's) is the batch's loss, never one guard's: the
+  // guards share one connection, and each asked again by itself would wait the
+  // same outage out in its turn, up to a batch of them, the process answering
+  // nothing meanwhile. The first loss is every remaining guard's answer.
+  let gone: LogUnavailable | undefined;
+  const alive = async <T>(call: () => Promise<T>): Promise<T> => {
+    if (gone !== undefined) throw gone;
+    try {
+      return await call();
+    } catch (e) {
+      if (logUnavailable(e)) gone ??= e;
+      throw e;
+    }
+  };
   // 1. Each guard made ready before any lock, as a single guard is.
   const settled = await Promise.allSettled(
     members.map((m) =>
-      m.scope.runInAsyncScope(() => prepareRead(deps, m.actor, m.query, undefined, m.hooks, true)),
+      m.scope.runInAsyncScope(() =>
+        alive(() => prepareRead(deps, m.actor, m.query, undefined, m.hooks, true)),
+      ),
     ),
   );
   const ready: { m: Member; p: PreparedRead }[] = [];
@@ -322,6 +340,7 @@ async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): 
           try {
             return { m, r: m.scope.runInAsyncScope(() => d.record()) };
           } catch (e) {
+            if (logUnavailable(e)) throw e;
             throw new RecordFailed(e);
           }
         });
@@ -364,7 +383,7 @@ async function runBatch(deps: PlaneDeps, members: Member[], stats: BatchStats): 
     try {
       m.resolve(
         await m.scope.runInAsyncScope(() =>
-          filteredRead(deps, m.actor, m.query, undefined, m.hooks),
+          alive(() => filteredRead(deps, m.actor, m.query, undefined, m.hooks)),
         ),
       );
     } catch (e) {

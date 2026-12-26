@@ -125,6 +125,7 @@ import {
   sealsStore,
   shredding,
 } from "../crypto/sealed.ts";
+import { logUnavailable } from "../db/unavailable.ts";
 import {
   appendEvent,
   currentItems,
@@ -176,6 +177,7 @@ import {
 } from "./commit.ts";
 import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
+import { recordedFailure, storeDelete, storeWrite } from "./store-change.ts";
 import { mergeTextIndex } from "./text-index.ts";
 
 export const HANDOVER_ID = "engram/offboard/handover";
@@ -442,10 +444,9 @@ async function run(
           });
         let store_ref: StoreRef;
         try {
-          store_ref = await adapter.write({ ...next, store_ref: null } as MemoryItem);
+          store_ref = await storeWrite(deps, { ...next, store_ref: null } as MemoryItem);
         } catch (e) {
-          storeFailed(errorText(e));
-          throw e;
+          throw recordedFailure(e, () => storeFailed(errorText(e)));
         }
         const ref = store_ref;
         const decided = basis;
@@ -502,10 +503,11 @@ async function run(
             ),
           );
         } catch (e) {
-          storeFailed(
-            `the handover was refused (${HANDOVER_CONFLICT_ID}: ${out.stale}) and the store could not be put back: ${errorText(e)}`,
+          throw recordedFailure(e, () =>
+            storeFailed(
+              `the handover was refused (${HANDOVER_CONFLICT_ID}: ${out.stale}) and the store could not be put back: ${errorText(e)}`,
+            ),
           );
-          throw e;
         }
         const again: { head: number; now: MemoryItem | undefined } = db.transaction(() => ({
           head: logHead(db),
@@ -583,9 +585,11 @@ async function run(
         missing.add(key);
         continue;
       }
-      await adapter.delete(ref);
+      await storeDelete(deps, ref);
       deleted.push(ref);
     } catch (e) {
+      // The log's own failure is not the store's (db/unavailable.ts).
+      if (logUnavailable(e)) throw e;
       (isNotDeletable(e) ? refused : failed).set(key, errorText(e));
     }
   }
@@ -809,8 +813,9 @@ async function run(
       let failure: string | null = null;
       let forGood = false;
       try {
-        await adapter.delete(record_ref);
+        await storeDelete(deps, record_ref);
       } catch (e) {
+        if (logUnavailable(e)) throw e;
         forGood = isNotDeletable(e);
         failure = forGood
           ? `the store refuses the delete for good: ${errorText(e)}; the record stays there, refused while it holds this content`
@@ -855,8 +860,8 @@ async function run(
             !erasureOpen(db, now.scope);
           return { again: logHead(db), desired: keep ? now : null };
         });
-        if (desired) await adapter.write({ ...desired, store_ref: null } as MemoryItem);
-        else await adapter.delete(record_ref);
+        if (desired) await storeWrite(deps, { ...desired, store_ref: null } as MemoryItem);
+        else await storeDelete(deps, record_ref);
         if (!db.transaction(() => touchedSince(db, record.id, again))) break;
       }
     }

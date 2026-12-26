@@ -733,6 +733,30 @@ describe("a kit on a server that answers for a credential (card KITSRC)", () => 
     expect(asked.filter((a) => a === "GET /api/v1/viewer")).toHaveLength(1);
   });
 
+  test("card GV21: a guard whose database connection was lost is an error that says so, never an empty recall", async () => {
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (r: Request) =>
+        new URL(r.url).pathname === "/api/v1/viewer"
+          ? json({ viewer: null, credential: false })
+          : json({
+              items: [],
+              explanations: [],
+              filtered: 0,
+              decision_id: null,
+              policy_id: "engram/guard/connection-lost",
+              complete: false,
+              cut: { rule: "engram/guard/connection-lost", stage: "lock", fetched: 0, ranked: 0 },
+              adoption: null,
+              policy: "medium v1",
+            }),
+    });
+    const kit = createKit({ client, actor: dana, now: () => NOW, newId: () => "x" });
+    await expect(kit.recall("tea", {})).rejects.toThrow(
+      /released nothing: the connection to the log's database was lost; ask again/,
+    );
+  });
+
   test("a /viewer that fails is not cached: the next call asks again", async () => {
     let n = 0;
     const { kit, asked } = stubbed(() => {

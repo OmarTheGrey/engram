@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, inject } from "vitest";
 import { sealingProvider } from "../../src/crypto/sealed.ts";
-import { type Db, forwardSnapshot } from "../../src/db/db.ts";
+import { type Db, forwardPrefetch, forwardSnapshot } from "../../src/db/db.ts";
 import { openPostgres, type PostgresOptions } from "../../src/db/postgres.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { keepsChain } from "../../src/log/chain.ts";
@@ -44,6 +44,9 @@ function tracked(db: Db): Db {
     transaction: (fn, options) => db.transaction(fn, options),
     // Card GV6: the backend's read snapshot, through the tracking handle.
     ...forwardSnapshot(db),
+    // Card GV21: the backend's prefetch, so every Postgres suite runs the
+    // guard's round-trip path (plane/prefetch.ts).
+    ...forwardPrefetch(db),
     close() {
       if (handedOut.delete(db)) db.close();
     },
@@ -148,6 +151,8 @@ function pooled(url: string): Db {
       if (conn.snapshot === undefined) throw new Error("the pooled connection has no snapshot");
       return conn.snapshot(fn);
     },
+    // Card GV21: the pooled connection's prefetch, through the pooled handle.
+    prefetch: (reads) => live().prefetch?.(reads),
     close() {
       if (closed) return;
       closed = true;

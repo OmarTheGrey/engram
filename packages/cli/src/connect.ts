@@ -190,9 +190,12 @@ export function connect(
 /** A failed call: 501 is usage (exit 2, naming the card), anything else exit 1 with its message. */
 export class CallError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The error body's code, when it has one (`log_unavailable`, `lease_lost`). */
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -206,8 +209,10 @@ export function result<T>(answer: {
   response: Response;
 }): T {
   if (answer.response.status === 200 && answer.data !== undefined) return answer.data;
-  const body = (answer.error as { error?: { message?: string; card?: string } } | undefined)?.error;
+  const body = (
+    answer.error as { error?: { code?: string; message?: string; card?: string } } | undefined
+  )?.error;
   const message = body?.message ?? `the server answered ${answer.response.status}`;
   if (answer.response.status === 501) throw new UsageError(message);
-  throw new CallError(answer.response.status, message);
+  throw new CallError(answer.response.status, message, body?.code);
 }

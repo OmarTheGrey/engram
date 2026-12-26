@@ -11,21 +11,33 @@ export * from "./crypto/rotate.ts";
 export * from "./crypto/sealed.ts";
 export * from "./db/db.ts";
 export * from "./db/durability.ts";
+export * from "./db/lease.ts";
 export { MIGRATIONS, type Migration, migrate, migrationText } from "./db/migrate.ts";
 export {
   isServerTimeout,
   openPostgres,
   POSTGRES_CONNECT_TIMEOUT_MS,
+  POSTGRES_RECONNECT_MS,
   POSTGRES_TIMEOUT_MS,
   type PostgresOptions,
+  type PostgresWire,
+  postgresWire,
   rewritePlaceholders,
 } from "./db/postgres.ts";
+export { postgresDriverPatched } from "./db/postgres-driver.ts";
 export { openSqlite, type SqliteOptions } from "./db/sqlite.ts";
 export {
   STATEMENT_CACHE_SIZE,
   type StatementCacheStats,
   statementCacheStats,
 } from "./db/statement-cache.ts";
+export {
+  failureWords,
+  inLanding,
+  type LogUnavailable,
+  logUnavailable,
+  logUnavailableWords,
+} from "./db/unavailable.ts";
 export * from "./diff.ts";
 export * from "./discover.ts";
 export * from "./distill/drift.ts";

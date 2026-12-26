@@ -161,6 +161,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { type Actor, ActorShape, InvalidCallError } from "../actor.ts";
 import type { DigestKey } from "../crypto/digest-key.ts";
+import { DbConnectionLostError } from "../db/db.ts";
 import type { PlaneDeps, ReadResult } from "../plane.ts";
 import { Id } from "../schema.ts";
 import { batchedRead } from "./batch.ts";
@@ -205,6 +206,14 @@ export const GUARD_DEADLINE_MAX_MS = 60_000;
 export const GUARD_DEADLINE_ID = "engram/guard/deadline";
 /** The rule of a guard whose fetch on the text index left out a live match at the plane's own limit (card GV7). */
 export const GUARD_FETCH_LIMIT_ID = "engram/guard/fetch-limit";
+/**
+ * The rule of a guard whose connection to the log's database was lost in the
+ * middle of the call (card GV21): an empty context, nothing released. Nothing
+ * of its transaction committed, unless its commit was on its way when the
+ * connection went: the log may then hold the read event of an answer no one
+ * got. The next call connects again.
+ */
+export const GUARD_CONNECTION_LOST_ID = "engram/guard/connection-lost";
 /** The rule of an admitted item a guard's cap left out (card GV7's why-not, explain-absent.ts). */
 export const GUARD_CAP_ID = "engram/guard/cap";
 /**
@@ -270,6 +279,7 @@ export interface GuardCut {
   rule:
     | typeof GUARD_DEADLINE_ID
     | typeof GUARD_FETCH_LIMIT_ID
+    | typeof GUARD_CONNECTION_LOST_ID
     | typeof GUARD_OVERLOADED_ID
     | typeof GUARD_RATE_ID;
   /** `admission` (card GV22): refused before the plane was called; never set by Plane.guard itself. */
@@ -337,7 +347,10 @@ export function refusedGuard(rule: typeof GUARD_OVERLOADED_ID | typeof GUARD_RAT
  * GV31's classes, not this card's.
  * A guard whose deadline passed before it took the log's lock (card GV7)
  * decided and recorded nothing: no items, `event` and `decision_id` null,
- * `policy_id` GUARD_DEADLINE_ID, `cut` its stage `lock`.
+ * `policy_id` GUARD_DEADLINE_ID, `cut` its stage `lock`. So did a guard whose
+ * connection to the log's database was lost in the middle of the call (card
+ * GV21): `policy_id` and `cut.rule` GUARD_CONNECTION_LOST_ID, `cut` its stage
+ * `lock`, since it released nothing.
  */
 export interface GuardResult {
   items: ReadResult["items"];
@@ -575,6 +588,22 @@ export async function guard(
         ? await batchedRead(deps, actor, readQuery, hooks)
         : await filteredRead(deps, actor, readQuery, undefined, hooks);
   } catch (e) {
+    // Card GV21: the connection lost in the middle of the call fails closed,
+    // an empty context with its rule, whether or not a commit on its way was
+    // applied (DbConnectionLostError.in_doubt); the next call connects again
+    // (db/postgres.ts).
+    if (e instanceof DbConnectionLostError)
+      return {
+        items: [],
+        explanations: [],
+        filtered: 0,
+        event: null,
+        decision_id: null,
+        policy_id: GUARD_CONNECTION_LOST_ID,
+        timings: start === undefined ? null : timingsOf(start, marks),
+        complete: false,
+        cut: { rule: GUARD_CONNECTION_LOST_ID, stage: "lock", fetched: 0, ranked: 0 },
+      };
     if (!(e instanceof DeadlineMissError)) throw e;
     // Card GV7: the deadline passed before the lock was taken, or the lock
     // was not taken in the time left. An empty context with the deadline's

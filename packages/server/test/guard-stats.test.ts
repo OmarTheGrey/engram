@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
+  DbConnectionLostError,
   GUARD_STAGES,
   type GuardTimings,
   loadPreset,
@@ -566,6 +567,28 @@ describe("the work a guard costs, counted (card GV23's fix pass, item 8)", () =>
     const s = stats.snapshot();
     expect(s.warm.stages.record.p50_ms).toEqual({ above_ms: 10000, at_most_ms: null });
     expect(s.warm.by_surface.http?.record.counts).toEqual(s.warm.stages.record.counts);
+  });
+
+  it("a guard whose database connection was lost (card GV21) answers an empty context, counted as unavailable and never as a guard's times", async () => {
+    const { db, send } = statsApp({});
+    const transaction = db.transaction;
+    db.transaction = () => {
+      throw new DbConnectionLostError("lost");
+    };
+    const { status, body } = await send("/guard", { actor: dana, question: "x" });
+    db.transaction = transaction;
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      items: [],
+      decision_id: null,
+      policy_id: "engram/guard/connection-lost",
+      complete: false,
+      cut: { rule: "engram/guard/connection-lost", stage: "lock", fetched: 0, ranked: 0 },
+    });
+    const stats = GuardStatsResponse.parse((await send("/guard/stats", {})).body);
+    expect(stats.released_nothing.unavailable).toBe(1);
+    expect(stats.warm.guards).toBe(0);
+    expect(stats.cold.first_after_start).toBeNull();
   });
 
   it("a time that is no finite number is left out, never poisoning a histogram", async () => {

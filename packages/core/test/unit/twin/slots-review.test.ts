@@ -103,19 +103,29 @@ describe("1. two handles of one log", () => {
             minLength: 2,
             maxLength: 5,
           }),
-          async (writes) => {
+          // How many ticks later than the other each handle's store answers
+          // (the review of card GV21: with both alike, two ends of one fact
+          // never met, and a store two ticks slower left two facts open).
+          fc.tuple(fc.nat(4), fc.nat(4)),
+          async (writes, late) => {
             const [one, two] = backend.pair();
             migrate(one);
             const store = createFakeAdapter();
             let n = 0;
-            const deps = (db: Db, base: number): PlaneDeps => ({
+            const deps = (db: Db, base: number, ticks: number): PlaneDeps => ({
               db,
-              adapter: store,
+              adapter: {
+                ...store,
+                write: async (item) => {
+                  for (let k = 0; k < ticks; k++) await null;
+                  return store.write(item);
+                },
+              },
               policy: POLICY,
               newId: () => ID(base + ++n),
             });
-            const a = deps(one, 100_000);
-            const b = deps(two, 200_000);
+            const a = deps(one, 100_000, late[0]);
+            const b = deps(two, 200_000, late[1]);
             createPlane(a);
             createPlane(b);
             try {

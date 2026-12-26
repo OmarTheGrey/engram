@@ -137,6 +137,7 @@ forEachBackend((backend) => {
         INSERT INTO segments (n, from_pos, through_pos, events, size, root, file, sha256, at) VALUES (1, 0, 3, 1, 4, 'r', 'f', 's', '2026-12-03T09:00:00Z');
         INSERT INTO governance_heads (kind, subject, digest, state, seq) VALUES ('policy', '', 'd', '{}', 1);
         INSERT INTO projection_snapshots (n, cut, cut_n, pos, size, root, head, seq, digest, codec, raw_bytes, bytes, items, sha256, body, at) VALUES (1, 'rollup', 1, 2, 3, 'r', 'h', 1, 'd', 'zstd', 1, 1, 1, 's', 'b', '2026-12-03T09:00:00Z');
+        INSERT INTO writer_lease (k, epoch, token, holder, taken_at) VALUES (0, 1, 't', 'engram serve', '2026-12-03T09:00:00Z');
       `);
       expect(
         Object.entries(counts(used)).filter(([t, n]) => t !== "schema_migrations" && n === 0),

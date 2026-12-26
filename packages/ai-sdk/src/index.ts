@@ -44,6 +44,7 @@ import type {
   LanguageModelV4Prompt,
 } from "@ai-sdk/provider";
 import {
+  CONNECTION_LOST,
   createKit,
   type DeadlineRecall,
   type EngramKit,
@@ -129,11 +130,15 @@ export interface EngramMemory<Kit = EngramKit> {
 
 /**
  * What the recall tool answers for a guard that decided nothing (card GV35):
- * a plain line saying whether its deadline passed or the server's admission
- * control refused it (card GV22), and the rule, so the model knows memory was
- * not consulted; nothing is read in its place.
+ * a plain line saying whether its deadline passed, the server's admission
+ * control refused it (card GV22) or the connection to the log's database was
+ * lost (card GV21), and the rule, so the model knows no memory was given;
+ * nothing is read in its place.
  */
 export function undecidedText(r: UndecidedRecall): string {
+  // What a lost connection left decided is not known, so it says released.
+  if (r.policy_id === CONNECTION_LOST)
+    return `no memory: the guard released nothing: ${undecidedReason(r.policy_id)} (${r.policy_id})`;
   return r.cut?.stage === "admission"
     ? `no memory: the guard decided nothing: ${undecidedReason(r.policy_id)} (${r.policy_id}); nothing was read`
     : `no memory: the guard's deadline (${r.deadline_ms ?? "no"} ms) passed before it decided (${r.policy_id}); nothing was read`;

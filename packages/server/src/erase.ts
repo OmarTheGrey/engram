@@ -29,8 +29,10 @@ import {
   type Delegation,
   type DeletionReport,
   erasureReceipt,
+  failureWords,
   InvalidCallError,
   ingestLogKey,
+  logUnavailable,
   offboard,
   personFolder,
   type ReceiptStatement,
@@ -70,7 +72,12 @@ export function afterErasure(steps: {
   try {
     return { reclaimed: steps.reclaim() };
   } catch (e) {
-    return { reclaimError: e instanceof Error ? e.message : String(e) };
+    // The erasure has committed by now; the words are of the reclaim alone, and never the driver's own.
+    return {
+      reclaimError: logUnavailable(e)
+        ? "the connection to the log's database was lost before the reclaim finished; the erasure stands"
+        : failureWords(e),
+    };
   }
 }
 

@@ -1837,7 +1837,7 @@ export const OPTIONS = {
       type: "string",
       multiple: true,
       label: "Protected files",
-      help: "a file no tool may touch, with its -wal, -shm and -journal files; repeatable",
+      help: "a file no tool may touch, with its -wal, -shm, -journal and .lease files; repeatable",
       control: "list",
     }),
     as: {
@@ -4703,7 +4703,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "hook claude-code options:",
       "  --root <folder>             a store root file tools may not touch; repeatable",
       "  --as <principal>            who the block events are recorded as (default agent:claude-code)",
-      "  --protect <file>            a file no tool may touch, with its -wal, -shm and -journal files;",
+      "  --protect <file>            a file no tool may touch, with its -wal, -shm, -journal and .lease files;",
       "                              repeatable; with --server, name the log engram serve writes",
       "  --server <url> or --db and --policy, as for the other commands",
       "  reads the hook's JSON on stdin; a block answers permissionDecision deny with the reason",

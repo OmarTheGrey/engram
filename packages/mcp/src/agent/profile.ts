@@ -157,6 +157,7 @@ export function installAgentProfile(
   const names = tools.map((t) => t.name);
   const listedSet = new Set(names);
 
+  const repeatable = new Set<string>();
   const context = (requestId: string): ToolContext => ({
     content,
     authority,
@@ -190,6 +191,7 @@ export function installAgentProfile(
     leaveOutHeard: () => {
       heardGuards++;
     },
+    repeatable,
     listed: () => names,
     // Card TW8: a yes or no asked of the person through the client, where the
     // client declared form elicitation (MCP 2025-11-25; the pinned SDK's

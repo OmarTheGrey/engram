@@ -16,7 +16,16 @@
 // holds every served event to having its row, so a change to core's INSERT
 // that this wrapper stops seeing fails it.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { type Db, forwardSnapshot, type Param, type Row, type Statement } from "@engram/core";
+import {
+  type Db,
+  forwardFence,
+  forwardPrefetch,
+  forwardSnapshot,
+  noteAttestation,
+  type Param,
+  type Row,
+  type Statement,
+} from "@engram/core";
 
 /**
  * The served surface a request came through; `mcp_stdio` is the MCP server a
@@ -134,7 +143,7 @@ export function attestingDb(db: Db): Db {
         run(...params: Param[]) {
           const result = statement.run(...params);
           const a = current.getStore();
-          if (a !== undefined)
+          if (a !== undefined) {
             db.prepare(RECORD).run(
               params[0] ?? null,
               params[1] ?? null,
@@ -145,6 +154,19 @@ export function attestingDb(db: Db): Db {
               a.subject,
               a.act ?? null,
             );
+            // Card GV21: the chain digests the row from what was inserted, so
+            // on Postgres it is not read back in a round trip of its own.
+            noteAttestation(wrapper, {
+              seq: Number(params[0]),
+              event_id: String(params[1]),
+              surface: a.surface,
+              method: a.method,
+              actor: a.actor,
+              issuer: a.issuer,
+              subject: a.subject,
+              ...(a.act === undefined || a.act === null ? {} : { act: a.act }),
+            });
+          }
           return result;
         },
         get: (...params: Param[]): Row | undefined => statement.get(...params),
@@ -157,6 +179,10 @@ export function attestingDb(db: Db): Db {
     // batch records each guard's event in that guard's own context, so each
     // is attested as its own request (plane/batch.ts).
     ...forwardSnapshot(db),
+    // Card GV21: the backend's prefetch, so a served guard takes three round trips on Postgres.
+    ...forwardPrefetch(db),
+    // Card GV21: the lease's fence, which the plane asks before it changes the store.
+    ...forwardFence(db),
     close: () => db.close(),
   };
   wrappers.set(db, wrapper);

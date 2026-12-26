@@ -54,6 +54,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
+import { failureWords } from "../db/unavailable.ts";
 import { currentItems } from "../events.ts";
 import { itemById } from "../items.ts";
 import { canonicalJson } from "../model.ts";
@@ -387,8 +388,6 @@ export function planFacetGrant(
   };
 }
 
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 /**
  * The act of a facet grant by `actor` at `at`: one Plane.changeGrants per
  * planned item, in the order given, each naming the version it was planned
@@ -466,13 +465,13 @@ export async function grantFacet(
       const change = changeOn(r, itemById(deps.db, p.item_id));
       result = await plane.changeGrants(actor, p.item_id, change, at, { version: p.version });
     } catch (e) {
-      stopped = `the grant change of item ${p.item_id} failed: ${errorText(e)}; the act stopped there, and planning again shows what was granted`;
+      stopped = `the grant change of item ${p.item_id} failed: ${failureWords(e)}; the act stopped there, and planning again shows what was granted`;
       entries.push({
         ...p,
         outcome: "failed",
         event_id: null,
         policy_id: null,
-        reason: errorText(e),
+        reason: failureWords(e),
         new_version: null,
       });
       continue;

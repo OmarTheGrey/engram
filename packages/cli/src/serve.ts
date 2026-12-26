@@ -212,6 +212,12 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       ...(auditScope === undefined ? {} : { auditScope }),
     },
     ...(audienceKeys === undefined ? {} : { audienceKeys }),
+    // Card GV21: one writer per served log, its lease taken at open below.
+    lease: {
+      holder: `engram serve pid ${process.pid}`,
+      at: io.now,
+      onLost: (words) => io.err(`engram serve: ${words}\n`),
+    },
   });
   // Card GV32b: the memberships the credential files configure, recorded.
   const watch =
@@ -285,6 +291,12 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     io.out(
       `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${admissionWords(admission)}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
     );
+    // Card GV21: the lease this server writes the log under.
+    const lease = workspace.writerLease();
+    if (lease !== undefined)
+      io.out(
+        `engram serve: holds the log's writer lease, epoch ${lease.epoch}; a second server on this log is refused until this one stops\n`,
+      );
     if (decisions)
       io.out(
         `engram serve: exporting decisions to ${decisions.sinks.map((s) => s.label).join(", ")}\n`,

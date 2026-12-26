@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  postgres@3.4.9:
+    hash: d0476264d2f45e0ed730b0b7a4d5c38361d9b827dcf4e10eb1516a8556d7b6c9
+    path: patches/postgres@3.4.9.patch
+
 importers:
 
   .:
@@ -144,7 +149,7 @@ importers:
     dependencies:
       postgres:
         specifier: 3.4.9
-        version: 3.4.9
+        version: 3.4.9(patch_hash=d0476264d2f45e0ed730b0b7a4d5c38361d9b827dcf4e10eb1516a8556d7b6c9)
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -5561,7 +5566,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.9: {}
+  postgres@3.4.9(patch_hash=d0476264d2f45e0ed730b0b7a4d5c38361d9b827dcf4e10eb1516a8556d7b6c9): {}
 
   prebuild-install@7.1.3:
     dependencies:

@@ -42,6 +42,7 @@ import {
   type Grant,
   GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
+  GUARD_CONNECTION_LOST_ID,
   GUARD_DEADLINE_MAX_MS,
   GUARD_K_MAX,
   type HeldAnswer,
@@ -794,7 +795,7 @@ interface GuardAnswer {
   items: MemoryItem[];
   explanations: ReadAnswer["explanations"];
   filtered: number;
-  /** Null when the deadline passed before the log's lock was taken (card GV7). */
+  /** Null when the deadline passed before the log's lock was taken (card GV7), or its connection was lost (card GV21). */
   decision_id: string | null;
   policy_id: string;
   timings?: Record<string, number> | null;
@@ -980,7 +981,9 @@ export const GUARD = plane({
           `guard as ${a.id} (${a.level}) under ${g.policy}: nothing decided, rule ${g.policy_id}`,
           g.cut?.stage === "admission"
             ? `the server's admission control refused it (${g.policy_id === "engram/guard/rate" ? "this actor is past its rate, or its share of the server's queue" : "its queue of guards is full, or the guard waited past its bound"}): an empty context, and nothing recorded; ask again in a moment`
-            : `the deadline of ${p.deadlineMs} ms passed before the log's lock was taken: an empty context, and nothing recorded`,
+            : g.policy_id === GUARD_CONNECTION_LOST_ID
+              ? "the connection to the log's database was lost in the middle of the call: an empty context; ask again"
+              : `the deadline of ${p.deadlineMs} ms passed before the log's lock was taken: an empty context, and nothing recorded`,
           ...guardLines(g),
         ]),
       };

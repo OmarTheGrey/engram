@@ -4,7 +4,13 @@
 // the fake store, the medium preset and a fixed clock. No network, no model.
 import type { LanguageModelV4Prompt } from "@ai-sdk/provider";
 import { createFakeAdapter } from "@engram/adapters";
-import { loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
+import {
+  DbConnectionLostError,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  openSqlite,
+} from "@engram/core";
 import { EngramRejected } from "@engram/kit";
 import { createEngramClient } from "@engram/sdk";
 import { Admission, createApp, workspaceOf } from "@engram/server";
@@ -348,6 +354,22 @@ describe("the guard before every model call (card GV35)", () => {
       "no memory: the guard decided nothing: this actor is past its rate of guards on the server, or its share of the server's queue; ask again in a moment (engram/guard/rate); nothing was read",
     );
     expect(ws.plane.events()).toHaveLength(before);
+    expect(asked).not.toContain("POST /api/v1/read");
+  });
+
+  test("a guard whose connection to the log's database was lost inserts nothing, the model is still called, and the tool says so, never that a deadline passed", async () => {
+    const { ws, memory, asked } = await setup({ guard: { deadline_ms: 50 } });
+    const real = ws.deps.db.transaction;
+    ws.deps.db.transaction = () => {
+      throw new DbConnectionLostError("postgres: read ECONNRESET");
+    };
+    const model = scriptedModel([[{ type: "text", text: "ok" }]]);
+    await step(model, memory.middleware, { prompt: [user("deploys fridays")] });
+    expect(model.calls[0]?.prompt).toEqual([user("deploys fridays")]);
+    expect(await memory.recall.execute({ query: "deploys" }, { toolCallId: "t9" })).toBe(
+      "no memory: the guard released nothing: the connection to the log's database was lost; ask again (engram/guard/connection-lost)",
+    );
+    ws.deps.db.transaction = real;
     expect(asked).not.toContain("POST /api/v1/read");
   });
 

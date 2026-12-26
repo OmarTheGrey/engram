@@ -130,4 +130,6 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "the policy and each actor's memberships, level and source as last recorded (card GV32): a projection of the governance events, whose actor ids and scopes stay in the log with them (as event_attestations keeps its identifiers), so an offboarding keeps it; sweeping a person's row would record their configured memberships again as a change at the next reread",
   projection_snapshots:
     "the projection saved at each cut (card GV19), compressed: what the projection held, as stored; an offboarding that erases deletes every one, and the residue check reads them decompressed",
+  writer_lease:
+    "the writer lease of a served log (card GV21): one row, its fencing epoch, the surface and process that hold it and when it was taken and let go, never a person",
 };

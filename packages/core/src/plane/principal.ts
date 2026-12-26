@@ -833,6 +833,23 @@ export function resolvePrincipal(
 }
 
 /**
+ * Card GV21: whether this handle holds a built snapshot for the actor under
+ * the policy (and clearance), read from memory alone, no statement. A guard on
+ * a backend that pays a round trip per statement then resolves its reach
+ * under the log's lock (plane/read.ts), where the key it reads is the head's.
+ */
+export function holdsSnapshot(db: Db, policy: Policy, actor: Actor, clear?: ClearSql): boolean {
+  const c = cacheOf(db);
+  if (!c.on || projectionOverride(db)?.reach !== undefined) return false;
+  const key =
+    clear === undefined
+      ? principalKey(policy, actor)
+      : JSON.stringify([principalKey(policy, actor), clear.partitions]);
+  const held = c.map.get(key);
+  return held !== undefined && !held.shell;
+}
+
+/**
  * A snapshot refused under the read's lock (confirmUnderLock): thrown inside
  * the read's transaction, so nothing is appended, and caught by the read,
  * which runs again without the snapshot.

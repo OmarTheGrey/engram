@@ -17,6 +17,7 @@
 // free text into an allowed event. A new caller that does must run inside
 // `inReasonContext`, or it reopens finding B (card TW62's third review).
 import { AsyncLocalStorage } from "node:async_hooks";
+import { outsideLanding } from "./db/landed.ts";
 
 /** One call's context: the key's clause to end allowed events with, and the clauses core worded. */
 export interface ReasonContext {
@@ -42,10 +43,11 @@ export function inReasonContext<T>(fn: () => T): T {
 /**
  * Runs `fn` outside any call's context (card GV32b): what it appends is the
  * process's own record (a governance change), never a request's act, so no
- * key's clause ends it and its words are appended as written.
+ * key's clause ends it and its words are appended as written, and no request
+ * is told of it as its own (card GV21, db/landed.ts).
  */
 export function outsideReasonContext<T>(fn: () => T): T {
-  return context.exit(fn);
+  return context.exit(() => outsideLanding(fn));
 }
 
 /** Runs `fn` in a context whose allowed events end with `tail` (see events.ts withReasonTail). */

@@ -105,6 +105,7 @@ import {
 import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
+import { recordedFailure, storeWrite } from "./store-change.ts";
 import { unlessHeld, widenedRefusal } from "./withheld.ts";
 
 export { checkCall, WRITE_CONFLICT_ID };
@@ -1235,7 +1236,7 @@ async function decideAndWrite(
   recheck?: Recheck,
   planned: Pick<PlannedWrite, "eventId" | "holdAct"> = {},
 ): Promise<WriteResult> {
-  const { db, adapter, newId } = deps;
+  const { db, newId } = deps;
   const decided = decideWrite(
     deps,
     actor,
@@ -1291,7 +1292,7 @@ async function decideAndWrite(
       });
       return { item: null, event, retention: [] };
     }
-    ref = await adapter.write(toStore);
+    ref = await storeWrite(deps, toStore);
     // Under the log's lock: the decision must still stand (commit.ts), the
     // ref must be recordable, and the budget check of the written scope and
     // class runs in the same transaction, so no write, on this handle or
@@ -1328,11 +1329,13 @@ async function decideAndWrite(
       const stored = { ...toStore, store_ref: ref };
       const event = appendEvent(db, { ...common, id: planned.eventId ?? newId(), item: stored });
       const retention = enforceBudget(deps, actor, stored.scope, stored.class, at, stored.id);
-      return { stored, event, retention };
+      // The answer is the item as it stands after the slot, read before the
+      // commit: nothing is read after it, so a connection lost then loses no
+      // answer of a write that landed (card GV21's third review).
+      return { stored: itemById(db, stored.id) ?? stored, event, retention };
     });
   } catch (e) {
-    failed(errorText(e));
-    throw e;
+    throw recordedFailure(e, () => failed(errorText(e)));
   }
   if ("stale" in outcome) {
     const why = outcome.stale;
@@ -1355,15 +1358,15 @@ async function decideAndWrite(
       );
       return { item: null, event, retention: [] };
     } catch (e) {
-      failed(
-        `the write was refused (${refusedUnder}: ${why}) and the store could not be put back: ${errorText(e)}`,
+      throw recordedFailure(e, () =>
+        failed(
+          `the write was refused (${refusedUnder}: ${why}) and the store could not be put back: ${errorText(e)}`,
+        ),
       );
-      throw e;
     }
   }
   const { stored, event, retention } = outcome;
-  // The result is the item as it stands after the slot.
-  return { item: itemById(db, stored.id) ?? stored, event, retention };
+  return { item: stored, event, retention };
 }
 
 /**

@@ -21,6 +21,7 @@
 import { z } from "zod";
 import { type Actor, InvalidCallError } from "./actor.ts";
 import type { Db } from "./db/db.ts";
+import { logUnavailable } from "./db/unavailable.ts";
 import { currentItems } from "./events.ts";
 import { itemById } from "./items.ts";
 import { proposeSupersession, SupersessionProposal } from "./lint/supersession.ts";
@@ -258,6 +259,9 @@ export async function writeClosures(
     try {
       applied.push(await plane.write(actor, item, at));
     } catch (e) {
+      // A log that cannot answer recorded no deny: its own error says what is
+      // known, and an event found now could be the close's own allow.
+      if (logUnavailable(e)) throw e;
       const event = plane
         .events()
         .slice(mark)

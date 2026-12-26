@@ -332,8 +332,10 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/stale",
   "engram/grant/status",
   "engram/grant/unchanged",
-  // Card GV7: a guard's cuts (the deadline's, the fetch's limit) and a why-not's cap stage, never an event's rule.
+  // Card GV7: a guard's cuts (the deadline's, the fetch's limit) and a why-not's cap stage, never an event's rule;
+  // card GV21: a guard whose database connection was lost, never an event's either.
   "engram/guard/cap",
+  "engram/guard/connection-lost",
   "engram/guard/deadline",
   "engram/guard/fetch-limit",
   // Card GV22: a guard admission control refused; no event carries either.

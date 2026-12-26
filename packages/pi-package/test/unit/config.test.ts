@@ -142,13 +142,14 @@ describe("ownerFromLogin", () => {
 
 describe("protectedPaths (card RV5, RV-SRF-3)", () => {
   const agentDir = join("home", ".pi", "agent");
-  it("guards a SQLite log with its -wal, -shm and -journal files, the project's .pi and pi's agent folder", () => {
+  it("guards a SQLite log with its -wal, -shm, -journal and .lease files, the project's .pi and pi's agent folder", () => {
     const log = join("home", ".engram", "engram.db");
     expect(protectedPaths({ logPath: log, cwd, configDir: ".pi", agentDir })).toEqual([
       log,
       `${log}-wal`,
       `${log}-shm`,
       `${log}-journal`,
+      `${log}.lease`,
       join(cwd, ".pi"),
       agentDir,
     ]);

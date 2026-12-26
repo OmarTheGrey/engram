@@ -127,6 +127,8 @@ Every result says what the plane decided, the rule, and the reason. Every error 
 - **unknown**: the id is unknown to you, or names something you may not see. Both answer alike by design. Take ids only from tool results.
 - **invalid**: fix the arguments as the line says and call again.
 - **failure**: retry once; if it fails again, tell the user what failed.
+- **log_unavailable**: the call may have been carried out. Do what the line says and nothing else: for `memory_write`, the same call again with the `item_id` it gives; for any other act, look for what it did first, then make only what is missing.
+- **lease_lost**: another Engram server took the log over. No retry through this session helps; tell the user.
 - **not implemented**: the line names the card that will build it; carry on without it.
 
 ## 9. What the plane still denies, and why

@@ -68,6 +68,12 @@ export interface ToolContext {
    * audience kept out.
    */
   leaveOutHeard(): void;
+  /**
+   * The items of this session's own writes whose outcome was not known, and
+   * which it may write again under their id: no other id is taken from the
+   * model, which could otherwise write over any item the session may change.
+   */
+  repeatable: Set<string>;
   /** The tool names this session lists. */
   listed(): readonly string[];
   /**
@@ -112,7 +118,16 @@ export interface ToolResult {
    * `line`, a tool's own next step, replaces the outcome's when the outcome's
    * would not say what to do instead (card TW38's key refusal).
    */
-  next?: { outcome: Outcome; example?: Record<string, unknown>; card?: string; line?: string };
+  next?: {
+    outcome: Outcome;
+    example?: Record<string, unknown>;
+    card?: string;
+    line?: string;
+    /** The tool changes nothing (its readOnlyHint), so asking again is safe. */
+    reads?: boolean;
+    /** The id the item has if the call stored it, so whether it did can be asked. */
+    item?: string;
+  };
 }
 
 /**
@@ -164,6 +179,8 @@ export type Outcome =
   | "unknown"
   | "invalid"
   | "failure"
+  | "log_unavailable"
+  | "lease_lost"
   | "not_implemented"
   | "confirm";
 
@@ -174,7 +191,16 @@ export type Outcome =
  */
 export function nextLine(
   outcome: Outcome,
-  fill: { example?: Record<string, unknown>; card?: string },
+  fill: {
+    example?: Record<string, unknown>;
+    card?: string;
+    reads?: boolean;
+    item?: string;
+    /** The events the call had recorded before the log could not answer. */
+    recorded?: readonly string[];
+    /** Whether the tool takes the item's id, so its call can be made again safely. */
+    repeats?: boolean;
+  },
   listed: ReadonlySet<string>,
   delegated: boolean,
 ): string {
@@ -190,6 +216,21 @@ export function nextLine(
       return `next: fix the arguments as the schema says; a minimal valid call: ${JSON.stringify(fill.example ?? {})}`;
     case "failure":
       return "next: the plane could not complete the call; retry once, and if it fails again tell the user what failed.";
+    // Card GV21's second review: "retry once" after a commit whose outcome is
+    // not known stored a memory twice, since each call mints its own id. Only a
+    // tool that changes nothing is asked again at once.
+    case "log_unavailable":
+      return fill.reads === true
+        ? "next: this tool changes nothing, and the next call connects to the log again; ask once more, and if it fails again tell the user the log cannot be reached."
+        : fill.item !== undefined && fill.repeats === true
+          ? `next: make this same call again with item_id ${JSON.stringify(fill.item)} added: the log then holds one memory under that id, whether or not the first call stored it. Never write it again without that item_id, which would store it twice.`
+          : (fill.recorded?.length ?? 0) > 0
+            ? `next: do not make this call again: what it recorded stands${fill.item === undefined ? "" : ` (item ${fill.item})`}. See what it did with ${has("memory_events") ? "memory_events (its last events) or " : ""}memory_read, which connect to the log again, then do only what is missing, which may be nothing.`
+            : fill.item !== undefined
+              ? `next: do not make this call again yet, since it may have been carried out, and a second call would store it twice; ${has("memory_events") ? `memory_events ${JSON.stringify({ item_id: fill.item })} connects to the log again and shows its event if it was: call again only when there is none` : `memory_get ${JSON.stringify({ item_id: fill.item })} connects to the log again and shows it if it was stored: call again only when it is unknown`}; if you cannot tell, tell the user.`
+              : `next: do not make this call again yet, since it may have been carried out, in whole or in part; first look for what it did with ${has("memory_events") ? "memory_events (its last events) or " : ""}memory_read, which connect to the log again, then make only the part that is missing; if you cannot tell, tell the user.`;
+    case "lease_lost":
+      return "next: do not make this call again here: this server no longer writes the log, and no retry through it will help; tell the user that another Engram server took the log over, that this session has to be moved to it, and that what this call had done before is in the log there.";
     case "not_implemented":
       return `next: not implemented yet (card ${fill.card ?? "unknown"}); carry on without it.`;
     case "confirm":
@@ -201,7 +242,15 @@ export function nextLine(
 export function errorResult(
   outcome: Outcome,
   what: string,
-  fill: { example?: Record<string, unknown>; card?: string; line?: string } = {},
+  fill: {
+    example?: Record<string, unknown>;
+    card?: string;
+    line?: string;
+    reads?: boolean;
+    item?: string;
+    recorded?: readonly string[];
+    repeats?: boolean;
+  } = {},
   structured?: Record<string, unknown>,
 ): ToolResult {
   return {
@@ -223,9 +272,28 @@ export interface Answer {
   response: Response;
 }
 
-/** The failure of a client call (no data), as an outcome: 404 unknown, 400 invalid, 501 not built. */
-export function failed(tool: AgentTool, answer: Answer): ToolResult {
-  const body = (answer.error as { error?: { message?: string; card?: string } } | undefined)?.error;
+/**
+ * The outcome of an answer whose log could not answer, by the error's code and
+ * never its status (a store that is missing is a 503 too); undefined for any other.
+ */
+export function logOutcome(code: unknown): "log_unavailable" | "lease_lost" | undefined {
+  return code === "log_unavailable" || code === "lease_lost" ? code : undefined;
+}
+
+/** The parameter that names the item of an earlier call whose outcome was not known. */
+export const REPEAT_ID = "item_id";
+
+/**
+ * The failure of a client call (no data), as an outcome: 404 unknown, 400
+ * invalid, 501 not built, and by its code a log that could not answer; `item`,
+ * the id of the one item the call would have stored.
+ */
+export function failed(tool: AgentTool, answer: Answer, item?: string): ToolResult {
+  const body = (
+    answer.error as
+      | { error?: { code?: string; message?: string; card?: string; recorded?: string[] } }
+      | undefined
+  )?.error;
   const status = answer.response.status;
   const message = `${tool.name}: ${body?.message ?? `the plane answered ${status}`}`;
   if (status === 404) return errorResult("unknown", message);
@@ -233,6 +301,25 @@ export function failed(tool: AgentTool, answer: Answer): ToolResult {
   if (status === 501)
     return errorResult("not_implemented", message, body?.card ? { card: body.card } : {});
   if (status === 403) return errorResult("deny", message);
+  const log = logOutcome(body?.code);
+  if (log !== undefined)
+    return errorResult(
+      log,
+      message,
+      {
+        reads: tool.annotations.readOnlyHint,
+        ...(item === undefined ? {} : { item }),
+        ...(body?.recorded === undefined ? {} : { recorded: body.recorded }),
+        repeats: Object.hasOwn(
+          (tool.parameters as { properties?: Record<string, unknown> }).properties ?? {},
+          REPEAT_ID,
+        ),
+      },
+      {
+        ...(item === undefined ? {} : { item_id: item }),
+        ...(body?.recorded === undefined ? {} : { recorded: body.recorded }),
+      },
+    );
   return errorResult("failure", message);
 }
 

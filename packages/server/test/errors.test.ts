@@ -2,6 +2,7 @@
 // errors a route can raise map to fixed statuses with a JSON body, and an
 // unexpected one is 500 with no internals (it goes to onError instead).
 import { readFileSync } from "node:fs";
+import { DbConnectionLostError, LeaseLostError } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
@@ -103,6 +104,63 @@ describe("error statuses", () => {
     });
     expect(response.status).toBe(503);
     expect(error?.error.message).toBe(new NoStoreError().message);
+  });
+
+  // Card GV21: a log that cannot answer, in words that say what is known of
+  // the step in progress and that earlier ones may have been committed (its
+  // review: a call of several steps commits each), and never the driver's own
+  // (they name hosts).
+  // A lost lease has its own code (the second review): asking that server again
+  // never helps, where the next call mends a lost connection.
+  it("503 log_unavailable for a lost database connection, 503 lease_lost for a lease another server took, the cause to onError", async () => {
+    const cases = [
+      [
+        "log_unavailable",
+        new DbConnectionLostError("postgres: read ECONNRESET db.internal"),
+        /What this call had recorded before that, if anything, stands, and nothing after it was committed: read the log/,
+      ],
+      [
+        "log_unavailable",
+        new DbConnectionLostError("postgres: read ECONNRESET db.internal", true),
+        /whether that step was is not known, and earlier steps may have been; read the log before/,
+      ],
+      [
+        "lease_lost",
+        new LeaseLostError("epoch 1 of db.internal"),
+        /no longer holds the log's writer lease.*What this call had recorded before that, if anything, stands, and nothing after it was committed/,
+      ],
+    ] as const;
+    for (const [code, thrown, said] of cases) {
+      const { workspace, db } = testWorkspace();
+      const seen: unknown[] = [];
+      const app = createApp(workspace, {
+        port: PORT,
+        now: () => NOW,
+        onError: (e) => seen.push(e),
+      });
+      const client = createEngramClient({ baseUrl: BASE, fetch: async (r) => app.fetch(r) });
+      db.transaction = () => {
+        throw thrown;
+      };
+      // An act, and a call that changes nothing, which is only to be asked again.
+      const acted = await client.POST("/api/v1/retain", {
+        body: { actor: dana, scope: "person:dana" },
+      });
+      const asked = await client.POST("/api/v1/read", { body: { actor: dana } });
+      expect(acted.error?.error.message).toMatch(said);
+      expect(asked.error?.error.message).toMatch(
+        code === "lease_lost"
+          ? /no longer holds the log's writer lease.*changes nothing: ask the server that holds the log$/
+          : /was lost\. This call changes nothing: ask again$/,
+      );
+      for (const { response, error } of [acted, asked]) {
+        expect(response.status).toBe(503);
+        expect(error?.error.code).toBe(code);
+        expect(error?.error.message).not.toContain("db.internal");
+        expect(error?.error.message).not.toContain("nothing of this call");
+      }
+      expect(seen).toEqual([thrown, thrown]);
+    }
   });
 
   it("500 with no internals for an unexpected error, which goes to onError", async () => {

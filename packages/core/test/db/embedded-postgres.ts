@@ -3,7 +3,7 @@
 // binaries for this platform on a free port, in a fresh temporary data
 // directory that stop() deletes. Used by the core test projects' globalSetup
 // (global-setup.ts) and reusable by any other package's tests.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -78,9 +78,18 @@ function freePort(): Promise<number> {
  * administrator) or the server exits as it starts; its folder is deleted then.
  */
 export async function startEmbeddedPostgres(
-  options: { port?: number } = {},
+  options: { port?: number; tls?: { key: string; cert: string } } = {},
 ): Promise<EmbeddedPostgresServer> {
   const root = mkdtempSync(join(tmpdir(), "engram-pg-"));
+  // Card GV21: a server that offers TLS under a certificate the test made.
+  const tls: string[] = [];
+  if (options.tls !== undefined)
+    for (const what of ["cert", "key"] as const) {
+      const file = join(root, `server.${what}`);
+      writeFileSync(file, options.tls[what], { mode: 0o600 });
+      tls.push("-c", `ssl_${what}_file=${file.replaceAll("\\", "/")}`);
+    }
+  if (tls.length > 0) tls.push("-c", "ssl=on");
   const port = options.port ?? (await freePort());
   const output: string[] = [];
   // What the server says until it is ready, for a start that fails.
@@ -100,7 +109,7 @@ export async function startEmbeddedPostgres(
     // `log` it writes its own messages (the ready line start() waits for) and
     // the FATAL ones that end a session, but no failed statement's ERROR, which
     // the client is sent all the same.
-    postgresFlags: ["-c", "max_connections=200", "-c", "log_min_messages=log"],
+    postgresFlags: ["-c", "max_connections=200", "-c", "log_min_messages=log", ...tls],
     // Card GV5: a UTF-8 database under the C locale on every platform. On
     // Windows initdb took the system's code page (WIN1252), so a log could
     // not hold a word outside it (Greek, CJK, a ligature) and Postgres

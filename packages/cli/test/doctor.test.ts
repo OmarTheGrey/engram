@@ -205,6 +205,8 @@ describe("engram doctor on this checkout", () => {
       "digest key",
       // Card GV5.
       "text index",
+      // Card GV21.
+      "writer lease",
       // Card GV6.
       "durability",
       "operator key",

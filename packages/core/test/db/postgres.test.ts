@@ -130,7 +130,10 @@ describe.skipIf(url === undefined)("openPostgres", () => {
     expect(Date.now() - started).toBeLessThan(3000);
   });
 
-  test("a lost connection fails the transaction and closes the Db; nothing half-commits", () => {
+  // Card GV21: the Db then connects again for the next call (it closed for
+  // good before the card); nothing of the lost transaction commits, on the
+  // new session or the old.
+  test("a lost connection fails the transaction; nothing half-commits; the next call connects again", () => {
     const schema = freshSchema();
     const db = keep(openInSchema(pgUrl, schema));
     const killer = open();
@@ -153,7 +156,11 @@ describe.skipIf(url === undefined)("openPostgres", () => {
     const rows = (s: string) => killer.prepare(`SELECT a FROM ${s}.${table}`).all();
     expect(rows(schema)).toEqual([]);
     expect(rows("public")).toEqual([]);
-    expect(() => db.prepare("SELECT 1 AS one").get()).toThrow(/closed|lost/);
+    const again = db.prepare("SELECT pg_backend_pid() AS pid").get()?.pid as number;
+    expect(again).not.toBe(pid);
+    db.transaction(() => insert(4));
+    expect(rows(schema)).toEqual([{ a: 4 }]);
+    expect(rows("public")).toEqual([]);
     killer.exec(`DROP TABLE public.${table}`);
   });
 
@@ -231,7 +238,8 @@ describe.skipIf(url === undefined)("openPostgres", () => {
     expect(db.prepare("SELECT 1 AS one").get()).toEqual({ one: 1 });
   });
 
-  test("a session ended for idling in a transaction names that cause and closes the Db", () => {
+  // Card GV21: the next call connects again (the Db closed before the card).
+  test("a session ended for idling in a transaction names that cause; the next call connects again", () => {
     const db = keep(openInSchema(pgUrl, freshSchema(), { timeoutMs: 500 }));
     expect(() =>
       db.transaction(() => {
@@ -243,7 +251,7 @@ describe.skipIf(url === undefined)("openPostgres", () => {
         db.exec("SELECT 2");
       }),
     ).toThrow(/idle in a transaction for more than 500 ms/);
-    expect(() => db.prepare("SELECT 1 AS one").get()).toThrow(/closed/);
+    expect(db.prepare("SELECT 1 AS one").get()).toEqual({ one: 1 });
   });
 
   test("a fractional numeric that a number cannot hold exactly keeps its exact text", () => {

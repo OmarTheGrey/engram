@@ -83,17 +83,23 @@ import {
   shellBypass as coreShellBypass,
   createPlane,
   type Db,
+  DbConnectionLostError,
   type DigestKeyring,
   ENGRAM_FILES,
   eventById,
   eventsAfter,
+  GUARD_CONNECTION_LOST_ID,
   GUARD_DEADLINE_ID,
   InvalidCallError,
+  inLanding,
   type KeyProvider,
   keepChain,
   keepsChain,
+  type LogUnavailable,
   lastSeq,
   loadPreset,
+  logUnavailable,
+  logUnavailableWords,
   type MemoryEvent,
   type MemoryItem,
   type Plane,
@@ -241,6 +247,22 @@ export interface WriteDetails {
 
 const sha256 = (s: string) => `sha256:${createHash("sha256").update(s).digest("hex")}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/**
+ * What a tool, a notice or pi is told of an error (card GV21's third review):
+ * a log that could not answer in core's words, which say what is known of the
+ * act and never the driver's own, which name the database's address; any other
+ * error as it is.
+ */
+class LogAwayError extends Error {
+  /** Whether what the call was committing may have landed. */
+  readonly doubt: boolean;
+  constructor(e: LogUnavailable, changesNothing = false) {
+    super(`engram: ${logUnavailableWords(e, { changesNothing })}`);
+    this.doubt = e instanceof DbConnectionLostError && e.in_doubt;
+  }
+}
+const told = (e: unknown, changesNothing = false): unknown =>
+  logUnavailable(e) ? new LogAwayError(e, changesNothing) : e;
 const refusal = (event: MemoryEvent) => `engram: ${event.reason} (${event.policy_id})`;
 
 /** The memory_write arguments as a MemoryItem. Nothing is checked here: the Plane validates. */
@@ -421,14 +443,35 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
      * (card GV35's first review: reading the whole log before and after each
      * call, outside the guard's deadline, made every prompt cost more than
      * the one before).
+     *
+     * What the mirror meets never replaces what the call answered or threw
+     * (card GV21's third review): with the log's database still away after a
+     * write, its own error stood in for the one that said the write's commit
+     * was in doubt, and for the answer of one that had landed. The events it
+     * could not read are mirrored with the next call's.
      */
-    async function planeCall<T>(run: () => Promise<T>): Promise<T> {
-      followChain();
-      const before = lastSeq(db);
+    let unmirrored: number | undefined;
+    async function planeCall<T>(run: () => Promise<T>, changesNothing = false): Promise<T> {
+      let before: number;
       try {
-        return await run();
+        followChain();
+        before = unmirrored ?? lastSeq(db);
+      } catch (e) {
+        throw told(e, changesNothing);
+      }
+      try {
+        return await inLanding(actor.id, run);
+      } catch (e) {
+        throw told(e, changesNothing);
       } finally {
-        for (const event of eventsAfter(db, before)) {
+        let appended: MemoryEvent[] = [];
+        try {
+          appended = eventsAfter(db, before);
+          unmirrored = undefined;
+        } catch {
+          unmirrored = before;
+        }
+        for (const event of appended) {
           if (mirroredIds.has(event.id)) continue;
           mirroredIds.add(event.id);
           pi.appendEntry(ENGRAM_EVENT, event);
@@ -439,7 +482,7 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
     const read = async (text: string): Promise<RecallDetails> => {
       const at = now();
       recordCall({ op: "read", as: "agent", at, text });
-      const result: ReadResult = await planeCall(() => plane.read(agent, { text, at }));
+      const result: ReadResult = await planeCall(() => plane.read(agent, { text, at }), true);
       const { event, filtered, items, explanations } = result;
       return recallDetails(event.id, event.policy_id, filtered, items, explanations);
     };
@@ -492,7 +535,10 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
       });
       if (result.event === null) {
         notify(
-          `engram: no memory for this prompt: the guard's ${g.deadline_ms} ms deadline passed before it decided (${result.policy_id}); nothing was read or recorded`,
+          // Card GV21: a lost connection is no deadline, and may have recorded.
+          result.policy_id === GUARD_CONNECTION_LOST_ID
+            ? `engram: no memory for this prompt: the connection to the log's database was lost in the middle of the guard (${result.policy_id}); nothing was released`
+            : `engram: no memory for this prompt: the guard's ${g.deadline_ms} ms deadline passed before it decided (${result.policy_id}); nothing was read or recorded`,
         );
         return undefined;
       }
@@ -581,7 +627,9 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
         const { text, details } = await body();
         record.addText(toolCallId, toolName, actor.id, text, false);
         return { content: [{ type: "text" as const, text }], details };
-      } catch (e) {
+      } catch (x) {
+        // The tools that run here (memory_explain, memory_simulate) change nothing.
+        const e = told(x, true);
         record.addText(toolCallId, toolName, actor.id, message(e), true);
         throw e;
       }
@@ -606,7 +654,16 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
             modelOf(ctx),
           );
           recordCall({ op: "write", as: "agent", at, item });
-          const written = await planeCall(() => plane.write(agent, item, at));
+          const written = await planeCall(() => plane.write(agent, item, at)).catch(
+            (e: unknown) => {
+              // Whether it landed is not known: it is never written again blindly.
+              throw e instanceof LogAwayError && e.doubt
+                ? new Error(
+                    `${e.message}. Look for this memory with memory_read first, and write it again only if it is not there`,
+                  )
+                : e;
+            },
+          );
           const { event } = written;
           let stored = written.item;
           // Retention after an allowed write (ADR 0025): the write already ran
@@ -616,9 +673,19 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
           if (stored) {
             const { scope } = stored;
             recordCall({ op: "retain", as: "member", at, scope });
-            const swept = await planeCall(() => plane.retain(actor, scope, at));
-            if ([...swept.expired, ...swept.evicted].includes(stored.id))
-              stored = { ...stored, status: "retired" };
+            // The memory is stored by now: a sweep that fails is the person's
+            // to know of, never the write's failure (card GV21's third
+            // review). The next prompt sweeps again.
+            try {
+              const swept = await planeCall(() => plane.retain(actor, scope, at));
+              if ([...swept.expired, ...swept.evicted].includes(stored.id))
+                stored = { ...stored, status: "retired" };
+            } catch (e) {
+              ctx.ui.notify(
+                `engram: memory ${stored.id} is stored; the retention sweep after it did not finish: ${message(e)}`,
+                "warning",
+              );
+            }
           }
           const details: WriteDetails = {
             event_id: event.id,
@@ -747,7 +814,8 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
               dropped: asked.dropped,
             };
             return { content: [{ type: "text" as const, text: placeholder }], details };
-          } catch (e) {
+          } catch (x) {
+            const e = told(x, true);
             record.addText(toolCallId, TWIN_ANSWER_EVIDENCE.name, actor.id, message(e), true);
             throw e;
           }
@@ -827,7 +895,9 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
           at,
           modelOf(ctx),
         );
-        const check = await plane.checkWrite(agent, item, at);
+        const check = await plane.checkWrite(agent, item, at).catch((e: unknown) => {
+          throw told(e);
+        });
         if (check.decision === "allow") return undefined;
         // A deny is committed here: one deny event, and nothing reaches the store.
         recordCall({ op: "write", as: "agent", at, item });

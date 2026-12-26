@@ -172,6 +172,7 @@ import { isNotDeletable, recordDigest } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
 import { keepsDigestKey } from "../crypto/digest-key.ts";
 import { unopenedRecord } from "../crypto/sealed.ts";
+import { logUnavailable } from "../db/unavailable.ts";
 import {
   appendEvent,
   erasedScopeContent,
@@ -201,6 +202,7 @@ import {
 } from "./commit.ts";
 import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
+import { storeDelete, storeDeleteIf, storeWrite } from "./store-change.ts";
 import { adoptedItem, adoptWrite, refHolders, retiredContent } from "./write.ts";
 
 type Kind = MemoryItem["provenance"]["kind"];
@@ -268,7 +270,7 @@ export async function adoptStoreItems(
   const head = logHead(db);
   const listed = await adapter.list(scope);
   /** The store's conditional delete (card CDEL), when it has one; else the purge re-reads. */
-  const conditional = adapter.deleteIf?.bind(adapter);
+  const conditional = storeDeleteIf(deps);
   /** The listing is older than a change the log holds for this item or its scope: leave it to the next. */
   const stale = (itemId: string, itemScope: string, since = head) =>
     touchedSince(db, itemId, since) || erasureBegunSince(db, itemScope, since);
@@ -395,7 +397,7 @@ export async function adoptStoreItems(
           await unmatched(item, policy, note, previous);
           return false;
         }
-      } else await adapter.delete(ref);
+      } else await storeDelete(deps, ref);
       deleted = true;
       if (previous?.policy_id === STORE_FAILURE_ID)
         outcome = {
@@ -403,6 +405,8 @@ export async function adoptStoreItems(
           policy_id: policy,
         };
     } catch (e) {
+      // The log's own failure is not the store's (db/unavailable.ts).
+      if (logUnavailable(e)) throw e;
       const err = e instanceof Error ? e.message : String(e);
       outcome = {
         reason: isNotDeletable(e)
@@ -433,8 +437,9 @@ export async function adoptStoreItems(
       );
       if (back) {
         try {
-          await adapter.write(back);
+          await storeWrite(deps, back);
         } catch (e) {
+          if (logUnavailable(e)) throw e;
           const err = e instanceof Error ? e.message : String(e);
           const putBack = back;
           await inWriteQueue(db, () =>

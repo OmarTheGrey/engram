@@ -159,8 +159,12 @@ const ERRORS: Record<number, string> = {
   429: "on a server that takes API keys (card GV22): too many wrong keys for this key id or from this client, or too many keys being checked; refused before the key is looked at, the same for a known id and an unknown one, with a Retry-After header in seconds",
   500: "an unexpected error; the body carries no internals",
   501: "the Plane method's card has not landed; the body names it",
-  503: "the workspace has no store",
+  503: "the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again",
 };
+
+/** What 503 means on GET /health, which asks the log nothing (card GV21). */
+const HEALTH_ENDED =
+  "this server will not answer for its log again until it is started again (card GV21): another server took the log's writer lease (lease_lost), or its connection closed for good (log_unavailable); a database that is away for now is not told here, since the next call connects again";
 
 /**
  * What a status means on one route: the shared text, and for a route that
@@ -169,6 +173,7 @@ const ERRORS: Record<number, string> = {
  * in the words of its UNVERIFIED entry.
  */
 function describeError(r: (typeof ROUTES)[number], status: number): string {
+  if (r.id === "health" && status === 503) return HEALTH_ENDED;
   const shared = ERRORS[status] ?? "";
   return status === 403 && r.errors.includes(403) && r.unverified !== undefined
     ? `${shared}; or, on this route, ${UNVERIFIED[r.unverified].document}`
@@ -204,6 +209,8 @@ export function openApiDocument(): Record<string, unknown> {
         403,
         404,
         500,
+        // Card GV21: every route that reaches the log.
+        ...(open ? [] : [503]),
         ...(r.request ? [413, 415] : []),
       ]),
     ];

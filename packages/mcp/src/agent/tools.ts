@@ -35,6 +35,7 @@ import {
   GRANT_CANDIDATE_ID,
   GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
+  GUARD_CONNECTION_LOST_ID,
   GUARD_DEADLINE_MAX_MS,
   GUARD_K_DEFAULT,
   GUARD_K_MAX,
@@ -110,6 +111,7 @@ import {
   errorResult,
   failed,
   json,
+  REPEAT_ID,
   refusal,
   type ToolContext,
   type ToolResult,
@@ -295,7 +297,7 @@ function factResult(w: FactWritten): ToolResult {
 function itemOf(args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown> {
   const content = contentOf(args);
   return {
-    id: ctx.newId(),
+    id: args[REPEAT_ID] ?? ctx.newId(),
     class: args.class ?? "semantic",
     scope: args.scope,
     owner: ctx.content.id,
@@ -373,7 +375,7 @@ interface GuardAnswer {
   items: MemoryItem[];
   explanations: Explanation[];
   filtered: number;
-  /** Null when the deadline passed before the log's lock was taken (card GV7). */
+  /** Null when the deadline passed before the log's lock was taken (card GV7), or its connection was lost (card GV21). */
   decision_id: string | null;
   policy_id: string;
   complete: boolean;
@@ -609,6 +611,9 @@ function cutWords(g: GuardAnswer, deadlineMs: number | undefined): string | null
     return c.rule === "engram/guard/rate"
       ? `engram: nothing decided: this actor is past its rate of guards on this server, or its share of the server's queue (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`
       : `engram: nothing decided: the server is at capacity, its queue of guards full or this guard's wait past its bound (${c.rule}), and nothing was recorded; answer without memory, or ask again in a moment`;
+  // Card GV21: the log's database went away in the middle of the call.
+  if (c.rule === GUARD_CONNECTION_LOST_ID)
+    return `engram: nothing released: the connection to the log's database was lost in the middle of the call (${c.rule}); ask again, or answer without memory`;
   if (c.stage === "lock")
     return `engram: nothing decided: the deadline${deadlineMs === undefined ? "" : ` of ${deadlineMs} ms`} passed before the log's lock was taken (${c.rule}), and nothing was recorded; answer without memory, or ask again with a longer deadline`;
   // The words the recall tool of @engram/ai-sdk and pi's notice give too (card GV35).
@@ -1072,7 +1077,13 @@ function facetDone(done: FacetGrantDone): ToolResult {
     return errorResult(
       done.stopped === null ? "deny" : "failure",
       lines.join("\n"),
-      {},
+      // Card GV21's second review: whether the fact it stopped at was granted
+      // may not be known; a fresh plan shows it, and the spent token does not.
+      done.stopped === null
+        ? {}
+        : {
+            line: "call twin_grant_facet again without confirm: the fresh plan shows what was granted and what is left; confirm it only for what is left.",
+          },
       structured,
     );
   return { text: lines.join("\n"), structured };
@@ -1325,7 +1336,12 @@ export async function contextOf(ctx: ToolContext): Promise<Record<string, unknow
       pending: requests.filter((r) => r.state === "pending").length,
       you_may_decide: requests.filter((r) => r.may_decide).length,
     },
-    plane: health.data === undefined ? "unreachable" : "ok",
+    // Card GV21: a server that serves its log no more says why.
+    plane:
+      health.data !== undefined
+        ? "ok"
+        : ((health.error as { error?: { code?: string } } | undefined)?.error?.code ??
+          "unreachable"),
     credential: v?.credential ?? false,
     tools: ctx.listed(),
     limits: LIMITS,
@@ -1455,7 +1471,17 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     title: "Memory write",
     description:
       "Store one fact in the narrowest fitting scope, as source model. Optional: class, confidence, ref (its origin), valid_to, supersedes (the id of an item it replaces), facet and key (a twin profile fact). A deny is final; a held write is stored as a candidate for review.",
-    parameters: Type.Object(ITEM_PARAMS),
+    parameters: Type.Object({
+      ...ITEM_PARAMS,
+      // Card GV21's third review: a call whose outcome was not known is made
+      // again under the id it had, so the log never holds the memory twice.
+      [REPEAT_ID]: Type.Optional(
+        Type.String({
+          description:
+            "only when an earlier call's next: line gives it: that call's item_id, to make it again",
+        }),
+      ),
+    }),
     annotations: WRITES,
     toolset: "core",
     acts: actsOf("write"),
@@ -1464,6 +1490,21 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const problem = factProblem(args);
       if (problem !== undefined)
         return errorResult("invalid", `memory_write: ${problem}`, { example: this.example });
+      if (args.facet !== undefined && args[REPEAT_ID] !== undefined)
+        return errorResult(
+          "invalid",
+          "memory_write: a profile fact takes no item_id; the same fact written again changes nothing",
+          { example: this.example },
+        );
+      const repeat = args[REPEAT_ID];
+      if (repeat !== undefined && !ctx.repeatable.has(String(repeat)))
+        return errorResult(
+          "invalid",
+          `memory_write: item_id is taken only to make again a call of this session whose outcome was not known. If you hold ${JSON.stringify(String(repeat))} from a call made before this session began, that call may have stored it: look for it first with memory_get, and write the memory again, without item_id, only if that id is unknown`,
+          {
+            line: `memory_get ${JSON.stringify({ item_id: String(repeat) })} shows whether that call stored it; write it again, without item_id, only if the id is unknown.`,
+          },
+        );
       // Card TW7: a profile fact is a keyed write, so no agent's fact sits beside the slot's.
       if (args.facet !== undefined) {
         const w = await writeKeyed(this as AgentTool, ctx, factBody(args, ctx, args.content));
@@ -1473,7 +1514,13 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const answer = await post(ctx.client)("/api/v1/items", {
         body: { actor: ctx.content, item },
       });
-      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const itemId = item.id as string;
+      if (answer.data === undefined) {
+        const lost = failed(this as AgentTool, answer, itemId);
+        if (lost.structured?.outcome === "log_unavailable") ctx.repeatable.add(itemId);
+        return lost;
+      }
+      ctx.repeatable.delete(itemId);
       const { item: stored, event } = answer.data as {
         item: MemoryItem | null;
         event: MemoryEvent;

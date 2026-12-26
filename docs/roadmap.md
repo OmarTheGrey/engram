@@ -759,7 +759,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV18 | Log segments: sealed by signed checkpoints, compressed, archived, under shred only | merged into post-dogfood as #355 (2026-12-23) | GV3 |
 | GV19 | Snapshots: the projection saved at each seal; open replays the tail | merged into post-dogfood as #365 (2026-12-25) | GV18 |
 | GV20 | The object store as an archive target (the fifth adapter cut) | backlog, optional | GV18 |
-| GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | not started | GV2, GV3, GV6 |
+| GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | done, merges into post-dogfood in this PR | GV2, GV3, GV6 |
 | GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | done, merges into post-dogfood in this PR; the full soak and the million-event run are Backlog | GV2, GV6, GV7, GV18 |
 | GV23 | Guard observability: per-stage spans and histograms, `engram guard stats` | merged into post-dogfood as #335 (2026-12-21) | GV1, GV2 |
 | GV24 | The Govern console, Engram Govern alone (no page of a frozen product): the shell, the dashboards, view as, latency, withheld recall, the log, and the inspector's Govern screens; the rest in GV24b to GV24e | in review | GV10, GV23 |

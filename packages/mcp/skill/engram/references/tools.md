@@ -42,7 +42,7 @@ The decision memory_write would get for the same arguments now (allow, deny or a
 
 Store one fact in the narrowest fitting scope, as source model. Optional: class, confidence, ref (its origin), valid_to, supersedes (the id of an item it replaces), facet and key (a twin profile fact). A deny is final; a held write is stored as a candidate for review.
 
-- Arguments: `scope`: string; `content`: string; `class` (optional): "semantic" or "episodic"; `confidence` (optional): number; `ref` (optional): string; `valid_to` (optional): string; `supersedes` (optional): string; `facet` (optional): "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `key` (optional): string.
+- Arguments: `scope`: string; `content`: string; `class` (optional): "semantic" or "episodic"; `confidence` (optional): number; `ref` (optional): string; `valid_to` (optional): string; `supersedes` (optional): string; `facet` (optional): "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `key` (optional): string; `item_id` (optional): string.
 - Changes state. Acts as: you, source model.
 - A minimal call: `{"scope":"person:<you>","content":"one fact"}`
 

@@ -36,6 +36,7 @@ import {
   editHeldAnswer,
   eventAttestations,
   eventById,
+  GUARD_CONNECTION_LOST_ID,
   GUARD_DEADLINE_ID,
   type GUARD_OVERLOADED_ID,
   type GUARD_RATE_ID,
@@ -117,7 +118,7 @@ import { REREAD_NOTE } from "./governance.ts";
 import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
 import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
-import { storeOwner, type Workspace } from "./workspace.ts";
+import { LogEndedError, storeOwner, type Workspace } from "./workspace.ts";
 
 export type Method = "get" | "post";
 
@@ -757,6 +758,7 @@ export const ROUTES: readonly Route[] = [
       // a guard with a deadline is counted for the miss rate (card GV7).
       observeGuard?.({
         timings: r.timings,
+        ...(r.policy_id === GUARD_CONNECTION_LOST_ID ? { lost: true as const } : {}),
         ...(body.deadline_ms === undefined
           ? {}
           : {
@@ -2600,12 +2602,36 @@ export const ROUTES: readonly Route[] = [
     acts: "none",
     method: "get",
     path: "/health",
-    summary: "The server answers.",
+    summary: "The server answers, and may still answer for its log.",
     response: C.HealthResponse,
-    errors: [],
-    handler: async () => ({ status: "ok", schema_version: SCHEMA_VERSION }),
+    // Card GV21: never ok of a log this process will not serve again. The log is
+    // asked nothing, so a database that is away for now is still ok here.
+    errors: [503],
+    handler: async ({ workspace }) => {
+      const ended = workspace.ended?.();
+      if (ended !== undefined) throw new LogEndedError(ended);
+      return { status: "ok", schema_version: SCHEMA_VERSION };
+    },
   }),
 ];
+
+/**
+ * The routes that change nothing but the record of the call itself (a read or
+ * a gate event): one whose log could not answer is told to be asked again, and never
+ * what it had recorded (card GV21, core's logUnavailableWords). A test of the
+ * MCP agent profile holds it to the tools marked read only.
+ */
+export const CHANGES_NOTHING: ReadonlySet<string> = new Set([
+  ...["actsPlan", "approvals", "auditExport", "checkProcedure", "checkWrite", "conflicts"],
+  ...["consent", "eventAttestations", "events", "explain", "explainAbsent", "export"],
+  ...["exportSubject", "findings", "guard", "guardStats", "guardViewAs", "guardWithheld"],
+  ...["health", "lineage", "listScopes"],
+  ...["notices", "policy", "policyDiff", "policyHistory", "policyTest", "procedures", "read"],
+  ...["readById", "scopeDiff", "simulate", "sources", "twinAnswerEvidence", "twinAsk"],
+  ...["twinAsks", "twinConfirmCheck", "twinDelivered", "twinDisclosures", "twinHeld"],
+  ...["twinHoldMarks", "twinInterview", "twinProfile", "twinVoice", "twinVoiceLabel"],
+  ...["twinVoicePrompt", "viewer", "whoCanRead", "whoCanReadItem", "withholds"],
+]);
 
 /** Each route's side of ADR 0060's division, by id (card TW38): the one list the MCP agent profile reads. */
 export const ROUTE_ACTS: Readonly<Record<string, ActRole>> = Object.fromEntries(

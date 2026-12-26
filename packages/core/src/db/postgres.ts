@@ -1,36 +1,26 @@
 // Db over Postgres (ADR 0024), behind the same synchronous contract as
 // node:sqlite. Node has no synchronous Postgres driver, so a worker thread
 // (postgres-worker.ts) holds one postgres.js connection and the main thread
-// posts each statement and blocks on Atomics.wait over a SharedArrayBuffer
-// until the worker answers, the synckit pattern.
+// posts each batch of statements and blocks on Atomics.wait over a
+// SharedArrayBuffer until the worker answers, the synckit pattern.
 //
 // Timeouts: the server cancels a statement after `timeoutMs` (its
 // statement_timeout) and ends a session idle in a transaction after as long
 // (idle_in_transaction_session_timeout), so a stalled writer does not keep the
 // log's lock; the cancelled statement throws DbTimeoutError and the Db stays
-// usable. If no answer comes at all (the server or the worker hangs), the
-// main thread gives up after a backstop of `timeoutMs` plus up to five
-// seconds, throws DbTimeoutError and closes the Db; the server session may
-// then outlive it until the server notices the closed socket.
+// usable. If no answer comes at all (a network that went silent, a failed
+// host, a worker that hangs), the main thread gives up after a backstop of
+// `timeoutMs` plus up to five seconds and treats the connection as lost
+// (below), since a connection cut without a word looks like nothing else: it
+// ends the worker, its sockets with it, and the next call starts another. The
+// server session may outlive it until the server notices the closed socket,
+// or ends it for idling in its transaction.
 //
-// Card GV55: an answer is taken only when it is this request's. The worker
-// raises the flag and then notifies, and when it is preempted between the two
-// its notify can wake the main thread's sleep on the next request; so a wake
-// with the flag still down is no answer yet, and the wait goes on, against one
-// deadline. Each request carries a number the worker sends back, and a raised
-// flag with no answer, or with another request's, closes the Db: before the
-// card the handle stayed open and gave each statement the answer of the one
-// before it, with no error after the first. The deadline is measured on the
-// process's monotonic clock, so setting the system's clock neither ends a wait
-// early nor holds it. The worker also compares each answer's rows with the
-// server's own count, and a difference closes the Db too (postgres-worker.ts).
-//
-// The connection is pinned: losing it closes the Db (postgres-worker.ts). The
-// outermost transaction runs READ COMMITTED and takes a transaction-scoped
-// advisory lock on a key derived from the log (its schema), so writers in
-// different processes are serialised the way BEGIN IMMEDIATE serialises them
-// on one SQLite file; nested calls are savepoints. `?` placeholders are
-// rewritten to `$n`.
+// The outermost transaction runs READ COMMITTED and takes a
+// transaction-scoped advisory lock on a key derived from the log (its schema),
+// so writers in different processes are serialised the way BEGIN IMMEDIATE
+// serialises them on one SQLite file; nested calls are savepoints. `?`
+// placeholders are rewritten to `$n`.
 //
 // Card GV6 (ADR 0024's amendment of 2026-12-24): the read snapshot runs on a
 // second connection of the worker, opened on first use with the same startup
@@ -44,16 +34,62 @@
 // a SET LOCAL lock_timeout around the advisory lock alone
 // (postgresBoundedBegin), under the statement timeout.
 //
+// Card GV21 (ADR 0024's amendment of 2026-12-25): Postgres as a team deploys
+// it.
+//
+// - Round trips. Each exchange with the worker is one batch of statements,
+//   pipelined on the connection, and one exchange with the server on the wire
+//   too, which takes a patched driver (postgres-worker.ts). Inside an
+//   outermost transaction a statement whose answer the caller does not need at
+//   once is held and sent with the next one it does need: a savepoint and its
+//   release, and every `run` (its `changes` is read when asked for, which
+//   sends what is held), with COMMIT at the latest, or once HELD_MAX are held,
+//   so a long transaction is sent in batches. The
+//   begin is sent at once, so the lock is held while the body runs (the
+//   contract's lock, card E2.6), carrying the reads the caller prefetched
+//   (Db.prefetch) for it. A statement held is never sent after one that
+//   comes later in the body, so the server runs the body's statements in
+//   their order; an error of a held one is thrown by the call that sent it,
+//   inside the transaction, which then rolls back. A COMMIT the server
+//   answers as a ROLLBACK (the transaction had failed) throws, so a failure
+//   a caller swallowed never passes for a commit.
+// - Prepared statements are off (postgres.js `prepare: false`), so a pooler
+//   in transaction mode works; `pooler: "transaction"` simulates one for
+//   tests, a fresh connection per transaction.
+// - Reconnection. A lost connection, said so or gone silent, fails the call in
+//   flight (DbConnectionLostError); inside a transaction, one begun by hand
+//   (`exec("BEGIN ...")`) included, every later statement of it is refused
+//   until it ends, and nothing of it committed, unless its COMMIT was already
+//   on its way, which the error then says (`in_doubt`); the next call connects
+//   again, with backoff for up to POSTGRES_RECONNECT_MS, and an outage longer
+//   than that fails each call without closing the handle. After a commit whose
+//   answer was lost, the handle's next statement first waits for the log's lock,
+//   which that commit holds while the server still works on it, so what is read
+//   then is the log with its outcome (settle). A handle whose
+//   session was changed by hand (a SET outside a transaction, which a new
+//   session would not have) closes instead, as every handle did before the
+//   card.
+// - A replica, or any session that is read only, is refused at open and at
+//   each reconnection: a log is written and read only at its head (ADR 0072
+//   decision 14). A url naming several hosts tries them in turn.
+//
 // The worker is loaded by its .ts path through Node's type stripping, which
 // works in this workspace; a build of core that ships under node_modules needs
 // a compiled postgres-worker.js instead (ADR 0024 amendments).
-import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
+import {
+  MessageChannel,
+  type MessagePort,
+  receiveMessageOnPort,
+  Worker,
+} from "node:worker_threads";
 import {
   type Db,
+  DbConnectionLostError,
   DbLockWaitError,
   DbTimeoutError,
   lockWaitOf,
   type Param,
+  type Prefetch,
   type Row,
   SnapshotUseError,
   type Statement,
@@ -68,6 +104,27 @@ export const POSTGRES_TIMEOUT_MS = 30_000;
 
 /** How long starting the worker and connecting may take; a loaded machine starts a worker slowly. */
 export const POSTGRES_CONNECT_TIMEOUT_MS = 60_000;
+
+/**
+ * Card GV21: how long one call tries to connect again after a lost connection
+ * before it fails (and the next call tries again); unless the caller says how
+ * long, never longer than the handle's statement timeout or connect timeout.
+ */
+export const POSTGRES_RECONNECT_MS = 5_000;
+
+/**
+ * Card GV21: how long one call waits for a commit of its handle whose answer was
+ * lost, and which the server may still be working on, before it fails (and the
+ * next call waits again); never longer than the statement timeout. The wait
+ * blocks the process, as a reconnection does.
+ */
+export const POSTGRES_SETTLE_MS = 5_000;
+
+/** How long closing waits at least: longer than the worker gives a connection that does not answer. */
+const CLOSE_MS = 10_000;
+
+/** Card GV21: how many statements a transaction holds before they are sent, one batch. */
+const HELD_MAX = 256;
 
 /**
  * The outer transaction's begin: BEGIN at READ COMMITTED (so a read after the
@@ -104,13 +161,29 @@ export interface PostgresOptions {
    * own `on`).
    */
   durability?: Durability;
+  /**
+   * Card GV21: how long a call after a lost connection tries to connect again
+   * before it fails; default POSTGRES_RECONNECT_MS, or the statement timeout or
+   * the connect timeout where that is shorter.
+   */
+  reconnectMs?: number;
+  /**
+   * Card GV21: `transaction` simulates a pooler in transaction mode (a fresh
+   * connection for each transaction and each statement outside one), for
+   * tests; absent, one connection for the handle's life, as before.
+   */
+  pooler?: "transaction";
 }
 
 /** @internal What the worker needs besides the url. */
 export interface WorkerSettings {
   connectTimeoutMs: number;
+  /** Card GV21: how long a request tries to connect again before it fails. */
+  reconnectMs: number;
   /** Startup parameters, sent when the connection opens. */
   connection: Record<string, string>;
+  /** Card GV21: a simulated pooler in transaction mode. */
+  pooler?: "transaction";
 }
 
 /**
@@ -121,11 +194,28 @@ export interface Numbered {
   n: number;
 }
 
-/** @internal The messages between openPostgres and its worker, each sent with its number. */
+/** @internal One statement of a batch: a simple-protocol text (no parameters), or a parameterised query. */
+export type Item = { kind: "exec"; sql: string } | { kind: "query"; sql: string; params: Param[] };
+
+/**
+ * @internal The messages between openPostgres and its worker. A batch's
+ * statements run in order on one connection; `begins` marks the batch that
+ * opens an outermost transaction, `ends` the one that closes it, `within` one
+ * in the middle of one (refused if its connection was lost); `pinned` one
+ * whose session was changed by hand, refused too rather than run on a new
+ * session that has not the setting.
+ */
 export type Request =
   | { op: "connect" }
-  | { op: "exec"; sql: string; conn?: Conn }
-  | { op: "query"; sql: string; params: Param[]; conn?: Conn }
+  | {
+      op: "batch";
+      items: Item[];
+      conn?: Conn;
+      begins?: boolean;
+      ends?: boolean;
+      within?: boolean;
+      pinned?: boolean;
+    }
   | { op: "close" };
 
 /**
@@ -144,10 +234,32 @@ export function snapshotBegin(searchPath: string): string {
   return `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL search_path TO ${searchPath}; SELECT 1`;
 }
 
-/** @internal An answer, sent with its request's number. `fatal`: the connection is gone and the Db must close. */
+/** @internal One statement's answer within a batch. */
+export type StatementResult =
+  | { ok: true; rows: Row[]; changes: number; command?: string }
+  | { ok: false; message: string; code: string | undefined };
+
+/**
+ * @internal A batch's answer: every statement's, in order; or the batch's
+ * failure. `fatal`: the worker cannot go on (the open fails, or a later call
+ * starts another worker); `lost`: the connection was lost (the call fails, the
+ * next one connects again), and `sent` when the batch was on its way by then.
+ */
 export type Response =
-  | { ok: true; rows: Row[]; changes: number }
-  | { ok: false; message: string; code: string | undefined; fatal: boolean };
+  | {
+      ok: true;
+      results: StatementResult[];
+      /** Which of this worker's writing connections is open, by count (Db.session). */
+      session?: number;
+    }
+  | {
+      ok: false;
+      message: string;
+      code: string | undefined;
+      fatal: boolean;
+      lost?: boolean;
+      sent?: boolean;
+    };
 
 const IDENT = /[A-Za-z0-9_$]/;
 const DOLLAR_TAG = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/;
@@ -246,129 +358,566 @@ export function isServerTimeout(
 }
 
 /**
- * Card GV55: waits until the worker has raised its flag, at most `waitMs`
- * from the call's start (`elapsed`); false when it has not. A wake with the
- * flag down is a notify meant for an earlier sleep and is slept through, on
- * what is left of the one deadline.
+ * Card GV21: what a handle has exchanged with the server since it opened: the
+ * round trips (batches sent to the worker, each answered once and each one
+ * exchange with the server, as a test at a TCP proxy holds) and the
+ * statements they carried, prefetches included, and the prefetched answers a
+ * read was handed and those it never used. A test seam and engram doctor's;
+ * nothing decides on it.
  */
-function answered(signal: Int32Array, waitMs: number, elapsed: () => number): boolean {
+export interface PostgresWire {
+  roundTrips: number;
+  statements: number;
+  prefetchHits: number;
+  prefetchUnused: number;
+}
+
+const wires = new WeakMap<object, () => PostgresWire>();
+
+/** The wire counts of a handle openPostgres opened; undefined for any other Db. */
+export function postgresWire(db: object): PostgresWire | undefined {
+  return wires.get(db)?.();
+}
+
+/**
+ * Card GV55: waits until the worker has raised its flag, at most `waitMs`;
+ * false when it has not. A wake with the flag down is a notify meant for an
+ * earlier sleep and is slept through, on what is left of the one deadline,
+ * which is measured on the monotonic clock: setting the system's clock neither
+ * ends a wait early nor holds it.
+ */
+function answered(signal: Int32Array, waitMs: number): boolean {
+  const end = performance.now() + waitMs;
   let left = waitMs;
   while (Atomics.load(signal, 0) === 0) {
     if (left <= 0) return false;
     if (Atomics.wait(signal, 0, 0, left) === "timed-out") return Atomics.load(signal, 0) !== 0;
-    left = waitMs - elapsed();
+    left = end - performance.now();
   }
   return true;
+}
+
+/** A table a write statement names, null for a read, or undefined when it cannot tell (then every answer kept is void). */
+function writtenTable(sql: string): string | undefined | null {
+  if (/^\s*(?:SELECT|SHOW|VALUES)\b/i.test(sql)) return null;
+  if (/^\s*WITH\b/i.test(sql) && !/\b(?:INSERT|UPDATE|DELETE|MERGE)\b/i.test(sql)) return null;
+  const m = /^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?([A-Za-z_][A-Za-z0-9_]*)"?/i.exec(sql);
+  return m?.[1]?.toLowerCase();
+}
+
+/** A text and its parameters as one key: equal keys are the same statement asked again. */
+function keyOf(sql: string, params: readonly Param[]): string {
+  return `${sql}\u0000${JSON.stringify(params, (_k, v) =>
+    typeof v === "bigint"
+      ? `${v}n`
+      : v instanceof Uint8Array
+        ? `bytes:${Buffer.from(v).toString("hex")}`
+        : v,
+  )}`;
+}
+
+/**
+ * Whether a batch that was on its way when its connection was lost may have
+ * committed something: the end of a transaction, or a statement outside one,
+ * which is its own transaction. Not a read, a rollback, or anything on the
+ * snapshot's read-only connection.
+ */
+function mayHaveCommitted(req: Request & { op: "batch" }): boolean {
+  if (req.conn === "snapshot") return false;
+  if (req.ends !== true && (req.begins === true || req.within === true)) return false;
+  return !/^\s*(?:SELECT|SHOW|ROLLBACK|ABORT)\b/i.test(req.items.at(-1)?.sql ?? "");
+}
+
+/** A text that begins a transaction by hand, and one that ends it (outside Db.transaction). */
+const BEGINS = /^\s*(?:BEGIN|START\s+TRANSACTION)\b/i;
+const ENDS = /(?:^|;)\s*(?:COMMIT|ROLLBACK|END|ABORT)\s*(?:;\s*)?$/i;
+
+/** One statement held or sent in a batch, with what to do with its answer. */
+interface Held {
+  item: Item;
+  /** A prefetched read: its key, the tables it reads, and whether a later write voided it. */
+  prefetch?: { key: string; reads: readonly string[]; void: boolean };
+  /** A held `run`: its answer, once sent. */
+  run?: { result?: { changes: number } };
+  /** Maps a failure of this statement to the error thrown (the bounded begin's lock wait). */
+  failure?: (r: StatementResult & { ok: false }) => Error | undefined;
+  /** The outermost COMMIT: a ROLLBACK in its place is a failure. */
+  commit?: true;
 }
 
 /**
  * Opens a Postgres log at `url` (postgres://user:password@host:port/database),
  * in `options.schema` when given. Throws when the server cannot be reached
  * within the connect timeout, or at once when the driver cannot start (a url
- * it cannot parse). Call close() when done; an unclosed Db does not keep the
- * process alive.
+ * it cannot parse), and refuses a server in recovery (a replica) or a read-only
+ * session (card GV21). Call close() when done; an unclosed Db does not keep
+ * the process alive.
  */
 export function openPostgres(url: string, options: PostgresOptions = {}): Db {
+  // The driver reads no certificate file from a url: it sends what it does not
+  // know to the server as a setting, which refuses the connection by a name that
+  // says nothing of what to do (card GV21's second review).
+  if (/[?&]sslrootcert=/i.test(url))
+    throw new Error(
+      "postgres: sslrootcert in the url is not read; use sslmode=verify-full, and name a CA Node does not already trust in the environment variable NODE_EXTRA_CA_CERTS (docs/postgres.md)",
+    );
   const timeoutMs = options.timeoutMs ?? POSTGRES_TIMEOUT_MS;
   const connectTimeoutMs = options.connectTimeoutMs ?? POSTGRES_CONNECT_TIMEOUT_MS;
   // The client's backstop: the server cancels at timeoutMs, so this fires only
   // when nothing answers at all.
   const backstopMs = timeoutMs + Math.min(timeoutMs, 5000);
+  // A call that may have to connect again waits that much longer, so an outage
+  // is the worker's answer, which says why, and the backstop is for silence.
+  const reconnectMs =
+    options.reconnectMs ?? Math.min(connectTimeoutMs, timeoutMs, POSTGRES_RECONNECT_MS);
+  const settleMs = Math.min(timeoutMs, POSTGRES_SETTLE_MS);
   const settings: WorkerSettings = {
     connectTimeoutMs,
+    reconnectMs,
     connection: {
       statement_timeout: String(timeoutMs),
       idle_in_transaction_session_timeout: String(timeoutMs),
       ...(options.schema ? { search_path: options.schema } : {}),
       ...(options.durability === "normal" ? { synchronous_commit: "off" } : {}),
     },
+    ...(options.pooler === undefined ? {} : { pooler: options.pooler }),
   };
-  const flag = new SharedArrayBuffer(4);
-  const signal = new Int32Array(flag);
-  const { port1, port2 } = new MessageChannel();
-  const worker = new Worker(new URL("./postgres-worker.ts", import.meta.url), {
-    workerData: { url, flag, port: port2, settings },
-    transferList: [port2],
-  });
-  worker.unref();
-  port1.unref();
-  let closed: string | undefined;
-  // Card GV55: the last request's number.
+  /** The worker of now: its channel, the flag it raises, and whether it has yet to answer anything. */
+  interface Channel {
+    worker: Worker;
+    port: MessagePort;
+    signal: Int32Array;
+    fresh: boolean;
+  }
+  let channel: Channel | undefined;
+  /** Starts a worker: the handle's first, or (`again`) one in place of a worker given up on. */
+  const start = (again: boolean): Channel => {
+    const flag = new SharedArrayBuffer(4);
+    const { port1, port2 } = new MessageChannel();
+    const worker = new Worker(new URL("./postgres-worker.ts", import.meta.url), {
+      workerData: { url, flag, port: port2, settings, again },
+      transferList: [port2],
+    });
+    worker.unref();
+    port1.unref();
+    const c: Channel = { worker, port: port1, signal: new Int32Array(flag), fresh: again };
+    // A worker that ended between two calls is replaced by the next one; one
+    // that failed while a call waited has answered it (postgres-worker.ts die).
+    worker.on("error", () => {});
+    worker.on("exit", () => {
+      if (channel === c) channel = undefined;
+    });
+    return c;
+  };
+  channel = start(false);
+  // Card GV55: the last request's number, over every worker of the handle.
   let asked = 0;
+  // Card GV21's second review: the sessions this handle has had (Db.session),
+  // and the worker and connection the last answer came from.
+  let sessions = 0;
+  let from: { channel: Channel; session: number } | undefined;
+  let closed: string | undefined;
+  const wire: PostgresWire = { roundTrips: 0, statements: 0, prefetchHits: 0, prefetchUnused: 0 };
 
+  /** Ends the worker of now, its connections with it. */
   const shut = () => {
-    void worker.terminate();
-    port1.close();
+    const c = channel;
+    channel = undefined;
+    if (c === undefined) return;
+    void c.worker.terminate();
+    c.port.close();
   };
 
-  const call = (req: Request, wait = backstopMs): Response & { ok: true } => {
+  // Card GV21: whether a session setting was changed by hand (a SET outside
+  // a transaction), which a new session would not carry: such a handle closes
+  // on a lost connection instead of connecting again.
+  let sessionChanged = false;
+  // The transaction a lost connection broke, refusing every later statement
+  // of it until it ends.
+  let broken: string | undefined;
+  // Card GV21's third review: a commit whose answer was lost may still be
+  // running on the server, which holds the log's lock until it ends. Until this
+  // handle has held that lock again, what it reads of the log may be the log
+  // before that commit, and a caller told to look first would find nothing and
+  // act a second time.
+  let unsettled = false;
+
+  /** The error of a batch whose connection was lost; `sent`, whether it was on its way by then. */
+  const lost = (req: Request & { op: "batch" }, cause: string, sent: boolean) => {
+    // A begin that was lost opened nothing: its rollback has nothing to send.
+    if (transactions.active() || req.begins === true) broken = cause;
+    const doubt = sent && mayHaveCommitted(req);
+    if (doubt) unsettled = true;
+    return new DbConnectionLostError(
+      `postgres: ${cause}${doubt ? "; what was sent may have been applied: whether it committed is not known" : ""}`,
+      doubt,
+    );
+  };
+
+  /** The error of a lost batch; a session changed by hand is not made again, so the handle ends with it. */
+  const gone = (req: Request & { op: "batch" }, cause: string, sent: boolean) => {
+    const e = lost(req, cause, sent);
+    if (!sessionChanged) return e;
+    closed = cause;
+    shut();
+    return new DbConnectionLostError(`${e.message}; the Db is closed`, e.in_doubt);
+  };
+
+  const post = (req: Request, wait: number): Response & { ok: true } => {
     if (closed) throw new Error(`postgres Db is closed: ${closed}`);
-    const what = req.op === "query" || req.op === "exec" ? req.sql : req.op;
-    const started = performance.now();
-    const elapsed = () => performance.now() - started;
+    const what =
+      req.op === "batch" ? (req.items.at(-1)?.sql ?? "an empty batch").slice(0, 200) : req.op;
+    channel ??= start(true);
+    const asking = channel;
+    const { port, signal, fresh } = asking;
+    asking.fresh = false;
     const n = ++asked;
     Atomics.store(signal, 0, 0);
-    port1.postMessage({ ...req, n } satisfies Request & Numbered);
-    if (!answered(signal, wait, elapsed)) {
-      closed = `no answer within ${wait} ms to ${what}`;
-      shut();
-      throw new DbTimeoutError(`postgres: ${closed}; the Db is closed`);
+    // A session changed by hand is not replaced, whenever its loss is heard of
+    // (a pooler's is replaced by its nature, and the snapshot's has its own).
+    const pinned =
+      req.op === "batch" && sessionChanged && req.conn === undefined && !options.pooler;
+    port.postMessage({ ...req, ...(pinned ? { pinned } : {}), n } satisfies Request & Numbered);
+    if (req.op === "batch") {
+      wire.roundTrips++;
+      wire.statements += req.items.length;
     }
-    const res = receiveMessageOnPort(port1)?.message as (Response & Numbered) | undefined;
+    // A worker just started may be slow to begin on a loaded machine.
+    if (!answered(signal, fresh ? wait + connectTimeoutMs : wait)) {
+      // Nothing answered: the worker, and the connection it holds, are given up.
+      shut();
+      const silence = `no answer within ${wait} ms to ${what}`;
+      if (req.op === "batch") {
+        const e = gone(req, silence, true);
+        // A changed session's silence is a timeout that ended the handle, as before the
+        // card, unless a commit is in doubt, which its caller must hear.
+        if (e.in_doubt || closed === undefined) throw e;
+      }
+      closed = silence;
+      throw new DbTimeoutError(`postgres: ${silence}; the Db is closed`);
+    }
+    const res = receiveMessageOnPort(port)?.message as (Response & Numbered) | undefined;
     if (res?.n !== n) {
-      // Nothing this handle answers from here on can be told to be the answer
-      // to what was asked, so it answers nothing more.
+      // Card GV55: nothing this worker answers from here on can be told to be
+      // the answer to what was asked: it is given up, its connections with
+      // it, and the call is one whose answer was lost.
+      shut();
       const slip =
         res === undefined
           ? `the Postgres worker raised its flag with no answer to request ${n}`
           : `the Postgres worker answered request ${res.n} when request ${n} was asked`;
-      closed = `${slip}, so its answers can no longer be trusted; request ${n} was sent and may have been applied`;
-      shut();
+      if (req.op === "batch") throw gone(req, slip, true);
+      closed = `${slip}; request ${n} was sent and may have been applied`;
       throw new Error(`postgres: ${closed}; the Db is closed`);
     }
-    if (res.ok) return res;
-    if (res.fatal) {
+    if (res.ok) {
+      const { session } = res;
+      if (session !== undefined && (from?.channel !== asking || from.session !== session)) {
+        from = { channel: asking, session };
+        sessions++;
+      }
+      return res;
+    }
+    if (req.op === "batch" && (res.fatal || res.lost === true)) {
+      // A worker that failed whole goes; the next call starts another.
+      if (res.fatal) shut();
+      throw gone(req, res.message, res.fatal || res.sent === true);
+    }
+    if (res.fatal || res.lost === true) {
       closed = res.message;
       shut();
       throw Object.assign(new Error(`postgres: ${res.message}; the Db is closed`), {
         code: res.code,
       });
     }
-    if (isServerTimeout(res.code, elapsed(), timeoutMs)) {
-      throw new DbTimeoutError(`postgres: the server cancelled ${what} after ${timeoutMs} ms`);
-    }
     throw Object.assign(new Error(res.message), { code: res.code });
   };
 
-  // Card GV6: while a snapshot is open every statement runs on the worker's
-  // second connection, inside its read-only transaction.
-  let snapping = false;
-  const on = (): { conn?: Conn } => (snapping ? { conn: "snapshot" } : {});
-  const exec = (sql: string) => {
-    call({ op: "exec", sql, ...on() });
+  /** A statement's failure as the error thrown: the server's timeout, or the failure itself. */
+  const failureOf = (r: StatementResult & { ok: false }, elapsed: number, sql: string): Error => {
+    if (isServerTimeout(r.code, elapsed, timeoutMs))
+      return new DbTimeoutError(`postgres: the server cancelled ${sql} after ${timeoutMs} ms`);
+    return Object.assign(new Error(r.message), { code: r.code });
   };
-  // Card GV7: a bounded wait, under the statement timeout so the server's
-  // own cancel never answers for it.
-  const begin = (options: TransactionOptions | undefined) => {
-    const wait = lockWaitOf(options, Math.max(1, timeoutMs - 1));
-    if (wait === undefined) {
-      exec(POSTGRES_BEGIN);
-      return;
-    }
+
+  // Card GV6: while a snapshot is open every statement runs on the worker's
+  // second connection, inside its read-only transaction, one at a time.
+  let snapping = false;
+  // Card GV21: whether a transaction begun by hand is open (`exec("BEGIN ...")`,
+  // a check's read-only snapshot): its statements run on the connection that
+  // began it, or not at all.
+  let byHand = false;
+
+  /** The error while the server still works on a commit whose answer was lost. */
+  const stillWorking = () =>
+    new DbConnectionLostError(
+      `postgres: the server has not finished an earlier commit whose answer was lost, or another writer holds the log's lock: not taken within ${settleMs} ms; nothing of this call ran`,
+      false,
+      true,
+    );
+
+  /**
+   * Waits, once, until every commit of this handle whose answer was lost has
+   * ended, by taking the log's lock and letting it go: at most `settleMs`, and
+   * the call fails if it does not come free. A server that ended
+   * the session, or restarted, has let the lock go with the outcome decided.
+   */
+  const settle = () => {
+    if (!unsettled) return;
+    let r: StatementResult | undefined;
     try {
-      exec(postgresBoundedBegin(wait));
+      r = post(
+        {
+          op: "batch",
+          items: [{ kind: "exec", sql: `${postgresBoundedBegin(settleMs)}; COMMIT` }],
+          begins: true,
+          ends: true,
+        },
+        backstopMs + reconnectMs,
+      ).results[0];
     } catch (e) {
-      if ((e as { code?: unknown } | null)?.code === "55P03")
-        throw new DbLockWaitError(
-          `postgres: the log's lock was not taken within ${Math.max(1, wait)} ms`,
-        );
+      broken = undefined;
+      // This call has committed nothing, whatever became of the wait.
+      throw e instanceof DbConnectionLostError ? new DbConnectionLostError(e.message) : e;
+    }
+    if (r?.ok !== true) {
+      // The begin opened a transaction before the lock timed out; it is ended.
+      post(
+        { op: "batch", items: [{ kind: "exec", sql: "ROLLBACK" }], within: true, ends: true },
+        backstopMs,
+      );
+      throw r?.code === "55P03" || r?.code === "57014"
+        ? stillWorking()
+        : Object.assign(new Error(r?.message), { code: r?.code });
+    }
+    unsettled = false;
+  };
+
+  /** One statement on the snapshot's connection, or outside any transaction: one round trip. */
+  const single = (item: Item, conn?: Conn): StatementResult & { ok: true } => {
+    const started = performance.now();
+    const begins = conn === undefined && !byHand && BEGINS.test(item.sql) && !ENDS.test(item.sql);
+    const ends = conn === undefined && byHand && ENDS.test(item.sql);
+    // Inside a snapshot, or a transaction begun by hand, a statement runs in
+    // its transaction or not at all.
+    const within = snapping || byHand;
+    if (!within) settle();
+    if (begins) byHand = true;
+    if (ends) byHand = false;
+    let res: Response & { ok: true };
+    try {
+      res = post(
+        {
+          op: "batch",
+          items: [item],
+          ...(conn ? { conn } : {}),
+          ...(begins ? { begins } : {}),
+          ...(within ? { within } : {}),
+          ...(ends ? { ends } : {}),
+        },
+        within ? backstopMs : backstopMs + reconnectMs,
+      );
+    } catch (e) {
+      // A begin whose connection was lost opened nothing.
+      if (begins && e instanceof DbConnectionLostError) byHand = false;
       throw e;
     }
+    const r = res.results[0];
+    if (r === undefined) throw new Error("postgres worker answered no statement");
+    if (!r.ok) throw failureOf(r, performance.now() - started, item.sql);
+    return r;
   };
-  const transactions = nestedTransactions(exec, begin);
+
+  // Card GV21: the statements held inside the outermost transaction, the
+  // prefetched answers kept for it, and the prefetches waiting for the next
+  // begin.
+  let held: Held[] = [];
+  let kept = new Map<string, StatementResult & { ok: true }>();
+  let keptReads = new Map<string, readonly string[]>();
+  let forNextBegin: Prefetch[] = [];
+
+  /** Voids every answer kept or held that reads `table` (every one, for undefined). */
+  const voidReads = (table: string | undefined) => {
+    for (const [key, reads] of keptReads)
+      if (table === undefined || reads.includes(table)) {
+        kept.delete(key);
+        keptReads.delete(key);
+        wire.prefetchUnused++;
+      }
+    for (const h of held)
+      if (h.prefetch && (table === undefined || h.prefetch.reads.includes(table)))
+        h.prefetch.void = true;
+  };
+
+  const forget = () => {
+    wire.prefetchUnused += kept.size;
+    held = [];
+    kept = new Map();
+    keptReads = new Map();
+  };
+
+  const prefetchItem = (p: Prefetch): Held => {
+    const sql = rewrites.get(p.sql, () => rewritePlaceholders(p.sql));
+    return {
+      item: { kind: "query", sql, params: [...p.params] },
+      prefetch: {
+        key: keyOf(p.sql, p.params),
+        reads: p.reads.map((t) => t.toLowerCase()),
+        void: false,
+      },
+    };
+  };
+
+  /**
+   * Sends every statement held, then `last` when given, as one batch; keeps
+   * the prefetched answers, fills the held runs' answers, and returns
+   * `last`'s answer. The first failure is thrown (the transaction is then
+   * aborted on the server; it rolls back).
+   */
+  const flush = (
+    last?: Held,
+    flags: { begins?: boolean; ends?: boolean } = {},
+    lead?: Held,
+  ): (StatementResult & { ok: true }) | undefined => {
+    if (broken !== undefined) throw new DbConnectionLostError(`postgres: ${broken}`);
+    const batch = [
+      ...(lead === undefined ? [] : [lead]),
+      ...held,
+      ...(last === undefined ? [] : [last]),
+    ];
+    held = [];
+    if (batch.length === 0) return undefined;
+    const started = performance.now();
+    const res = post(
+      {
+        op: "batch",
+        items: batch.map((h) => h.item),
+        ...(flags.begins ? { begins: true } : { within: true }),
+        ...(flags.ends ? { ends: true } : {}),
+      },
+      flags.begins ? backstopMs + reconnectMs : backstopMs,
+    );
+    let failed: Error | undefined;
+    let answer: (StatementResult & { ok: true }) | undefined;
+    batch.forEach((h, i) => {
+      const r = res.results[i];
+      if (failed !== undefined) return;
+      if (r === undefined) {
+        failed = new Error("postgres worker answered too few statements");
+        return;
+      }
+      if (!r.ok) {
+        failed = h.failure?.(r) ?? failureOf(r, performance.now() - started, h.item.sql);
+        return;
+      }
+      if (h.commit && /^ROLLBACK/i.test(r.command ?? "")) {
+        failed = new Error(
+          "postgres: the transaction had failed, and the server rolled it back at COMMIT",
+        );
+        return;
+      }
+      if (h.prefetch && !h.prefetch.void) {
+        kept.set(h.prefetch.key, r);
+        keptReads.set(h.prefetch.key, h.prefetch.reads);
+      }
+      if (h.run) h.run.result = { changes: r.changes };
+      if (h === last || (last === undefined && h === lead)) answer = r;
+    });
+    if (failed !== undefined) {
+      forget();
+      throw failed;
+    }
+    return answer;
+  };
+
+  /** The outermost begin, sent at once with the prefetches waiting for it. */
+  const begin = (options: TransactionOptions | undefined) => {
+    const asked = lockWaitOf(options, Math.max(1, timeoutMs - 1));
+    // While a commit whose answer was lost may hold the lock, no call waits for
+    // it longer than settle does.
+    const settling = unsettled && (asked === undefined || asked > settleMs);
+    const wait = settling ? settleMs : asked;
+    const text = wait === undefined ? POSTGRES_BEGIN : postgresBoundedBegin(wait);
+    const waiting = forNextBegin;
+    forNextBegin = [];
+    forget();
+    broken = undefined;
+    // The begin goes first, so the prefetches run under the lock.
+    held = waiting.map(prefetchItem);
+    flush(
+      undefined,
+      { begins: true },
+      {
+        item: { kind: "exec", sql: text },
+        // Card GV7: the lock not taken in the bound; card GV21: or not while a
+        // commit whose answer was lost may hold it.
+        failure: (r) =>
+          settling && (r.code === "55P03" || r.code === "57014")
+            ? stillWorking()
+            : r.code !== "55P03" || wait === undefined
+              ? undefined
+              : new DbLockWaitError(
+                  `postgres: the log's lock was not taken within ${Math.max(1, wait)} ms`,
+                ),
+      },
+    );
+    // The lock is this transaction's: every earlier commit has ended.
+    unsettled = false;
+  };
+
+  // The control statements of nestedTransactions: held, sent with what
+  // follows, or (COMMIT, ROLLBACK) sent with what is held.
+  const control = (sql: string) => {
+    if (/^SAVEPOINT\b|^RELEASE\b/i.test(sql)) {
+      if (broken !== undefined) throw new DbConnectionLostError(`postgres: ${broken}`);
+      held.push({ item: { kind: "exec", sql } });
+      return;
+    }
+    if (sql === "COMMIT") {
+      try {
+        flush({ item: { kind: "exec", sql }, commit: true }, { ends: true });
+      } finally {
+        forget();
+      }
+      return;
+    }
+    if (sql === "ROLLBACK") {
+      // What is held never ran; a transaction a lost connection broke is gone.
+      held = [];
+      forget();
+      if (broken !== undefined) {
+        broken = undefined;
+        return;
+      }
+      flush({ item: { kind: "exec", sql } }, { ends: true });
+      return;
+    }
+    // ROLLBACK TO a savepoint: sent with what is held, in order.
+    flush({ item: { kind: "exec", sql } });
+    voidReads(undefined);
+  };
+  const transactions = nestedTransactions(control, begin);
+
+  const exec = (sql: string) => {
+    if (snapping) {
+      single({ kind: "exec", sql }, "snapshot");
+      return;
+    }
+    if (!transactions.active()) {
+      forNextBegin = [];
+      // A session setting changed by hand would not survive a new connection.
+      const sets = /(?:^|;)\s*SET\s+(?!LOCAL\b)/i.test(sql);
+      single({ kind: "exec", sql });
+      // Only once the server took it: a SET that failed changed nothing.
+      if (sets) sessionChanged = true;
+      return;
+    }
+    voidReads(undefined);
+    flush({ item: { kind: "exec", sql } });
+  };
 
   try {
-    call({ op: "connect" }, connectTimeoutMs);
+    post({ op: "connect" }, connectTimeoutMs);
   } catch (e) {
     closed ??= "the connection failed";
     shut();
@@ -379,22 +928,82 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   // a bounded least recently used cache (statement-cache.ts); a text the
   // rewrite refuses throws on every prepare, as before, and is never kept.
   const rewrites = new StatementCache<string>();
+
+  /**
+   * A statement whose rows are asked for. Inside the outermost transaction: a
+   * prefetched answer, else sent with what is held; one that writes `table`
+   * (INSERT, UPDATE or DELETE with RETURNING) voids what was sent ahead over it.
+   */
+  const read = (
+    sql: string,
+    text: string,
+    params: Param[],
+    table: string | undefined | null,
+  ): StatementResult & { ok: true } => {
+    if (snapping) return single({ kind: "query", sql: text, params }, "snapshot");
+    if (!transactions.active()) {
+      forNextBegin = [];
+      return single({ kind: "query", sql: text, params });
+    }
+    if (table !== null) voidReads(table);
+    else {
+      const found = kept.get(keyOf(sql, params));
+      if (found !== undefined) {
+        wire.prefetchHits++;
+        return found;
+      }
+    }
+    const r = flush({ item: { kind: "query", sql: text, params } });
+    if (r === undefined) throw new Error("postgres worker answered no statement");
+    return r;
+  };
+
   const handle: Db = {
     dialect: "postgres",
     exec,
     prepare(sql): Statement {
       const text = rewrites.get(sql, () => rewritePlaceholders(sql));
-      const query = (params: Param[]) => call({ op: "query", sql: text, params, ...on() });
+      const table = writtenTable(sql);
       return {
-        run: (...p: Param[]) => ({ changes: query(p).changes }),
-        get: (...p: Param[]) => query(p).rows[0],
-        all: (...p: Param[]) => query(p).rows,
+        run: (...p: Param[]) => {
+          if (snapping || !transactions.active()) {
+            if (!snapping) forNextBegin = [];
+            return {
+              changes: single(
+                { kind: "query", sql: text, params: p },
+                snapping ? "snapshot" : undefined,
+              ).changes,
+            };
+          }
+          if (broken !== undefined) throw new DbConnectionLostError(`postgres: ${broken}`);
+          if (table !== null) voidReads(table);
+          const h: Held = { item: { kind: "query", sql: text, params: p }, run: {} };
+          held.push(h);
+          if (held.length >= HELD_MAX) flush();
+          return {
+            get changes() {
+              if (h.run?.result === undefined) flush();
+              return h.run?.result?.changes ?? 0;
+            },
+          };
+        },
+        get: (...p: Param[]) => read(sql, text, p, table).rows[0],
+        all: (...p: Param[]) => read(sql, text, p, table).rows,
       };
     },
     transaction: (fn, options) => {
       if (snapping)
         throw new SnapshotUseError("Db.transaction inside Db.snapshot: a snapshot is read only");
       return transactions(fn, options);
+    },
+    prefetch(reads) {
+      if (snapping || reads.length === 0) return;
+      if (!transactions.active()) {
+        forNextBegin = [...forNextBegin, ...reads];
+        return;
+      }
+      if (broken !== undefined) return;
+      held.push(...reads.map(prefetchItem));
     },
     snapshot<T>(fn: () => T): T {
       if (snapping) return fn();
@@ -405,16 +1014,16 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
       // The handle's search path now (a schema option, or a session SET),
       // so the snapshot reads the log this handle reads.
       const path = String(
-        call({ op: "query", sql: "SELECT current_setting('search_path') AS p", params: [] }).rows[0]
-          ?.p ?? "public",
+        single({ kind: "query", sql: "SELECT current_setting('search_path') AS p", params: [] })
+          .rows[0]?.p ?? "public",
       );
       try {
-        call({ op: "exec", sql: snapshotBegin(path), conn: "snapshot" });
+        single({ kind: "exec", sql: snapshotBegin(path) }, "snapshot");
       } catch (e) {
         // A begin of several statements may fail after BEGIN opened the
         // transaction; close it, or the next snapshot would fail too.
         try {
-          if (!closed) call({ op: "exec", sql: "ROLLBACK", conn: "snapshot" });
+          if (!closed) single({ kind: "exec", sql: "ROLLBACK" }, "snapshot");
         } catch {
           // the Db has closed, or nothing was open
         }
@@ -431,15 +1040,19 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
       } finally {
         snapping = false;
         // A read-only transaction commits nothing; ending it releases the view.
-        // A connection lost meanwhile has closed the Db, and this throws.
-        call({ op: "exec", sql: "COMMIT", conn: "snapshot" });
+        // A connection lost meanwhile throws, and the next snapshot connects again.
+        single({ kind: "exec", sql: "COMMIT" }, "snapshot");
       }
     },
+    session: () => sessions,
+    ended: () => closed,
     close() {
       if (closed) return;
       rewrites.clear();
       try {
-        call({ op: "close" });
+        // No worker, no connection to end: one given up on took it along. The
+        // worker ends what does not answer after five seconds.
+        if (channel !== undefined) post({ op: "close" }, Math.max(backstopMs, CLOSE_MS));
       } finally {
         closed = "close() was called";
         shut();
@@ -447,5 +1060,6 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     },
   };
   registerStatementCache(handle, rewrites as StatementCache<unknown>);
+  wires.set(handle, () => ({ ...wire }));
   return handle;
 }

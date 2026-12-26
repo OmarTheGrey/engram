@@ -663,6 +663,10 @@ async function servedLog(
   viewer: Actor,
   setup: Setup = "plain",
   plant?: Plant,
+  /** An error the server logs that a call may end with (card GV21's losses); any other fails the call. */
+  expected: (e: unknown) => boolean = () => false,
+  /** Whose store the server holds open. */
+  owner = "ann",
 ): Promise<Served> {
   const raw = open();
   migrate(raw);
@@ -695,7 +699,7 @@ async function servedLog(
   const adapter =
     folder === undefined
       ? createFakeAdapter()
-      : createFilesAdapter({ root: join(folder, "store"), owner: "ann" });
+      : createFilesAdapter({ root: join(folder, "store"), owner });
   // The id source in use: shared, hidden, or A's call i.
   let next: () => string;
   let shared = 0;
@@ -765,8 +769,8 @@ async function servedLog(
       name: folder === undefined ? "fake" : "files",
       root: folder === undefined ? "(memory)" : "(kit)",
       adapter,
-      owner: "ann",
-      scope: "person:ann",
+      owner,
+      scope: `person:${owner}`,
     },
     // The inspector's viewer (engram serve --as), A itself, so GET /viewer answers it.
     viewer,
@@ -832,7 +836,8 @@ async function servedLog(
             : { headers: bearer }),
         }),
       );
-      if (errors.length > 0) throw errors[0];
+      const unexpected = errors.splice(0).filter((e) => !expected(e));
+      if (unexpected.length > 0) throw unexpected[0];
       const headers: Record<string, string> = {};
       for (const [key, value] of response.headers) headers[key] = value;
       const answer = { status: response.status, headers, text: await response.text() };
@@ -2848,6 +2853,58 @@ export async function runCase(
   } finally {
     l1.close();
     l2.close();
+  }
+}
+
+/** The memory bob's store holds before call `i` (runRoutes, `foreign`). */
+export const foreignId = (i: number) => uuid(7, 0, i);
+
+/**
+ * Card GV21: every request of the plan as A in one world over `open`, each
+ * route by its requests above, so a route added to the table is asked too;
+ * `around` runs each call (it may lose the connection in the middle), and
+ * `expected` names the errors a call may end with. With `foreign`, the store is
+ * bob's, and before each call he has written another private memory in it,
+ * outside the plane, which the server adopts before A's next read.
+ */
+export async function runRoutes(
+  open: OpenDb,
+  noninterference: boolean,
+  expected: (e: unknown) => boolean,
+  around: (route: Route, i: number, call: () => Promise<Answer>) => Promise<unknown>,
+  foreign = false,
+): Promise<void> {
+  const asker = askerOf("person");
+  const l = await servedLog(
+    open,
+    policyOf("medium"),
+    noninterference,
+    asker,
+    "plain",
+    undefined,
+    expected,
+    foreign ? "bob" : "ann",
+  );
+  try {
+    const shown: Record<string, string> = { ...(await writeShared(l)) };
+    let checkpointed = false;
+    for (const [i, { route, req }] of callPlan({ asker, hidden: [] }).entries()) {
+      if (route.id === "auditExport" && !checkpointed) {
+        checkpointed = true;
+        writeCheckpoint(l.db, new Date(T_CALLS + i * 1000 - 750).toISOString());
+      }
+      if (foreign)
+        await l.deps.adapter.write(
+          item(foreignId(i), BOB, BOB.id, "what bob alone may read") as MemoryItem,
+        );
+      await around(route, i, async () => {
+        const a = await l.call(route, substitute(req, shown), i);
+        capture(route.id, a, shown);
+        return a;
+      });
+    }
+  } finally {
+    l.close();
   }
 }
 

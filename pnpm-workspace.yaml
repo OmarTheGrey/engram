@@ -24,3 +24,8 @@ allowBuilds:
   # binaries are optional packages (@node-llama-cpp/win-x64 and the rest); the install script
   # would only build llama.cpp from source when no prebuilt binary fits, which Engram never does.
   node-llama-cpp: false
+
+patchedDependencies:
+  # One condition of the Postgres driver (card GV21, docs/absorbed.md): an unnamed statement is
+  # not described first and waited for, so a batch of statements is one exchange with the server.
+  postgres@3.4.9: patches/postgres@3.4.9.patch

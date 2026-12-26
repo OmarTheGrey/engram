@@ -26,7 +26,7 @@ import type { Actor } from "./actor.ts";
 import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
-import { boundedTransaction, type Db, type Row, SnapshotUseError } from "./db/db.ts";
+import { boundedTransaction, type Db, type Param, type Row, SnapshotUseError } from "./db/db.ts";
 import { itemsByIdsSql, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
@@ -157,6 +157,20 @@ export function columnsOf(item: MemoryItem): MemoryItem {
 /** Ids compared as their code units: the order ORDER BY id gives an ASCII id on both backends. */
 export const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** partitionsIn's statement and parameters (card GV21: a guard prefetches it); undefined for no scope. */
+export function partitionsStatement(
+  db: Pick<Db, "dialect">,
+  scopes: readonly string[],
+  clear: ClearSql | undefined,
+): { sql: string; params: Param[] } | undefined {
+  if (scopes.length === 0) return undefined;
+  const cleared = clear === undefined ? "" : ` AND ${clearedKey(db as Db, "")}`;
+  return {
+    sql: `SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (${marks(scopes.length)})${cleared} ORDER BY scope, class, sensitivity, category`,
+    params: [...scopes, ...(clear === undefined ? [] : [JSON.stringify(clear.partitions)])],
+  };
+}
+
 /**
  * The partitions `scopes` hold (card GV10's fix pass, after card GV51), for a
  * guard on the text index: read from item_counts, keyed by scope, class,
@@ -171,14 +185,10 @@ export function partitionsIn(
   scopes: readonly string[],
   clear: ClearSql | undefined,
 ): Partitioned[] {
-  if (scopes.length === 0) return [];
-  const cleared = clear === undefined ? "" : ` AND ${clearedKey(db, "")}`;
+  const statement = partitionsStatement(db, scopes, clear);
+  if (statement === undefined) return [];
   const seen = new Map<string, Partitioned>();
-  for (const r of db
-    .prepare(
-      `SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (${marks(scopes.length)})${cleared} ORDER BY scope, class, sensitivity, category`,
-    )
-    .all(...scopes, ...(clear === undefined ? [] : [JSON.stringify(clear.partitions)]))) {
+  for (const r of db.prepare(statement.sql).all(...statement.params)) {
     const p = {
       scope: String(r.scope),
       class: String(r.class),
@@ -840,9 +850,12 @@ function heardNow(
   };
 }
 
+/** projectedTotal's statement (card GV21: a guard prefetches it). */
+export const PROJECTED_TOTAL_SQL = "SELECT items FROM projection_head WHERE k = 0";
+
 /** The projected items in all, from the projection's head (card GV3). */
 export function projectedTotal(db: Db): number {
-  return Number(db.prepare("SELECT items FROM projection_head WHERE k = 0").get()?.items ?? 0);
+  return Number(db.prepare(PROJECTED_TOTAL_SQL).get()?.items ?? 0);
 }
 
 /** The seq of the log's last event, or -1 for an empty log. */
@@ -854,6 +867,9 @@ function lastSeqOf(db: Db): number {
 /** Events a page of the second look, or of an item's history, reads at a time. */
 const PAGE = 500;
 
+/** A page of the events after a seq, by its key (namedAfter; card GV21: a guard prefetches the first). */
+export const NAMED_AFTER_SQL = `SELECT seq, item_id FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`;
+
 /**
  * The ids the events after `seq` name, each once, in the order first named:
  * a range of the events' key, a page at a time (review of card GV3, finding
@@ -861,9 +877,7 @@ const PAGE = 500;
  */
 function namedAfter(db: Db, seq: number): string[] {
   const out = new Set<string>();
-  const page = db.prepare(
-    `SELECT seq, item_id FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`,
-  );
+  const page = db.prepare(NAMED_AFTER_SQL);
   for (let after = seq; ; ) {
     const rows = page.all(after);
     for (const r of rows)

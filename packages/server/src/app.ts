@@ -29,16 +29,22 @@
 // that fails its schema is 400, InvalidCallError 400, UnknownReadError 404
 // (another actor's read too, ExplainDeniedError, so the two answer alike:
 // card RD2), UnknownFindingError 404 (card E8.7), NotImplementedYet 501
-// naming the card, NoStoreError 503, UnverifiedActorError 403 (a replay from
-// a self-asserted actor, card E9.6); anything else is 500 with no internals
-// in the body, handed to
-// `onError` (the server's own log, or the CLI's stderr in process).
+// naming the card, NoStoreError 503, a log that cannot answer 503 (card GV21:
+// log_unavailable when its database connection was lost, lease_lost when
+// another server took its writer lease), UnverifiedActorError 403 (a replay
+// from a self-asserted actor, card E9.6); anything else is 500 with no
+// internals in the body, handed to `onError` (the server's own log, or the
+// CLI's stderr in process).
 import {
   clause,
   GUARD_RATE_ID,
   InvalidCallError,
+  inLanding,
   inReasonContext,
   type KeyLookup,
+  LeaseLostError,
+  logUnavailable,
+  logUnavailableWords,
   NotImplementedYet,
   UnknownFindingError,
   UnknownReadError,
@@ -68,12 +74,13 @@ import {
   API_PREFIX,
   admissionAnswer,
   BrokenChainError,
+  CHANGES_NOTHING,
   ROUTES,
   type Route,
   UnverifiedActorError,
 } from "./routes.ts";
 import { isApiPath, uiResponse } from "./static.ts";
-import { NoStoreError, type Workspace } from "./workspace.ts";
+import { LogEndedError, NoStoreError, type Workspace } from "./workspace.ts";
 
 /** The largest request body accepted, in bytes. */
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -146,9 +153,22 @@ export interface AppOptions {
 type ErrorBody = z.infer<typeof ErrorResponse>;
 type Code = ErrorBody["error"]["code"];
 
-const failure = (status: number, code: Code, message: string, card?: string) =>
+const failure = (
+  status: number,
+  code: Code,
+  message: string,
+  card?: string,
+  recorded: readonly string[] = [],
+) =>
   Response.json(
-    { error: card === undefined ? { code, message } : { code, message, card } },
+    {
+      error: {
+        code,
+        message,
+        ...(card === undefined ? {} : { card }),
+        ...(recorded.length === 0 ? {} : { recorded }),
+      },
+    },
     { status },
   );
 
@@ -158,7 +178,11 @@ export function allowedHosts(port: number): string[] {
 }
 
 /** The status and body an error thrown by a handler maps to. */
-function mapError(e: unknown, onError: AppOptions["onError"]): Response {
+function mapError(
+  e: unknown,
+  onError: AppOptions["onError"],
+  words: { ids?: boolean; changesNothing?: boolean } = {},
+): Response {
   // Card GV24: before the error it extends.
   if (e instanceof BrokenChainError) return failure(400, "broken_chain", e.message);
   if (e instanceof InvalidCallError) return failure(400, "invalid_call", e.message);
@@ -168,10 +192,26 @@ function mapError(e: unknown, onError: AppOptions["onError"]): Response {
   if (e instanceof NotImplementedYet)
     return failure(501, "not_implemented", `not implemented yet (card ${e.card})`, e.card);
   if (e instanceof NoStoreError) return failure(503, "no_store", e.message);
+  // Card GV21: what the health check says of a log this process serves no more.
+  if (e instanceof LogEndedError) return failure(503, e.code, e.message);
   if (e instanceof UnverifiedActorError) return failure(403, "unverified_actor", e.message);
   // Card GV23: the guard statistics are the operator's; one refusal for anyone else.
   if (e instanceof StatsRefusedError) return failure(403, "forbidden_actor", e.message);
   onError?.(e);
+  // Card GV21: the log cannot answer. The caller is told what it means for its
+  // call, never the driver's own words (they name hosts), which go to onError.
+  // A call of several steps commits each, and the error knows of the last
+  // alone, so the words never say that nothing of the call was committed.
+  // A lost lease has a code of its own: asked again, this server answers the
+  // same, where a lost connection is made again by the next call.
+  if (logUnavailable(e))
+    return failure(
+      503,
+      e instanceof LeaseLostError ? "lease_lost" : "log_unavailable",
+      logUnavailableWords(e, words),
+      undefined,
+      words.ids === false || words.changesNothing === true ? [] : e.recorded,
+    );
   return failure(500, "internal", "internal error");
 }
 
@@ -502,7 +542,11 @@ function register(
         if (!turn.ok) return admissionRefusal(c, workspace, stats, turn);
         waitedMs = turn.waited_ms;
       }
-      const result = await (attestation === undefined ? run() : attested(attestation, run));
+      // Card GV21: a route may read the log after its act's commit, or make
+      // several; a loss then is told what the request had recorded (inLanding).
+      const result = await inLanding(claimed?.id ?? principal?.actor.id, async () =>
+        attestation === undefined ? run() : attested(attestation, run),
+      );
       // Card GV31: the declared fields the option removes or redacts; without
       // it the answer is the route's, byte for byte.
       const response = c.json(
@@ -524,7 +568,11 @@ function register(
       }
       return response;
     } catch (e) {
-      const response = mapError(e, options.onError);
+      // Under the option neither the ids nor the number of a call's events is told.
+      const response = mapError(e, options.onError, {
+        ids: !noninterference,
+        changesNothing: CHANGES_NOTHING.has(r.id),
+      });
       plumbing?.failed(response.status);
       return response;
     } finally {

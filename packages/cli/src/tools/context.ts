@@ -41,7 +41,9 @@ import {
 import { userInfo } from "node:os";
 import { dirname, join, resolve, win32 } from "node:path";
 import type { Actor, Durability } from "@engram/core";
+import { inLanding, LeaseLostError, logUnavailable, logUnavailableWords } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
+import { CallError } from "../connect.ts";
 import { codexHome } from "../harness-settings.ts";
 import { type Io, run } from "../run.ts";
 import {
@@ -197,14 +199,17 @@ export async function askPersonFirst(
 }
 
 /** Why an answer is an error, as the agent profile's `next:` table keys it (ADR 0060 decision 8). */
-export type AnswerOutcome = "deny" | "invalid" | "failure";
+export type AnswerOutcome = "deny" | "invalid" | "failure" | "log_unavailable" | "lease_lost";
 
 /** A tool's answer: `ok` false is an MCP error result; neither part ever holds a secret. */
 export interface ToolAnswer {
   ok: boolean;
   text: string;
   structured: Record<string, unknown>;
-  /** For an error: deny (the plane's or the launch's), invalid (the arguments) or failure; invalid when absent. */
+  /**
+   * For an error: deny (the plane's or the launch's), invalid (the arguments),
+   * failure, or a log that could not answer (card GV21); invalid when absent.
+   */
   outcome?: AnswerOutcome;
   /** For an error: the tool's own `next:` line, in place of the outcome's (card TW38). */
   next?: string;
@@ -374,15 +379,27 @@ export async function runTool(tool: CliTool, args: unknown, ctx: ToolContext): P
     const checked = checkArgs(tool.inputSchema, args ?? {});
     const refusal = noninterferenceRefusal(tool, checked, ctx);
     if (refusal !== undefined) throw refusal;
-    return await tool.run(checked, ctx);
+    // Card GV21: a tool runs core in this process, so a loss after its commit is
+    // told what it had recorded, and never in the driver's words.
+    return await inLanding(ctx.content.id, async () => tool.run(checked, ctx));
   } catch (e) {
     if (e instanceof ToolRefusal) return refused(e.message, {}, e.outcome, e.next);
     // A usage error a command function raised names the argument to change.
     if (e instanceof UsageError) return refused(`${tool.name}: ${e.message}`);
+    if (logUnavailable(e))
+      return refused(
+        `${tool.name}: ${logUnavailableWords(e)}`,
+        {},
+        e instanceof LeaseLostError ? "lease_lost" : "log_unavailable",
+      );
     return refused(
       `${tool.name} failed: ${e instanceof Error ? e.message : String(e)}`,
       {},
-      "failure",
+      // Card GV21's second review: an import or an erasure whose log went away
+      // part of the way is never told to be made again.
+      e instanceof CallError && (e.code === "log_unavailable" || e.code === "lease_lost")
+        ? e.code
+        : "failure",
     );
   }
 }
