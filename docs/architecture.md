@@ -284,6 +284,10 @@ Surfaces
                  /.well-known/oauth-protected-resource; each served event attested (event_attestations), each row shown only beside an event its viewer may see (ADR 0066);
                  loopback Host and Origin only, JSON bodies only, no CORS, 1 MiB bodies; OpenAPI generated
                  into sdk/openapi.json, the client into sdk/ts and packages/ui/src/api
+  Gateway        packages/gateway (card GV36, ADR XXXX): engram gateway, POST /v1/chat/completions in front of a model a team already
+                 uses; the last user message guarded as the credential's actor by POST /guard on the server's app in process, the released
+                 context in the memory tag, the request otherwise byte for byte, the reply through annotate or strict; fails closed; the
+                 promise is what the guard released to the model, not the reply; the server never depends on it
   Frameworks     packages/tag (the memory tag and the twin answer contract with its AI label, pure, no pi); packages/kit (a fixed actor, a namespace mapper, a typed rejection, every call one client request)
                  and the adapters on it: @engram/ai-sdk, a Vercel AI SDK middleware and remember and recall tools (card E8.14);
                  under the kit's guard option the middleware, the kit's recall and pi's recall before each prompt call the guard
@@ -302,7 +306,7 @@ Surfaces
 
 ## Repository layout
 
-See `AGENTS.md` for the authoritative map. In short: `packages/core` (plane, no I/O, no pi imports), `packages/adapters`, `packages/pi-extension`, `packages/pi-package`, `packages/mcp`, `packages/cli`, `packages/server`, `packages/ui`, `packages/bench`, `packages/runner`, `research/` (Python: configs, scripts, results, analysis, thesis), `sdk/` (generated), `docs/`.
+See `AGENTS.md` for the authoritative map. In short: `packages/core` (plane, no I/O, no pi imports), `packages/adapters`, `packages/pi-extension`, `packages/pi-package`, `packages/mcp`, `packages/cli`, `packages/server`, `packages/gateway`, `packages/ui`, `packages/bench`, `packages/runner`, `research/` (Python: configs, scripts, results, analysis, thesis), `sdk/` (generated), `docs/`.
 
 ## Open items this file does not settle
 

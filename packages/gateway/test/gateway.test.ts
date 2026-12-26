@@ -159,6 +159,50 @@ describe("the guard before the model", () => {
   });
 });
 
+describe("the request's size", () => {
+  const post = (g: Awaited<ReturnType<typeof testGateway>>, pieces: string[]) => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const p of pieces) c.enqueue(encoder.encode(p));
+        c.close();
+      },
+    });
+    return g.gateway.fetch(
+      new Request(`${BASE}/v1/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${g.keys.dana}` },
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+  };
+  const head = '{"model":"m","messages":[{"role":"user","content":"release freeze"}],"pad":"';
+
+  it("reads a body sent in pieces with no length, and refuses one past the limit before the guard", async () => {
+    const g = await testGateway();
+    const r = await post(g, [head.slice(0, 30), head.slice(30), 'x"}']);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("x-engram-asker")).toBe(DANA.id);
+    expect(g.up.seen[0]?.body).toContain("nonce-team-71");
+    const before = g.events();
+    const mebibyte = "x".repeat(1024 * 1024);
+    const pieces = [head, ...Array.from({ length: 17 }, () => mebibyte), '"}'];
+    for (const large of [await post(g, pieces), await g.send(pieces.join(""))]) {
+      expect(large.status).toBe(413);
+      expect((await errorOf(large)).code).toBe("request_too_large");
+    }
+    // A picture's worth of data beside a short question passes; a question that long does not.
+    expect((await g.send(`${head}${mebibyte.repeat(3)}"}`)).status).toBe(200);
+    const long = await g.ask({ messages: [{ role: "user", content: `freeze ${mebibyte}` }] });
+    expect(long.status).toBe(413);
+    expect((await errorOf(long)).code).toBe("question_too_large");
+    expect(g.up.seen).toHaveLength(2);
+    expect(g.events()).toBe(before + 1);
+    expect(g.errors).toEqual([]);
+  });
+});
+
 describe("who asks", () => {
   it("refuses a request with no credential, a wrong one or an unmapped one before the guard, in OpenAI's error shape", async () => {
     const g = await testGateway();
