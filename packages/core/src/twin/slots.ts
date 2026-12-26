@@ -113,6 +113,7 @@ import {
   plannedWrite,
   type Recheck,
   type RecordAs,
+  WRITE_CONFLICT_ID,
 } from "../plane/write.ts";
 import type { PlaneDeps, WriteResult } from "../plane.ts";
 import { evaluateRead, readableAt } from "../policy/evaluate.ts";
@@ -1143,6 +1144,10 @@ function messageOf(
   }
 }
 
+/** Whether a write was refused because another handle changed its item meanwhile. */
+const conflicted = (w: WriteResult): boolean =>
+  w.event.decision === "deny" && w.event.policy_id === WRITE_CONFLICT_ID;
+
 /** Thrown inside an end's plan when the item is ended already: nothing is written. */
 const ALREADY_ENDED = Symbol("already ended");
 
@@ -1167,6 +1172,12 @@ const keptAs =
  * gate otherwise, with the slot's words in its reason. The person's own fact
  * is closed by card L6's close; anything else is closed at the new fact's
  * start when it started before, and retired otherwise.
+ *
+ * An end refused because another handle changed the item while the store wrote
+ * it (WRITE_CONFLICT_ID) is planned again on the item as it then stands, at
+ * most SLOT_ATTEMPTS times (card GV21's review: two handles ending one fact at
+ * once left it closed at the later of their two starts, so two facts were open
+ * between them). The last refusal stands, as the slot's own does.
  */
 async function writeEnd(
   deps: PlaneDeps,
@@ -1178,9 +1189,8 @@ async function writeEnd(
 ): Promise<FactClose | null> {
   const { db } = deps;
   const { item: was, held } = end;
-  let written: WriteResult;
-  try {
-    written = await plannedWrite(deps, actor, at, () => {
+  const attempt = (): Promise<WriteResult> =>
+    plannedWrite(deps, actor, at, () => {
       const now = itemById(db, was.id);
       const next = itemById(db, nextId);
       // Already ended before the new fact starts (another handle's keyed write
@@ -1247,6 +1257,10 @@ async function writeEnd(
           : keptAs(current, words),
       };
     });
+  let written: WriteResult;
+  try {
+    written = await attempt();
+    for (let n = 1; n < SLOT_ATTEMPTS && conflicted(written); n++) written = await attempt();
   } catch (e) {
     if (e === ALREADY_ENDED) return null;
     throw e;

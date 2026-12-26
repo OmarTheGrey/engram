@@ -9,6 +9,7 @@ import type { ToolCall } from "@earendil-works/pi-ai";
 import {
   allEvents,
   createPlane,
+  DbConnectionLostError,
   GUARD_FETCH_LIMIT_ID,
   loadPreset,
   type MemoryEvent,
@@ -532,6 +533,45 @@ describe("GV35: pi's recall before each prompt through the guard", () => {
       expect(long).toBe(short);
     },
   );
+
+  test("a lost connection to the log's database is shown as what it was, never as a deadline, and the prompt goes on without memory", async () => {
+    const s = await seeded();
+    const real = s.log.db.transaction;
+    // The guard reads the timer first; the sweep before it does not.
+    let guarding = false;
+    const extension = createEngramExtension({
+      ...s.log,
+      policy,
+      actor: OMAR,
+      now: () => AT,
+      guard: { deadline_ms: 50 },
+      timer: () => {
+        guarding = true;
+        return 0;
+      },
+    });
+    const run = await startSession(extension, [{ text: "ok" }], TOOLS);
+    try {
+      const shown: [string, string | undefined][] = [];
+      run.session.extensionRunner.setUIContext({
+        notify: (text: string, level?: string) => shown.push([text, level]),
+      } as never);
+      s.log.db.transaction = (...args) => {
+        if (!guarding) return real(...args);
+        throw new DbConnectionLostError("postgres: read ECONNRESET");
+      };
+      await run.session.prompt("deploys");
+      expect(shown).toEqual([
+        [
+          "engram: no memory for this prompt: the connection to the log's database was lost in the middle of the guard (engram/guard/connection-lost); nothing was released",
+          "warning",
+        ],
+      ]);
+    } finally {
+      s.log.db.transaction = real;
+      run.session.dispose();
+    }
+  });
 
   test("a cut is shown to the person, never silent: at the lock that memory was skipped, at the rank that it is shorter", async () => {
     // Each look at the clock costs `tick` ms, so a smaller tick lets a guard

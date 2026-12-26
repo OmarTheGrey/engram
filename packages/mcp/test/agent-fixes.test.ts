@@ -427,12 +427,15 @@ describe("minor 6: descriptions, next lines and instructions name only listed to
         "unknown",
         "invalid",
         "failure",
+        "log_unavailable",
+        "lease_lost",
         "not_implemented",
         "confirm",
       ];
       for (const o of outcomes)
         for (const delegated of [true, false])
-          expect(unlisted(nextLine(o, {}, listed, delegated)), o).toEqual([]);
+          for (const fill of [{}, { item: "an id" }, { reads: true }])
+            expect(unlisted(nextLine(o, fill, listed, delegated)), o).toEqual([]);
       const instructions = instructionsFor([...listed]);
       const defs = agentTools(toolsets === undefined ? {} : { toolsets });
       const governance = defs.some((t) => t.acts === "authority" && !t.annotations.readOnlyHint);

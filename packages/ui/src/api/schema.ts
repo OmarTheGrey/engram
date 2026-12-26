@@ -1503,7 +1503,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The server answers. */
+        /** The server answers, and may still answer for its log. */
         get: operations["health"];
         put?: never;
         post?: never;
@@ -1940,21 +1940,21 @@ export interface components {
             explanations: components["schemas"]["Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7) or when admission control refused it (card GV22), and nothing was decided or recorded; null too when its connection to the log's database was lost (card GV21): nothing was released. */
             decision_id: string | null;
-            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/connection-lost when its connection to the log's database was lost (card GV21); engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
             policy_id: string;
             /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/connection-lost: the connection to the log's database was lost in the middle of the call (card GV21), so nothing was released, and the next call connects again; nothing was committed either, unless the connection went while the commit was on its way, when the log may hold a read event no answer named; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
                  * @enum {string}
                  */
-                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/connection-lost" | "engram/guard/overloaded" | "engram/guard/rate";
                 /**
-                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
+                 * @description lock: the deadline passed before the log's lock was taken, or the connection to the log's database was lost (nothing released); fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
                  * @enum {string}
                  */
                 stage: "lock" | "fetch" | "rank" | "admission";
@@ -2079,7 +2079,7 @@ export interface components {
                 overload: number | null;
                 /** @description A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, engram/guard/rate). */
                 rate: number;
-                /** @description A log that could not answer (a 500 or 503 from the guard route). */
+                /** @description A log that could not answer (a 500 or 503 from the guard route, or a guard whose connection to the log's database was lost, card GV21). */
                 unavailable: number;
             };
             /** @description The deadline-miss rate (card GV7; ADR 0073, decision 5): counts since this server started, never per actor, scope or item. */
@@ -5727,9 +5727,11 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "broken_chain" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal" | "too_many_requests";
+                code: "bad_request" | "invalid_call" | "broken_chain" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "log_unavailable" | "lease_lost" | "internal" | "too_many_requests";
                 message: string;
                 card?: string;
+                /** @description With log_unavailable or lease_lost (card GV21): the ids of the events this call had recorded before the log could not answer. They stand, so what they record is not done again. Only the asker's own acts are named, and nothing says that a request did more; absent when there is none, on a route that changes nothing, and on a server under responses.noninterference. */
+                recorded?: string[];
             };
         };
         NI_AdoptReport: {
@@ -6408,21 +6410,21 @@ export interface components {
             explanations: components["schemas"]["NI_Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered?: number;
-            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded. */
+            /** @description The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7) or when admission control refused it (card GV22), and nothing was decided or recorded; null too when its connection to the log's database was lost (card GV21): nothing was released. */
             decision_id: string | null;
-            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
+            /** @description The read rule the guard was decided under, as its read event records it; engram/guard/deadline when its deadline passed before anything was decided; engram/guard/connection-lost when its connection to the log's database was lost (card GV21); engram/guard/overloaded or engram/guard/rate when admission control refused it (card GV22). */
             policy_id: string;
             /** @description Whether the guard ran every stage in full: false exactly when cut is not null (card GV7). */
             complete: boolean;
             /** @description Where and why the guard did not run every stage in full, or null (card GV7). */
             cut: {
                 /**
-                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
+                 * @description engram/guard/deadline: the deadline cut it; engram/guard/fetch-limit: the fetch on the text index left out a live match at the server's own limit; engram/guard/connection-lost: the connection to the log's database was lost in the middle of the call (card GV21), so nothing was released, and the next call connects again; nothing was committed either, unless the connection went while the commit was on its way, when the log may hold a read event no answer named; engram/guard/overloaded: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); engram/guard/rate: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).
                  * @enum {string}
                  */
-                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/overloaded" | "engram/guard/rate";
+                rule: "engram/guard/deadline" | "engram/guard/fetch-limit" | "engram/guard/connection-lost" | "engram/guard/overloaded" | "engram/guard/rate";
                 /**
-                 * @description lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
+                 * @description lock: the deadline passed before the log's lock was taken, or the connection to the log's database was lost (nothing released); fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).
                  * @enum {string}
                  */
                 stage: "lock" | "fetch" | "rank" | "admission";
@@ -7355,7 +7357,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7462,6 +7464,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     read: {
@@ -7553,6 +7564,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7660,6 +7680,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     guard: {
@@ -7751,6 +7780,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7856,6 +7894,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     guardViewAs: {
@@ -7947,6 +7994,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8052,6 +8108,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     listScopes: {
@@ -8143,6 +8208,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8250,6 +8324,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     explainAbsent: {
@@ -8341,6 +8424,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8446,7 +8538,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8553,6 +8645,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     approvalsBatch: {
@@ -8651,7 +8752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8758,7 +8859,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8865,7 +8966,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8972,7 +9073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9079,6 +9180,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     checkProcedure: {
@@ -9170,6 +9280,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9275,7 +9394,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9382,7 +9501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9489,6 +9608,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     declareConsent: {
@@ -9580,6 +9708,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9685,6 +9822,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     seeConsent: {
@@ -9776,6 +9922,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9881,6 +10036,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     releaseWithhold: {
@@ -9972,6 +10136,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10077,6 +10250,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     resume: {
@@ -10168,6 +10350,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10273,6 +10464,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     whoCanReadItem: {
@@ -10364,6 +10564,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10469,6 +10678,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     retain: {
@@ -10560,6 +10778,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10665,6 +10892,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     eventAttestations: {
@@ -10756,6 +10992,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10861,6 +11106,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     export: {
@@ -10952,6 +11206,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11057,6 +11320,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     erase: {
@@ -11155,7 +11427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11262,6 +11534,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     policy: {
@@ -11322,6 +11603,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11427,6 +11717,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     policyDiff: {
@@ -11518,6 +11817,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11623,6 +11931,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     lint: {
@@ -11714,6 +12031,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11819,6 +12145,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     resolveFinding: {
@@ -11917,7 +12252,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -12024,6 +12359,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     lineage: {
@@ -12115,6 +12459,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12220,6 +12573,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     resolveConflict: {
@@ -12318,7 +12680,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -12418,6 +12780,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12532,6 +12903,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     supersede: {
@@ -12630,7 +13010,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -12737,6 +13117,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinAsk: {
@@ -12828,6 +13217,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12933,6 +13331,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinAnswer: {
@@ -13031,7 +13438,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13138,6 +13545,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinHoldMark: {
@@ -13236,7 +13652,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13343,7 +13759,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13450,6 +13866,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinHeldRelease: {
@@ -13548,7 +13973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13655,7 +14080,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -13762,6 +14187,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinDisclosures: {
@@ -13853,6 +14287,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13958,6 +14401,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinAsks: {
@@ -14049,6 +14501,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14154,6 +14615,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinInterviewAnswer: {
@@ -14252,7 +14722,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14359,7 +14829,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14466,7 +14936,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14573,7 +15043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14680,6 +15150,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinVoice: {
@@ -14771,6 +15250,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14876,7 +15364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -14983,6 +15471,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinVoiceSeen: {
@@ -15074,6 +15571,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15179,6 +15685,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     twinVoiceLabel: {
@@ -15270,6 +15785,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15375,6 +15899,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     actsPlan: {
@@ -15466,6 +15999,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15571,6 +16113,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     seeNotice: {
@@ -15662,6 +16213,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15767,7 +16327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the workspace has no store */
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -15874,6 +16434,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     bypass: {
@@ -15972,6 +16541,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     viewer: {
@@ -16039,6 +16617,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description the workspace has no store (no_store), or the log cannot answer (card GV21): its database connection was lost (log_unavailable; the next call connects again), or another server took its writer lease (lease_lost; this server writes it no more, so asking it again does not help); the message says what is known of the step in progress, and `recorded` names the events the call had recorded before it, which stand, so the log is read before the call is made again */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     health: {
@@ -16079,6 +16666,15 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description this server will not answer for its log again until it is started again (card GV21): another server took the log's writer lease (lease_lost), or its connection closed for good (log_unavailable); a database that is away for now is not told here, since the next call connects again */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

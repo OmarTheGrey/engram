@@ -804,6 +804,13 @@ describe("the machine tools", () => {
       (c) => c.name === "durability",
     );
     expect(durability?.detail ?? "").toMatch(/^(full|in memory)|^no log yet/);
+    // Card GV21: the log's writer lease, its epoch and the backend, stated.
+    const lease = (doctor.structured.checks as { name: string; detail: string }[]).find(
+      (c) => c.name === "writer lease",
+    );
+    expect(lease?.detail ?? "").toMatch(
+      /^SQLite \d+\.\d+\.\d+; epoch 0: no server has served this log|^no log yet/,
+    );
     // Card GV6's review: the session's own mode, not the backend's default, over stdio or --http;
     // over --server the server's mode is the server's to state.
     const normal = await (await launched({ durability: "normal" })).call("engram_doctor");

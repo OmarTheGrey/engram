@@ -10,7 +10,9 @@ Every agent-profile result says what the plane decided (`decision`), the rule th
 | ask | Only a promotion is answered `ask`: it opens an approval request. A write is never answered `ask`. | Carry on. The request is listed in `memory_approvals`; report it as waiting. |
 | unknown | The id is unknown to you, or names something you may not see. The two answer alike by design, so an absence reveals nothing. | Take ids only from `memory_read`, `memory_events` or a listing tool. Never guess or enumerate ids. |
 | invalid | The arguments do not fit the tool's schema. The line gives a minimal valid call. | Fix the arguments and call again once. |
-| failure | The plane could not complete the call (the log, the store, the server). | Retry once. If it fails again, tell the user what failed, with the message. |
+| failure | The plane could not complete the call (the store, the server). | Retry once. If it fails again, tell the user what failed, with the message. |
+| log_unavailable | The connection to the log's database was lost in the middle of the call. A step may have been committed whose answer never came; the message says what is known. | A tool that only reads: ask once more. `memory_write`: make the same call again with the `item_id` the line gives, never without it: a call without it stores a new item, so the memory could be stored twice. Any other: do not repeat it yet. When the message names events that stand, that part is done. For an act of several items, compare what is there with what you asked and make only the rest. If you cannot tell, tell the user. |
+| lease_lost | Another Engram server took over the log this session's server was writing. | Do not make the call again here: every one is refused. Tell the user the session has to use the server that holds the log. |
 | not implemented | The operation answers 501: a later card builds it. The line names the card. | Carry on without it. Mention it if the user asked for it. |
 | confirm | A confirm token was unknown, spent, expired, or issued for other arguments. | Call the tool again without `confirm` for a fresh plan and token, read the plan, then confirm it. |
 

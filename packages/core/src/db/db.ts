@@ -57,7 +57,95 @@ export interface Db {
    * under the lock as before (plane/batch.ts).
    */
   snapshot?<T>(fn: () => T): T;
+  /**
+   * Card GV21 (ADR 0024's amendment of 2026-12-25): reads the caller is about
+   * to run, sent ahead so they cost no round trip of their own. Called outside
+   * a transaction, they are sent with the next outermost transaction's begin,
+   * after its lock is taken, and dropped if any other statement is sent first;
+   * inside one, with the next statement sent. Each answer is kept for that
+   * transaction alone and handed to the first `get` or `all` of the same text
+   * and parameters, unless a write to a table it `reads` was made after it
+   * was sent; anything else runs as before. A read that misses costs nothing
+   * but the work of reading it, so a wrong guess changes no answer. Optional:
+   * a backend that pays no round trip per statement (SQLite) has none, and a
+   * wrapper that does not forward it has none.
+   */
+  prefetch?(reads: readonly Prefetch[]): void;
+  /**
+   * Card GV21: throws LeaseLostError when this handle writes under a writer
+   * lease another server has taken (db/lease.ts), so nothing outside the log
+   * is changed by a server that may no longer write it: the plane asks before
+   * every change to its store (plane/store-change.ts). One read of the lease's
+   * row, no lock. Optional: a handle with no lease has none. A wrapper
+   * forwards it (forwardFence).
+   */
+  fence?(): void;
+  /**
+   * Card GV21's second review: a number that changes when the handle's session
+   * with its server is another one than before (it connected again after a
+   * loss), so what lives with a session, a writer lease's lock (db/lease.ts),
+   * is looked at again. Read from what the last call answered, never asked for.
+   * Optional: a backend that keeps no session (SQLite) has none.
+   */
+  session?(): number;
+  /**
+   * Card GV21: why this handle will answer nothing more, or undefined while the
+   * next call may be answered (after a lost connection it connects again).
+   * Read from what the handle holds, never asked of the server. Optional: a
+   * backend that never closes by itself (SQLite) has none.
+   */
+  ended?(): string | undefined;
   close(): void;
+}
+
+/** Card GV21: one read sent ahead (Db.prefetch), with the tables it reads. */
+export interface Prefetch {
+  sql: string;
+  params: readonly Param[];
+  /** The tables the statement reads: a write to any of them after it was sent voids its answer. */
+  reads: readonly string[];
+}
+
+/** Forwards `inner`'s prefetch through a wrapper that routes every statement to `inner` (card GV21). */
+export function forwardPrefetch(inner: Db): Pick<Db, "prefetch"> {
+  if (inner.prefetch === undefined) return {};
+  const held = inner as Required<Pick<Db, "prefetch">>;
+  return { prefetch: (reads) => held.prefetch(reads) };
+}
+
+/** Forwards `inner`'s fence through a wrapper (card GV21). */
+export function forwardFence(inner: Db): Pick<Db, "fence"> {
+  if (inner.fence === undefined) return {};
+  const held = inner as Required<Pick<Db, "fence">>;
+  return { fence: () => held.fence() };
+}
+
+/**
+ * Card GV21: a statement failed because the connection to the database was
+ * lost, or went silent past every timeout (a network cut that says nothing).
+ * Nothing of the transaction it was part of committed, unless `in_doubt`:
+ * its COMMIT (or a statement outside a transaction) was on its way, and
+ * whether the server applied it is not known, so the caller reads the log
+ * before it writes again. The transaction refuses every further statement
+ * until it ends, and the next call connects again.
+ */
+export class DbConnectionLostError extends Error {
+  override readonly name = "DbConnectionLostError";
+  readonly code = "ENGRAM_CONNECTION_LOST";
+  readonly in_doubt: boolean;
+  /** The events the call that met this loss had recorded before it (landed.ts): they stand. */
+  recorded: readonly string[] = [];
+  /**
+   * Nothing of the call ran: the server is still working on an earlier commit of
+   * this handle whose answer was lost, and the log's lock did not come free in
+   * time. What the log holds is not known until it does (postgres.ts, settle).
+   */
+  readonly waiting: boolean;
+  constructor(message: string, inDoubt = false, waiting = false) {
+    super(message);
+    this.in_doubt = inDoubt;
+    this.waiting = waiting;
+  }
 }
 
 /** Card GV6: a write, or a transaction, asked for inside `Db.snapshot`, or a snapshot inside a transaction. */
@@ -79,8 +167,10 @@ export function forwardSnapshot(inner: Db): Pick<Db, "snapshot"> {
 
 /**
  * A statement ran past the backend's timeout. On Postgres, a statement the
- * server cancelled leaves the Db usable; when nothing answered at all, the Db
- * is closed and the server session may outlive it (postgres.ts).
+ * server cancelled leaves the Db usable. When nothing answered at all, that is
+ * a lost connection (DbConnectionLostError), unless the session had been
+ * changed by a bare `SET`: then the Db is closed with this error, and the
+ * server session may outlive it (postgres.ts).
  */
 export class DbTimeoutError extends Error {
   override readonly name = "DbTimeoutError";

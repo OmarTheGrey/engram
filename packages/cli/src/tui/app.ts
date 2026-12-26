@@ -515,7 +515,8 @@ export class App implements Component, Ctx {
       const answer = await fetch(
         new Request(`${base}/api/v1/health`, { signal: AbortSignal.timeout(3000) }),
       );
-      up = answer.ok;
+      // 503: it answers, and its log does not (card GV21); each command then says why.
+      up = answer.ok || answer.status === 503;
     } catch {
       up = false;
     }

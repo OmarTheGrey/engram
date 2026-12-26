@@ -165,7 +165,8 @@ export function packageConfig(
 /**
  * The files the extension guards as governing the session (card RV5,
  * RV-SRF-3): the log when it is a SQLite file, with its -wal, -shm and
- * -journal files; the project's pi folder (`.pi/`: settings, extensions,
+ * -journal files and its writer lease's lock file (.lease, card GV21); the
+ * project's pi folder (`.pi/`: settings, extensions,
  * prompts); and pi's own agent folder (user settings, extensions, sessions).
  * A Postgres log or an in-memory one has no file to guard.
  */
@@ -181,6 +182,6 @@ export function protectedPaths(options: {
   const log =
     options.logPath === undefined
       ? []
-      : ["", "-wal", "-shm", "-journal"].map((suffix) => `${options.logPath}${suffix}`);
+      : ["", "-wal", "-shm", "-journal", ".lease"].map((suffix) => `${options.logPath}${suffix}`);
   return [...log, join(options.cwd, options.configDir), options.agentDir];
 }

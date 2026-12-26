@@ -1,0 +1,30 @@
+diff --git a/cjs/src/connection.js b/cjs/src/connection.js
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..d75846a5541af5a54a0775c973533e1f52f52f94 100644
+--- a/cjs/src/connection.js
++++ b/cjs/src/connection.js
+@@ -235,7 +235,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     q.onlyDescribe && (delete statements[q.signature])
+     q.parameters = q.parameters || parameters
+     q.prepared = q.prepare && q.signature in statements
+-    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared)
++    // Engram (card GV21, docs/absorbed.md): an unnamed statement (prepare off) is not described first, so its
++    // Parse, Bind and Execute go in one message group and queries issued together are pipelined.
++    q.describeFirst = q.onlyDescribe || (q.prepare && parameters.length && !q.prepared)
+     q.statement = q.prepared
+       ? statements[q.signature]
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+diff --git a/src/connection.js b/src/connection.js
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..a4763e978fe212acba275ce670c4cf38ffff4a2b 100644
+--- a/src/connection.js
++++ b/src/connection.js
+@@ -235,7 +235,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     q.onlyDescribe && (delete statements[q.signature])
+     q.parameters = q.parameters || parameters
+     q.prepared = q.prepare && q.signature in statements
+-    q.describeFirst = q.onlyDescribe || (parameters.length && !q.prepared)
++    // Engram (card GV21, docs/absorbed.md): an unnamed statement (prepare off) is not described first, so its
++    // Parse, Bind and Execute go in one message group and queries issued together are pipelined.
++    q.describeFirst = q.onlyDescribe || (q.prepare && parameters.length && !q.prepared)
+     q.statement = q.prepared
+       ? statements[q.signature]
+       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }

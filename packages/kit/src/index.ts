@@ -303,7 +303,9 @@ export interface GuardedRecall extends GuardTiming {
 /**
  * A guard whose deadline passed before it took the log's lock (card GV7), or
  * that the server's admission control refused before it ran (card GV22:
- * `cut.stage` is `admission`): nothing was decided or recorded, so there are
+ * `cut.stage` is `admission`): nothing was decided or recorded; or whose
+ * connection to the log's database was lost (card GV21: the rule
+ * CONNECTION_LOST): nothing was released. So there are
  * no details, no decision and nothing to show the model (`text` is empty).
  * Card GV35: the kit never reads again without the guard; the caller goes on
  * with no memory. `undecidedReason(policy_id)` says why in words.
@@ -312,7 +314,7 @@ export interface UndecidedRecall extends GuardTiming {
   details: null;
   text: "";
   decision_id: null;
-  /** `engram/guard/deadline`, or a refusal's `engram/guard/overloaded` or `engram/guard/rate` (card GV22). */
+  /** `engram/guard/deadline`, a refusal's `engram/guard/overloaded` or `engram/guard/rate` (card GV22), or `engram/guard/connection-lost` (card GV21). */
   policy_id: string;
 }
 
@@ -422,6 +424,9 @@ function fixActor(actor: Actor): Readonly<Actor> {
   });
 }
 
+/** The rule of a guard whose database connection was lost (card GV21): what it decided, if anything, is not known, so it says released. */
+export const CONNECTION_LOST = "engram/guard/connection-lost";
+
 /** Why a guard answered with no decision, by the rule it names (core's GUARD_* ids). */
 const UNDECIDED: Readonly<Record<string, string>> = {
   "engram/guard/rate":
@@ -429,6 +434,7 @@ const UNDECIDED: Readonly<Record<string, string>> = {
   "engram/guard/overloaded":
     "the server is at capacity, its queue of guards full or this one's wait past its bound; ask again in a moment",
   "engram/guard/deadline": "its deadline passed before the log's lock was taken",
+  [CONNECTION_LOST]: "the connection to the log's database was lost; ask again",
 };
 
 /** Why a guard answered with no decision, in words, by the rule its answer names (cards GV22 and GV35). */
@@ -543,13 +549,14 @@ export function createKit(
     };
     if (g.decision_id === null) {
       // No decision: the deadline passed before the log's lock was taken (card
-      // GV7), or a server's admission control refused the guard (card GV22). A
+      // GV7), a server's admission control refused the guard (card GV22), or the
+      // connection to the log's database was lost (card GV21). A
       // caller that sent no deadline has not said it takes an empty recall, so
       // it is thrown as what it was, never a silent empty recall.
       if (deadline === undefined)
         throw new EngramCallError(
           answer.response.status,
-          `the guard decided nothing: ${undecidedReason(g.policy_id)}`,
+          `the guard ${g.policy_id === CONNECTION_LOST ? "released" : "decided"} nothing: ${undecidedReason(g.policy_id)}`,
           g.policy_id,
         );
       // Card GV35: its deadline passed before the lock, or the server refused

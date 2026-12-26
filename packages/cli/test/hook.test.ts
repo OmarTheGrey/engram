@@ -179,7 +179,8 @@ describe("engram hook claude-code", () => {
     // Before the flag, the hook protected only the default log under home.
     const unguarded = await run([], `${served}-wal`);
     expect(unguarded.out).toBe("");
-    for (const file of [served, `${served}-wal`, `${served}-shm`, `${served}-journal`]) {
+    // Card GV21: the writer lease's lock file beside the log is one of them.
+    for (const file of ["", "-wal", "-shm", "-journal", ".lease"].map((s) => `${served}${s}`)) {
       const r = await run(["--protect", join("served", "engram.db")], file);
       expect(r.code).toBe(0);
       const reason = JSON.parse(r.out).hookSpecificOutput.permissionDecisionReason as string;

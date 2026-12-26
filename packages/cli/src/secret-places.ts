@@ -12,7 +12,8 @@
 //     cache, card TW21);
 //   - <home>/.engram-keys: operator and signing keys, outside the log's
 //     folder and any repository, as ADR 0051 asks of an operator key;
-//   - the store roots, the log and its -wal, -shm and -journal files;
+//   - the store roots, the log and its -wal, -shm and -journal files, and the
+//     writer lease's lock file beside it (card GV21);
 //   - the harness config files the hook protects (.mcp.json,
 //     .claude/settings*.json, .codex/config.toml, .codex/hooks.json in the
 //     project; the user's ~/.claude/settings*.json, ~/.claude.json and
@@ -75,7 +76,7 @@ export function protectedPlaces(p: Places): { path: string; kind: PlaceKind; wha
     ...(p.roots ?? []).map((path) => ({ path, kind: "store" as const, what: "a store root" })),
     ...(p.log === undefined
       ? []
-      : ["", "-wal", "-shm", "-journal"].map((s) => ({
+      : ["", "-wal", "-shm", "-journal", ".lease"].map((s) => ({
           path: `${p.log}${s}`,
           kind: "log" as const,
           what: "the event log",

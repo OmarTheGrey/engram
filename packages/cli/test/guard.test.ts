@@ -678,6 +678,34 @@ describe("engram guard --deadline-ms (card GV7)", () => {
   });
 });
 
+/** Card GV21: a guard whose database connection was lost, in the CLI's words. */
+describe("engram guard when the log's database connection is lost (card GV21)", () => {
+  it("prints the rule and that nothing was released, naming no deadline", async () => {
+    const { db } = await adopted();
+    const lost = JSON.stringify({
+      items: [],
+      explanations: [],
+      filtered: 0,
+      decision_id: null,
+      policy_id: "engram/guard/connection-lost",
+      complete: false,
+      cut: { rule: "engram/guard/connection-lost", stage: "lock", fetched: 0, ranked: 0 },
+      adoption: null,
+      policy: "medium v1",
+    });
+    const r = await cli(guardArgs(db, "release"), {
+      transport: () => async () =>
+        new Response(lost, { headers: { "content-type": "application/json" } }),
+    });
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toContain("nothing decided, rule engram/guard/connection-lost");
+    expect(r.out).toContain(
+      "the connection to the log's database was lost in the middle of the call",
+    );
+    expect(r.out).not.toContain("deadline");
+  });
+});
+
 /** A free loopback port. */
 const freePort = () =>
   new Promise<number>((done, fail) => {

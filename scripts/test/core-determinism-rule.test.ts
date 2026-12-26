@@ -7,9 +7,9 @@
 // quotes `new Date().toISOString()` is not a call. Refused: Date.now, a
 // `new Date` with no argument, Date() called as a function, performance.now,
 // process.hrtime, Math.random and the random functions of node:crypto and Web
-// Crypto. The two Postgres transport files may read a clock for their
-// connection and query timeouts, the client the monotonic performance.now and
-// the worker Date.now, and nothing else on the list. Shaped like
+// Crypto. The two Postgres transport files may read the monotonic clock,
+// performance.now, for their connection and query timeouts, and nothing else on
+// the list: setting the system's clock ends no wait early. Shaped like
 // pi-import-rule.test.ts: probes the rule must refuse and probes it must pass,
 // then the real tree.
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -23,7 +23,7 @@ const CORE_SRC = join(root, "packages", "core", "src");
 /** What may be called where: the Postgres transport's timeouts, and only them. */
 const EXEMPT: Readonly<Record<string, readonly string[]>> = {
   "src/db/postgres.ts": ["performance.now"],
-  "src/db/postgres-worker.ts": ["Date.now"],
+  "src/db/postgres-worker.ts": ["performance.now"],
 };
 
 /** The objects whose members read the clock or draw randomness. */
@@ -346,9 +346,8 @@ describe("the core determinism rule", () => {
   test("the transport's clock readings are found at their pinned lines, so each file is read to its end", () => {
     const lines = (file: string) =>
       findings(readFileSync(join(root, "packages", "core", file), "utf8")).map((f) => f.line);
-    expect(lines("src/db/postgres-worker.ts")).toEqual([44, 53, 72]);
-    // Card GV55 added the wait above them; it takes its time from these two.
-    expect(lines("src/db/postgres.ts")).toEqual([307, 308]);
+    expect(lines("src/db/postgres-worker.ts")).toEqual([81, 90, 109, 405, 410, 421]);
+    expect(lines("src/db/postgres.ts")).toEqual([390, 395, 698, 727, 790, 810]);
   });
 
   test("every core source blanks to balanced brackets, so no string, comment or regex was misread", () => {

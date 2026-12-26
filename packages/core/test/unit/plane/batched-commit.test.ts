@@ -17,7 +17,7 @@
 // - without the option no snapshot is taken: the single path, unchanged.
 import { createFakeAdapter } from "@engram/adapters";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { Db } from "../../../src/db/db.ts";
+import { type Db, DbConnectionLostError } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents, appendEvent, withReasonTail } from "../../../src/events.ts";
@@ -25,6 +25,7 @@ import { batchStats, checkBatch, NOT_A_READ_SINCE_SQL } from "../../../src/plane
 import {
   type Actor,
   createPlane,
+  GUARD_CONNECTION_LOST_ID,
   type GuardQuery,
   type GuardResult,
   InvalidCallError,
@@ -439,6 +440,44 @@ describe("the batch's window and size (on a fake clock)", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  // The second review of card GV21: a connection lost in a guard's record was
+  // taken for that guard's own failure, so each guard of the batch was decided
+  // again by itself, each waiting out the outage in turn.
+  for (const [where, options] of [
+    ["in the batch's commit", {}],
+    ["while the batch is decided again one by one", { snapshot: false }],
+  ] as const)
+    test(`the connection to the log lost ${where}: every guard of the batch is answered with the one loss, tried once`, async () => {
+      const w = watched(openSqlite(":memory:"), options);
+      let away = false;
+      const db: Db = {
+        ...w.db,
+        prepare(sql) {
+          const s = w.db.prepare(sql);
+          return {
+            run: (...p) => {
+              if (away && /INSERT INTO events/.test(sql)) throw new DbConnectionLostError("gone");
+              return s.run(...p);
+            },
+            get: (...p) => s.get(...p),
+            all: (...p) => s.all(...p),
+          };
+        },
+      };
+      const { batched } = await log(db, { max_wait_ms: 5, max_size: GUARDS.length });
+      const events = allEvents(db).length;
+      const before = w.counts.transactions;
+      away = true;
+      const lost = await Promise.all(GUARDS.map(([a, q]) => batched.guard(a, q)));
+      for (const g of lost)
+        expect(g).toMatchObject({ items: [], event: null, policy_id: GUARD_CONNECTION_LOST_ID });
+      expect(w.counts.transactions - before).toBe(1);
+      away = false;
+      expect(allEvents(db)).toHaveLength(events);
+      const after = await Promise.all(GUARDS.map(([a, q]) => batched.guard(a, q)));
+      for (const g of after) expect(g.event).not.toBeNull();
+    });
 
   test("a batch never waits past max_wait_ms after its first guard", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

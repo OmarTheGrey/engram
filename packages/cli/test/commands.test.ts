@@ -723,7 +723,7 @@ mcp install options (card E8.19): engram mcp install <harness>, one of claude-co
 hook claude-code options:
   --root <folder>             a store root file tools may not touch; repeatable
   --as <principal>            who the block events are recorded as (default agent:claude-code)
-  --protect <file>            a file no tool may touch, with its -wal, -shm and -journal files;
+  --protect <file>            a file no tool may touch, with its -wal, -shm, -journal and .lease files;
                               repeatable; with --server, name the log engram serve writes
   --server <url> or --db and --policy, as for the other commands
   reads the hook's JSON on stdin; a block answers permissionDecision deny with the reason

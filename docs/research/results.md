@@ -487,7 +487,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 - **Question.** Of the plane's governance claims mapped to EU AI Act and GDPR obligations, how many does a test in the repository evidence?
 - **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Evidence for `docs/compliance/`, not compliance; filed under `h1-` by `docs/log/2026-11-21-r4-decision-result-under-h1.md`.
-- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `3144ffbec`, sha256 `cfe64e2dbda4f92b8cd0930f8f98a0d7dbf34ea7674ab8faf880acce0e1fa86a`.
+- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `8a251b89b`, sha256 `6b79554c45f0a3faca68b7d81f3da0704507eb9a736307df391ed2b039276ac4`.
 
 | value | reads | key path |
 |---|---|---|
@@ -497,7 +497,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 | test files cited | 40 | `summary.test_files` |
 | obligations | 37 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-26-gv55-measurement-crosswalk-c44.md`](../log/2026-12-26-gv55-measurement-crosswalk-c44.md).
+Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-26-gv21-measurement-crosswalk-c44.md`](../log/2026-12-26-gv21-measurement-crosswalk-c44.md).
 
 ### `research/results/h2-cost-table.json`
 
@@ -867,7 +867,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. Each person scope is adopted once after the offboardings (card ERASE-RES), which deletes the record that moved, so the live tiers (rows and records the plane reads) hold only the record whose store refuses the delete; until card ERASE-RES they held both records card E1.7 names. Every tier is searched after the offboardings, before the adoption writes anything (`at_offboarding`), and again after it: the adoption's own events reuse SQLite's free pages, so SQLite's byte tiers after it are lower than the offboardings leave them, which is not erasure; the offboardings' residue is the first search's. The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision (20 promoted, 20 at a shared ref) are indeterminate, as is a canary whose hash the erase events keep and which is found as nothing else in a live tier (so a count may read 41), and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `9b3fcd0bb`, sha256 `fbce19dbcb7b72ac3fad7c64f86cafb73f2e5bd4cd7483c4abbfa01f6e68b584`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `09eab29c3`, sha256 `d9a86e75af8058f98daf0260bcfce2ac2a2ea50ae70fe6f1886dffdd00106e5e`.
 
 | value | reads | key path |
 |---|---|---|
@@ -887,7 +887,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md), [`docs/log/2026-12-08-tw34-measurement-erasure-residue.md`](../log/2026-12-08-tw34-measurement-erasure-residue.md), [`docs/log/2026-12-21-residue-rows-measurement-erasure-residue.md`](../log/2026-12-21-residue-rows-measurement-erasure-residue.md), [`docs/log/2026-12-25-gv10-measurement-erasure-residue.md`](../log/2026-12-25-gv10-measurement-erasure-residue.md).
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md), [`docs/log/2026-12-08-tw34-measurement-erasure-residue.md`](../log/2026-12-08-tw34-measurement-erasure-residue.md), [`docs/log/2026-12-21-residue-rows-measurement-erasure-residue.md`](../log/2026-12-21-residue-rows-measurement-erasure-residue.md), [`docs/log/2026-12-26-gv21-measurement-erasure-residue.md`](../log/2026-12-26-gv21-measurement-erasure-residue.md).
 
 ### `research/results/h1-policy-cases.json`
 
@@ -912,7 +912,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 - **Question.** Under erasure.mode shred (card E9.13, ADR 0051), after the same 20 person scopes as card X19's check are offboarded, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in each tier, on SQLite and embedded Postgres and on each of the four stores, and do the log's bytes still hold the shredded data keys in their wrapped form?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and the files, Mem0 and Letta stores sealed by their wrappers (the files store's since card E9.13, Mem0's and Letta's since card ERASE-RES); the MCP memory file is unsealed, so its store tiers show what shredding does not reach. Each person scope is adopted once after the offboardings (card ERASE-RES), and every tier is searched before it (`at_offboarding`) and after it; the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `9b3fcd0bb`, sha256 `ae52a8bc3917f3b638e887679caf8b0e1f669026df8d0690238448814dc35fe0`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `09eab29c3`, sha256 `042de1eb7e7eb97a1ab28d9f037d58da072f3c82f8f098e0403b57ee7e1ca302`.
 
 | value | reads | key path |
 |---|---|---|
@@ -935,7 +935,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md), [`docs/log/2026-12-08-tw34-measurement-erasure-residue.md`](../log/2026-12-08-tw34-measurement-erasure-residue.md), [`docs/log/2026-12-21-residue-rows-measurement-erasure-residue.md`](../log/2026-12-21-residue-rows-measurement-erasure-residue.md), [`docs/log/2026-12-25-gv10-measurement-erasure-residue-shred.md`](../log/2026-12-25-gv10-measurement-erasure-residue-shred.md).
+Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md), [`docs/log/2026-12-07-tw11-measurement-rows-after-fix-pass.md`](../log/2026-12-07-tw11-measurement-rows-after-fix-pass.md), [`docs/log/2026-12-08-tw34-measurement-erasure-residue.md`](../log/2026-12-08-tw34-measurement-erasure-residue.md), [`docs/log/2026-12-21-residue-rows-measurement-erasure-residue.md`](../log/2026-12-21-residue-rows-measurement-erasure-residue.md), [`docs/log/2026-12-26-gv21-measurement-erasure-residue-shred.md`](../log/2026-12-26-gv21-measurement-erasure-residue-shred.md).
 
 ### `research/results/h3-erasure-receipt.json`
 

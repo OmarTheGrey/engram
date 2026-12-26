@@ -429,6 +429,14 @@ describe("the minor findings", () => {
     await d.press("\x0f", CTRL_S);
     expect(await d.text()).toContain("did not answer");
     await d.quit();
+    // Card GV21: 503, a server that answers and serves its log no more, is not one that is away.
+    const s = await usable({
+      given: { owner: "dana", server: "http://127.0.0.1:7313" },
+      fetch: async () => new Response("{}", { status: 503 }),
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await s.frame())[0]).toContain("server 127.0.0.1:7313");
+    await s.quit();
   });
 
   it("M5: the palette has switch actor, rerun and copy, ranks word starts first, and cuts no label at 32", async () => {

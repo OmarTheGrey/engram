@@ -207,6 +207,8 @@ export interface GuardDeadlineReport {
  */
 export interface GuardReport {
   timings: GuardTimings | null;
+  /** Card GV21: the guard's database connection was lost, so it released nothing. */
+  lost?: true;
   /** Card GV7: present on a guard with a deadline. */
   deadline?: GuardDeadlineReport;
 }
@@ -376,6 +378,12 @@ export class GuardStats {
       },
       answered: (servedMs) => {
         if (report === undefined) return;
+        // Card GV21: a lost connection is an outage, whatever its status: not a
+        // guard whose times say anything of the guard.
+        if (report.lost) {
+          this.releasedNothing("unavailable");
+          return;
+        }
         this.record({
           surface: surfaceOf({
             auth: r.auth,

@@ -14,6 +14,8 @@ import { freshSchema, postgresUrl } from "./backends.ts";
 import type { Fault } from "./transport-faults.ts";
 
 const url = postgresUrl();
+/** Card GV21: a guard whose connection was lost is an empty context under this rule, never an error. */
+const LOST = "engram/guard/connection-lost";
 const CHILD = fileURLToPath(new URL("./transport-child.ts", import.meta.url));
 const PRELOAD = new URL("./transport-faults.ts", import.meta.url).href;
 
@@ -38,7 +40,6 @@ const series = (conn: "first" | "snapshot", fault?: Fault) =>
 
 /** The answers of a handle in step: each question its own number. */
 const IN_STEP = Array.from({ length: 12 }, (_, i) => i + 1);
-const CLOSED = /postgres Db is closed: .*Postgres worker/;
 
 describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
   describe.each(["first", "snapshot"] as const)("on the %s connection", (conn) => {
@@ -50,32 +51,38 @@ describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
       expect(r.ended).toBeNull();
     });
 
-    // A slip of any other cause closes the handle at the request it shows on.
+    // A slip of any other cause fails the request it shows on, and the worker
+    // is given up: outside a transaction the next statement runs on a new
+    // one, and inside a snapshot, whose view is gone, every later one fails.
     test.each([
       ["lost-reply", 4, /raised its flag with no answer to request \d+/],
       ["old-reply", 4, /answered request \d+ when request \d+ was asked/],
       ["reply-twice", 5, /answered request \d+ when request \d+ was asked/],
     ] as const)(
-      "%s: the handle closes at request %i, and never answers again",
+      "%s: request %i fails, and no later answer is another's",
       async (fault, at, cause) => {
         const r = await series(conn, fault);
         expect(r.struck).toBe(1);
         expect(r.answers.slice(0, at - 1)).toEqual(IN_STEP.slice(0, at - 1));
         expect(r.answers[at - 1]).toMatch(cause);
-        expect(r.answers[at - 1]).toMatch(/may have been applied; the Db is closed$/);
-        for (const a of [...r.answers.slice(at), ...r.after]) expect(a).toMatch(CLOSED);
+        const later = r.answers.slice(at);
+        if (conn === "first") expect(later).toEqual(IN_STEP.slice(at));
+        else for (const a of later) expect(a).toMatch(/^DbConnectionLostError/);
+        expect(r.after).toEqual([101, 102]);
       },
     );
   });
 
   describe.each(["first", "snapshot"] as const)("on the %s connection", (conn) => {
-    test("a row the driver lost closes the handle: what is left is not given as the answer", async () => {
+    test("a row the driver lost fails the request: what is left is not given as the answer", async () => {
       const r = await series(conn, "lost-row");
       expect(r.struck).toBe(1);
       expect(r.answers.slice(0, 3)).toEqual([1, 2, 3]);
-      expect(r.answers[3]).toMatch(/the driver gave 0 rows where the server counted 1.*closed$/);
-      for (const a of [...r.answers.slice(4), ...r.after])
-        expect(a).toMatch(/Db is closed: .*rows/);
+      expect(r.answers[3]).toMatch(/the driver gave 0 rows where the server counted 1/);
+      const later = r.answers.slice(4);
+      if (conn === "first") expect(later).toEqual(IN_STEP.slice(4));
+      else for (const a of later) expect(a).toMatch(/^DbConnectionLostError/);
+      expect(r.after).toEqual([101, 102]);
     });
   });
 
@@ -84,14 +91,15 @@ describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
       first: number;
       error: string;
       answers: number;
-      after: string;
+      after: number;
       struck: number;
     }>("throws", {});
     expect(r.struck).toBe(1);
     expect(r.first).toBe(1);
     expect(r.error).toMatch(/the Postgres worker failed: thrown by the test/);
     expect(r.answers).toBe(1);
-    expect(r.after).toMatch(/closed/);
+    // The next statement runs on a new worker.
+    expect(r.after).toBe(2);
   });
 
   test("the system clock set forward or back during a wait neither ends it nor harms the handle", async () => {
@@ -122,7 +130,7 @@ describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
     expect(r.struck).toBe(1);
     expect(r.first).toBe(1);
     // timeoutMs 700 and its backstop as much again.
-    expect(r.error).toMatch(/^DbTimeoutError: postgres: no answer within 1400 ms/);
+    expect(r.error).toMatch(/no answer within 2100 ms/);
     expect(r.ms).toBeGreaterThanOrEqual(1390);
     expect(r.ms).toBeLessThan(10_000);
     expect(r.after).toMatch(/closed/);
@@ -131,6 +139,7 @@ describe.skipIf(url === undefined)("the Postgres worker's answers", () => {
 
 interface Asked {
   who: string;
+  rule?: string;
   items?: string[];
   error?: string;
 }
@@ -171,22 +180,24 @@ describe.skipIf(url === undefined)("Plane.guard over a transport that fails", ()
         expect(t.struck, at).toBe(1);
         right(t.before);
         for (const a of [...t.asked, t.next])
-          if (a.error === undefined) right(a);
-          else expect(a.error, at).toMatch(/Postgres worker .*may have been applied/);
+          if (a.rule === LOST) expect(a.items, at).toEqual([]);
+          else right(a);
         if (fault === "late-notify") {
           // Nothing is wrong with the answers, so nothing is refused.
           for (const a of [...t.asked, t.next]) right(a);
           expect(t.recorded, at).toBe(1);
           continue;
         }
-        // The handle is out of step: whoever asks next is refused too.
-        expect(t.next.error, at).toMatch(/Postgres worker/);
+        // The slip is one guard's: whoever asks after it runs on a new worker,
+        // save where a second reply shows only at that next guard.
+        if (fault === "reply-twice" && t.k === r.clean.requests) expect(t.next.rule, at).toBe(LOST);
+        else right(t.next);
         // An answer was recorded before it was given. A refusal left no
         // record, save where the slip shows at the last request, the COMMIT,
         // whose outcome the error leaves open. A second reply shows at the
         // request after the one it answers.
         const shows = fault === "reply-twice" ? t.k + 1 : t.k;
-        if (t.asked[0]?.error === undefined) expect(t.recorded, at).toBe(1);
+        if (t.asked[0]?.rule !== LOST) expect(t.recorded, at).toBe(1);
         else if (shows < r.clean.requests) expect(t.recorded, at).toBe(0);
       }
     },

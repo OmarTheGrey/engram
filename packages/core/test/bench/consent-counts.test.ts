@@ -140,6 +140,8 @@ const SCENARIOS: Record<string, Scenario> = {
  * erasure takes each item's two out, and the offboarding merges the
  * index's segments, one more. Card GV51: a read building its principal
  * snapshot reads the reach's columns and its granted rows apart, one more.
+ * Card GV21: an acceptance looks up by key the items its answer names, before
+ * its commit, where it read every item of the log after it, one less.
  */
 const EXPECTED: Record<string, { main: number; branch: number; now: number }> = {
   "allowed person write": { main: 17, branch: 17, now: 22 },
@@ -148,7 +150,7 @@ const EXPECTED: Record<string, { main: number; branch: number; now: number }> = 
   "person write denied after the consent check": { main: 6, branch: 6, now: 7 },
   "its check, denied": { main: 3, branch: 3, now: 2 },
   "non-member denial": { main: 6, branch: 6, now: 7 },
-  "owner's acceptance": { main: 23, branch: 22, now: 25 },
+  "owner's acceptance": { main: 23, branch: 22, now: 24 },
   read: { main: 8, branch: 8, now: 16 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
   // Card TW19: one more, the DELETE of the person's row of voice_locks.

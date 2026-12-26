@@ -25,7 +25,7 @@
 // Paths (review finding R3-10): `--root` and a relative `--db` resolve
 // against $CLAUDE_PROJECT_DIR, else the input's `cwd`, else the hook's own
 // cwd, as Claude Code resolves the project. The protected files (R3-2) are
-// the log the hook writes to (with SQLite's -wal, -shm and -journal files),
+// the log the hook writes to (with SQLite's -wal, -shm and -journal files and its .lease lock file),
 // the project's `.mcp.json`, `.claude/settings.json` and
 // `.claude/settings.local.json`, and the user's `~/.claude/settings.json`,
 // `~/.claude/settings.local.json` and `~/.claude.json` (R3-14), together with
@@ -268,7 +268,7 @@ export async function hookCommand(args: string[], io: Io): Promise<number> {
     const roots = (values.root ?? []).map((r) => resolve(project, r));
     const target = dbTarget(values.db, { cwd: project, home: io.home, env: io.env });
     const sqliteFiles = (path: string) =>
-      ["", "-wal", "-shm", "-journal"].map((suffix) => `${path}${suffix}`);
+      ["", "-wal", "-shm", "-journal", ".lease"].map((suffix) => `${path}${suffix}`);
     const log =
       target.backend === "sqlite" && target.path !== MEMORY_DB ? sqliteFiles(target.path) : [];
     const guarded = (values.protect ?? []).flatMap((f) => sqliteFiles(resolve(project, f)));

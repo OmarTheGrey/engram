@@ -70,6 +70,7 @@ import { CONSENT_DECLARE_ID } from "../policy/consent.ts";
 import { STORE_FAILURE_ID, sameGrant, scopeLevel } from "../policy/evaluate.ts";
 import { GRANT_CONFLICT_ID } from "../policy/grants.ts";
 import type { Grant, MemoryEvent, MemoryItem } from "../schema.ts";
+import { storeDelete, storeWrite } from "./store-change.ts";
 
 /** The rule of the event that marks an offboarding's erasure as begun (card E2.6). */
 export const OFFBOARD_BEGIN_ID = "engram/offboard/begin";
@@ -552,7 +553,7 @@ export async function settle<T>(
   stale: StaleWrite,
   confirm: (note: string) => T,
 ): Promise<T> {
-  const { db, adapter, newId } = deps;
+  const { db, newId } = deps;
   for (let round = 0; round < SETTLE_ROUNDS; round++) {
     const { head, desired, mend } = db.transaction(() => {
       const head = logHead(db);
@@ -566,8 +567,8 @@ export async function settle<T>(
       };
     });
     let written: StoreRef | null = null;
-    if (desired) written = await adapter.write({ ...desired, store_ref: null } as MemoryItem);
-    else await adapter.delete(ref);
+    if (desired) written = await storeWrite(deps, { ...desired, store_ref: null } as MemoryItem);
+    else await storeDelete(deps, ref);
     const settled = db.transaction(() => {
       if (touchedSince(db, itemId, head)) return null;
       if (desired && erasureBegunSince(db, desired.scope, head)) return null;

@@ -19,7 +19,7 @@
 // node:crypto, since core draws no randomness. `workspaceOf`, the bench
 // seams' way in over a log they opened themselves, keeps no chain, so the
 // registered runs and X15's query counts do not change.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -51,6 +51,10 @@ import {
   type KeyProvider,
   keepChain,
   keepDigestKey,
+  LeaseHeldError,
+  type LeaseReport,
+  leaseReport,
+  leaseRow,
   liveOperatorKeys,
   loadPreset,
   MIGRATIONS,
@@ -66,6 +70,7 @@ import {
   type PlaneDeps,
   type Policy,
   type PolicyRecorded,
+  type PostgresOptions,
   PRESETS,
   PROCESS_PRINCIPAL,
   type PresetName,
@@ -77,8 +82,10 @@ import {
   stampHandle,
   syncBeforeRead,
   type TextIndexState,
+  takeWriterLease,
   textIndexState,
   useSealing,
+  type WriterLease,
 } from "@engram/core";
 import { attested, attestingDb, backgroundAttestation, outsideRequest } from "./attest.ts";
 import type { AudienceDirectory } from "./auth.ts";
@@ -332,12 +339,16 @@ export function dbTarget(
  * one), and any error it raises names the target by its redacted label with
  * every secret of the URL scrubbed from the message.
  */
-export function openDb(target: DbTarget, durability?: Durability): Db {
+export function openDb(
+  target: DbTarget,
+  durability?: Durability,
+  waits: Partial<Pick<PostgresOptions, "timeoutMs" | "reconnectMs">> = {},
+): Db {
   // Card GV6: the durability mode, when named; full (nothing set) otherwise.
   const mode = durability === undefined ? {} : { durability };
   if (target.backend === "sqlite") return openSqlite(target.path, mode);
   try {
-    return openPostgres(target.url, mode);
+    return openPostgres(target.url, { ...mode, ...waits });
   } catch (e) {
     throw new Error(`${target.label}: ${redactSecrets((e as Error).message, target.url)}`);
   }
@@ -394,6 +405,17 @@ export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undef
  */
 export function inspectTextIndex(target: DbTarget): TextIndexState | undefined {
   return readOnly(target, textIndexState);
+}
+
+/**
+ * What doctor says of a log's writer lease (card GV21): the backend and its
+ * version, the lease's epoch and holder, and whether a live server holds it,
+ * by SELECT queries only, creating nothing (no lock file); undefined when
+ * there is no Engram log. A replica's URL is refused when it connects.
+ */
+export function inspectLease(target: DbTarget): LeaseReport | undefined {
+  const file = target.backend === "sqlite" && target.path !== MEMORY_DB ? target.path : undefined;
+  return readOnly(target, (db) => leaseReport(db, file));
 }
 
 /** `ask` over the log at `target` by SELECT queries only (a SQLite file opened read-only); undefined when there is no Engram log. */
@@ -605,8 +627,16 @@ export interface Log {
  * and refuses a database that is not an Engram log or a log newer than this
  * Engram, so a write never turns another tool's database into a log;
  * `mustExist` also refuses a target with no log, on either backend.
+ * `first` runs on the handle once the target is known to be a log this Engram
+ * may use, before anything is migrated (card GV21: a server takes the writer
+ * lease there).
  */
-export function openLog(target: DbTarget, mustExist = false, durability?: Durability): Log {
+export function openLog(
+  target: DbTarget,
+  mustExist = false,
+  durability?: Durability,
+  first?: (db: Db) => void,
+): Log {
   const check = (state: LogState) => {
     if (mustExist && state.state === "absent") throw new Error(`no event log at ${target.label}`);
     const refusal = logRefusal(target, state);
@@ -627,6 +657,7 @@ export function openLog(target: DbTarget, mustExist = false, durability?: Durabi
       }
       check(state);
     }
+    first?.(db);
     return { db, target, applied: migrate(db) };
   } catch (e) {
     db.close();
@@ -665,6 +696,23 @@ export class NoStoreError extends Error {
   constructor() {
     super("no store is open in this workspace; start it with --root (and --owner)");
     this.name = "NoStoreError";
+  }
+}
+
+/**
+ * GET /health of a server that will not answer for its log again (card GV21):
+ * 503 with the code its other routes answer, in words an operator can act on.
+ */
+export class LogEndedError extends Error {
+  readonly code: "lease_lost" | "log_unavailable";
+  constructor(code: "lease_lost" | "log_unavailable") {
+    super(
+      code === "lease_lost"
+        ? "this server no longer writes its log: another server took the log's writer lease. Stop this one, and use the server that holds the log (engram doctor names it)"
+        : "this server's connection to its log has closed for good; start it again",
+    );
+    this.name = "LogEndedError";
+    this.code = code;
   }
 }
 
@@ -815,6 +863,15 @@ export interface Workspace {
    * an audience resolves only on a server with credentials.
    */
   audienceDirectory?: AudienceDirectory;
+  /**
+   * Card GV21: why this process will not answer for its log again until it is
+   * started again: `lease_lost`, another server took the writer lease;
+   * `log_unavailable`, the log's handle closed for good. Undefined while the
+   * next call may be answered, a database that is away for now included, and
+   * known without asking the log. GET /health answers by it. Absent for a
+   * workspace over deps a caller opened (`workspaceOf`).
+   */
+  ended?(): "lease_lost" | "log_unavailable" | undefined;
 }
 
 /** What a governed workspace knows of its governance (card GV32b). */
@@ -1175,6 +1232,25 @@ export interface WorkspaceOptions extends StoreFlags {
    * not ask.
    */
   governance?: GovernanceOptions;
+  /**
+   * Card GV21: the log's writer lease, taken when the log is opened (db/lease.ts
+   * in core): a served log has one writer. `engram serve` and `engram mcp
+   * --http` give it; a second server on the same log is then refused at open
+   * with the holder's name, and every transaction of this one is fenced by the
+   * lease's epoch. `holder` names the surface and its process, never a
+   * person; `at` is when it is taken and let go. On Postgres the lease is
+   * looked at every `checkMs` (LEASE_CHECK_MS) from then on, and its lock taken
+   * back when its session has gone; `onLost` is told once, in words an operator
+   * can act on, when another server took it. Absent (every command, every
+   * research handle), no lease is taken and the cross-handle lock of card E2.6
+   * is the only one.
+   */
+  lease?: {
+    holder: string;
+    at: () => string;
+    checkMs?: number;
+    onLost?: (words: string) => void;
+  };
 }
 
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
@@ -1190,8 +1266,27 @@ export interface LocalWorkspace extends Workspace {
    * when none was needed. Never the key.
    */
   keyProvider(): KeyProvider | undefined;
+  /**
+   * Card GV21: the writer lease this workspace took (its epoch and holder) and
+   * whether it holds it still, as last looked at; undefined without one.
+   */
+  writerLease(): Pick<WriterLease, "epoch" | "holder" | "state"> | undefined;
   close(): void;
 }
+
+/**
+ * Card GV21's second review: how often a server on Postgres looks at its writer
+ * lease, one exchange on the lease's own connection. That connection sits idle,
+ * so it can be cut alone (a load balancer, an administrator) with nothing else
+ * to say so; for this long at most the log could be taken by a second server.
+ */
+export const LEASE_CHECK_MS = 10_000;
+
+/**
+ * The lease connection's waits: a look blocks the process, so a server that is
+ * away costs it a second an attempt, and a connection gone silent ten, once.
+ */
+const LEASE_WAITS = { timeoutMs: 5_000, reconnectMs: 1_000 };
 
 /** A store's sealing wrapper: over `inner`, sealing and opening with the keys of `db`'s plane. */
 export type SealingWrapper = (inner: Adapter, db: Db) => Adapter;
@@ -1290,6 +1385,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let provider: KeyProvider | undefined =
     shred && keyPath !== undefined ? loadOperatorKey(keyPath, place) : undefined;
   let log: Log | undefined;
+  // Card GV21: the backend's own handle under the wrappers, asked only whether it has closed for good.
+  let bare: Db | undefined;
   // Card GV53: the mode the log's connection reports, read once when it opens.
   let durability: DurabilityReported | undefined;
   // Card GV1: the store's background adoption, built below once the plane is.
@@ -1309,10 +1406,76 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let pendingChange = false;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
+  // Card GV21: the writer lease, when this workspace serves the log.
+  let lease: WriterLease | undefined;
+  let looking: NodeJS.Timeout | undefined;
+  /** Looks at the lease from time to time, until it is let go or another server's. */
+  const watch = (held: WriterLease, db: Db) => {
+    const look = () => {
+      if (held.check() !== "lost") return;
+      clearInterval(looking);
+      looking = undefined;
+      let by = "";
+      try {
+        const row = leaseRow(db);
+        by = ` (${row?.holder ?? "another server"}, epoch ${row?.epoch ?? "unknown"}, since ${row?.taken_at ?? "an unknown time"})`;
+      } catch {
+        // the log cannot be read now; the words stand without the name
+      }
+      options.lease?.onLost?.(
+        `lost the log's writer lease, epoch ${held.epoch}: another server took it${by}. This server commits nothing more and answers 503 lease_lost; stop it, and use the server that holds the log`,
+      );
+    };
+    looking = setInterval(look, options.lease?.checkMs ?? LEASE_CHECK_MS);
+    looking.unref();
+  };
   const open = (mustExist = false) => {
     if (log === undefined) {
-      const raw = openLog(target, mustExist, options.durability);
-      const db = attestingDb(raw.db);
+      const take = (db: Db) => {
+        if (options.lease === undefined || lease !== undefined) return;
+        try {
+          lease = takeWriterLease(db, {
+            holder: options.lease.holder,
+            token: randomUUID(),
+            at: options.lease.at(),
+            ...(target.backend === "postgres"
+              ? // The lease's lock on a direct connection of its own (docs/postgres.md).
+                { connect: () => openDb(target, undefined, LEASE_WAITS) }
+              : target.path === MEMORY_DB
+                ? {}
+                : { file: target.path }),
+          });
+          if (target.backend === "postgres") watch(lease, db);
+        } catch (e) {
+          throw e instanceof LeaseHeldError
+            ? new Error(
+                `${target.label}: ${e.message}; one server writes a log (stop it first, or serve another log)`,
+              )
+            : e;
+        }
+      };
+      let raw: Log;
+      try {
+        // A log that has a lease table is leased before it is migrated, so a
+        // server that is refused has changed nothing of the log another one,
+        // perhaps an older Engram, is serving; one that has none is leased as
+        // soon as its migrations made the table.
+        raw = openLog(target, mustExist, options.durability, (db) => {
+          if (leaseRow(db) !== undefined) take(db);
+        });
+      } catch (e) {
+        // The log's handle is closed; the lock goes with its own connection.
+        letGo();
+        throw e;
+      }
+      try {
+        take(raw.db);
+      } catch (e) {
+        raw.db.close();
+        throw e;
+      }
+      // Every transaction of a served log's handle is fenced by its lease's epoch.
+      const db = attestingDb(lease === undefined ? raw.db : lease.db);
       try {
         durability = durabilityReport(raw.db).mode;
         // The handle the plane uses keeps the chain (E1.6-1).
@@ -1371,10 +1534,12 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
           stampHandle(db, policySha256(policy));
         }
       } catch (e) {
+        letGo();
         raw.db.close();
         throw e;
       }
       log = { ...raw, db };
+      bare = raw.db;
       // Card GV1: the store's adoption, in the background from here on.
       if (adoption !== undefined) void adoption.start();
     }
@@ -1392,6 +1557,24 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db, wrap) }
       : opened;
   let digest: DigestKeyring | undefined;
+  /** Lets the writer lease go (its lock, and the row's released_at); a failure is the next holder's to see. */
+  function letGo(): void {
+    const held = lease;
+    lease = undefined;
+    clearInterval(looking);
+    looking = undefined;
+    if (held === undefined || options.lease === undefined) return;
+    try {
+      held.release(options.lease.at());
+    } catch {
+      // the lock ends with the session anyway (a closed connection, an ended process)
+    }
+  }
+  /** Closes the log, its lease first. */
+  const closeLog = () => {
+    letGo();
+    log?.db.close();
+  };
   const deps: PlaneDeps = {
     get db() {
       return open().db;
@@ -1468,13 +1651,23 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     policyLabel: `${policy.id} v${policy.version}`,
     open,
     keyProvider: () => provider,
+    ended: () =>
+      lease?.state === "lost"
+        ? "lease_lost"
+        : bare?.ended?.() !== undefined
+          ? "log_unavailable"
+          : undefined,
+    writerLease: () =>
+      lease === undefined
+        ? undefined
+        : { epoch: lease.epoch, holder: lease.holder, state: lease.state },
     // A running background pass ends before the log it writes to is closed,
     // or after the bounded wait: a hung store never keeps the log open.
     close: () => {
       const running = adoption?.pending();
       const stopping = adoption?.stop();
-      if (running === undefined || stopping === undefined) log?.db.close();
-      else void stopping.finally(() => log?.db.close());
+      if (running === undefined || stopping === undefined) closeLog();
+      else void stopping.finally(closeLog);
     },
   };
 }

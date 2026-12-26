@@ -112,6 +112,7 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
         answer.text,
         {
           ...(outcome === "invalid" ? { example: tool.example } : {}),
+          reads: tool.annotations.readOnlyHint,
           ...(answer.next === undefined ? {} : { line: answer.next }),
         },
         structured,

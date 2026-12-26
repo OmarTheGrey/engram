@@ -24,6 +24,7 @@ import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { KeyProvider } from "./crypto/keys.ts";
 import { prepareSealing } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
+import { inLanding } from "./db/unavailable.ts";
 import type { ReplayEvidence } from "./distill/validate.ts";
 import type { DistillMethod, Session } from "./distill.ts";
 import { allEvents } from "./events.ts";
@@ -105,6 +106,7 @@ export {
   GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
   GUARD_CAP_ID,
+  GUARD_CONNECTION_LOST_ID,
   GUARD_DEADLINE_ID,
   GUARD_DEADLINE_MAX_MS,
   GUARD_FETCH_LIMIT_ID,
@@ -1422,6 +1424,12 @@ export function createPlane(deps: PlaneDeps): Plane {
  * runs in one, so the clauses a call words are known as core's.
  */
 function inContexts(stamp: string | undefined, plane: Plane): Plane {
+  // Card GV21: who a call is made as, its first argument, for what it is told
+  // stands when the log is lost; a call that takes no actor is told of nothing.
+  const callerOf = (first: unknown): string | undefined => {
+    const a = first as Partial<Actor> | null | undefined;
+    return typeof a?.id === "string" && Array.isArray(a.memberships) ? a.id : undefined;
+  };
   const out: Record<string, unknown> = {};
   // Card GV32b: each call also under the plane's policy stamp (policy-stamp.ts),
   // or under none, so a call never borrows another plane's.
@@ -1429,8 +1437,11 @@ function inContexts(stamp: string | undefined, plane: Plane): Plane {
     out[name] =
       typeof value === "function"
         ? (...args: unknown[]) =>
-            withPolicyStamp(stamp, () =>
-              inReasonContext(() => (value as (...a: unknown[]) => unknown)(...args)),
+            // Card GV21: and in a landing, so a loss after its commit names what stands.
+            inLanding(callerOf(args[0]), () =>
+              withPolicyStamp(stamp, () =>
+                inReasonContext(() => (value as (...a: unknown[]) => unknown)(...args)),
+              ),
             )
         : value;
   return out as unknown as Plane;

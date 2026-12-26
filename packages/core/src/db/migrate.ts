@@ -1059,6 +1059,58 @@ export const MIGRATIONS: readonly Migration[] = [
       fillTextIndex(db);
     },
   },
+  {
+    // Card GV21 (ADR 0072 decision 14; ADR 0073 decision 12; ADR 0024's
+    // amendment of 2026-12-25): the writer lease of a served log (db/lease.ts).
+    // At most one row, written by the first lease taken (none before it, so an
+    // emptied log is a freshly migrated one; epoch 0 then): the fencing epoch,
+    // raised by one each time a server takes the lease, the holder's own random
+    // token, who holds it and since when, and when it was let go. The token is
+    // there for a failover or a restore that lost the row: the next server then
+    // takes an epoch another one holds already, and only the token tells the two
+    // apart (the card's third review). The lease's
+    // exclusion is not in the row (a session-level advisory lock on Postgres,
+    // an exclusive lock file on SQLite): the row holds the epoch, which every
+    // transaction of the holding handle checks, with the token, under the log's
+    // lock, so a writer whose epoch or token is not the row's commits nothing. On Postgres the
+    // check is a function, engram_fence, which fails the transaction with
+    // SQLSTATE EL001, so it costs no round trip of its own. A side table that
+    // names no person (side-tables.ts); no event body, item or explanation
+    // changes and schema_version stays (AGENTS.md rule 5, ADR 0038's pattern).
+    id: 22,
+    name: "the writer lease and its fencing epoch (card GV21)",
+    up: {
+      sqlite: `
+      CREATE TABLE writer_lease (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        epoch INTEGER NOT NULL,
+        token TEXT NOT NULL,
+        holder TEXT,
+        taken_at TEXT,
+        released_at TEXT
+      );
+    `,
+      postgres: `
+      CREATE TABLE writer_lease (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        epoch BIGINT NOT NULL,
+        token TEXT NOT NULL,
+        holder TEXT,
+        taken_at TEXT,
+        released_at TEXT
+      );
+      CREATE FUNCTION engram_fence(held BIGINT, own TEXT) RETURNS INTEGER LANGUAGE plpgsql AS $fence$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM writer_lease WHERE k = 0 AND epoch = held AND token = own) THEN
+          RAISE EXCEPTION 'the writer lease moved past epoch %: another server holds this log', held
+            USING ERRCODE = 'EL001';
+        END IF;
+        RETURN 1;
+      END
+      $fence$;
+    `,
+    },
+  },
 ];
 
 /**

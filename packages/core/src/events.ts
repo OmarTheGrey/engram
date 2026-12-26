@@ -6,6 +6,7 @@
 import { contentDigest, projectionKey, refillDigests, storedDigest } from "./crypto/digest-key.ts";
 import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
+import { noteAppended } from "./db/landed.ts";
 import { valueList } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
 import {
@@ -208,13 +209,30 @@ const EMPTY_HEAD: ProjectionHead = {
   unkeyed: 0,
 };
 
+/** The head row's statement (storedHead); a guard prefetches it (card GV21). */
+export const STORED_HEAD_SQL =
+  "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0";
+
+/** The next seq's statement (appendEvent); a guard prefetches it (card GV21). */
+export const NEXT_SEQ_SQL = "SELECT coalesce(max(seq) + 1, 0) AS seq FROM events";
+
+/**
+ * Card GV21: the last seq this handle appended or read as its log's head, a
+ * guess at the head the next call finds (exact while this handle is the
+ * log's only writer, a served log's lease holder); a guard prefetches by it,
+ * and a wrong guess costs a round trip, never an answer.
+ */
+const lastKnown = new WeakMap<Db, number>();
+export function knownHead(db: Db): number | undefined {
+  return lastKnown.get(db);
+}
+export function noteHead(db: Db, seq: number): void {
+  lastKnown.set(db, seq);
+}
+
 /** The head row as stored, or undefined when the log has none (an empty or emptied log). */
 export function storedHead(db: Db): ProjectionHead | undefined {
-  const row = db
-    .prepare(
-      "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
-    )
-    .get();
+  const row = db.prepare(STORED_HEAD_SQL).get();
   if (!row) return undefined;
   return {
     seq: Number(row.seq),
@@ -733,7 +751,7 @@ export function appendEvent(db: Db, given: EventInput): MemoryEvent {
   const input = versioned(stamped(db, tailed(given)));
   checkConsistency(input);
   return db.transaction(() => {
-    const next = db.prepare("SELECT coalesce(max(seq) + 1, 0) AS seq FROM events").get();
+    const next = db.prepare(NEXT_SEQ_SQL).get();
     const event = MemoryEventSchema.parse({ ...input, seq: Number(next?.seq ?? 0) });
     const stored = storedEvent(db, event);
     db.prepare(
@@ -753,6 +771,9 @@ export function appendEvent(db: Db, given: EventInput): MemoryEvent {
     // The hash chain (card E1.6, ADR 0038), in this transaction, when this
     // handle keeps it; otherwise nothing. It commits to the stored form.
     linkEvent(db, stored);
+    noteHead(db, event.seq);
+    // Card GV21: the running call's own record of what it appended (landed.ts).
+    noteAppended(event);
     return event;
   });
 }

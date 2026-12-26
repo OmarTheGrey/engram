@@ -453,8 +453,38 @@ export function chainTables(db: Db): boolean {
   return present;
 }
 
+/** The chain head's statement (readHead; card GV21: a guard prefetches it). */
+export const CHAIN_HEAD_SQL = "SELECT size, hash, seq FROM chain_head WHERE id = 0";
+
+/**
+ * Card GV21: the statement linkEvent reads an event's attestation with, or
+ * undefined when the log has no attestation table (each asked once per handle).
+ */
+export function attestationBySeqSql(db: Db): string | undefined {
+  return attestationTable(db) ? `${attestationSelect(db)} WHERE seq = ?` : undefined;
+}
+
+/**
+ * Card GV21: the attestation row a handle has just inserted in this
+ * transaction (the served surfaces' attesting handle, packages/server's
+ * attest.ts), noted with the values it inserted, so linkEvent digests it
+ * without reading it back: on Postgres a read after that write would cost a
+ * round trip of its own. The digest is the same either way (attestationRecord
+ * normalises both), and a note is used only for the event it names, once.
+ */
+const noted = new WeakMap<Db, AttestationRecord>();
+export function noteAttestation(db: Db, row: AttestationRecord): void {
+  noted.set(db, attestationRecord(row));
+}
+function notedAttestation(db: Db, event: MemoryEvent): AttestationRecord | undefined {
+  const row = noted.get(db);
+  if (row === undefined) return undefined;
+  noted.delete(db);
+  return row.seq === event.seq && row.event_id === event.id ? row : undefined;
+}
+
 export function readHead(db: Db): ChainHead | undefined {
-  const row = db.prepare("SELECT size, hash, seq FROM chain_head WHERE id = 0").get();
+  const row = db.prepare(CHAIN_HEAD_SQL).get();
   return row ? { size: Number(row.size), hash: String(row.hash), seq: Number(row.seq) } : undefined;
 }
 
@@ -610,8 +640,9 @@ export function linkEvent(db: Db, event: MemoryEvent): void {
     given = commitments(event, salt);
     db.prepare("INSERT INTO chain_salts (seq, salt) VALUES (?, ?)").run(event.seq, hex(salt));
   }
-  if (attestationTable(db)) {
-    const row = db.prepare(`${attestationSelect(db)} WHERE seq = ?`).get(event.seq);
+  const bySeq = attestationBySeqSql(db);
+  if (bySeq !== undefined) {
+    const row = notedAttestation(db, event) ?? db.prepare(bySeq).get(event.seq);
     if (row) given[ATTESTATION_KEY] = attestationDigest(row);
   }
   append(db, "event", event.seq, chainCanonical(given), eventRecord(event, given));

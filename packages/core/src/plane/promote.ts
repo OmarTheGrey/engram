@@ -96,6 +96,7 @@ import { type DeclaredReading, declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
+import { recordedFailure, storeWrite } from "./store-change.ts";
 import { unlessHeld, widenedRefusal, withholdLookup } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
@@ -375,7 +376,7 @@ async function decideAndCommit(
   options: PromoteOptions,
   restore?: Restore,
 ): Promise<GateResult> {
-  const { db, adapter, newId, policy } = deps;
+  const { db, newId, policy } = deps;
   const base = { ts: at, actor: actor.id, schema_version: 1 as const };
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
@@ -489,16 +490,48 @@ async function decideAndCommit(
       policy_id: STORE_FAILURE_ID,
       reason: `the gate allowed the promotion (${d.policy_id}) but the store failed: ${problem}`,
     });
+  // What the promoter is shown, read before the commit (card GV21's third
+  // review): nothing is read after it, so a connection lost then loses no
+  // answer of a promotion that landed. The event is the audit record; the item
+  // goes back only to a promoter who can read where it landed (P5-7), and the
+  // item and the events as the promoter is shown them (card RD1, visible.ts): a
+  // reviewer who is not the owner sees no grant naming anyone else, and no
+  // lineage id it may not ask for.
+  const shown = (landed: MemoryItem, appended: readonly MemoryEvent[]): GateResult => {
+    // Each item the answer names, by its key: this runs under the log's lock,
+    // which a read of every item would hold for as long as the log is large.
+    const named = new Map<string, MemoryItem | undefined>();
+    const current = (i: string) => {
+      if (!named.has(i)) named.set(i, itemById(db, i));
+      return named.get(i);
+    };
+    const when = accessTime(db, at);
+    const withheld = withholdLookup(db, when, policy);
+    const view = {
+      policy,
+      at: when,
+      current,
+      ...(withheld === undefined ? {} : { withheld }),
+    };
+    const item = readableScope(policy, actor, landed.scope)
+      ? disclosedItem(actor, landed, view)
+      : null;
+    const [event, ...rest] = appended.map((e) => disclosedEvent(actor, e, view));
+    return {
+      decision: "allow",
+      item,
+      event: event as MemoryEvent,
+      events: [event as MemoryEvent, ...rest],
+    };
+  };
   let stored: MemoryItem;
   let ref: StoreRef;
-  let outcome:
-    | { stale: string; policy_id?: string }
-    | { committed: MemoryEvent[]; retention: MemoryEvent[] };
+  let outcome: { stale: string; policy_id?: string } | { answer: GateResult };
   try {
     // Card E9.13: a target person scope has its data key before the store
     // sees the item, under shred; one whose key was shredded fails here.
     ensureScopeKey(db, toStore.scope, at);
-    ref = await adapter.write(toStore);
+    ref = await storeWrite(deps, toStore);
     stored = { ...toStore, store_ref: ref };
     const written = stored;
     outcome = db.transaction(() => {
@@ -562,11 +595,10 @@ async function decideAndCommit(
       // In the same transaction as the promotion: no other change, on this
       // handle or another, lands in between.
       const retention = enforceBudget(deps, actor, written.scope, written.class, at, written.id);
-      return { committed, retention };
+      return { answer: shown(written, [...committed, ...retention]) };
     });
   } catch (e) {
-    failed(e instanceof Error ? e.message : String(e));
-    throw e;
+    throw recordedFailure(e, () => failed(e instanceof Error ? e.message : String(e)));
   }
   if ("stale" in outcome) {
     const why = outcome.stale;
@@ -585,34 +617,12 @@ async function decideAndCommit(
       );
       return { decision: "deny", item: null, event, events: [event] };
     } catch (e) {
-      failed(
-        `the promotion was refused (${refusedUnder}: ${why}) and the store could not be put back: ${e instanceof Error ? e.message : String(e)}`,
+      throw recordedFailure(e, () =>
+        failed(
+          `the promotion was refused (${refusedUnder}: ${why}) and the store could not be put back: ${e instanceof Error ? e.message : String(e)}`,
+        ),
       );
-      throw e;
     }
   }
-  const { committed, retention } = outcome;
-  // The event is the audit record; the item goes back only to a promoter
-  // who can read where it landed (P5-7), and the item and the events as the
-  // promoter is shown them (card RD1, visible.ts): a reviewer who is not the
-  // owner sees no grant naming anyone else, and no lineage id it may not ask for.
-  const projected = new Map(currentItems(db).map((i) => [i.id, i]));
-  const when = accessTime(db, at);
-  const withheld = withholdLookup(db, when, policy);
-  const view = {
-    policy,
-    at: when,
-    current: (i: string) => projected.get(i),
-    ...(withheld === undefined ? {} : { withheld }),
-  };
-  const visibleItem = readableScope(policy, actor, stored.scope)
-    ? disclosedItem(actor, stored, view)
-    : null;
-  const [event, ...rest] = [...committed, ...retention].map((e) => disclosedEvent(actor, e, view));
-  return {
-    decision: "allow",
-    item: visibleItem,
-    event: event as MemoryEvent,
-    events: [event as MemoryEvent, ...rest],
-  };
+  return outcome.answer;
 }

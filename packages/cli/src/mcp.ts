@@ -361,6 +361,16 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // credentials, else the key file named.
       ...(transportHolds === undefined ? {} : { audienceDirectory: transportHolds }),
       ...(audienceKeys === undefined ? {} : { audienceKeys }),
+      // Card GV21: over --http the MCP server serves the log, one writer under its lease.
+      ...(port === undefined
+        ? {}
+        : {
+            lease: {
+              holder: `engram mcp --http pid ${process.pid}`,
+              at: io.now,
+              onLost: (words) => io.err(`engram mcp: ${words}\n`),
+            },
+          }),
     }),
     (ws) => {
       opened = ws;

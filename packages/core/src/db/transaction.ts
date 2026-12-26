@@ -5,10 +5,12 @@
 // awaited work ran.
 //
 // When a rollback itself fails, the body's error is the one thrown. That only
-// happens when the connection is gone: a lost Postgres connection closes the
-// Db (postgres-worker.ts), so no later statement can commit the outer work.
+// happens when the connection is gone: a transaction whose Postgres connection
+// was lost refuses every later statement of it until it ends (postgres.ts,
+// card GV21), so none can commit the outer work on another connection.
 // Before card E1.1 the rollback's error replaced the body's on SQLite.
 import type { TransactionOptions } from "./db.ts";
+import { landOpen, openMark, undoOpen } from "./landed.ts";
 
 /** A handle's transaction function, and whether one is open now (card GV6: a snapshot is refused inside one). */
 export type Transactions = (<T>(fn: () => T, options?: TransactionOptions) => T) & {
@@ -47,6 +49,8 @@ export function nestedTransactions(
       throw e;
     }
     depth++;
+    // What is appended from here on stands once the outermost commit is answered.
+    const mark = openMark();
     try {
       const result = fn();
       if (result instanceof Promise) {
@@ -54,8 +58,10 @@ export function nestedTransactions(
         throw new Error("Db.transaction takes a synchronous body; await outside the transaction");
       }
       exec(outer ? "COMMIT" : `RELEASE ${name}`);
+      if (outer) landOpen(mark);
       return result;
     } catch (e) {
+      undoOpen(mark);
       attempt(outer ? "ROLLBACK" : `ROLLBACK TO ${name}; RELEASE ${name}`);
       throw e;
     } finally {

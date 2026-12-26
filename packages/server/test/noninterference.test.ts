@@ -379,6 +379,8 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
     "card GV22: how long a guard waited for its turn under admission control, taken off its own deadline; it depends on the guards in flight, never on what the log holds (NONINTERFERENCE_LIMITS), and no setup of the kit has admission control, whose refusals packages/server/test/admission.test.ts covers",
   // What the workspace holds.
   plane: ["plain"],
+  ended:
+    "card GV21: whether this process still serves its log, its writer lease taken by another server or its connection closed for good; GET /health answers by it, in fixed words of the server alone that say nothing of what the log holds, and no setup of the kit loses its log (packages/server/test/health.test.ts covers both)",
   deps: ["plain"],
   policy: ["plain", "shred"],
   viewer: ["plain"],

@@ -14,7 +14,7 @@ import {
   recordPolicyNow,
   rollupReads,
 } from "@engram/core";
-import { attestations, attested, ROUTE_ACTS, ROUTES } from "@engram/server";
+import { attestations, attested, CHANGES_NOTHING, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Type } from "typebox";
@@ -22,7 +22,13 @@ import { describe, expect, it } from "vitest";
 import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import { nextLine, type Outcome } from "../src/agent/kit.ts";
 import { agentToolList, agentTools } from "../src/agent/profile.ts";
-import { ROUTE_TOOLS, ROUTES_LEFT_OUT, ROUTES_TO_CLI_TOOLS, TOOLSETS } from "../src/agent/tools.ts";
+import {
+  AGENT_TOOLS,
+  ROUTE_TOOLS,
+  ROUTES_LEFT_OUT,
+  ROUTES_TO_CLI_TOOLS,
+  TOOLSETS,
+} from "../src/agent/tools.ts";
 import { INSTRUCTIONS_BUDGET, instructionsFor } from "../src/instructions.ts";
 import { toolList } from "../src/server.ts";
 import {
@@ -1299,6 +1305,30 @@ describe("the agent profile's error classes", () => {
     expect(nameless.structured).toMatchObject({ outcome: "invalid" });
   });
 
+  // Card GV21: the log's database went away in the middle of the guard.
+  it("memory_guard says when the connection to the log's database was lost: no tag, no deadline named", async () => {
+    const ws = await agentWorkspace();
+    const transaction = ws.db.transaction;
+    const { DbConnectionLostError } = await import("@engram/core");
+    const { call } = await agentClient(ws);
+    ws.db.transaction = () => {
+      throw new DbConnectionLostError("lost");
+    };
+    const r = await call("memory_guard", { question: "release freeze" });
+    ws.db.transaction = transaction;
+    expect(r.isError).toBe(false);
+    expect(r.text).not.toMatch(/<engram:memory|deadline/);
+    expect(r.text).toMatch(
+      /nothing released: the connection to the log's database was lost in the middle of the call \(engram\/guard\/connection-lost\); ask again/,
+    );
+    expect(r.structured).toMatchObject({
+      decision_id: null,
+      policy_id: "engram/guard/connection-lost",
+      complete: false,
+      count: 0,
+    });
+  });
+
   it("a plane failure says to retry once, then report", async () => {
     const ws = await agentWorkspace();
     const { createEngramClient } = await import("@engram/sdk");
@@ -1378,5 +1408,32 @@ describe("extraTools: the registry card E8.20 fills", () => {
     expect(() => agentTools({ extraTools: [{ ...extra, name: "memory_read" }] })).toThrow(
       /defined twice/,
     );
+  });
+});
+
+describe("a lost call that changes nothing (card GV21)", () => {
+  it("is one route by route as tool by tool, so its 503 and its next: line say the same", () => {
+    const readOnly = new Set(
+      AGENT_TOOLS.filter((t) => t.annotations.readOnlyHint === true).map((t) => t.name),
+    );
+    const routes = Object.entries(ROUTE_TOOLS);
+    expect(routes.filter(([r, t]) => readOnly.has(t) && !CHANGES_NOTHING.has(r))).toEqual([]);
+    // A listing whose tool also acts, and the routes no tool of this profile answers.
+    const listed = routes.filter(([r, t]) => !readOnly.has(t) && CHANGES_NOTHING.has(r));
+    expect(listed.map(([r]) => r).sort()).toEqual([
+      "consent",
+      "notices",
+      "twinAsks",
+      "twinConfirmCheck",
+      "twinHeld",
+      "twinHoldMarks",
+      "withholds",
+    ]);
+    const tooled = new Set(routes.map(([r]) => r));
+    expect([...CHANGES_NOTHING].filter((r) => !tooled.has(r)).sort()).toEqual([
+      "actsPlan",
+      "auditExport",
+      "exportSubject",
+    ]);
   });
 });

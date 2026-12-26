@@ -59,6 +59,7 @@ import {
   staleness,
 } from "./commit.ts";
 import { inWriteQueue } from "./queue.ts";
+import { recordedFailure, storeWrite } from "./store-change.ts";
 import { unlessHeld } from "./withheld.ts";
 import { heldUntrustedRefusal, refProblem } from "./write.ts";
 
@@ -214,17 +215,18 @@ async function decideAndCommit(
   } as MemoryItem;
   let stored: MemoryItem;
   try {
-    const store_ref = await adapter.write(next);
+    const store_ref = await storeWrite(deps, next);
     const problem = refProblem(deps, next, store_ref, false);
     if (problem) throw new Error(problem);
     stored = { ...next, store_ref };
   } catch (e) {
-    const failed = refuse(
-      `the gate allowed the grant change (${d.policy_id}) but the store ${adapter.name} ${isNotDeletable(e) ? "refuses to rewrite the record" : "failed"}: ${errorText(e)}; the grants are unchanged`,
-      STORE_FAILURE_ID,
-    );
-    if (isNotDeletable(e)) return failed;
-    throw e;
+    const failed = () =>
+      refuse(
+        `the gate allowed the grant change (${d.policy_id}) but the store ${adapter.name} ${isNotDeletable(e) ? "refuses to rewrite the record" : "failed"}: ${errorText(e)}; the grants are unchanged`,
+        STORE_FAILURE_ID,
+      );
+    if (isNotDeletable(e)) return failed();
+    throw recordedFailure(e, failed);
   }
   const ref = stored.store_ref as NonNullable<MemoryItem["store_ref"]>;
   const committed = db.transaction(() => {
@@ -256,11 +258,12 @@ async function decideAndCommit(
       );
       return { decision: "deny", item: null, event };
     } catch (e) {
-      refuse(
-        `after the grant change's conflict (${GRANT_CONFLICT_ID}: ${committed.stale}) the store ${adapter.name} could not be put back: ${errorText(e)}`,
-        STORE_FAILURE_ID,
+      throw recordedFailure(e, () =>
+        refuse(
+          `after the grant change's conflict (${GRANT_CONFLICT_ID}: ${committed.stale}) the store ${adapter.name} could not be put back: ${errorText(e)}`,
+          STORE_FAILURE_ID,
+        ),
       );
-      throw e;
     }
   }
   const { event } = committed;

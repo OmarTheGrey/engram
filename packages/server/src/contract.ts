@@ -63,6 +63,7 @@ import {
   Grant,
   GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
+  GUARD_CONNECTION_LOST_ID,
   GUARD_DEADLINE_ID,
   GUARD_DEADLINE_MAX_MS,
   GUARD_FETCH_LIMIT_ID,
@@ -328,13 +329,19 @@ export const GuardAdoption = z
 export const GuardCut = z
   .strictObject({
     rule: z
-      .enum([GUARD_DEADLINE_ID, GUARD_FETCH_LIMIT_ID, GUARD_OVERLOADED_ID, GUARD_RATE_ID])
+      .enum([
+        GUARD_DEADLINE_ID,
+        GUARD_FETCH_LIMIT_ID,
+        GUARD_CONNECTION_LOST_ID,
+        GUARD_OVERLOADED_ID,
+        GUARD_RATE_ID,
+      ])
       .meta({
-        description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit; ${GUARD_OVERLOADED_ID}: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); ${GUARD_RATE_ID}: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).`,
+        description: `${GUARD_DEADLINE_ID}: the deadline cut it; ${GUARD_FETCH_LIMIT_ID}: the fetch on the text index left out a live match at the server's own limit; ${GUARD_CONNECTION_LOST_ID}: the connection to the log's database was lost in the middle of the call (card GV21), so nothing was released, and the next call connects again; nothing was committed either, unless the connection went while the commit was on its way, when the log may hold a read event no answer named; ${GUARD_OVERLOADED_ID}: admission control refused it, the server's queue of guards full or its wait past the bound (card GV22); ${GUARD_RATE_ID}: admission control refused it, its actor past its rate or holding its share of the queue (card GV22).`,
       }),
     stage: z.enum(["lock", "fetch", "rank", "admission"]).meta({
       description:
-        "lock: the deadline passed before the log's lock was taken; fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).",
+        "lock: the deadline passed before the log's lock was taken, or the connection to the log's database was lost (nothing released); fetch: the fetch left out a live match; rank: the rank stopped at the deadline with admitted candidates unranked; admission: refused before the plane was called, nothing decided or recorded, with a Retry-After header (card GV22).",
     }),
     fetched: z.int().nonnegative().meta({
       description: "The candidates the read filter judged: every one it fetched.",
@@ -363,10 +370,10 @@ export const GuardResponse = z.strictObject({
   }),
   decision_id: z.string().nullable().meta({
     description:
-      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7), or when admission control refused it (card GV22): nothing was decided or recorded.",
+      "The id of the read event the guard appended, committed before this answer left; POST /explain/{readId} takes it. Null when its deadline passed before the log's lock was taken (card GV7) or when admission control refused it (card GV22), and nothing was decided or recorded; null too when its connection to the log's database was lost (card GV21): nothing was released.",
   }),
   policy_id: z.string().meta({
-    description: `The read rule the guard was decided under, as its read event records it; ${GUARD_DEADLINE_ID} when its deadline passed before anything was decided; ${GUARD_OVERLOADED_ID} or ${GUARD_RATE_ID} when admission control refused it (card GV22).`,
+    description: `The read rule the guard was decided under, as its read event records it; ${GUARD_DEADLINE_ID} when its deadline passed before anything was decided; ${GUARD_CONNECTION_LOST_ID} when its connection to the log's database was lost (card GV21); ${GUARD_OVERLOADED_ID} or ${GUARD_RATE_ID} when admission control refused it (card GV22).`,
   }),
   complete: z.boolean().meta({
     description:
@@ -534,7 +541,8 @@ export const GuardStatsResponse = z.strictObject({
           description: `A guard admission control refused because its actor was past its rate or held its share of the queue (card GV22, ${GUARD_RATE_ID}).`,
         }),
       unavailable: z.int().nonnegative().meta({
-        description: "A log that could not answer (a 500 or 503 from the guard route).",
+        description:
+          "A log that could not answer (a 500 or 503 from the guard route, or a guard whose connection to the log's database was lost, card GV21).",
       }),
     })
     .meta({
@@ -3068,12 +3076,18 @@ export const ErrorResponse = z.strictObject({
       "unverified_actor",
       "not_implemented",
       "no_store",
+      "log_unavailable",
+      "lease_lost",
       "internal",
       // Card GV22: past a wrong-key limit (429, with Retry-After).
       "too_many_requests",
     ]),
     message: z.string(),
     card: z.string().optional(),
+    recorded: z.array(z.string()).optional().meta({
+      description:
+        "With log_unavailable or lease_lost (card GV21): the ids of the events this call had recorded before the log could not answer. They stand, so what they record is not done again. Only the asker's own acts are named, and nothing says that a request did more; absent when there is none, on a route that changes nothing, and on a server under responses.noninterference.",
+    }),
   }),
 });
 
