@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** The folder's own search asks for every word of the question, "what" and "is" among them. Round 6's closing walk through the merged product asked one such question; the tests ask with the memory's words.
 
-**Result.** `--retrieval index` returned the memory to the team's member and nothing to an outsider, in the same walk; so did `engram gateway`, which always uses the index. Nothing was released that should not be.
+**Result.** `--retrieval index` returned the memory to the team's member. So did `engram gateway`, which always uses the index, and it gave an outsider nothing. Nothing was released that should not be.
 
 **Consequence.** Card GV67 makes the index the default of the product's surfaces and of no registered condition, after card GV59's baseline. Until then a server on a files store is started with `--retrieval index`.
