@@ -691,14 +691,17 @@ gateway options (card GV36): POST /v1/chat/completions, so a team changes one ba
   --keys, --issuer and serve's other credential flags: who asks is the request's credential
   --insecure-loopback         no authentication: every request asks as --as (and --member)
   --deadline-ms <0..60000>    what each guard may take (default 50); one cut short releases
-                              less, never more, and x-engram-guard says so
+                              less, never more, and x-engram-guard says so; on a busy log it is
+                              undecided: no memory, the chat goes on without it, strict refuses
   --k <1..100>                the most items released (default 10)
   --upstream-timeout-ms <n>   how long the upstream may stay silent (default 300000)
   --port <n>                  the port (default 7315); --host as for serve
   a request may name who else will see the answer, x-engram-audience: <id>,<id>, a purpose,
   x-engram-purpose, or ask for strict, x-engram-mode: strict
-  the guard finds memory by the text index; a log has one writer, so not beside engram serve
-  on the same log; what is promised is what the guard released to the model, not the reply
+  the guard finds memory by the text index alone, by whole words, over what the log holds: a
+  store's own search is not used, and a record another tool wrote is found once adopted (a pass
+  at start, then one a minute); a log has one writer, so not beside engram serve on the same
+  log; what is promised is what the guard released to the model, not the reply
 
 mcp options:
   --as <principal>            the one actor every tool call is made as, with source model
