@@ -55,6 +55,7 @@ import {
   importedWrite,
   importOrder,
   isPortable,
+  itemVersion,
   type LintFinding,
   type MarkResult,
   MemoryClass,
@@ -1345,7 +1346,9 @@ function prepareWrite(values: Values<typeof OPTIONS.write>, io: Io) {
     valid_from: validFrom ?? base.valid_from ?? at,
     valid_to: validTo ?? base.valid_to ?? null,
     store_ref: null,
-    schema_version: 1,
+    // A JSON item that states a label is version 2 (card GV9), so an item as
+    // read is written back, closed or changed, with the label it holds.
+    schema_version: itemVersion(base),
   };
   // Card TW7: a fact is a keyed write (POST /twin/facts) unless --keep-both.
   const keyed =

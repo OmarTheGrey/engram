@@ -64,7 +64,8 @@ import {
   WRITE_MEMBERSHIP_ID,
   type WriteDecision,
 } from "../policy/evaluate.ts";
-import { leastTrusted } from "../policy/promotion.ts";
+import { keptLabel } from "../policy/label.ts";
+import { canReach, leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { projectionOverride } from "../projection-seam.ts";
@@ -349,7 +350,8 @@ export function withPlaneProvenance(
  * A close (card E2.15, card L6's finding): a rewrite of `existing` that
  * ends its validity window earlier (a valid_to where it had none, or one
  * before the one it had) and changes nothing else but the version, the store
- * ref and the provenance the caller sends. A reopen, or any later end, makes
+ * ref, the provenance the caller sends and the label, which says who reads
+ * the words and not whose they are (card GV62). A reopen, or any later end, makes
  * the item valid again where it was not: it is recorded at the writer's own
  * provenance, as any rewrite (the orchestrator's decision on review finding 7). It changes no content, so the item keeps
  * the provenance it has: who the content came from stays as it was, and the
@@ -370,6 +372,9 @@ export function keptOnClose(
     version: _v,
     store_ref: _r,
     provenance: _p,
+    sensitivity: _l,
+    category: _c,
+    schema_version: _s,
     ...rest
   }: MemoryItem) => rest;
   if (canonical(strip(input)) !== canonical(strip(existing))) return null;
@@ -445,9 +450,10 @@ function firstHolding(db: Db, id: string, key: string): ContentFloor | null {
  * punctuation aside), on the item itself or on an item its lineage names,
  * followed transitively through each named item's lineage as the projection
  * holds it, as `heldUntrusted` follows lineage; or null when none held them.
- * An item the lineage names is read only when `canRead` admits its scope:
+ * An item the lineage names is read only when `canRead` admits it:
  * the kind recorded tells the writer whether that item held these words, so
- * an item the writer may not read is never consulted. A lineage entry that
+ * an item the writer may not read, for its scope, a withhold or its clearance
+ * (card GV62), is never consulted. A lineage entry that
  * names no item (a document's path, a ref) is passed over.
  */
 export function contentFloor(
@@ -455,7 +461,7 @@ export function contentFloor(
   id: string,
   content: MemoryItem["content"],
   lineage: readonly string[] = [],
-  canRead: (scope: string) => boolean = () => true,
+  canRead: (named: MemoryItem) => boolean = () => true,
 ): ContentFloor | null {
   const key = wordsContentHash(content);
   let floor = firstHolding(db, id, key);
@@ -465,7 +471,7 @@ export function contentFloor(
     if (seen.has(a)) continue;
     seen.add(a);
     const named = itemById(db, a);
-    if (!named || !canRead(named.scope)) continue;
+    if (!named || !canRead(named)) continue;
     queue.push(...named.lineage);
     const first = firstHolding(db, a, key);
     if (first && (floor === null || first.seq < floor.seq)) floor = first;
@@ -1013,9 +1019,6 @@ function decideWrite(
   // Adoption records the store's record without raising its trust or
   // widening its grants (card RV4); every other write takes the plane's
   // provenance from its harness-set source (judgeWrite).
-  const capped = adopting
-    ? adoptedItem(actor, parsed.data, existing, sameContent(parsed.data))
-    : undefined;
   const retired = retiredContent(deps.db, parsed.data.scope);
   // Card TW61: words the plane already holds for this id, or for an item its
   // lineage names, keep the kind of the version that first held them. Read
@@ -1037,22 +1040,39 @@ function decideWrite(
     heldBack && existing !== undefined
       ? { ...actor, memberships: actor.memberships.filter((m) => m !== existing.scope) }
       : actor;
-  const lineage = [...parsed.data.lineage, ...(existing?.lineage ?? [])];
+  // An item another's write may draw on: one its writer may read now, by its
+  // scope or a live grant, that no withhold or clearance keeps from it. What is
+  // drawn from any other would tell the writer that it exists and what it
+  // holds (card GV62).
+  const readable = (named: MemoryItem): boolean =>
+    unlessHeld(deps.db, actor, named, at, deps.policy) !== undefined &&
+    canReach(deps.policy, actor, named, at);
+  // Card GV62: a version keeps the label it does not state (policy/label.ts).
+  // An item held back is compared with nothing: its write is refused opaquely.
+  const data = existing === undefined || heldBack ? parsed.data : keptLabel(existing, parsed.data);
+  const capped = adopting ? adoptedItem(actor, data, existing, sameContent(data)) : undefined;
+  const lineage = [...data.lineage, ...(existing?.lineage ?? [])];
   const canRead = (scope: string) => readableScope(deps.policy, judgeAs, scope);
-  const provisional = (capped ?? withPlaneProvenance(actor, parsed.data, deps.policy, existing))[0]
+  const provisional = (capped ?? withPlaneProvenance(actor, data, deps.policy, existing))[0]
     .provenance.kind;
   const floor =
     (existing ? canRead(existing.scope) : lineage.length > 0) && provisional !== leastTrustedKind()
-      ? contentFloor(deps.db, parsed.data.id, parsed.data.content, lineage, canRead)
+      ? contentFloor(
+          deps.db,
+          data.id,
+          data.content,
+          lineage,
+          (named) => canRead(named.scope) && readable(named),
+        )
       : null;
   // One read of each scope's marks serves the declared opt-outs' lookup and
   // the erasure check below (card TW40, plane/consent.ts).
   const marksOf = memoMarks(deps.db);
   const consent = declaredLookup(deps.db, marksOf);
-  const { item, provenanceNote, decision } = judgeWrite(
+  const judgedWrite = judgeWrite(
     deps.policy,
     judgeAs,
-    parsed.data,
+    data,
     existing,
     retired,
     at,
@@ -1060,6 +1080,12 @@ function decideWrite(
     floor,
     consent.lookup,
   );
+  const { item, decision } = judgedWrite;
+  const labelNote =
+    decision.decision === "allow" && data !== parsed.data
+      ? "; the label kept: this version does not state all of what the one it replaces does (card GV62)"
+      : "";
+  const provenanceNote = `${judgedWrite.provenanceNote}${labelNote}`;
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).
@@ -1081,14 +1107,14 @@ function decideWrite(
   // closer's own provenance, as the oracle reads it (isClose).
   const kept =
     !adopting && decision.decision === "allow" && decision.status === existing?.status
-      ? keptOnClose(parsed.data, item, existing)
+      ? keptOnClose(data, item, existing)
       : null;
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
   // A planned write's own record of the allowed item (card E8.7, plannedWrite).
   const judged = kept ? kept[0] : item;
   const recorded =
     !adopting && decision.decision === "allow" && recordAs
-      ? recordAs(judged, kept ? kept[1] : provenanceNote)
+      ? recordAs(judged, kept ? `${kept[1]}${labelNote}` : provenanceNote)
       : null;
   // What a close or a planned write keeps is floored too (card TW61), so no
   // path records the content above the least trusted kind recorded for it. A
@@ -1096,7 +1122,7 @@ function decideWrite(
   // (the import cap's second judgement puts back the attested `import`).
   const [final, finalNote] = withContentFloor(
     recorded ? recorded[0] : judged,
-    recorded ? recorded[1] : kept ? kept[1] : provenanceNote,
+    recorded ? recorded[1] : kept ? `${kept[1]}${labelNote}` : provenanceNote,
     decision.decision === "allow" ? floor : null,
   );
   return {
