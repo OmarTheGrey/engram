@@ -64,7 +64,7 @@ import {
   WRITE_MEMBERSHIP_ID,
   type WriteDecision,
 } from "../policy/evaluate.ts";
-import { leastTrusted } from "../policy/promotion.ts";
+import { canReach, leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { projectionOverride } from "../projection-seam.ts";
@@ -449,9 +449,10 @@ function firstHolding(db: Db, id: string, key: string): ContentFloor | null {
  * punctuation aside), on the item itself or on an item its lineage names,
  * followed transitively through each named item's lineage as the projection
  * holds it, as `heldUntrusted` follows lineage; or null when none held them.
- * An item the lineage names is read only when `canRead` admits its scope:
+ * An item the lineage names is read only when `canRead` admits it:
  * the kind recorded tells the writer whether that item held these words, so
- * an item the writer may not read is never consulted. A lineage entry that
+ * an item the writer may not read, for its scope, a withhold or its clearance
+ * (card GV62), is never consulted. A lineage entry that
  * names no item (a document's path, a ref) is passed over.
  */
 export function contentFloor(
@@ -459,7 +460,7 @@ export function contentFloor(
   id: string,
   content: MemoryItem["content"],
   lineage: readonly string[] = [],
-  canRead: (scope: string) => boolean = () => true,
+  canRead: (named: MemoryItem) => boolean = () => true,
 ): ContentFloor | null {
   const key = wordsContentHash(content);
   let floor = firstHolding(db, id, key);
@@ -469,7 +470,7 @@ export function contentFloor(
     if (seen.has(a)) continue;
     seen.add(a);
     const named = itemById(db, a);
-    if (!named || !canRead(named.scope)) continue;
+    if (!named || !canRead(named)) continue;
     queue.push(...named.lineage);
     const first = firstHolding(db, a, key);
     if (first && (floor === null || first.seq < floor.seq)) floor = first;
@@ -1041,13 +1042,26 @@ function decideWrite(
     heldBack && existing !== undefined
       ? { ...actor, memberships: actor.memberships.filter((m) => m !== existing.scope) }
       : actor;
+  // An item another's write may draw on: one its writer may read now, by its
+  // scope or a live grant, that no withhold or clearance keeps from it. What is
+  // drawn from any other would tell the writer that it exists and what it
+  // holds (card GV62).
+  const readable = (named: MemoryItem): boolean =>
+    unlessHeld(deps.db, actor, named, at, deps.policy) !== undefined &&
+    canReach(deps.policy, actor, named, at);
   const lineage = [...parsed.data.lineage, ...(existing?.lineage ?? [])];
   const canRead = (scope: string) => readableScope(deps.policy, judgeAs, scope);
   const provisional = (capped ?? withPlaneProvenance(actor, parsed.data, deps.policy, existing))[0]
     .provenance.kind;
   const floor =
     (existing ? canRead(existing.scope) : lineage.length > 0) && provisional !== leastTrustedKind()
-      ? contentFloor(deps.db, parsed.data.id, parsed.data.content, lineage, canRead)
+      ? contentFloor(
+          deps.db,
+          parsed.data.id,
+          parsed.data.content,
+          lineage,
+          (named) => canRead(named.scope) && readable(named),
+        )
       : null;
   // One read of each scope's marks serves the declared opt-outs' lookup and
   // the erasure check below (card TW40, plane/consent.ts).
