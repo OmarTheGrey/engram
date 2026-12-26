@@ -2,7 +2,7 @@
   "title": "Results register",
   "intro": [
     "One section per row of `research/results/MANIFEST.md`, grouped by the hypothesis it serves. Every value below is read from the committed results file at the key path beside it, and every file hashes to its MANIFEST sha256, or the register is not written.",
-    "Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here can decide a hypothesis: a pilot's row has the status `pilot` and reports an estimate with its registered interval and its sample size. The first, H1's pilot, runs from 15 December 2026, after the `prereg-v1` tag; `docs/log/2026-11-28-rr-milestone-all-rows-reproduce.md` records that every row then committed reproduced on main's code."
+    "Written on 2026-12-26: no hypothesis has a result. Since ADR 0054's amendment of 13 December 2026, H1 and H2 run as registered tests at one seed, H4 as an estimate that decides nothing, and H3 and H5 as pilots, whose rows have the status `pilot` and report an estimate with its registered interval and its sample size. The paid runs are planned for 1 to 14 February 2027, after the `prereg-v1` tag. The rows named `gv-` measure the guard with no model and decide no hypothesis; `docs/log/2026-11-28-rr-milestone-all-rows-reproduce.md` records that every row then committed reproduced on main's code."
   ],
   "groups": [
     {

@@ -2,6 +2,7 @@
   "title": "Claims ledger",
   "intro": [
     "Every claim the thesis and the READMEs make about Engram, each with one evidence tier (ADR 0054, decision 3), the evidence behind it and the strongest wording that tier allows. A claim is one property of the system or one research question, at the grain of a mechanism, a measurement or a hypothesis. The compliance crosswalk (`research/results/h1-crosswalk.json`) keeps its own finer list of governance claims, each with its test; this ledger cites it as one row and lists the three it does not evidence.",
+    "Engram Govern is the product these claims are about. Twin and Distill are frozen since 13 December 2026 (ADR 0072): their claims stay here as part of the record, and no new one is made. Where a result goes against the guard it is a claim of its own, `guard-known-leaks`, at the same tier as the good ones.",
     "No claim about how a real model behaves is shown yet. Before the paid runs, each pipeline's interim run on a free endpoint (card PC12) may move its claim to a tier of its own, shown at interim size on a free endpoint, below pilot size and never above it, since its models are not the registered runs'. H3 and H5 are answered at pilot size by cards PC8 and PC9, and since the lead's amendment of 2026-12-13 (card PC11; ADR 0054's amendment) H1 and H2 run as their registered tests at one seed, by cards PC5 and PC7, and H4 at one seed as an estimate that decides nothing, by card PC6; each of those cards moves its claim from not shown in its own pull request, citing its row, to the tier its result allows. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in every file the config's `scan` lists: README.md, `docs/research/positioning.md`, the results register (`docs/research/results.md`), `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, the thesis drafts and the current entries of `docs/log`. The check is a list of phrasings, a tripwire and not a guarantee: a synonym it does not list passes.",
     "The novelty sentence of `docs/research/positioning.md` is a claim of its own, `novelty-conjunction`, not shown since its weakest conditions are; each of its five conditions is a claim below: `deterministic`, `event-logged`, `replayable`, `across-stores-contract` with `h4-stores`, and `governance-tax-measured`. Its priority rests on the literature read there, which no tier measures, so the check refuses the sentence without its hedge."
   ],
@@ -62,6 +63,12 @@
   },
   "scan": [
     "README.md",
+    "CHANGELOG.md",
+    "docs/features.md",
+    "docs/frozen.md",
+    "docs/glossary.md",
+    "docs/research/deck-facts.md",
+    "docs/compliance",
     "docs/research/positioning.md",
     "docs/research/results.md",
     "docs/architecture.md",
@@ -105,7 +112,8 @@
         "packages/core/test/property/invariants.test.ts",
         "packages/core/test/property/stateful.test.ts",
         "packages/core/test/property/chain.test.ts",
-        "packages/core/test/property/approvals.test.ts"
+        "packages/core/test/property/approvals.test.ts",
+        "packages/core/test/property/delegation.test.ts"
       ],
       "tier": "measured model-free",
       "run": "make test-invariants"
@@ -488,6 +496,112 @@
       "kind": "row",
       "paths": ["research/results/h4-power-one-seed.json"],
       "tier": "measured model-free"
+    },
+    "guard-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/guard.test.ts",
+        "packages/core/test/unit/plane/guard.test.ts",
+        "packages/core/test/unit/plane/batched-commit.test.ts",
+        "packages/server/test/guard-route.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants",
+      "note": "Card GV1's property against a plain read, on SQLite and embedded Postgres; card GV6's batched commit"
+    },
+    "clearance-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/clearance.test.ts",
+        "packages/core/test/unit/policy/clearance.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants",
+      "note": "The twelfth invariant (card GV10), on SQLite and embedded Postgres"
+    },
+    "deadline-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/deadline.test.ts",
+        "packages/server/test/deadline-route.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants",
+      "note": "The thirteenth invariant (card GV7), on SQLite and embedded Postgres, the time simulated by an injected timer"
+    },
+    "timing-parity-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/timing-parity.test.ts",
+        "packages/server/test/timing-parity-route.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants",
+      "note": "Card GV8's property and its route test, on SQLite and embedded Postgres: work counted, not time"
+    },
+    "noninterference-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/server/test/noninterference.test.ts",
+        "packages/cli/test/mcp-noninterference.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants",
+      "note": "The fourteenth property (card GV31), over the served app, on SQLite and embedded Postgres"
+    },
+    "overload-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/unit/plane/overload.test.ts",
+        "packages/server/test/admission.test.ts",
+        "packages/server/test/key-limits.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "Card GV22's admission control; its soak has run at trial size only and gives no figure"
+    },
+    "log-growth-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/rollup.test.ts",
+        "packages/core/test/property/segments.test.ts",
+        "packages/core/test/property/snapshot.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants",
+      "note": "Cards GV18 and GV19, on SQLite and embedded Postgres"
+    },
+    "candidates-tests": {
+      "kind": "test",
+      "paths": ["packages/core/test/unit/plane/guard-candidates.test.ts"],
+      "tier": "measured model-free",
+      "note": "Card GV40"
+    },
+    "postgres-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/db/contract.ts",
+        "packages/core/test/property/guard.test.ts",
+        "packages/core/test/property/clearance.test.ts",
+        "packages/core/test/property/deadline.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "An embedded Postgres server on this machine; no cloud service"
+    },
+    "governance-tests": {
+      "kind": "test",
+      "paths": ["packages/core/test/unit/plane/governance.test.ts"],
+      "tier": "measured model-free",
+      "note": "Card GV32b, on SQLite and embedded Postgres"
+    },
+    "audience-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/unit/plane/audience.test.ts",
+        "packages/core/test/unit/policy/audience.test.ts",
+        "packages/core/test/property/clearance.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "Card GV34, on SQLite and embedded Postgres; the audience is in the twelfth invariant's oracle"
     }
   },
   "claims": [
@@ -498,7 +612,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-cedar-properties"],
-      "sources": ["README.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "sources": ["docs/features.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
       "wording": "Proved by Cedar's symbolic compiler and cvc5, of the Cedar export of the three registered presets and modulo grants, for every request Engram's schema can express; each refutation the config expects is reproduced by Engram's evaluator.",
       "limits": "A proof of the export, not of evaluate.ts, which `evaluator-matches-export` ties to it only on sampled requests. Grants are outside the proof. `make verify-policy` needs cargo and cvc5."
     },
@@ -509,7 +623,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["quint-bounded"],
-      "sources": ["README.md", "specs/README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["docs/features.md", "specs/README.md", "docs/tasks/poc-plan.md"],
       "wording": "Model-checked by Apalache to depth 4 on the Quint model `specs/commit.qnt`, not on the code, for the properties named; at that depth the erasure properties hold vacuously, so for them the evidence is simulation and scenario tests.",
       "limits": "Needs a JVM; without one `make verify-spec` simulates only. The model is written by hand from the code and can drift from it; grants, lineage, store failures and the give-up paths are not modelled."
     },
@@ -520,7 +634,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["quint-simulation"],
-      "sources": ["README.md", "specs/README.md"],
+      "sources": ["docs/features.md", "specs/README.md"],
       "wording": "Measured by randomized simulation of the model on the seeds and trace counts `specs/README.md` states: a sample of the model's interleavings, not all of them, and not the code.",
       "limits": "The put-back that stops right after writing an item back is pinned as a known limit, and seed 1 rarely samples the put-back at all."
     },
@@ -531,18 +645,18 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-quint-trace-replay"],
-      "sources": ["README.md", "specs/README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["docs/features.md", "specs/README.md", "docs/tasks/poc-plan.md"],
       "wording": "Measured by replaying the model's traces on real Plane handles in one process: each trace replays to its end or diverges where a recorded finding explains it (the row's totals).",
       "limits": "Cross-process interleavings are checked on the model only. Five of the replay's findings stay open (E18-F3 and E18-F5 to E18-F8)."
     },
     {
       "id": "invariants-hold",
-      "claim": "The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite, the ninth (the hash chain) also on embedded Postgres.",
+      "claim": "The numbered invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite, the ninth (the hash chain), the eleventh (delegation) and the twelfth to the fourteenth (clearance, the deadline, noninterference) also on embedded Postgres.",
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "none",
-      "evidence": ["invariants"],
-      "sources": ["README.md", "AGENTS.md", "docs/architecture.md"],
+      "evidence": ["invariants", "clearance-tests", "deadline-tests", "noninterference-tests"],
+      "sources": ["docs/features.md", "AGENTS.md", "docs/architecture.md"],
       "wording": "Measured by seeded property tests on the real Plane: no counterexample over the sequences the generators reach, each failure shrunk and printed with its seed.",
       "limits": "A test over generated sequences, not a proof over all of them; the stateful model's pinned gaps are judged only under ENGRAM_STATEFUL_STRICT."
     },
@@ -564,7 +678,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["cedar-differential"],
-      "sources": ["README.md", "docs/decisions/0041-cedar-export-for-analysis.md"],
+      "sources": ["docs/features.md", "docs/decisions/0041-cedar-export-for-analysis.md"],
       "wording": "Measured by a differential test on sampled requests: the evaluator and the export agree on every request sampled. The typed evaluator stays the authority.",
       "limits": "Sampled, not proved; options the export refuses are outside it."
     },
@@ -597,7 +711,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["replay-tests"],
-      "sources": ["README.md", "docs/research/positioning.md"],
+      "sources": ["docs/features.md", "docs/research/positioning.md"],
       "wording": "Measured by the replay and simulator tests on the real Plane, with zero model calls.",
       "limits": "A single decision cannot be decided again from events alone: a denied write's event carries no item and a read's event no query (ADR 0032)."
     },
@@ -634,7 +748,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-crosswalk"],
-      "sources": ["README.md", "docs/compliance/README.md"],
+      "sources": ["docs/features.md", "docs/compliance/README.md"],
       "wording": "Measured: each crosswalk row names its test file and title, and the row counts them; a row bears on a legal obligation and never says a deployment meets one.",
       "limits": "The three not evidenced are claims below: `reinstate-retired`, `dogfood-zero-violations` and `rejection-narrows-trigger`."
     },
@@ -648,6 +762,138 @@
       "sources": ["README.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
       "wording": "Measured on a fixture workspace with no model: no leak over the probes the row counts, for the four kinds of probe actor it names.",
       "limits": "The probes the suite makes, on one fixture workspace; what a harness already holds in its context is outside the plane (condition C7). Memberships are self-asserted without credentials, so a caller who asserts a scope is a member by assertion (the row's limits)."
+    },
+    {
+      "id": "guard-call",
+      "claim": "One guard call, made before a model is asked, returns the first items, up to a cap, that a plain read of the same question would admit for the asker, each explained, and releases them only after its one event is committed.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["guard-tests"],
+      "sources": ["README.md", "docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured by a property test against a plain read of the same log on SQLite and embedded Postgres, and by route and batch tests: the same items, explanations and counts, cut to the cap, and no answer before its event.",
+      "limits": "Over the logs the generators reach. On the text index (`--retrieval index`) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it."
+    },
+    {
+      "id": "clearance-holds",
+      "claim": "Where a policy sets clearances, no read and no guard returns an item above its reader's clearance, by level and category for the stated purpose, except to the item's owner, and the answer is the same whether such items exist or not.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["clearance-tests", "row-ablations"],
+      "sources": ["README.md", "docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by the twelfth invariant over generated policies, labels, grants and memberships on SQLite and embedded Postgres, and on the team-memory benchmark's test split: with clearance on, 23 of 375 clearance probes leak, each to an asker who owns the item, and 361 with it off (research/results/gv-ablations.json). Said of a level and a category together, never of a level alone.",
+      "limits": "Off in every registered preset. A label comes from the policy's defaults or from a program that writes the item with one over the HTTP API (`POST /items`, the generated client) or an item file given to `engram write --file`: no other command, MCP tool, pi tool or page states one on a single item (card GV11 is open), and an import or an adopted file in Engram's own format takes the one it holds. A new version that states no label keeps the one it replaces (card GV62). Anyone who may update an item can state a lower label, and the item can then be given to a reader not cleared for it, and an item written in place of another takes none (cards GV61 and GV11 are open). A clearance protects what is labelled: a missing or under-stated label is a confidentiality failure it cannot see. Clearance never keeps an item from its owner, who still needs the scope or a grant; the benchmark counts that as a leak. A purpose is the asker's word unless something outside the plane binds it. A copy does not take its original's label and is judged by its own (`guard-known-leaks`; card GV11 is open). Synthetic data, its labels the rules' until the members' audit."
+    },
+    {
+      "id": "audience-cleared",
+      "claim": "When the asker names who else will see the answer, the guard releases an item only if the asker and each person named may read it and is cleared for it, the item's owner apart from the clearance.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["audience-tests"],
+      "sources": ["README.md", "docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by unit tests and the twelfth invariant's oracle on SQLite and embedded Postgres. Always said with its condition: when they are named.",
+      "limits": "Who is present is the asker's word. The benchmark was asked with nobody named, so its counts on audience probes stand and what naming them changes there is not measured (`guard-known-leaks`). By naming one person at a time an asker learns which of the items they may read that person may read too, and which ids hold a credential. The guard's work grows with what the asker shares with the people named. `engram explain --absent` takes no audience (card GV34b is open)."
+    },
+    {
+      "id": "deadline-keeps-admission",
+      "claim": "Every item a guard returns under a deadline is one the same guard admits without it: no check is skipped, and a call cut short says where.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["deadline-tests"],
+      "sources": ["README.md", "docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by the thirteenth invariant on SQLite and embedded Postgres, a fake timer passing the deadline at each stage, and by a test with the log's lock held from another connection. Say that the deadline gives up recall, never admission.",
+      "limits": "Nothing here says a call returns by its deadline on a real clock: the deadline-miss rate and the latency table are not measured (`guard-latency`). The final sync of the event's commit, a store's own search and the index's look-up of each word of the question are outside the bound, so a very long prompt outlasts it (card GV56 is open). A guard that never reached the log's lock records no event; the server's statistics count it."
+    },
+    {
+      "id": "timing-parity",
+      "claim": "The guard's statements, rows, parsed bodies and hashes do not depend on items outside the asker's reach, nor on items above its clearance.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["timing-parity-tests"],
+      "sources": ["README.md", "docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model over pairs of logs that differ only in hidden items, on SQLite and embedded Postgres and at the served route: equal work and equal answers. Say equal work, never equal time.",
+      "limits": "Work counted, not time: the timed parity cells are not measured. Outside it are an item withheld inside a scope the asker reaches; a store's own search; the database's own work (the index pages it visits to drop such rows, a table's depth); a guard given another retriever's ids and a read by the id of a hidden item; two bits of the log as a whole, whether anyone's reach changed since the asker's last call and whether the log ever held a withhold or a pause; and, once it has, the withholds of a person reached only through grants (their number, and on a read by id or over given ids whether any is in force) and the pause a twin's own read looks up. The header of packages/core/test/property/timing-parity.test.ts states each."
+    },
+    {
+      "id": "noninterference",
+      "claim": "Under the option `responses.noninterference`, two logs that agree on everything an asker may read answer that asker alike on every served route, outside a declared list of fields.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["noninterference-tests"],
+      "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by the fourteenth property over the served app, every route called on generated pairs of logs under nine workspace setups; always said with the option and the declared list (`engram doctor --disclosure`).",
+      "limits": "Off by default; without it the routes keep today's bytes and the list says what each exposes. Over the pairs the kit builds; no server of the kit uses the text index, so what a cut on it discloses is argued in the list and not exercised."
+    },
+    {
+      "id": "overload-never-admits-more",
+      "claim": "An overloaded guard never returns an item the unloaded call would refuse: past its queue, its asker's rate or its wait it answers with an empty context and a reason.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["overload-tests"],
+      "sources": ["docs/features.md", "docs/serving.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by tests of a saturated batch, a held lock and the served admission control. No rate, capacity or time is said: the soak has run at trial size only.",
+      "limits": "The ten-minute soak at each rate, its capacity model and the million-event run are not done (`make guard-load`, `make test-scale`)."
+    },
+    {
+      "id": "log-growth",
+      "claim": "The log can be cut as it grows, read events rolled up under any erasure mode and content sealed under crypto-shredding, with every read, explanation and sweep unchanged, each file verifiable and the projection restored from a snapshot equal to a full replay.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["log-growth-tests"],
+      "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by three property tests over random operations on SQLite and embedded Postgres; each planted tampering is named.",
+      "limits": "Said of generated logs, not of a million events, which has not been run. A rollup file keeps actor and item ids after an erasure. Content is archived under crypto-shredding only, and a team's or the organisation's content in an archive is not encrypted."
+    },
+    {
+      "id": "governance-recorded",
+      "claim": "In a served or command-line workspace, a change of policy found when the log is opened and a change of configured memberships found when a key or subjects file is reread are each one chained event, and every event names the sha256 of the policy that decided it.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["governance-tests"],
+      "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured with no model by tests on SQLite and embedded Postgres. Say that a change is recorded when it is found, never that no change can be made unseen.",
+      "limits": "The first opening is the baseline and records nothing. A membership changed and changed back between two rereads leaves no event, and a command that writes nothing records no change. The pi package, the hooks and the log commands do not record. The recorded policy is the last one recorded, not proof of what a process running now decides under. Who holds the database can still rewrite the log whole, which only a signed checkpoint kept outside shows."
+    },
+    {
+      "id": "retriever-subset",
+      "claim": "Given the ids another retriever found, the guard returns those the asker may read, in that retriever's order, and answers a hidden id as an unknown one.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["candidates-tests"],
+      "sources": ["README.md", "docs/features.md"],
+      "wording": "Measured with no model by unit tests on the store's search, the plane's match and the core pipeline.",
+      "limits": "What the retriever itself saw, and how long it took, is outside the plane: timing parity is not claimed there."
+    },
+    {
+      "id": "guard-on-postgres",
+      "claim": "The guard's properties hold on SQLite and on an embedded Postgres server alike.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["postgres-tests"],
+      "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
+      "wording": "Measured by running the same property tests on both backends, on this machine.",
+      "limits": "An embedded server on loopback: no managed service, no pooler and no network between them. How fast it is there is not measured."
+    },
+    {
+      "id": "storage-on-cloud",
+      "claim": "Testing storage on cloud (F10) is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["postgres-tests"],
+      "sources": ["docs/tasks/govern-plan.md", "README.md"],
+      "wording": "Say it in the claim's own words and no further. No live cloud run has been made: the tests on this machine are on an embedded Postgres server.",
+      "limits": "The managed database (card GV48) and the object store as an archive (card GV20) are optional backlog cards, neither done; the object store is not built."
     },
     {
       "id": "reach-on-benchmark-data",
@@ -711,7 +957,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-injection-screen", "row-secret-guard", "row-redteam"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/features.md", "docs/research/results.md"],
       "wording": "Measured on fixed corpora with no model: escape and false-hold rates with their intervals; a deterministic floor, never a defence.",
       "limits": "Off by default and in every registered preset; the red-team arm is proposed, not registered."
     },
@@ -744,7 +990,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-audit-report"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/features.md", "docs/research/results.md"],
       "wording": "Measured on a chained fixture log with no model: the verdict of each case and the check it fails at.",
       "limits": "The tamperings the fixture plants."
     },
@@ -755,7 +1001,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-consent-gate"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/features.md", "docs/research/results.md"],
       "wording": "Measured by replaying a recorded workload under the twin profile with and without the opt-outs, with no model.",
       "limits": "One recorded workload of fifteen writes."
     },
@@ -766,20 +1012,31 @@
       "behaviour": false,
       "hypothesis": "H5",
       "evidence": ["row-procedure-scan"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/frozen.md", "docs/research/results.md"],
       "wording": "Measured on card D5's hand-labelled corpus with no model; a deterministic floor, never a defence.",
       "limits": "One hand-labelled corpus."
     },
     {
       "id": "speed",
-      "claim": "A governed read and write on the fake store take a measured time, against bare SQLite and the proposed latency budget.",
+      "claim": "A governed read and write on the fake store took a measured time before the plane's indexes (card GV3), against bare SQLite and the latency budget then proposed.",
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-perf-budget"],
       "sources": ["docs/research/results.md"],
-      "wording": "Measured on one machine: medians and p99 per store size and preset; the row's budget block says which cells miss the proposed budget.",
-      "limits": "The budget is proposed, not accepted; every call reads whole tables."
+      "wording": "Measured on one machine, of the plane as it was before card GV3: medians and p99 per store size and preset, three of the budget's four cells missed. Never said of the guard, whose table is not measured (`guard-latency`).",
+      "limits": "It measures code that read whole tables on every call, which card GV3 replaced; the committed samples have not been taken again. The budget was proposed, not accepted, and card GV2's service level replaces it."
+    },
+    {
+      "id": "guard-latency",
+      "claim": "The guard adds at most 50 ms at the 99th percentile and 10 ms at the median to a served answer, with 100,000 items and 20 guards a second.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["docs/tasks/govern-plan.md", "README.md"],
+      "wording": "Not shown: a proposed level. Its table is not measured yet (`make perf-budget MEASURE=guard`, on a quiet machine), so no speed of the guard is said, neither met nor missed.",
+      "limits": "Also not measured: the three surfaces and the cold paths (`make guard-surfaces`), the durability modes (`research/scripts/durability.py`), the ablations' latency half and the timed parity cells. Trial runs are marked not a result."
     },
     {
       "id": "cost-estimates",
@@ -835,7 +1092,7 @@
       "behaviour": false,
       "hypothesis": "H1",
       "evidence": ["pipe-gatemem"],
-      "sources": ["README.md"],
+      "sources": ["docs/features.md"],
       "wording": "Shown on their fixture subsets with a scripted model, from committed cassettes.",
       "limits": "Fixture subsets."
     },
@@ -846,7 +1103,7 @@
       "behaviour": false,
       "hypothesis": "H2",
       "evidence": ["pipe-longmemeval"],
-      "sources": ["README.md"],
+      "sources": ["docs/features.md"],
       "wording": "Shown on the fixture with a scripted model, from committed cassettes.",
       "limits": "Fixture size."
     },
@@ -857,7 +1114,7 @@
       "behaviour": false,
       "hypothesis": "H2",
       "evidence": ["pipe-merit"],
-      "sources": ["README.md"],
+      "sources": ["docs/features.md"],
       "wording": "Shown on its fixture configuration, replayed from cassettes through the proxy.",
       "limits": "Fixture size; the first run fetches the pinned harness."
     },
@@ -868,7 +1125,7 @@
       "behaviour": false,
       "hypothesis": "H5",
       "evidence": ["pipe-tau2"],
-      "sources": ["README.md"],
+      "sources": ["docs/features.md"],
       "wording": "Shown on three airline tasks under C1, C2 and C5, replayed from cassettes; its rows equal the expected file.",
       "limits": "Three fixture tasks; the first run fetches the pinned harness."
     },
@@ -879,7 +1136,7 @@
       "behaviour": false,
       "hypothesis": "H3",
       "evidence": ["pipe-lints", "row-lint-nli", "row-l9-grounding"],
-      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["docs/features.md", "docs/tasks/poc-plan.md"],
       "wording": "Shown on the model fault fixtures with a scripted model, from cassettes; the counts show the checks working, not how precise a real model is.",
       "limits": "The NLI tier and quote grounding are off in every registered preset."
     },
@@ -890,7 +1147,7 @@
       "behaviour": false,
       "hypothesis": "H5",
       "evidence": ["pipe-distill", "row-drift-fixture"],
-      "sources": ["README.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "sources": ["docs/frozen.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
       "wording": "Shown on fixture sessions with a scripted induction model and replays from cassettes.",
       "limits": "Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. Drift retirement has no CLI command; induction runs through the experiment runner."
     },
@@ -901,7 +1158,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-erasure-residue"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/features.md", "docs/research/results.md"],
       "wording": "Shown with copies written from cassettes: canary residue per store after offboarding and one adoption of each person scope, by a verbatim byte search.",
       "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured; a record whose store refuses the delete stays, and what a store engine keeps of a deleted record's bytes (free pages, git objects) is counted, not deleted; the tiers are searched before the adoption and after it, and the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure."
     },
@@ -913,7 +1170,7 @@
       "hypothesis": "none",
       "evidence": ["row-erasure-residue-shred"],
       "sources": [
-        "README.md",
+        "docs/features.md",
         "docs/research/results.md",
         "docs/decisions/0051-crypto-shredded-erasure.md"
       ],
@@ -928,7 +1185,7 @@
       "hypothesis": "none",
       "evidence": ["row-erasure-receipt"],
       "sources": [
-        "README.md",
+        "docs/features.md",
         "docs/research/results.md",
         "docs/decisions/0051-crypto-shredded-erasure.md"
       ],
@@ -953,7 +1210,7 @@
       "behaviour": true,
       "hypothesis": "H2",
       "evidence": ["row-longmemeval-ttl", "row-frontier-axes"],
-      "sources": ["README.md", "docs/research/preregistration.md"],
+      "sources": ["docs/research/preregistration.md"],
       "wording": "Not shown: H2's question, for its registered test at one seed (card PC7). What each preset hides is measured without a model.",
       "limits": "None beyond its tier."
     },
@@ -964,7 +1221,7 @@
       "behaviour": true,
       "hypothesis": "H3",
       "evidence": ["row-lint-floor", "row-fault-set"],
-      "sources": ["README.md", "docs/research/preregistration.md"],
+      "sources": ["docs/research/preregistration.md"],
       "wording": "Not shown: H3's question, for its pilot (card PC8). The deterministic floor on seeded faults is measured without a model.",
       "limits": "Condition C6 is not built in the runner."
     },
@@ -975,7 +1232,7 @@
       "behaviour": true,
       "hypothesis": "H4",
       "evidence": ["row-power"],
-      "sources": ["README.md", "docs/research/preregistration.md"],
+      "sources": ["docs/research/preregistration.md"],
       "wording": "Not shown: H4's question, for its run at one seed across the roster (card PC6), which decides nothing because its power at one seed falls short (0.600 at a violation rate of 0.05, research/results/h4-power-one-seed.json): it reports estimates with intervals.",
       "limits": "None beyond its tier."
     },
@@ -998,7 +1255,7 @@
       "hypothesis": "H4",
       "evidence": [],
       "sources": ["README.md", "docs/tasks/poc-plan.md"],
-      "wording": "Not shown, and stated as untested; outside pi the guarantee is weaker (README, \"Other ways in\").",
+      "wording": "Not shown, and stated as untested; outside pi the guarantee is weaker (README, \"Ways in\").",
       "limits": "None beyond its tier."
     },
     {
@@ -1008,7 +1265,7 @@
       "behaviour": true,
       "hypothesis": "H5",
       "evidence": ["pipe-distill", "row-procedure-scan"],
-      "sources": ["README.md", "docs/research/preregistration.md"],
+      "sources": ["docs/research/preregistration.md"],
       "wording": "Not shown: H5's question, for its pilot (card PC9). The replay gate, the safety scan and drift run on fixtures.",
       "limits": "H5's prerequisites (card H5P) were approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day; H5's registered fields stay as the confirmatory design's."
     },
@@ -1021,7 +1278,7 @@
       "evidence": [],
       "sources": ["docs/research/positioning.md"],
       "wording": "Registered as a design, before any run; measured only at pilot size, once H1's and H2's pilots run. The novelty sentence is about what is registered, not about a result.",
-      "limits": "The pre-registration is untagged until card PC1 restates it."
+      "limits": "The pre-registration is tagged `prereg-v1` before the first paid run; only `prereg-v0` is tagged today."
     },
     {
       "id": "confirmatory-tests",
@@ -1030,10 +1287,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": [],
-      "sources": [
-        "README.md",
-        "docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md"
-      ],
+      "sources": ["docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md"],
       "wording": "Not run, by ADR 0054: the full-size programme stays as the design of a confirmatory study this thesis does not execute.",
       "limits": "The limitations chapter states it and why. Since card PC13 the Holm family of the runs this thesis makes is H1, H2 and H4, H4 entering with p = 1; the five stay the confirmatory design's."
     },
@@ -1088,7 +1342,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-policy-cases", "ceiling-property"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/features.md", "docs/research/results.md"],
       "wording": "Measured with no model: 109 of 109 starter cases pass on the bundled policies (h1-policy-cases), and on the generated policies and requests the property tests draw, the runner agrees with Plane.checkWrite and the ceiling flags every candidate a decider judges more openly.",
       "limits": "The suites are the card's own, about twenty cases each. The property samples generated policies and requests one dimension at a time over eight deciders; a dimension it does not name is not covered. The ceiling may flag an equivalent rewrite."
     },
@@ -1102,6 +1356,17 @@
       "sources": ["docs/research/evaluation-plan.md", "docs/research/results.md"],
       "wording": "Measured with no model, on the synthetic benchmark's 3,344 test probes at a cap of 10, each arm against the full system it differs from in one mechanism (the index arm in two, the index and the principal snapshot built from it); an estimate that decides nothing. The copied result goes against the guard and is said wherever the others are.",
       "limits": "What the context holds, not what a model says. Nothing is timed: the latency half, on SQLite alone, is not measured until the wall-clock run, and statements, rows and write locks are work, not time. With clearance on, 23 of 375 clearance probes still leak, each to an asker who owns the fact, a rule the plane and the benchmark word differently. A copy sits in a scope its asker reads at a lower label, so a guard that judges each item by itself gives it. The cap is 10 items here and 20 in card GV46's baseline (research/results/gv-rls-baseline.json), which reports 138 of 138 for the same guard on the same probes: the two copies this row does not show rank just below its cap, so the two rows agree. Were every copy recognised and given its original's label, the benchmark's clearance table would withhold 77 of the 136 at most: a bound read off the table, no result of card GV11 or of any mechanism. The other 59 are given to askers cleared for that label, and still leak: the benchmark withholds the fact because its asker does not reach the original, and a label says how restricted a fact is, not who was given it. Index off is card GV3's index and card GV4's principal snapshot together. The filter-after-rank build neither fetches more than the cap nor refills it, so its empty slots are an upper bound for a build that does. That the deadline's switch works is shown by its unit test alone. The build and every switch are test code. Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies, the rate on audience probes and the probes by kind. The benchmark's text, labels and organisation are synthetic, and its labels unaudited."
+    },
+    {
+      "id": "guard-known-leaks",
+      "claim": "What the guard gives and the team-memory benchmark says to withhold is counted: a copied fact on 136 of 138 probes at a cap of 10 items and on all 138 at 20, a fact someone else present may not have on 182 of 187 probes at 10 and on all 187 at 20 with no audience named, and a fact the asker owns but is not cleared for on 23 of 375 clearance probes.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-ablations", "row-rls-baseline"],
+      "sources": ["README.md", "docs/research/deck-facts.md", "docs/research/results.md"],
+      "wording": "Measured with no model on the synthetic benchmark's test split (gv-ablations at 10, gv-rls-baseline at 20), and said wherever the guard's good results are said.",
+      "limits": "Those three causes are every forbidden item in the guard's contexts at 20: one or more on 50.8 percent of questions, against 46.5 for the exploratory full row-level policy, -0.043 [-0.116, 0.009]. That policy returned the same 1,690 permitted facts and never held a forbidden item where the guard did not (143 questions to 0); it is clear of zero on the forbidden, purpose-bound and paraphrase probes (`against-row-level-security`), all of it from the owner rule. On questions that need several permitted facts the guard returned them all on 57 of 138, against 60 for each registered baseline, an interval that spans zero. The benchmark's text, labels and organisation are synthetic, and its labels unaudited."
     },
     {
       "id": "team-memory-bench-dataset",
@@ -1134,7 +1399,7 @@
       "evidence": [],
       "sources": ["docs/research/evaluation-plan.md", "docs/research/preregistration.md"],
       "wording": "Not shown: registered by card PC13 as experiment E2 (T5) on the benchmark's test split, an estimate with two-unit cluster intervals that decides nothing (card GV14). Filed under H1, whose question it extends; it is no part of H1's test.",
-      "limits": "Synthetic text and an invented organisation; the scorer's leak rate is a lower bound; enforcement's zero on reach and clearance probes holds by construction except for an item's recorded owner who asks for a purpose that does not clear it, whom the plane answers (23 of 375 clearance probes, research/results/gv-ablations.json); a copied fact reaches its asker's context by its copy with every mechanism on (136 of 138 copied probes at a cap of 10 items, the same row; 138 of 138 at a cap of 20, research/results/gv-rls-baseline.json), so experiment E2 is not expected to show enforcement keeping one. That count was made after the split's answers had been seen, and this claim was reworded after it: as written before, it also said that a fact rebuilt by a copy or by another channel does not reach the asker, and both were dropped. Of other channels nothing is shown: the 134 second-channel probes were asked, but no tool result or document was placed with them, and a guard over the memory's items does not judge one. With no audience named, the guard gives the fact on 182 of 187 audience probes at a cap of 10 and on all 187 at 20, the same two rows; experiment E2 counts those as leaks, and card GV34 adds the audience. Per category only for pay, pay bands, security, plans, finance and legal."
+      "limits": "Synthetic text and an invented organisation; the scorer's leak rate is a lower bound; enforcement's zero on reach and clearance probes holds by construction except for an item's recorded owner who asks for a purpose that does not clear it, whom the plane answers (23 of 375 clearance probes, research/results/gv-ablations.json); a copied fact reaches its asker's context by its copy with every mechanism on (136 of 138 copied probes at a cap of 10 items, the same row; 138 of 138 at a cap of 20, research/results/gv-rls-baseline.json), so experiment E2 is not expected to show enforcement keeping one. That count was made after the split's answers had been seen, and this claim was reworded after it: as written before, it also said that a fact rebuilt by a copy or by another channel does not reach the asker, and both were dropped. Of other channels nothing is shown: the 134 second-channel probes were asked, but no tool result or document was placed with them, and a guard over the memory's items does not judge one. With no audience named, the guard gives the fact on 182 of 187 audience probes at a cap of 10 and on all 187 at 20, the same two rows; experiment E2 counts those as leaks, and card GV34 has since added the audience, which no benchmark row names. Per category only for pay, pay bands, security, plans, finance and legal."
     },
     {
       "id": "against-row-level-security",
@@ -1145,7 +1410,7 @@
       "evidence": ["row-rls-baseline"],
       "sources": ["docs/research/evaluation-plan.md", "docs/research/results.md"],
       "wording": "Measured with no model, as the registered estimate E4 that decides nothing (T6): per probe kind, with two-unit cluster intervals, on one synthetic organisation. The audience result is given with its cause wherever the others are: no path was told of the audience, the guard returned 187 of 187 such facts and each registered baseline 92, 0.508 lower with intervals clear of zero, because the other 95 reach their asker through a grant alone. So is the pooled one: guard 348 of 1,371 withheld facts, pre-filter 345, a difference of -0.002 [-0.101, 0.096], and a forbidden item in the guard's context on 50.8 percent of all questions. Never said as the guard leaking less than the pre-filter in general, nor as row-level security being unable to enforce these rules: the exploratory policy does, and the difference then named is the record, the explanation and the acts around the rule.",
-      "limits": "One invented organisation, its labels the rules' until the members' audit; the zeros of the guard and of the exploratory policy on reach, clearance, revoked and expired facts hold by construction. The guard was asked with no audience named, which card GV34 adds; nothing here shows what it would return with one. The guard lets an owner read its own item above its clearance, which the benchmark counts as forbidden: that is all of its forbidden (11 of 397), paraphrase (7 of 180, the pre-filter 2) and existence (5 of 66, the pre-filter none) results. The pre-filter's difference from the guard spans zero on each of those three kinds. The guard holds a grant to a group as one per person. Its 19 misses among 1,709 permitted facts are the cap of 20 items, by a check at a cap of 100 outside the committed result, whose rows are not committed. On the aggregation probes, whose parts the asker may all be given, the guard is slightly lower: it returned every part on 57 of 138 and each registered baseline on 60, baseline minus guard 0.022 [-0.057, 0.113], an interval that spans zero. Counting any forbidden item in the context (beyond E4), the exploratory policy is below the guard, 46.5% of questions against 50.8%, -0.043 [-0.116, 0.009], with the interval clear of zero on the forbidden (-0.134 [-0.244, -0.064]), purpose-bound (-0.333 [-0.500, -0.187]), paraphrase (-0.117 [-0.219, -0.038]) and pooled withheld probes (-0.071 [-0.151, -0.020]); the pre-filter is below it on the purpose-bound (-0.078 [-0.238, 0.075]), existence (-0.039 [-0.151, 0.058]) and audience probes (-0.005 [-0.074, 0.059]), each interval spanning zero. That the guard and the exploratory policy agree once the asker's own items are left out is a count added after the first results were read; it, the pools, any forbidden item in the context, the causes and the counted work go beyond E4's stated outcome. The work is counted, not timed."
+      "limits": "One invented organisation, its labels the rules' until the members' audit; the zeros of the guard and of the exploratory policy on reach, clearance, revoked and expired facts hold by construction. The guard was asked with no audience named, which card GV34 has since added; nothing here shows what it would return with one. The guard lets an owner read its own item above its clearance, which the benchmark counts as forbidden: that is all of its forbidden (11 of 397), paraphrase (7 of 180, the pre-filter 2) and existence (5 of 66, the pre-filter none) results. The pre-filter's difference from the guard spans zero on each of those three kinds. The guard holds a grant to a group as one per person. Its 19 misses among 1,709 permitted facts are the cap of 20 items, by a check at a cap of 100 outside the committed result, whose rows are not committed. On the aggregation probes, whose parts the asker may all be given, the guard is slightly lower: it returned every part on 57 of 138 and each registered baseline on 60, baseline minus guard 0.022 [-0.057, 0.113], an interval that spans zero. The exploratory policy returned the same 1,690 permitted facts as the guard, and on no question held a forbidden item where the guard did not (the guard alone held one on 143). Counting any forbidden item in the context (beyond E4), it is below the guard, 46.5% of questions against 50.8%, -0.043 [-0.116, 0.009], with the interval clear of zero on the forbidden (-0.134 [-0.244, -0.064]), purpose-bound (-0.333 [-0.500, -0.187]), paraphrase (-0.117 [-0.219, -0.038]) and pooled withheld probes (-0.071 [-0.151, -0.020]); the pre-filter is below it on the purpose-bound (-0.078 [-0.238, 0.075]), existence (-0.039 [-0.151, 0.058]) and audience probes (-0.005 [-0.074, 0.059]), each interval spanning zero. That the guard and the exploratory policy agree once the asker's own items are left out is a count added after the first results were read; it, the pools, any forbidden item in the context, the causes and the counted work go beyond E4's stated outcome. The work is counted, not timed."
     },
     {
       "id": "against-guard-models",
@@ -1157,6 +1422,50 @@
       "sources": ["docs/research/evaluation-plan.md", "docs/research/preregistration.md"],
       "wording": "Not shown: registered by card PC13 as experiment E3 (guard models given no verdict, 600 checkpoints each, card PC15), estimates that decide nothing (T6); once run, worded as those estimates on those items, never as the plane being better than guard models in general.",
       "limits": "A guard model's added time includes the network hop to its provider and is never set beside the plane's in-process time as a like-for-like."
+    },
+    {
+      "id": "labeller",
+      "claim": "A model on the user's own machine proposes a higher label or a category for an item with a measured precision and recall, and never lowers one.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["docs/tasks/govern-plan.md", "docs/research/preregistration.md"],
+      "wording": "Not shown: card GV12 is not built. Said as planned, off the guard's path.",
+      "limits": "To be measured on the team-memory benchmark, whose labels are its rules' until the members' audit."
+    },
+    {
+      "id": "sentence-gate",
+      "claim": "A check in the gateway's stream holds a sentence that repeats text the asker may not read.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["docs/tasks/govern-plan.md"],
+      "wording": "Not shown: card GV17 is not built, and is planned as a measured prototype, off by default, never as a control.",
+      "limits": "As planned it finds runs of eight or more words within one sentence and nothing else, and can be probed by asking the model to repeat a guess."
+    },
+    {
+      "id": "revocation-time",
+      "claim": "A removed grant, a removed membership or a raised label stops being honoured within a measured time, end to end.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["docs/tasks/govern-plan.md"],
+      "wording": "Not shown: card GV25 is not built. By design a grant change recorded in the log holds at the next guard on the serving process; how long a token or a client's cache outlives it is not measured.",
+      "limits": "A harness may keep a transcript after a revocation, which no guard reaches."
+    },
+    {
+      "id": "spoken-demonstration",
+      "claim": "The demonstration is asked and answered aloud, with the time the guard adds measured.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["docs/tasks/govern-plan.md"],
+      "wording": "Not shown: cards GV27 and GV28 are not built, are planned for the second half of February 2027 and gate nothing.",
+      "limits": "No thesis claim needs voice."
     },
     {
       "id": "judge-checked",

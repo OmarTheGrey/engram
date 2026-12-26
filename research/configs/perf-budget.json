@@ -144,7 +144,7 @@
       "median_band": 2.0,
       "p99_band": 3.0,
       "machine_keys": ["cpu", "cores", "memory_bytes", "os", "arch"],
-      "why": "The rerun check (CHECK=guard): a fresh table's cell p50 within a factor of 2 and p99 within a factor of 3 of the committed ones, cell for cell where both are measured, on the same machine and Node. Proposed before any rerun noise was measured, as card X15's first bands were; the first measured table's rerun sets them (a decision entry)."
+      "why": "The rerun check (CHECK=guard): a fresh table's cell p50 within a factor of 2 and p99 within a factor of 3 of the committed ones, cell for cell where both are measured, on the same machine and Node. Proposed before any rerun noise was measured, as card X15's first bands were; the judged run is held to them as they stand, and a rerun may only narrow them, by a decision entry."
     },
     "parity": {
       "card": "GV8",
@@ -155,7 +155,7 @@
       "calls": 200,
       "warmup_calls": 50,
       "band": 1.5,
-      "why": "Proposed before any measurement, as card X15's first bands were. The exact claim is the property's (packages/core/test/property/timing-parity.test.ts): the plane's statements, rows, bodies parsed and hashes do not depend on hidden items, so what can differ is the database's own work (a B-tree one level deeper at 100,000 more rows) and machine noise. Card X15's rerun noise on one machine moved a cell's median by up to a factor of 2.18; a band of 1.5 at the same machine and minute, the counts equal, catches a path that grows with hidden items (a scan of 100,000 more rows is far beyond it) and is set by the first measured run's rerun (a decision entry)."
+      "why": "Proposed before any measurement, as card X15's first bands were. The exact claim is the property's (packages/core/test/property/timing-parity.test.ts): the plane's statements, rows, bodies parsed and hashes do not depend on hidden items, so what can differ is the database's own work (a B-tree one level deeper at 100,000 more rows) and machine noise. Card X15's rerun noise on one machine moved a cell's median by up to a factor of 2.18; a band of 1.5 at the same machine and minute, the counts equal, catches a path that grows with hidden items (a scan of 100,000 more rows is far beyond it). The proposal P10 of docs/research/preregistration.md fixes it at 1.5 for the judged run; a rerun may narrow it by a decision entry before the cells are judged, never widen it."
     },
     "notes": [
       "Measured on the machine the samples header names, under the workload file's quiet-machine protocol (others' CPU in cores, before and during each run); each cell records its load figures.",

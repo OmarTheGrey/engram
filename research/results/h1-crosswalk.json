@@ -2222,6 +2222,196 @@
         }
       ],
       "unmapped": null
+    },
+    {
+      "claim": "Where a policy sets clearances, an item is out of reach of a reader whose clearance, by level and category for the stated purpose, is below the item's label, whatever scope or grant admits it, except to the item's owner; the answer is the same as if the item were not there.",
+      "gap": null,
+      "id": "C56",
+      "invariant": 12,
+      "limits": "Off in every registered preset: an operator sets the categories and the clearances. A clearance protects what is labelled, so a missing or under-stated label is outside it, and a copy with a label of its own is judged by that label: on the team-memory benchmark a copied fact was given on 136 of 138 questions (research/results/gv-ablations.json). Clearance never keeps an item from its owner, who still needs the scope or a grant. The purpose is the asker's word.",
+      "obligations": [
+        {
+          "id": "GDPR-5-1-f",
+          "relation": "bears on",
+          "why": "clearance is a technical measure against unauthorised disclosure of labelled content"
+        },
+        {
+          "id": "GDPR-25-2",
+          "relation": "bears on",
+          "why": "what a reader is given is limited by the purpose it states and the level its group is cleared for"
+        },
+        {
+          "id": "GDPR-32-1-b",
+          "relation": "bears on",
+          "why": "evidence for the confidentiality of labelled content in a shared memory"
+        }
+      ],
+      "source": "docs/tasks/GV10.md; ADR 0073, decisions 1, 2 and 30; packages/core/src/policy/clearance.ts",
+      "status": "evidenced",
+      "tests": [
+        {
+          "describe": [
+            "the twelfth invariant: clearance (card GV10)"
+          ],
+          "enclosed": "forEachBackend (packages/core/test/db/backends.ts) loops over the backends and runs the block in one describe per backend; the SQLite describe has no skip condition, so the test runs",
+          "file": "packages/core/test/property/clearance.test.ts",
+          "it": "no read or guard returns an item above its reader's clearance, and the answer is the same without such items"
+        },
+        {
+          "describe": [
+            "through the real Plane"
+          ],
+          "file": "packages/core/test/unit/policy/clearance.test.ts",
+          "it": "a sensitive item is out of reach of a reader cleared to private, by membership and through a live grant"
+        },
+        {
+          "describe": [
+            "through the real Plane"
+          ],
+          "file": "packages/core/test/unit/policy/clearance.test.ts",
+          "it": "payroll's guard for payroll returns the pay item and no health item, on the text index too"
+        },
+        {
+          "describe": [
+            "through the real Plane"
+          ],
+          "file": "packages/core/test/unit/policy/clearance.test.ts",
+          "it": "a purpose not in purposes.list is refused before the log is touched; a reach lowers what a reader reaches"
+        },
+        {
+          "describe": [
+            "through the real Plane"
+          ],
+          "file": "packages/core/test/unit/policy/clearance.test.ts",
+          "it": "an item above clearance is as an item never there: the answer, its counts and its shown reason alike"
+        },
+        {
+          "describe": [
+            "the rule, pure"
+          ],
+          "file": "packages/core/test/unit/policy/clearance.test.ts",
+          "it": "the owner always reads its own; an undeclared stored category reaches nobody else"
+        }
+      ],
+      "unmapped": null
+    },
+    {
+      "claim": "A guard with a deadline gives up recall and never a check: every item it returns is one the same guard admits without the deadline, a call that cannot reach the log in time answers an empty context with its reason, and a call cut later records where it was cut.",
+      "gap": null,
+      "id": "C57",
+      "invariant": 13,
+      "limits": "Whether a call returns by its deadline on a real machine is not measured. The final sync of the record and a store's own search are outside the bound. A call that never reached the log is counted by the server's statistics and is no event.",
+      "obligations": [
+        {
+          "id": "GDPR-32-1-b",
+          "relation": "bears on",
+          "why": "evidence that pressure on availability does not lower the confidentiality of what is given"
+        },
+        {
+          "id": "AIA-15-5",
+          "relation": "bears on",
+          "why": "slowing the log is no way to obtain an unchecked context"
+        }
+      ],
+      "source": "docs/tasks/GV7.md; ADR 0073, decision 5; packages/core/src/plane/guard.ts",
+      "status": "evidenced",
+      "tests": [
+        {
+          "describe": [
+            "the thirteenth invariant: admission does not depend on the deadline (card GV7)"
+          ],
+          "enclosed": "forEachBackend (packages/core/test/db/backends.ts) loops over the backends and runs the block in one describe per backend; the SQLite describe has no skip condition, so the test runs",
+          "file": "packages/core/test/property/deadline.test.ts",
+          "it": "a deadline changes what is fetched, ranked and returned, never what is admitted"
+        },
+        {
+          "describe": [
+            "the thirteenth invariant: admission does not depend on the deadline (card GV7)"
+          ],
+          "enclosed": "forEachBackend (packages/core/test/db/backends.ts) loops over the backends and runs the block in one describe per backend; the SQLite describe has no skip condition, so the test runs",
+          "file": "packages/core/test/property/deadline.test.ts",
+          "it": "a lock another connection holds cuts the guard at the lock, and nothing is recorded"
+        },
+        {
+          "describe": [
+            "the thirteenth invariant: admission does not depend on the deadline (card GV7)"
+          ],
+          "enclosed": "forEachBackend (packages/core/test/db/backends.ts) loops over the backends and runs the block in one describe per backend; the SQLite describe has no skip condition, so the test runs",
+          "file": "packages/core/test/property/deadline.test.ts",
+          "it": "a deadline of 0 returns an empty context and records nothing"
+        },
+        {
+          "describe": [
+            "POST /guard with deadline_ms (card GV7)"
+          ],
+          "file": "packages/server/test/deadline-route.test.ts",
+          "it": "with the log's lock held by another handle: waits the time left, answers an empty context with the deadline's rule, records nothing"
+        },
+        {
+          "describe": [
+            "POST /guard with deadline_ms (card GV7)"
+          ],
+          "file": "packages/server/test/deadline-route.test.ts",
+          "it": "the deadline passed during the wait: the fetch takes nothing, the filter still runs, the reason records the cut by counts alone"
+        }
+      ],
+      "unmapped": null
+    },
+    {
+      "claim": "Every guarded answer rests on one recorded read event naming the asker, the rule, the reason and the items released, committed before the context is given back; a guard whose record fails releases nothing.",
+      "gap": null,
+      "id": "C58",
+      "invariant": null,
+      "limits": "A guard refused by admission control or cut before it reached the log releases nothing and is counted, not recorded. Who the asker is rests on the surface: without credentials the actor is self-asserted (ADR 0027). The question itself is not in the event. What a committed event survives depends on the log's durability mode, which engram doctor states. The record is of what was released, not of what a model then wrote.",
+      "obligations": [
+        {
+          "id": "AIA-12-1",
+          "relation": "bears on",
+          "why": "each guarded answer is recorded automatically, with its reason and rule"
+        },
+        {
+          "id": "AIA-13-3-b-iv",
+          "relation": "bears on",
+          "why": "each released item carries the score and the rule that admitted it, by the event's id"
+        },
+        {
+          "id": "GDPR-5-2",
+          "relation": "bears on",
+          "why": "the operator can show, per answer, who was given which items and under which rule"
+        }
+      ],
+      "source": "docs/tasks/GV1.md; docs/tasks/GV6.md; docs/tasks/govern-plan.md (section 4, rule 5)",
+      "status": "evidenced",
+      "tests": [
+        {
+          "describe": [
+            "Plane.guard returns the first k of what Plane.read returns"
+          ],
+          "file": "packages/core/test/unit/plane/guard.test.ts",
+          "it": "its decision id is a read event whose explanation rows are exactly the returned items"
+        },
+        {
+          "describe": [
+            "Plane.guard returns the first k of what Plane.read returns"
+          ],
+          "file": "packages/core/test/unit/plane/guard.test.ts",
+          "it": "an actor who reaches nothing gets an empty context and one read event, shaped as a question that matches nothing"
+        },
+        {
+          "describe": [],
+          "enclosed": "forEachBackend (packages/core/test/db/backends.ts) loops over the backends and runs the block in one describe per backend; the SQLite describe has no skip condition, so the test runs",
+          "file": "packages/core/test/unit/plane/batched-commit.test.ts",
+          "it": "a crash after the decision and before the commit answers every guard with it and leaves no event"
+        },
+        {
+          "describe": [
+            "POST /guard"
+          ],
+          "file": "packages/server/test/guard-route.test.ts",
+          "it": "answers the guard's fields and no event: no seq, no sync report, no chain head"
+        }
+      ],
+      "unmapped": null
     }
   ],
   "hypothesis": "none",
@@ -2236,7 +2426,8 @@
         "C26",
         "C33",
         "C37",
-        "C38"
+        "C38",
+        "C58"
       ],
       "heading": "Record-keeping",
       "id": "AIA-12-1",
@@ -2291,7 +2482,8 @@
     {
       "article": "13",
       "claims": [
-        "C09"
+        "C09",
+        "C58"
       ],
       "heading": "Transparency and provision of information to deployers",
       "id": "AIA-13-3-b-iv",
@@ -2366,7 +2558,8 @@
         "C34",
         "C35",
         "C38",
-        "C39"
+        "C39",
+        "C57"
       ],
       "heading": "Accuracy, robustness and cybersecurity",
       "id": "AIA-15-5",
@@ -2496,7 +2689,8 @@
         "C02",
         "C10",
         "C11",
-        "C16"
+        "C16",
+        "C56"
       ],
       "heading": "Principles relating to processing of personal data",
       "id": "GDPR-5-1-f",
@@ -2511,7 +2705,8 @@
         "C03",
         "C04",
         "C22",
-        "C41"
+        "C41",
+        "C58"
       ],
       "heading": "Principles relating to processing of personal data",
       "id": "GDPR-5-2",
@@ -2644,7 +2839,8 @@
         "C11",
         "C13",
         "C17",
-        "C20"
+        "C20",
+        "C56"
       ],
       "heading": "Data protection by design and by default",
       "id": "GDPR-25-2",
@@ -2715,7 +2911,9 @@
         "C25",
         "C34",
         "C36",
-        "C45"
+        "C45",
+        "C56",
+        "C57"
       ],
       "heading": "Security of processing",
       "id": "GDPR-32-1-b",
@@ -2766,11 +2964,11 @@
   },
   "statement": "Engram supplies evidence about how a memory control plane behaves: each row names a claim, the test in this repository that proves it, and an article of the EU AI Act or the GDPR the evidence bears on. A row never says that Engram, or a deployment using it, meets an obligation. Whether a deployment is compliant depends on its purpose, its operator and facts the plane cannot see.",
   "summary": {
-    "claims": 55,
+    "claims": 58,
     "claims_unmapped": [
       "C21"
     ],
-    "evidenced": 52,
+    "evidenced": 55,
     "not_evidenced": [
       "C30",
       "C50",
@@ -2778,7 +2976,7 @@
     ],
     "obligations": 37,
     "obligations_without_claim": [],
-    "test_files": 40,
-    "tests": 134
+    "test_files": 47,
+    "tests": 149
   }
 }
