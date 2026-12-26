@@ -1,4 +1,4 @@
-// @engram/gateway (card GV36; ADR XXXX): the OpenAI-shaped endpoint that
+// @engram/gateway (card GV36; ADR 0074): the OpenAI-shaped endpoint that
 // guards each question as its caller before a model is asked. A process of
 // its own over the server's opener and app; packages/server neither imports
 // nor mounts it, and no pi package is in its dependency closure.

@@ -284,7 +284,7 @@ Surfaces
                  /.well-known/oauth-protected-resource; each served event attested (event_attestations), each row shown only beside an event its viewer may see (ADR 0066);
                  loopback Host and Origin only, JSON bodies only, no CORS, 1 MiB bodies; OpenAPI generated
                  into sdk/openapi.json, the client into sdk/ts and packages/ui/src/api
-  Gateway        packages/gateway (card GV36, ADR XXXX): engram gateway, POST /v1/chat/completions in front of a model a team already
+  Gateway        packages/gateway (card GV36, ADR 0074): engram gateway, POST /v1/chat/completions in front of a model a team already
                  uses; the last user message guarded as the credential's actor by POST /guard on the server's app in process, the released
                  context in the memory tag, the request otherwise byte for byte, the reply through annotate or strict; fails closed; the
                  promise is what the guard released to the model, not the reply; the server never depends on it

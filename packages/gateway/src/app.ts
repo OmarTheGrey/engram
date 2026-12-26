@@ -1,4 +1,4 @@
-// The gateway (card GV36; ADR XXXX): POST /v1/chat/completions, shaped as
+// The gateway (card GV36; ADR 0074): POST /v1/chat/completions, shaped as
 // OpenAI's, over a workspace the server's opener opened. A team changes one
 // base URL and every question it asks a model is guarded first, as whoever
 // asks it. In order, each step refusing before the next runs:

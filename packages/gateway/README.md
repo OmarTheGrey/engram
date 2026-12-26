@@ -1,6 +1,6 @@
 # @engram/gateway
 
-The gateway (card GV36, ADR [XXXX](../../docs/decisions/XXXX-the-gateway.md)): `POST /v1/chat/completions` in OpenAI's shape, in front of a model a team already uses. Each question is guarded first, as whoever asks it; what that person may read goes to the model in the memory tag; the reply streams back. A team changes one base URL. Back to the [root README](../../README.md).
+The gateway (card GV36, ADR [0074](../../docs/decisions/0074-the-gateway.md)): `POST /v1/chat/completions` in OpenAI's shape, in front of a model a team already uses. Each question is guarded first, as whoever asks it; what that person may read goes to the model in the memory tag; the reply streams back. A team changes one base URL. Back to the [root README](../../README.md).
 
 **What it promises** is what the guard released to the model, not the reply. The reply may still carry what the caller's own messages held or what the model's weights hold; the gateway governs neither.
 
@@ -77,6 +77,14 @@ Each guard has a deadline (`--deadline-ms`, 50 ms unless you say otherwise), and
 
 An operator should count `undecided` replies. A few after a start, or during a long write, are expected. A steady share means the log is too busy for the deadline: give it more time, or give the log less to do. `cut` is the milder case: the guard released some of what it found.
 
+## How many guards at once
+
+Guards are admitted as `engram serve` admits them (`--guard-admission`, on unless `off`): at most 64 held at once and 8 of one asker's, 10 a second for each asker with a burst of 20, and a second's wait. A guard refused releases nothing, records nothing and calls no model: 503 when the queue is full or the wait too long, 429 when its asker is past its rate or its share, each with Retry-After. A request with no question in words runs no guard, so nothing paces it. A caller who leaves while its guard waits keeps its place until its turn; the guard then runs and its read is recorded, and the model is not called.
+
+Wrong keys are counted as `engram serve` counts them, once a request. Behind a TLS proxy name it with `--trusted-proxy <address>`, or no client can be told from another.
+
+What was refused is in no log. The gateway says the counts on stderr, each minute they move, and when it stops.
+
 ## What it can find
 
 The gateway always finds memory by the plane's text index, over every store, and has no flag for anything else.
@@ -93,8 +101,9 @@ The gateway always finds memory by the plane's text index, over every store, and
 | what | answer | the model |
 |---|---|---|
 | no credential, or a wrong one | 401 | not called |
+| too many wrong keys, for the key's id or from the client | 429, with Retry-After | not called |
 | an audience id nothing is held for | 400, the same words whichever id | not called |
-| the guard refused by admission control | 503 or 429, with Retry-After | not called |
+| the guard refused by admission control | 503 (the queue, the wait) or 429 (the asker's rate or share), with Retry-After | not called |
 | the guard could not decide or record | 503 | not called |
 | the guard's deadline passed | 200, `x-engram-guard` says what was released | `annotate` yes; `strict` only if something was |
 | the upstream unreachable, silent, or refusing its key | 502, 504, 502 | called at most once, never again |
@@ -128,6 +137,8 @@ make test-one T=packages/gateway/test/strict.test.ts     # strict's filter, howe
 make test-one T=packages/gateway/test/review.test.ts     # what the card's independent review found, each closed
 make test-one T=packages/gateway/test/wire.test.ts       # the event reader and the key's redaction
 make test-one T=packages/gateway/test/out.test.ts        # everything leaves by one place, redacted, on lines of its own
+make test-one T=packages/gateway/test/limits.test.ts     # a caller who leaves the queue; what a wrong key costs
+make test-one T=packages/gateway/test/credentials-live.test.ts  # a credential narrowed between two requests
 make test-one T=packages/cli/test/gateway.test.ts        # the command, doctor's check, the MCP probe
 ```
 

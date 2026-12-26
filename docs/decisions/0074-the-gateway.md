@@ -1,4 +1,4 @@
-# ADR XXXX: The gateway
+# ADR 0074: The gateway
 
 Status: accepted, 2026-12-26, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-13; the lead may overturn it
 Deciders: drafted by the session building card GV36, under ADR 0073's decisions 4, 6, 14 and 17

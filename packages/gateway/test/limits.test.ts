@@ -63,11 +63,14 @@ describe("a caller who leaves while its guard waits for its turn", () => {
       const left = g.ask({ stream: true }, { signal: leaving.signal }).catch(() => undefined);
       while (admission.waiting === 0) await new Promise((d) => setTimeout(d, 1));
       expect(admission.counts().in_flight).toBe(1);
+      const before = g.events();
       leaving.abort();
       admission.giveTurns();
       const response = await left;
       await response?.body?.cancel();
       expect(g.up.seen).toEqual([]);
+      // Its guard still ran at its turn, as engram serve's does, and its read is on record.
+      expect(g.events()).toBe(before + 1);
       expect(admission.counts().in_flight).toBe(0);
       expect(g.errors).toEqual([]);
       // Its share was one: the same asker is answered now.

@@ -1,4 +1,4 @@
-// `engram gateway` (card GV36, ADR XXXX): the OpenAI-shaped endpoint of
+// `engram gateway` (card GV36, ADR 0074): the OpenAI-shaped endpoint of
 // packages/gateway over the workspace its flags open, until the process is
 // stopped. The flags are engram serve's for the workspace and the
 // credentials; what is its own is the upstream, the mode, and the guard's

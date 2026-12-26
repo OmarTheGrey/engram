@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/gateway/src/strict.ts
   - packages/gateway/test/strict.test.ts
-  - docs/decisions/XXXX-the-gateway.md
+  - docs/decisions/0074-the-gateway.md
 supersedes: docs/log/2026-12-26-gv36-decision-strict-two-boundaries.md
 ---
 

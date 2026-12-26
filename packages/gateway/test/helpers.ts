@@ -3,7 +3,7 @@
 // note and her own, with the upstream scripted and the clock injected.
 import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, type MemoryItem, migrate, openSqlite, type PlaneDeps } from "@engram/core";
-import { type AppAuth, attestingDb, workspaceOf } from "@engram/server";
+import { type AppAuth, attestingDb, type Workspace, workspaceOf } from "@engram/server";
 import { credentials, DANA, tempDir } from "../../server/test/auth-helpers.ts";
 import { BASE, id, itemFor, NOW, PORT } from "../../server/test/helpers.ts";
 import { createGateway, type GatewayOptions } from "../src/app.ts";
@@ -27,13 +27,15 @@ export interface GatewayTestOptions extends Partial<Omit<GatewayOptions, "upstre
   timer?: () => number;
   upstream?: Partial<UpstreamOptions>;
   deps?: Partial<PlaneDeps>;
+  /** The workspace's response options (card GV31). */
+  responses?: Workspace["responses"];
 }
 
 /** One set of credentials for a file's tests, since making and first checking a key runs scrypt. */
 let held: ReturnType<typeof credentials> | undefined;
 
 export async function testGateway(options: GatewayTestOptions = {}) {
-  const { script, auth: how, timer: after, upstream, deps, ...rest } = options;
+  const { script, auth: how, timer: after, upstream, deps, responses, ...rest } = options;
   held ??= tempDir().then(credentials);
   const { creds, keys, iss } = await held;
   const raw = openSqlite(":memory:");
@@ -41,7 +43,7 @@ export async function testGateway(options: GatewayTestOptions = {}) {
   const db = attestingDb(raw);
   let n = 0;
   let timer = () => performance.now();
-  const workspace = workspaceOf({
+  const workspace: Workspace = workspaceOf({
     db,
     adapter: createFakeAdapter(),
     policy: loadPreset("medium"),
@@ -51,6 +53,7 @@ export async function testGateway(options: GatewayTestOptions = {}) {
     retrieval: { pipeline: "index" },
     ...deps,
   });
+  if (responses !== undefined) workspace.responses = responses;
   for (const item of [
     itemFor(1, { scope: "team:platform", content: TEAM }),
     itemFor(2, { content: OWN }),

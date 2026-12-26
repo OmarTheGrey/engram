@@ -422,6 +422,24 @@ describe("admission control over the gateway's guards (card GV22)", () => {
       expect(admission.counts()).toMatchObject({ overloaded: 1, rate: 1, in_flight: 0 });
     },
   );
+
+  it("is told apart from a failed guard under responses.noninterference too, whose answers lose their counts", async () => {
+    const admission = new Admission(
+      { queue: 1, share: 1, rate: { per_second: 0.1, burst: 1 }, wait_ms: null },
+      () => 0,
+    );
+    const g = await testGateway({ admission, responses: { noninterference: true } });
+    const held = admission.enter("person:x");
+    const full = await g.ask();
+    expect(full.status).toBe(503);
+    expect(await full.text()).toContain("guard_overloaded");
+    if (held.ok) held.release();
+    expect((await g.ask()).status).toBe(200);
+    const paced = await g.ask();
+    expect(paced.status).toBe(429);
+    expect(await paced.text()).toContain("guard_rate_limited");
+    expect(g.up.seen).toHaveLength(1);
+  });
 });
 
 describe("annotate", () => {

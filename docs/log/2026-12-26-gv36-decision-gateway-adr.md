@@ -7,12 +7,12 @@ chapter: design
 pillar: govern
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-the-gateway.md
+  - docs/decisions/0074-the-gateway.md
   - packages/gateway/src/guard.ts
 supersedes: none
 ---
 
-**What.** ADR XXXX: the gateway asks the guard by calling the server's own app in process, not `Plane.guard`.
+**What.** ADR 0074: the gateway asks the guard by calling the server's own app in process, not `Plane.guard`.
 
 **Why.** The binding of the actor, the attestation, the audience and admission control would otherwise be written twice.
 
