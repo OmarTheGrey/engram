@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** An ended session takes nothing new and closes when its last running call is answered. The wait ends after five minutes; a call given up is told, by its own id, that its outcome is not known and to look before sending it again. Tests with a slow read and a slow write for each ending failed first.
 
-**Consequence.** A client's own DELETE still closes at once.
+**Consequence.** A client's own DELETE closes at once and tells them the same.

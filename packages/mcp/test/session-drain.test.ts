@@ -5,8 +5,10 @@
 // credential changed in its file, evicted past the cap, idle), and for a read
 // and a write, held after the plane answered: the session takes no new
 // request, the running call is answered, the write is stored once, and the
-// transport then closes. A call whose wait ran out (the timer injected) is
-// told its outcome is not known, by its own id, never that it failed.
+// transport then closes. A call given up (the wait ran out, the timer
+// injected; more ended sessions waiting than may live; the client's own
+// DELETE) is told its outcome is not known, by its own id, never that it
+// failed. And nothing of a call is kept once it is answered.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,12 +16,12 @@ import type { Actor } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { createKey, openCredentials } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { OUTCOME_UNKNOWN, RunningCalls } from "../src/running-calls.ts";
 import { createMcpServer } from "../src/server.ts";
 import {
   HTTP_DRAIN_MS,
   type HttpListening,
   type HttpSessionOptions,
-  OUTCOME_UNKNOWN,
   serveHttp,
 } from "../src/transports.ts";
 import { DANA, id, NOW, testWorkspace, textOf } from "./helpers.ts";
@@ -58,18 +60,17 @@ async function served(options: HttpSessionOptions = {}) {
   const gate = new Promise<void>((open) => {
     release = open;
   });
-  let holding = () => {};
-  /** Resolves once the plane has answered a held call. */
-  const decided = new Promise<void>((done) => {
-    holding = done;
-  });
+  const holding: (() => void)[] = [];
+  /** Resolves once the plane has answered the first held call, and the second. */
+  const decided = new Promise<void>((done) => holding.push(done));
+  const heldAgain = new Promise<void>((done) => holding.push(done));
   const client = createEngramClient({
     baseUrl: "http://127.0.0.1:7313",
     fetch: async (request) => {
       const answer = await ws.app.fetch(request);
       if (hold) {
         hold = false;
-        holding();
+        holding.shift()?.();
         await gate;
       }
       return answer;
@@ -97,9 +98,10 @@ async function served(options: HttpSessionOptions = {}) {
     },
   );
   listening.push(server);
-  const post = async (body: object, session?: string) => {
+  /** A POST of `body`, or a DELETE of the session without one. */
+  const post = async (body: object | undefined, session?: string) => {
     const r = await fetch(server.url, {
-      method: "POST",
+      method: body === undefined ? "DELETE" : "POST",
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
@@ -107,7 +109,7 @@ async function served(options: HttpSessionOptions = {}) {
         "mcp-protocol-version": "2025-06-18",
         ...(session === undefined ? {} : { "mcp-session-id": session }),
       },
-      body: JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await r.text();
     return {
@@ -137,6 +139,7 @@ async function served(options: HttpSessionOptions = {}) {
     list,
     release: () => release(),
     decided,
+    heldAgain,
     closed: () => closed,
     /** How many writes of the note the log holds. */
     stored: () =>
@@ -213,6 +216,80 @@ describe("a call running when its HTTP session ends (card GV34)", () => {
     expect(s.closed()).toBe(1);
     s.release();
     expect(s.stored()).toBe(1);
+  });
+
+  it("past as many waiting sessions as may live, the one waiting longest is given up", async () => {
+    const s = await served({ timers: { setTimeout: () => 0, clearTimeout: () => {} } });
+    // maxSessions is 1: a's call waits, then b's, and a's is given up for it.
+    const a = await s.connect();
+    const first = s.start(a, CALLS.write);
+    await s.decided;
+    const b = await s.connect();
+    const second = s.start(b, CALLS.read);
+    await s.heldAgain;
+    await s.connect();
+    expect((await first).body.error?.message).toBe(OUTCOME_UNKNOWN);
+    s.release();
+    expect(textOf((await second).body.result)).toContain("Friday");
+    expect(s.stored()).toBe(1);
+  });
+
+  it("a client's own DELETE ends the session at once, its running call told the outcome is not known", async () => {
+    const s = await served();
+    const session = await s.connect();
+    const reply = s.start(session, CALLS.write);
+    await s.decided;
+    expect((await s.post(undefined, session)).status).toBe(200);
+    const given = await reply;
+    expect(given.body.id).toBe(9);
+    expect(given.body.error?.message).toBe(OUTCOME_UNKNOWN);
+    expect(s.closed()).toBe(1);
+    expect((await s.list(session)).status).toBe(404);
+    s.release();
+    expect(s.stored()).toBe(1);
+  });
+
+  it("nothing of a call is held once it is answered, refused or thrown", async () => {
+    const calls = new RunningCalls();
+    let drained = 0;
+    calls.onDrained = () => {
+      drained++;
+    };
+    const body = { jsonrpc: "2.0", id: 3, method: "tools/call" };
+    for (let i = 0; i < 50; i++)
+      await calls.answer(
+        async () => body,
+        async () => Response.json({ i }),
+      );
+    await calls
+      .answer(
+        async () => body,
+        () => Promise.reject(new Error("no")),
+      )
+      .catch(() => undefined);
+    expect([calls.size, drained]).toEqual([0, 51]);
+    // Given up while its body is still being read: never run, and answered.
+    let ran = false;
+    let arrive = (_: unknown) => {};
+    const late = calls.answer(
+      () =>
+        new Promise((come) => {
+          arrive = come;
+        }),
+      async () => {
+        ran = true;
+        return Response.json({});
+      },
+    );
+    expect(calls.size).toBe(1);
+    calls.giveUp();
+    expect(await (await late).json()).toMatchObject({
+      id: null,
+      error: { message: OUTCOME_UNKNOWN },
+    });
+    arrive(body);
+    await new Promise((done) => setImmediate(done));
+    expect([ran, calls.size]).toEqual([false, 0]);
   });
 
   it("a session with nothing running closes at once, and no timer is armed", async () => {
