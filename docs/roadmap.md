@@ -759,16 +759,16 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV18 | Log segments: sealed by signed checkpoints, compressed, archived, under shred only | merged into post-dogfood as #355 (2026-12-23) | GV3 |
 | GV19 | Snapshots: the projection saved at each seal; open replays the tail | merged into post-dogfood as #365 (2026-12-25) | GV18 |
 | GV20 | The object store as an archive target (the fifth adapter cut) | backlog, optional | GV18 |
-| GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | done, merges into post-dogfood in this PR | GV2, GV3, GV6 |
-| GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | done, merges into post-dogfood in this PR; the full soak and the million-event run are Backlog | GV2, GV6, GV7, GV18 |
+| GV21 | Postgres as deployed: three round trips a guard, a pooler, reconnection, one writer fenced by a lease, on the embedded server | merged into post-dogfood as #393 (2026-12-26) | GV2, GV3, GV6 |
+| GV22 | Load and soak: seeded askers at a stated rate; a one-million-event log; admission control; overload never admits more | merged into post-dogfood as #378 (2026-12-26); the full soak and the million-event run are Backlog | GV2, GV6, GV7, GV18 |
 | GV23 | Guard observability: per-stage spans and histograms, `engram guard stats` | merged into post-dogfood as #335 (2026-12-21) | GV1, GV2 |
-| GV24 | The Govern console, Engram Govern alone (no page of a frozen product): the shell, the dashboards, view as, latency, withheld recall, the log, and the inspector's Govern screens; the rest in GV24b to GV24e | in review | GV10, GV23 |
+| GV24 | The Govern console, Engram Govern alone (no page of a frozen product): the shell, the dashboards, view as, latency, withheld recall, the log, and the inspector's Govern screens; the rest in GV24b to GV24e | merged into post-dogfood as #388 (2026-12-26) | GV10, GV23 |
 | GV25 | The fail-closed audit: injected faults never yield an ungoverned context; new mutants | not started | GV5, GV6, GV7, GV19, GV22, GV33, GV36 |
 | GV26 | The threat model and the red-team rerun with the labellers; side-channel tests | not started | GV8, GV11, GV16, GV17, GV31 |
 | GV27 | The local speech loop: microphone, guard, model, sentence gate, speech; no audio stored | not started | GV14, GV17, GV34, GV36 |
 | GV28 | The spoken demonstration: the three-way demonstration aloud, with the added latency | not started | GV27, GV14 |
 | GV29 | The pre-registration proposals: three arms, and H3 and H5 leaving the pilots for the lead | merged into post-dogfood as #367 (2026-12-25) | PC13, GV2, GV8 |
-| GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary, compliance pack | drafted on branch gv30-round6 (2026-12-26); merges last in the round | GV29 and every card whose row it cites |
+| GV30 | The record brought into line: README, deck facts, positioning, claims ledger, glossary, compliance pack | done, merges into post-dogfood in this PR (2026-12-26), last of round 6 | GV29 and every card whose row it cites |
 
 ### The Govern plan revised, 2026-12-13
 
@@ -780,12 +780,12 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 |------|------|--------|---------|
 | GV31 | Noninterference stated and tested on every route, outside a declared list of fields | merged into post-dogfood as #342 (2026-12-21) | GV1 |
 | GV32 | The governors governed: policy and membership changes in the hash chain, each decision naming the policy's sha256; its pull request 1, the schema change alone (schema version 3, migration 19) | merged into post-dogfood as #360 (2026-12-24), pull request 1 (the schema change); pull request 2 is card GV32b | GV9, GV1 |
-| GV32b | The governors governed, the behaviour: card GV32's pull request 2 (policy and membership changes recorded, each decision naming the policy's sha256, the history on every surface) | done, merges into post-dogfood in this PR (2026-12-26) | GV32, GV4, GV23, GV31 |
+| GV32b | The governors governed, the behaviour: card GV32's pull request 2 (policy and membership changes recorded, each decision naming the policy's sha256, the history on every surface) | merged into post-dogfood as #382 (2026-12-26) | GV32, GV4, GV23, GV31 |
 | GV33 | The directory: group claims and a CSV or SCIM import mapped to memberships | not started | GV32, GV32b |
-| GV34 | The audience: an answer cleared for everyone who will see or hear it | done, merges into post-dogfood in this PR (2026-12-26); the why-not's audience is card GV34b | GV10 |
+| GV34 | The audience: an answer cleared for everyone who will see or hear it | merged into post-dogfood as #386 (2026-12-26) | GV10 |
 | GV34b | Why not, for an audience: why a guard naming an audience leaves an item out | not started (written 2026-12-25) | GV34 |
-| GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | done, merges into post-dogfood in this PR (2026-12-26) | GV1, GV7 |
-| GV36 | The gateway: its own command and package, an OpenAI-shaped endpoint that guards, tags, forwards and streams, in annotate or strict mode | done, merges into post-dogfood in this PR (2026-12-26); the added time to the first token is Backlog, for a quiet machine | GV1, GV7 |
+| GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | merged into post-dogfood as #385 (2026-12-26) | GV1, GV7 |
+| GV36 | The gateway: its own command and package, an OpenAI-shaped endpoint that guards, tags, forwards and streams, in annotate or strict mode | merged into post-dogfood as #395 (2026-12-26); the added time to the first token is Backlog, for a quiet machine | GV1, GV7 |
 | GV37 | Fill a team's memory: Markdown, Confluence and Slack channel exports as reviewed candidates | not started | GV11 |
 | GV38 | Installed in ten minutes: one executable, `engram init govern`, the licence-closure check | not started | GV10, GV11, GV36 |
 | GV39 | Ask for access: a request to a scope's reviewers that reveals nothing; optional break-glass with a review | not started | GV10, GV13, GV31 |
@@ -802,25 +802,25 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV50 | Holistic improvements after the Govern round | merged into post-dogfood as #357 (2026-12-23) | GV49 |
 | GV51 | The indexed guard's work grows with what changed | merged into post-dogfood as #368 (2026-12-25) | GV50, GV6 |
 | GV52 | Round 4 follow-ups: the open review points of round 4, triaged | merged into post-dogfood as #358 (2026-12-24) | GV4, GV5, GV9, GV18, GV40, GV47, GV49, PC14, PC15 |
-| GV53 | Round 5 follow-ups: timing parity in the invariants, the review points left, the data-gated rows rerun, the status lines | done, merges into post-dogfood in this PR (2026-12-26) | GV6, GV7, GV8, GV10, GV19, GV29, GV32, GV51, GV52, PC20 |
+| GV53 | Round 5 follow-ups: timing parity in the invariants, the review points left, the data-gated rows rerun, the status lines | merged into post-dogfood as #374 (2026-12-26) | GV6, GV7, GV8, GV10, GV19, GV29, GV32, GV51, GV52, PC20 |
 | GV54 | Round 5's remaining points: the cut under Postgres's idle limit, and eighteen smaller ones | not started (a stub written 2026-12-25) | GV53 |
-| GV55 | The Postgres worker's answers cannot shift by one: a late wake slept through, each answer numbered, a slip closes the handle; merges ahead of GV21 | done, merges into post-dogfood in this PR (2026-12-26) | none |
+| GV55 | The Postgres worker's answers cannot shift by one: a late wake slept through, each answer numbered, a slip closes the handle; merges ahead of GV21 | merged into post-dogfood as #375 (2026-12-26) | none |
 | GV56 | A guarded prompt's costs outside its deadline: a long prompt's seeks, the sweeps before it, and four smaller points | not started (a stub written 2026-12-26) | GV35 |
 | GV59 | Everything Engram does, measured and made as fast as it can be, under half a second wherever that is possible: every command, route, tool, page and background task on one list with a budget; six parts, GV59a to GV59f | not started; the first card of the round after round 6 (the lead, 2026-12-26) | every card of round 6 |
-| GV57 | The harness tests stop waiting on the shared test server's checkpoints: a server of their own | done, merges into post-dogfood in this PR (2026-12-26) | GV55, GV53 |
-| GV58 | A Postgres server that does not sync (fsync or full_page_writes off) is not called durable: read back, and warned of by doctor, engram_doctor and GET /viewer | done, reviewed, merges into post-dogfood in this PR (2026-12-26) | GV57 |
+| GV57 | The harness tests stop waiting on the shared test server's checkpoints: a server of their own | merged into post-dogfood as #381 (2026-12-26) | GV55, GV53 |
+| GV58 | A Postgres server that does not sync (fsync or full_page_writes off) is not called durable: read back, and warned of by doctor, engram_doctor and GET /viewer | merged into post-dogfood as #396 (2026-12-26) | GV57 |
 | GV61 | An item records every label demand its words must satisfy: the schema half, its reading, and the index | not started (written 2026-12-26; its guard-path proof done) | GV10, GV59, GV62 |
 | GV62 | A version keeps the label it does not state, and a close never changes whose words they are | merged into post-dogfood as #391 (2026-12-26) | GV9, GV10 |
-| GV63 | The memory tag's defusing in time that grows with the text: one scan for the pi path, the AI SDK and the gateway, its output unchanged; and a survey of every pattern's growth | done, merges into post-dogfood in this PR (2026-12-26) | none |
+| GV63 | The memory tag's defusing in time that grows with the text: one scan for the pi path, the AI SDK and the gateway, its output unchanged; and a survey of every pattern's growth | merged into post-dogfood as #384 (2026-12-26) | none |
 | GV64 | The owner's rule for labels: who may change one, and what an item in another's place takes | built on branch gv64-round6, reviewed, not merged (2026-12-26); card GV11 takes it | GV62 |
-| GV65 | A padded command cannot outlast the hook: one budget of counted work for the whole check, a block with its reason past it, no other host asked, the hook answering before the log, and a second process that refuses when the check is held up | done, merges into post-dogfood in this PR (2026-12-26) | none |
+| GV65 | A padded command cannot outlast the hook: one budget of counted work for the whole check, a block with its reason past it, no other host asked, the hook answering before the log, and a second process that refuses when the check is held up | merged into post-dogfood as #390 (2026-12-26) | none |
 | GV66 | Patterns whose work grows faster than the text a caller or a model writes: a request that could hold the server for minutes, and the rest of card GV63's survey | not started (written 2026-12-26); after round 6 | GV63, GV65 |
 | PC12 | The gates re-arranged (C on 3 January, D on 24 January, E on 14 February 2027), the paid runs last, and interim results on free endpoints registered before them | merged into post-dogfood as #322 (2026-12-13) | PC11 |
 | PC13 | The experiments registered: the evaluation plan's arms, the statistics changes and the audit, in the pre-registration | merged into post-dogfood as #330 (2026-12-14) | PC11, PC12 |
 | PC14 | The instruction arm on every H4 model: C4 on the first 300 of H4's draw, paired with enforcement, and figure F2 | merged into post-dogfood as #346 (2026-12-23) | PC13, PC6, PC18 |
 | PC15 | Guard models on the path: three guards and an output filter on H1's items, deciding from the policy and the items, and their latency harness | merged into post-dogfood as #351 (2026-12-23) | PC13, PC5, PC18 |
 | PC16 | The deadline curve: recall at k on padded stores, the model arm only where recall moves | not started | PC13, GV2, GV5, GV7, GV14, PC18 |
-| PC17 | The ablations, each mechanism off in turn, and the filter-after-rank build, test-only | answers half merged into post-dogfood as #379 (2026-12-26); its latency half is Backlog, for a quiet machine | PC13, GV2, GV3, GV5, GV6, GV7, GV10 |
+| PC17 | The ablations, each mechanism off in turn, and the filter-after-rank build, test-only | merged into post-dogfood as #379 (2026-12-26); its latency half is Backlog, for a quiet machine | PC13, GV2, GV3, GV5, GV6, GV7, GV10 |
 | PC18 | The analyses on the cluster bootstrap: the tables wired to it, Holm over H1, H2 and H4, H2's co-primary on GateMem, the residual leaks by attack family; merged before the `prereg-interim` tag, and no interim run starts before it | merged into post-dogfood as #341 (2026-12-21) | PC13 |
 | PC19 | The paid window's configs and caps in the registered run order, the programme cap and the arms' interim copies | not started | PC13, PC18, PC14, PC15, PC16 and the other harness cards it caps |
 | PC20 | The registration corrected before the interim tag: six episodes at alpha over two for H1 and H2, the tag's hash coverage stated once, and the no-verdict rule registered in H2 (the lead's approval of 2026-12-24); the freeze and the tag not made | merged into post-dogfood as #359 (2026-12-24) | PC13, PC18 |

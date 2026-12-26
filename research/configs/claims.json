@@ -602,6 +602,27 @@
       ],
       "tier": "measured model-free",
       "note": "Card GV34, on SQLite and embedded Postgres; the audience is in the twelfth invariant's oracle"
+    },
+    "one-writer-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/db/single-writer.test.ts",
+        "packages/core/test/db/reconnect.test.ts",
+        "packages/core/test/bench/guard-round-trips.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "Card GV21, on SQLite and embedded Postgres, with a simulated pooler"
+    },
+    "gateway-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/gateway/test/gateway.test.ts",
+        "packages/gateway/test/strict.test.ts",
+        "packages/gateway/test/out.test.ts",
+        "packages/gateway/test/log-lost.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "Card GV36, against a scripted upstream; no model"
     }
   },
   "claims": [
@@ -775,6 +796,17 @@
       "limits": "Over the logs the generators reach. On the text index (`--retrieval index`) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it."
     },
     {
+      "id": "gateway",
+      "claim": "The gateway guards each question as whoever asks it before it calls the model, gives the model what the guard released and nothing else from memory, and in strict mode gives a reply whole only when every piece of it cites a released item.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["gateway-tests"],
+      "sources": ["README.md", "docs/features.md", "packages/gateway/README.md"],
+      "wording": "Measured with no model, against a scripted upstream. Say that a citation shows that an item was released, never that it supports the sentence, and that the promise is on what was released, never on the reply.",
+      "limits": "In annotate mode the reply passes as written, pictures included, and a client that draws a picture from an address in it sends what the model wrote there. The caller's own messages and what the model knows by itself are not governed. A request with no text of the user's runs no guard. The time it adds before the first word is not measured (`guard-latency`)."
+    },
+    {
       "id": "clearance-holds",
       "claim": "Where a policy sets clearances, no read and no guard returns an item above its reader's clearance, by level and category for the stated purpose, except to the item's owner, and the answer is the same whether such items exist or not.",
       "tier": "measured model-free",
@@ -882,7 +914,18 @@
       "evidence": ["postgres-tests"],
       "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
       "wording": "Measured by running the same property tests on both backends, on this machine.",
-      "limits": "An embedded server on loopback: no managed service, no pooler and no network between them. How fast it is there is not measured."
+      "limits": "An embedded server on loopback: no managed service and no network between them, and the pooler tested is a simulated one. How fast it is there is not measured."
+    },
+    {
+      "id": "one-writer",
+      "claim": "One server at a time writes a served log: a second is refused, one that lost its lease commits nothing more, and after a lost connection a guard answers with an empty context until the log can be reached again.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["one-writer-tests"],
+      "sources": ["docs/features.md", "docs/postgres.md"],
+      "wording": "Measured with no model by tests on SQLite and an embedded Postgres server on this machine, its pooler simulated.",
+      "limits": "No managed service and no real network (card GV48 is backlog). Local commands beside a server take no lease and share the log under its lock. A server deposed between its check and its store's own write can still make that one change to the store."
     },
     {
       "id": "storage-on-cloud",
@@ -1036,7 +1079,7 @@
       "evidence": [],
       "sources": ["docs/tasks/govern-plan.md", "README.md"],
       "wording": "Not shown: a proposed level. Its table is not measured yet (`make perf-budget MEASURE=guard`, on a quiet machine), so no speed of the guard is said, neither met nor missed.",
-      "limits": "Also not measured: the three surfaces and the cold paths (`make guard-surfaces`), the durability modes (`research/scripts/durability.py`), the ablations' latency half and the timed parity cells. Trial runs are marked not a result."
+      "limits": "Also not measured: the three surfaces and the cold paths (`make guard-surfaces`), the durability modes (`research/scripts/durability.py`), the ablations' latency half the timed parity cells and the time the gateway adds before the first word (`make gateway-ttft`, whose bench starts the gateway without admission control, so its figure will not include that). Trial runs are marked not a result."
     },
     {
       "id": "cost-estimates",

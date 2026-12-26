@@ -45,7 +45,7 @@ The words of Engram Govern, the memory guardrail (ADR 0072, ADR 0073). A term ma
 | admission control | the served guard's queue and its rate per person; past them a guard is refused at once with an empty context and its reason (card GV22) |
 | copy | an item that repeats another's words under its own scope and label. It does not take its original's label, and the guard judges it by its own (card GV11 is open) |
 | sentence gate | a check, inside the gateway's stream, for sentences that repeat text the asker may not read. *Planned* as a measured prototype, off by default and never called a control (card GV17) |
-| gateway | an endpoint shaped like OpenAI's chat completions that calls the guard, adds the released context and forwards to a model. *Planned* (card GV36) |
+| gateway | an endpoint shaped like OpenAI's chat completions that calls the guard, adds the released context and forwards to a model (`engram gateway`, card GV36). In `annotate` mode the reply passes as written; in `strict` mode it is given whole when every piece cites a released item, or refused. A citation shows release, not support |
 | rollup | read events of a stretch of the log moved into one signed, compressed file, a short stub left for each; allowed under any erasure mode (`engram log rollup`, card GV18) |
 | segment | a signed, compressed file holding a stretch of the log whole, content included; under crypto-shredding only (card GV18) |
 | seal | to cut a segment and sign a checkpoint of the chain at its end (`engram log seal`). Unrelated to *sealed content*, which is text encrypted under a person's data key |

@@ -69,6 +69,7 @@ Say these on the same slide as the ones above.
 | fact | tier | claim | from |
 |---|---|---|---|
 | The target is 50 ms at the 99th percentile and 10 ms at the median of added time. The table is not measured yet. Say no speed. | not shown | `guard-latency` | `research/configs/guard-workload.json` |
+| The gateway puts the guard in front of a model a team already uses. A citation in a reply shows that the item was released, not that it supports the sentence. | measured model-free | `gateway` | `packages/gateway/test/gateway.test.ts` |
 | No experiment has run on a real model. The runs are planned for 1 to 14 February 2027. | not shown | `h1-behaviour` | `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md` |
 | The demonstration (no instruction, an instruction, the guard and three more arms) is designed and registered, and has not run. | not shown | `confidential-facts-in-a-team` | `docs/research/preregistration.md` |
 | The judge will be checked against a rule and a second model, not against people. | not shown | `judge-checked` | `docs/research/evaluation-plan.md` |
@@ -95,7 +96,7 @@ Say these on the same slide as the ones above.
 | F2, a guardrail; F7, before generation | built: the guard call, on the command line, over HTTP and as an MCP tool, and before every model call in the AI SDK middleware, the framework kit and pi, where it is turned on |
 | F3, no sensitive information | built: levels, categories and clearance, with labels from the policy's defaults or a program over the HTTP API. The open gaps: no tool or page labels a single item, an update can lower a label, copies, and listeners whom nobody names |
 | F4, under 50 ms | the deadline is built; the time is not measured |
-| F5, real time, sentence by sentence | not built |
+| F5, real time, sentence by sentence | in part: the gateway guards each question and streams the reply in its default mode. A check on each sentence is not built, and the time it adds before the first word is not measured |
 | F6, a small model first, then larger | a 4-billion-parameter model runs on this machine with no key; the experiments' models are registered, none has run |
 | F8, voice after text | not built; planned for the second half of February 2027, and no thesis claim needs it |
 | F9, both failing cases shown | registered, not run |

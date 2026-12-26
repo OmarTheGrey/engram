@@ -123,14 +123,15 @@ Every claim here is in the [claims ledger](docs/research/claims.md), with the ki
 - **A plain metadata filter withholds as much overall.** Over all facts that should be withheld, the guard and the filter gave out about as many: they are level, 348 and 345 of 1,371.
 - **Facts spread over several items** came back whole on 57 of 138 questions, against 60 for each simpler baseline, too close to tell apart.
 
-**Not measured yet:** how fast the guard is (its table waits for a quiet machine; the plane before its indexes missed three of the four cells of an earlier budget), how it behaves over a long run of heavy load, and anything a real model does with what it is given. **Open today:** anyone who may update an item can state a lower label, and people who were not cleared for the item can then be given it; and an item written in place of another takes no label from it (cards GV61 and GV11). **Not built yet:** a command, an assistant's tool or a page that labels a single item (a program can, over the HTTP API, and so can an item file given to `engram write --file`; otherwise a label comes from the policy's default for a kind of place and a class of memory), a gateway, a check on the sentences a model writes, and a model that proposes labels. Storage on a cloud service is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.
+**Not measured yet:** how fast the guard is (its table waits for a quiet machine; the plane before its indexes missed three of the four cells of an earlier budget), how much time the gateway adds before the first word, how it behaves over a long run of heavy load, and anything a real model does with what it is given. **Open today:** anyone who may update an item can state a lower label, and people who were not cleared for the item can then be given it; and an item written in place of another takes no label from it (cards GV61 and GV11). **Not built yet:** a command, an assistant's tool or a page that labels a single item (a program can, over the HTTP API, and so can an item file given to `engram write --file`; otherwise a label comes from the policy's default for a kind of place and a class of memory), a check on the sentences a model writes, and a model that proposes labels. Storage on a cloud service is answered by the design and by tests on this machine, and by a live cloud run only if a backlog card is done.
 
 ## Ways in
 
 | You have | Use |
 |---|---|
-| An agent harness (Claude Code, Codex, Cursor, VS Code, Gemini CLI, Devin, opencode, Claude Desktop) | `engram mcp install`, below: it adds the MCP server (91 tools), the Engram skill and a few standing rules |
+| An agent harness (Claude Code, Codex, Cursor, VS Code, Gemini CLI, Devin, opencode, Claude Desktop) | `engram mcp install`, below: it adds the MCP server (92 tools), the Engram skill and a few standing rules |
 | Your own application | the HTTP API: `engram serve`; or [`@engram/ai-sdk`](packages/ai-sdk/README.md) for the Vercel AI SDK, and [`@engram/kit`](packages/kit/README.md) for another framework, both of which can call the guard before every model call |
+| A client that speaks OpenAI's chat completions | [`engram gateway`](packages/gateway/README.md): point the client's base URL at it, and each question is guarded before your model is asked. It answers for what was released to the model, not for what the reply says |
 | Your own retriever | pass the ids it found to the guard (`--candidate`, `candidates`): it returns those the asker may read, in your order |
 | A browser | the Govern console, below |
 | A terminal | `engram tui`, every command in one screen, or the plain [`engram` command](packages/cli/README.md) |
@@ -155,7 +156,7 @@ engram serve --db engram.db --root memory --owner alice --insecure-loopback \
 
 Open `http://127.0.0.1:7313/`. `--insecure-loopback` takes callers at their word, on this machine only. Without it, or credentials (`--keys`, `--issuer`), the server refuses to start.
 
-Outside pi the guarantee is weaker: Engram filters what its own calls return, and does not govern what a harness already holds in its context ([why](docs/decisions/0022-other-harnesses-through-mcp.md)). Serving a team is in [`docs/serving.md`](docs/serving.md). Every feature, one by one, is in [`docs/features.md`](docs/features.md).
+Outside pi the guarantee is weaker: Engram filters what its own calls return, and does not govern what a harness already holds in its context ([why](docs/decisions/0022-other-harnesses-through-mcp.md)). Serving a team is in [`docs/serving.md`](docs/serving.md), on Postgres in [`docs/postgres.md`](docs/postgres.md). Every feature, one by one, is in [`docs/features.md`](docs/features.md).
 
 ## How it fits together
 

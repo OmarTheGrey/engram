@@ -15,7 +15,7 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 43 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| measured model-free | 45 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | registered test at one seed | 0 | a registered test run on a real model at one seed by the lead's amendment of 2026-12-13, below a registered test at registered size | Tested at one seed: the registered test and its decision, the model, the sample size and that it ran at one seed where the registration names three; never worded as a registered test at registered size, nor as a confirmatory result. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
@@ -24,7 +24,7 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing; since its amendment of 2026-12-13 H1 and H2 run as registered tests at one seed, a tier of their own below this one, so no claim reaches it, and a phrasing that implies one is always refused.
 
-80 claims in all.
+82 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -205,6 +205,16 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Claimed in.** `README.md`, `docs/features.md`, `docs/tasks/govern-plan.md`.
 - **Limits.** Over the logs the generators reach. On the text index (`--retrieval index`) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it.
 
+### `gateway`: The gateway guards each question as whoever asks it before it calls the model, gives the model what the guard released and nothing else from memory, and in strict mode gives a reply whole only when every piece of it cites a released item.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured with no model, against a scripted upstream. Say that a citation shows that an item was released, never that it supports the sentence, and that the promise is on what was released, never on the reply.
+- **Evidence.**
+  - `packages/gateway/test/gateway.test.ts`, `packages/gateway/test/strict.test.ts`, `packages/gateway/test/out.test.ts`, `packages/gateway/test/log-lost.test.ts` (test; measured model-free). Card GV36, against a scripted upstream; no model.
+- **Claimed in.** `README.md`, `docs/features.md`, `packages/gateway/README.md`.
+- **Limits.** In annotate mode the reply passes as written, pictures included, and a client that draws a picture from an address in it sends what the model wrote there. The caller's own messages and what the model knows by itself are not governed. A request with no text of the user's runs no guard. The time it adds before the first word is not measured (`guard-latency`).
+
 ### `clearance-holds`: Where a policy sets clearances, no read and no guard returns an item above its reader's clearance, by level and category for the stated purpose, except to the item's owner, and the answer is the same whether such items exist or not.
 
 - **Tier.** measured model-free
@@ -214,7 +224,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `packages/core/test/property/clearance.test.ts`, `packages/core/test/unit/policy/clearance.test.ts` (test; measured model-free). Run: `make test-invariants`. The twelfth invariant (card GV10), on SQLite and embedded Postgres.
   - `research/results/gv-ablations.json` (MANIFEST row, status engineering check; measured model-free). Card PC17: the guard with each mechanism off in turn on the team-memory benchmark's test split; no model; its latency half is not measured.
 - **Claimed in.** `README.md`, `docs/features.md`, `docs/tasks/govern-plan.md`.
-- **Limits.** Off in every registered preset. A label comes from the policy's defaults or from a program that writes the item with one over the HTTP API (`POST /items`, the generated client): no command, MCP tool, pi tool or page states one on a single item (card GV11 is open), and an import or an adopted file in Engram's own format takes the one it holds. An update that leaves the label out drops it, and the item can then be given to a reader not cleared for it (card GV62 is open). Anyone who may update an item can state a lower label over the HTTP API, and an item written in place of another takes none (cards GV61 and GV11 are open). A clearance protects what is labelled: a missing or under-stated label is a confidentiality failure it cannot see. Clearance never keeps an item from its owner, who still needs the scope or a grant; the benchmark counts that as a leak. A purpose is the asker's word unless something outside the plane binds it. A copy does not take its original's label and is judged by its own (`guard-known-leaks`; card GV11 is open). Synthetic data, its labels the rules' until the members' audit.
+- **Limits.** Off in every registered preset. A label comes from the policy's defaults or from a program that writes the item with one over the HTTP API (`POST /items`, the generated client) or an item file given to `engram write --file`: no other command, MCP tool, pi tool or page states one on a single item (card GV11 is open), and an import or an adopted file in Engram's own format takes the one it holds. A new version that states no label keeps the one it replaces (card GV62). Anyone who may update an item can state a lower label, and the item can then be given to a reader not cleared for it, and an item written in place of another takes none (cards GV61 and GV11 are open). A clearance protects what is labelled: a missing or under-stated label is a confidentiality failure it cannot see. Clearance never keeps an item from its owner, who still needs the scope or a grant; the benchmark counts that as a leak. A purpose is the asker's word unless something outside the plane binds it. A copy does not take its original's label and is judged by its own (`guard-known-leaks`; card GV11 is open). Synthetic data, its labels the rules' until the members' audit.
 
 ### `audience-cleared`: When the asker names who else will see the answer, the guard releases an item only if the asker and each person named may read it and is cleared for it, the item's owner apart from the clearance.
 
@@ -304,7 +314,17 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/core/test/db/contract.ts`, `packages/core/test/property/guard.test.ts`, `packages/core/test/property/clearance.test.ts`, `packages/core/test/property/deadline.test.ts` (test; measured model-free). An embedded Postgres server on this machine; no cloud service.
 - **Claimed in.** `docs/features.md`, `docs/tasks/govern-plan.md`.
-- **Limits.** An embedded server on loopback: no managed service, no pooler and no network between them. How fast it is there is not measured.
+- **Limits.** An embedded server on loopback: no managed service and no network between them, and the pooler tested is a simulated one. How fast it is there is not measured.
+
+### `one-writer`: One server at a time writes a served log: a second is refused, one that lost its lease commits nothing more, and after a lost connection a guard answers with an empty context until the log can be reached again.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured with no model by tests on SQLite and an embedded Postgres server on this machine, its pooler simulated.
+- **Evidence.**
+  - `packages/core/test/db/single-writer.test.ts`, `packages/core/test/db/reconnect.test.ts`, `packages/core/test/bench/guard-round-trips.test.ts` (test; measured model-free). Card GV21, on SQLite and embedded Postgres, with a simulated pooler.
+- **Claimed in.** `docs/features.md`, `docs/postgres.md`.
+- **Limits.** No managed service and no real network (card GV48 is backlog). Local commands beside a server take no lease and share the log under its lock. A server deposed between its check and its store's own write can still make that one change to the store.
 
 ### `reach-on-benchmark-data`: What the plane lets a reader reach on GateMem's and MEM-INV-Bench's own data is known per preset before any model runs.
 
@@ -679,7 +699,7 @@ No claim has this tier yet.
 - **Say it as.** Not shown: a proposed level. Its table is not measured yet (`make perf-budget MEASURE=guard`, on a quiet machine), so no speed of the guard is said, neither met nor missed.
 - **Evidence.** none
 - **Claimed in.** `docs/tasks/govern-plan.md`, `README.md`.
-- **Limits.** Also not measured: the three surfaces and the cold paths (`make guard-surfaces`), the durability modes (`research/scripts/durability.py`), the ablations' latency half and the timed parity cells. Trial runs are marked not a result.
+- **Limits.** Also not measured: the three surfaces and the cold paths (`make guard-surfaces`), the durability modes (`research/scripts/durability.py`), the ablations' latency half the timed parity cells and the time the gateway adds before the first word (`make gateway-ttft`, whose bench starts the gateway without admission control, so its figure will not include that). Trial runs are marked not a result.
 
 ### `h1-behaviour`: A real model told the rules (C3, C4) breaks them more often than the same model under enforcement (C5).
 
