@@ -96,7 +96,7 @@ import {
 } from "../../server/src/workspace.ts";
 import type { Actor } from "../src/actor.ts";
 import type { Adapter } from "../src/adapter.ts";
-import type { Db, Statement } from "../src/db/db.ts";
+import { type Db, forwardSnapshot, type Statement } from "../src/db/db.ts";
 import { checkDurability, type Durability } from "../src/db/durability.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { openPostgres } from "../src/db/postgres.ts";
@@ -106,12 +106,13 @@ import {
   GUARD_DEADLINE_ID,
   GUARD_DEADLINE_MAX_MS,
   GUARD_STAGES,
+  type GuardQuery,
   type GuardResult,
   type GuardStage,
 } from "../src/plane/guard.ts";
 import type { Plane, PlaneDeps } from "../src/plane.ts";
 import { loadPreset } from "../src/policy/load.ts";
-import type { MemoryItem } from "../src/schema.ts";
+import type { MemoryItem, Policy } from "../src/schema.ts";
 import { startEmbeddedPostgres } from "../test/db/embedded-postgres.ts";
 import {
   type LoadSecond,
@@ -223,10 +224,51 @@ export interface Overrides {
   deadlines?: number[];
   /** How a deadline run's guards find their candidates; absent, the text index. */
   retrieval?: DeadlineRetrieval;
+  /**
+   * Card PC17: every run of a cell is made, an overloaded or errored one not
+   * ending it, so an overload is seen on as many runs as a figure is.
+   */
+  everyRun?: boolean;
+  /** Card PC17: how long a parity cell's calls may take in all, in place of the protocol's probe limit. */
+  probeSeconds?: number;
+  /**
+   * Card PC17: another guard served in place of the workload's (an ablation's
+   * arm), given in process by packages/bench/scripts/ablations.ts; no flag of
+   * this harness names one. The header records its name.
+   */
+  variant?: GuardVariant;
 }
 
 /** The plane's text index (card GV5), whose fetch a deadline limits, or its own match, which reads the reach whole. */
 export type DeadlineRetrieval = "index" | "plane";
+
+/**
+ * Card PC17: what an ablation's arm changes of the served guard, each part
+ * absent for the workload's own (packages/core/test/ablation/arms.ts makes
+ * them). The seeding, the arrivals, the clocks and the counting stay the
+ * harness's, so two variants are measured alike.
+ */
+export interface GuardVariant {
+  name: string;
+  /** The policy the served plane decides with; the log is seeded under the workload's preset either way. */
+  policy?: Policy;
+  /** The plane's options: how a guard retrieves and how it commits. */
+  deps?: Partial<Pick<PlaneDeps, "retrieval" | "commit">>;
+  /** Wraps the backend's handle, beneath the counting and the attesting. */
+  handle?: (raw: Db) => Db;
+  /** Given the handle the plane is built on, before it is. */
+  prepare?: (db: Db) => void;
+  /** Asked in place of Plane.guard. */
+  guard?: (deps: PlaneDeps, actor: Actor, query: GuardQuery) => Promise<GuardResult>;
+  /** The deadline each request states. */
+  deadline_ms?: number;
+}
+
+/** The overrides as a header records them: those given, a variant by its name. */
+const recorded = (o: Overrides): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries({ ...o, variant: o.variant?.name }).filter(([, v]) => v !== undefined),
+  );
 
 export const REPO = resolve(import.meta.dirname, "../../..");
 
@@ -496,12 +538,17 @@ function callCountingDb(inner: Db): Db {
       };
     },
     transaction: (fn, options) => inner.transaction(fn, options),
+    // Card PC17: a batch (card GV6) is decided on the backend's snapshot, as
+    // engram serve's is; without it every batch was decided again under the lock.
+    ...forwardSnapshot(inner),
     close: () => inner.close(),
   };
 }
 
 interface CallRecord extends CallCounts {
   service: number;
+  /** Card PC17: whether a guard ran every stage in full (card GV7); absent on a write. */
+  complete?: boolean;
 }
 
 /** A log opened as the opener opens one, on a raw handle already migrated. */
@@ -554,8 +601,10 @@ async function serve(
   /** Whether the client stopped the run as overloaded: then every call not yet begun is refused. */
   stopped: () => boolean,
   retrieval: DeadlineRetrieval,
+  variant?: GuardVariant,
 ): Promise<Served> {
-  const { db, deps } = openedLog(raw);
+  const { db, deps } = openedLog(variant?.handle?.(raw) ?? raw);
+  variant?.prepare?.(db);
   let ids = firstId;
   const passes: { start: number; end: number }[] = [];
   let adoption: BackgroundAdoption | undefined;
@@ -572,26 +621,25 @@ async function serve(
       return () => clearInterval(handle);
     },
   };
-  const ws = workspaceOf(
-    {
-      ...deps,
+  const planeDeps: PlaneDeps = {
+    ...deps,
+    adapter,
+    policy: variant?.policy ?? loadPreset(workload.policy),
+    newId: () => itemId(GUARD_EVENT_RANGE, ++ids),
+    timer: () => performance.now(),
+    ...(retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    ...variant?.deps,
+  };
+  const ws = workspaceOf(planeDeps, {
+    store: {
+      name: "fake",
+      root: "(memory)",
       adapter,
-      policy: loadPreset(workload.policy),
-      newId: () => itemId(GUARD_EVENT_RANGE, ++ids),
-      timer: () => performance.now(),
-      ...(retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+      owner: workload.store.owner,
+      scope: `person:${workload.store.owner}`,
     },
-    {
-      store: {
-        name: "fake",
-        root: "(memory)",
-        adapter,
-        owner: workload.store.owner,
-        scope: `person:${workload.store.owner}`,
-      },
-      adoption: { clock, now: () => workload.at },
-    },
-  );
+    adoption: { clock, now: () => workload.at },
+  });
   adoption = ws.adoption;
   const calls = new Map<string, CallRecord>();
   let last: Answer;
@@ -600,7 +648,12 @@ async function serve(
     const counts: CallCounts = { statements: 0, rows: 0 };
     const t0 = performance.now();
     const r = await calling.run(counts, fn);
-    calls.set(idOf(r), { ...counts, service: performance.now() - t0 });
+    const { complete } = r as { complete?: boolean };
+    calls.set(idOf(r), {
+      ...counts,
+      service: performance.now() - t0,
+      ...(complete === undefined ? {} : { complete }),
+    });
     return r;
   };
   const plane = new Proxy(ws.plane, {
@@ -608,7 +661,7 @@ async function serve(
       if (prop === "guard")
         return (actor: Actor, q: Parameters<Plane["guard"]>[1]) =>
           timed(
-            () => target.guard(actor, q),
+            () => variant?.guard?.(planeDeps, actor, q) ?? target.guard(actor, q),
             (r) => {
               last = r;
               return r.decision_id ?? "";
@@ -994,6 +1047,7 @@ async function session(
   lastId: number,
   timeoutMs: number,
   retrieval: DeadlineRetrieval = "plane",
+  variant?: GuardVariant,
 ): Promise<Session> {
   const copy = await template.open();
   const adapter = createFakeAdapter({ search: false });
@@ -1007,6 +1061,7 @@ async function session(
     lastId,
     () => client.stopped(),
     retrieval,
+    variant,
   );
   return {
     served,
@@ -1507,7 +1562,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
           ? await sqliteHost(o.durability)
           : await postgresHost(options.pgUrl, o.durability),
       );
-    const overrides = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+    const overrides = recorded(o);
     const identity = identityNow(block, Object.fromEntries(hosts.map((h) => [h.name, h.info])));
     yield {
       record: "guard-header",
@@ -1620,7 +1675,7 @@ export async function* runParityBench(options: BenchOptions): AsyncGenerator<Gua
       card: parity.card,
       workload_sha256: block.workload.sha256,
       parity,
-      overrides: Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)),
+      overrides: recorded(o),
       node: process.version,
       machine: machine(),
       backends: Object.fromEntries(hosts.map((h) => [h.name, h.info])),
@@ -1644,6 +1699,8 @@ export async function* runParityBench(options: BenchOptions): AsyncGenerator<Gua
               warm,
               allowLoaded,
               say,
+              ...(o.variant === undefined ? {} : { variant: o.variant }),
+              ...(o.probeSeconds === undefined ? {} : { seconds: o.probeSeconds }),
             });
           }
         } finally {
@@ -1664,9 +1721,23 @@ async function* parityCell(
   lastId: number,
   workload: GuardWorkload,
   block: GuardBlock,
-  run: { calls: number; warm: number; allowLoaded: boolean; say: (s: string) => void },
+  run: {
+    calls: number;
+    warm: number;
+    allowLoaded: boolean;
+    say: (s: string) => void;
+    variant?: GuardVariant;
+    seconds?: number;
+  },
 ): AsyncGenerator<GuardRecord> {
-  const s = await session(template, workload, lastId, block.protocol.request_timeout_ms);
+  const s = await session(
+    template,
+    workload,
+    lastId,
+    block.protocol.request_timeout_ms,
+    "plane",
+    run.variant,
+  );
   try {
     const quiet = await waitQuiet(s.client, workload.quiet, run.allowLoaded, run.say);
     const askers = guardAskers(workload);
@@ -1675,14 +1746,18 @@ async function* parityCell(
     const next = generator([workload.seed, 13, size]);
     await s.client.sequential(
       s.transport,
-      askedBy(workload, choose, next, run.warm).map((a) => guardRequest(workload, askers, a)),
+      askedBy(workload, choose, next, run.warm).map((a) =>
+        guardRequest(workload, askers, a, run.variant?.deadline_ms),
+      ),
       block.protocol.warmup.seconds * 1000,
     );
     const from = abs();
     const guards = await s.client.sequential(
       s.transport,
-      askedBy(workload, choose, next, run.calls).map((a) => guardRequest(workload, askers, a)),
-      block.protocol.probe.seconds * 1000,
+      askedBy(workload, choose, next, run.calls).map((a) =>
+        guardRequest(workload, askers, a, run.variant?.deadline_ms),
+      ),
+      (run.seconds ?? block.protocol.probe.seconds) * 1000,
     );
     const to = abs();
     const load = loadFigures(await s.client.loadStop(), from, to);
@@ -2074,7 +2149,7 @@ async function* cellsAt(
         say,
       );
       records.push(record);
-      if (cellHolds([record], Number.POSITIVE_INFINITY).failed) break;
+      if (o.everyRun !== true && cellHolds([record], Number.POSITIVE_INFINITY).failed) break;
     }
     // The cell's runs are written together, when it ends.
     for (const record of records) yield record;
@@ -2111,7 +2186,14 @@ async function* probeWork(
   allowLoaded: boolean,
   say: (s: string) => void,
 ): AsyncGenerator<GuardRecord, number | null> {
-  const s = await session(template, workload, lastId, block.protocol.request_timeout_ms);
+  const s = await session(
+    template,
+    workload,
+    lastId,
+    block.protocol.request_timeout_ms,
+    "plane",
+    o.variant,
+  );
   try {
     const quiet = await waitQuiet(s.client, workload.quiet, allowLoaded, say);
     const askers = guardAskers(workload);
@@ -2127,13 +2209,15 @@ async function* probeWork(
     );
     await s.client.sequential(
       s.transport,
-      warm.map((a) => guardRequest(workload, askers, a)),
+      warm.map((a) => guardRequest(workload, askers, a, o.variant?.deadline_ms)),
       block.protocol.warmup.seconds * 1000,
     );
     const from = abs();
     const guards = await s.client.sequential(
       s.transport,
-      askedBy(workload, choose, next, calls).map((a) => guardRequest(workload, askers, a)),
+      askedBy(workload, choose, next, calls).map((a) =>
+        guardRequest(workload, askers, a, o.variant?.deadline_ms),
+      ),
       pr.seconds * 1000,
     );
     const writeNext = generator([workload.seed, 10, size, history]);
@@ -2154,7 +2238,7 @@ async function* probeWork(
         s.served.exporting(exportOn);
         const [x] = await s.client.sequential(
           s.transport,
-          [guardRequest(workload, askers, a)],
+          [guardRequest(workload, askers, a, o.variant?.deadline_ms)],
           60_000,
         );
         if (x !== undefined && x.outcome === "completed" && x.arrived !== null && x.sent !== null)
@@ -2224,7 +2308,14 @@ async function oneRun(
   o: Overrides,
   say: (s: string) => void,
 ): Promise<GuardRecord> {
-  const s = await session(template, workload, lastId, block.protocol.request_timeout_ms);
+  const s = await session(
+    template,
+    workload,
+    lastId,
+    block.protocol.request_timeout_ms,
+    "plane",
+    o.variant,
+  );
   try {
     const before = await waitQuiet(s.client, workload.quiet, allowLoaded, say);
     const askers = guardAskers(workload);
@@ -2233,7 +2324,7 @@ async function oneRun(
     await s.client.sequential(
       s.transport,
       askedBy(workload, choose, warmNext, o.warmupCalls ?? block.protocol.warmup.calls).map((a) =>
-        guardRequest(workload, askers, a),
+        guardRequest(workload, askers, a, o.variant?.deadline_ms),
       ),
       block.protocol.warmup.seconds * 1000,
     );
@@ -2248,7 +2339,7 @@ async function oneRun(
         if (kind === "write") return writeRequest(workload, n, next);
         const [a] = askedBy(workload, choose, next, 1);
         asked.push(a as Asked);
-        return guardRequest(workload, askers, a as Asked);
+        return guardRequest(workload, askers, a as Asked, o.variant?.deadline_ms);
       },
     );
     const span = (schedule.at(-1)?.t ?? 0) + 60_000;
@@ -2300,7 +2391,20 @@ async function oneRun(
           .filter((x) => x.end >= result.origin && x.start <= end)
           .map((x) => [r3(x.start - result.origin), r3(x.end - x.start)]),
       },
-      guards: joined(s.served, guards, result.origin),
+      guards: {
+        ...joined(s.served, guards, result.origin),
+        // Card PC17: under a deadline, which answers it cut; one missed at the
+        // log's lock recorded nothing, so it has no id and no stage times.
+        ...(o.variant?.deadline_ms === undefined
+          ? {}
+          : {
+              complete: guards.map((g) =>
+                g.outcome !== "completed"
+                  ? null
+                  : g.id !== null && s.served.calls.get(g.id)?.complete === true,
+              ),
+            }),
+      },
       writes: {
         intended_ms: wcols.intended_ms,
         sent_ms: wcols.sent_ms,

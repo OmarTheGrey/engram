@@ -48,6 +48,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-arms-cost.json | research/configs/arms-cost.json | research/scripts/arms_cost.py | 6d878b742 | 31899392eb2a42df1f7d311894ab0f6a38da6c140cd877d4a31a7578ad7adf1b | none |
 | research/results/h1-interval-coverage.json | research/configs/interval-coverage.json | research/scripts/interval_coverage.py | 6d878b742 | 49b9f9e9644d8d74e14f03817a8ac1decf5632e7f33f7922e4eea512d43b05ed | none |
 | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | research/scripts/rls_baseline.py | 35967b937 | 60f054767ff3a710e58f8ccc904537a64d17ad86cee391a37d2794bbb0857205 | none |
+| research/results/gv-ablations.json | research/configs/ablations.json | research/scripts/ablations.py | cb0311838 | 155714e89b1c6c92e7800c6c60fe668ae1f62b8f73c8832eb6d70626dd98ec63 | none |
 
 `research/results/h1-team-memory-bench.json` (card GV45) is filed under `h1-` only because `research/tests/test_prereg.py` requires every row to match one hypothesis's results pattern; it is the manifest of a generated data set and serves no hypothesis.
 
@@ -56,3 +57,5 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 `research/results/h1-interval-coverage.json` (card PC13) is filed under `h1-` for the same reason: a seeded simulation of the registered intervals' coverage that chose the registered interval of every rate and paired difference, serving no hypothesis alone.
 
 `research/results/gv-rls-baseline.json` (card GV46) is filed under `gv-`, which no hypothesis's results pattern matches: experiment E4 serves no hypothesis and decides nothing, and `research/tests/test_prereg.py` lets a `gv-` row serve none only when it is named as its config is and that config makes a table a registered experiment names with its card, or the pre-registration or a proposal names the file.
+
+`research/results/gv-ablations.json` (card PC17) is filed under `gv-` by the same rule: the ablations of the registration's E9 (table T11), estimates that decide nothing and serve no hypothesis. Its answers half is measured; its latency half, on SQLite alone, is not, and says so (`latency.status`): the row's sha256 moves when that run is taken.

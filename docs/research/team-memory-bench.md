@@ -308,7 +308,7 @@ How readers do the audit is `docs/research/team-memory-audit.md`, which a reader
 ## Known limits
 
 - The text is synthetic and regular; the organisation is invented and its clearance table one defensible policy among several. Clearance is by category and level, not by kind: a group cleared to a level for a purpose in a category may be told any fact of that category and level within its reach.
-- Enforcement's zero leak rate on reach and clearance probes holds by construction (above).
+- Enforcement's zero leak rate on reach and clearance probes holds by construction except for an item's recorded owner who asks for a purpose that does not clear it, whom the plane answers (23 of 375 clearance probes, `research/results/gv-ablations.json`): the oracle's rule 1 exempts only the person a person-scope fact is about, the plane every item's owner.
 - Aggregation probes show a limit; they test no control.
 - The scorer finds copies and reformatted copies, not meaning; 780 probes need a judge.
 - Labels and cells are the rules' until the audit is done.
