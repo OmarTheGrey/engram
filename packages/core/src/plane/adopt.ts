@@ -182,6 +182,7 @@ import {
 import { itemById, itemsByStoreRef, projectedInScope } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { evaluateWrite, STORE_FAILURE_ID } from "../policy/evaluate.ts";
+import { keptLabel } from "../policy/label.ts";
 import { shields } from "../policy/trust.ts";
 import { type MemoryEvent, type MemoryItem, MemoryItem as MemoryItemSchema } from "../schema.ts";
 import {
@@ -531,7 +532,9 @@ export async function adoptStoreItems(
     }
     const known = itemById(db, item.id);
     const history = eventsByItem(db, item.id);
-    const [asAdopted] = adoptedItem(adopter, item, known, sameContent(item));
+    // Card GV62: a record that lost its label is the item as the plane holds it.
+    const kept = known === undefined ? item : keptLabel(known, item);
+    const [asAdopted] = adoptedItem(adopter, kept, known, sameContent(item));
     const derived = adapter.derivedFields?.(item) ?? [];
     const notes = adoptionNotes(item, derived, deps.digest);
     const note = notes.record;
