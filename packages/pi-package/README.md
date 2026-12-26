@@ -28,7 +28,7 @@ Engram as a pi package: what a pi user installs to get governed memory. It wires
 
 ## Use
 
-This repository loads the package for itself through [`.pi/settings.json`](../../.pi/settings.json), so running `pi` in a clone (after `pnpm install`) gives the session the Engram tools. Elsewhere, add the package path to a pi settings file's `packages` list and set the environment, for example:
+Install pi first, at the version this repository pins: `npm i -g @earendil-works/pi-coding-agent@1.3.0`. This repository loads the package for itself through [`.pi/settings.json`](../../.pi/settings.json), so running `pi` in a clone (after `pnpm install`) gives the session the Engram tools. Elsewhere, add the package path to a pi settings file's `packages` list and set the environment, for example:
 
 ```sh
 ENGRAM_ROOT=~/notes/memory ENGRAM_OWNER=alice ENGRAM_POLICY=<clone>/packages/pi-package/profiles/twin.yaml pi

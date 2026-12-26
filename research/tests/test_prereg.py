@@ -699,6 +699,40 @@ def test_a_govern_row_serves_no_hypothesis_only_when_it_is_registered_or_propose
         assert not may_serve_no_hypothesis(file, own | wrong), wrong
 
 
+# Card GV30: the one cited result that names Govern cards and measures nothing. The compliance
+# crosswalk (card R4) lists claims beside the tests that back them, and names those tests by
+# their titles, which carry card ids ("(card GV10)"). It is no experiment to register.
+LISTS_TESTS_ONLY = "research/results/h1-crosswalk.json"
+
+
+def test_the_crosswalk_measures_nothing_so_it_needs_no_registration() -> None:
+    made_by = json.loads((REPO / manifest_configs()[LISTS_TESTS_ONLY]).read_text(encoding="utf-8"))
+    result = json.loads((REPO / LISTS_TESTS_ONLY).read_text(encoding="utf-8"))
+    assert made_by["card"] == "R4" and result["hypothesis"] == "none"
+    assert set(made_by) == {
+        *("name", "card", "statement", "method", "sources", "obligations", "claims"),
+    }
+    # Every number it holds is a count of its own rows, and it holds them nowhere else.
+    numbers = {k for k, v in result["summary"].items() if isinstance(v, int)}
+    assert numbers == {"claims", "evidenced", "obligations", "test_files", "tests"}
+    # Nor may it gain a block beside them: its keys are these, and no obligation holds a number.
+    assert set(result) == {
+        *("card", "claims", "hypothesis", "name", "obligations"),
+        *("relation", "sources", "statement", "summary"),
+    }
+    for row in result["obligations"]:
+        assert not [k for k, v in row.items() if isinstance(v, (int, float))], row["id"]
+
+    def held(value: Any, path: str) -> set[str]:
+        if isinstance(value, dict):
+            return set().union(*(held(v, f"{path}.{k}") for k, v in value.items()), set())
+        if isinstance(value, list):
+            return set().union(*(held(v, f"{path}[]") for v in value), set())
+        return {path} if isinstance(value, (int, float)) else set()
+
+    assert held(result, "") == {f".summary.{n}" for n in numbers} | {".claims[].invariant"}
+
+
 def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None:
     head, body, _ = split_prereg()
     proposals = proposal_bodies(body)
@@ -708,6 +742,8 @@ def test_every_govern_result_the_claims_cite_is_registered_or_proposed() -> None
     assert "research/results/h1-team-memory-bench.json" in found
     configs = manifest_configs()
     for path in found:
+        if path == LISTS_TESTS_ONLY:
+            continue  # its own test, above, holds it to measuring nothing
         config = json.loads((REPO / configs[path]).read_text(encoding="utf-8"))
         assert (
             path in head or any(path in text for text in proposals) or is_registered_table(config)

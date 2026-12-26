@@ -6,7 +6,7 @@ One section per row of `research/results/MANIFEST.md`, grouped by the hypothesis
 
 **No hypothesis has a result yet.** Every committed file is a support artefact, fixture-size measurement, reach measurement, cost estimate, power computation, engineering check or proof of concept. None is a test of H1 to H5, and none may be quoted as one.
 
-Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here can decide a hypothesis: a pilot's row has the status `pilot` and reports an estimate with its registered interval and its sample size. The first, H1's pilot, runs from 15 December 2026, after the `prereg-v1` tag; `docs/log/2026-11-28-rr-milestone-all-rows-reproduce.md` records that every row then committed reproduced on main's code.
+Written on 2026-12-26: no hypothesis has a result. Since ADR 0054's amendment of 13 December 2026, H1 and H2 run as registered tests at one seed, H4 as an estimate that decides nothing, and H3 and H5 as pilots, whose rows have the status `pilot` and report an estimate with its registered interval and its sample size. The paid runs are planned for 1 to 14 February 2027, after the `prereg-v1` tag. The rows named `gv-` measure the guard with no model and decide no hypothesis; `docs/log/2026-11-28-rr-milestone-all-rows-reproduce.md` records that every row then committed reproduced on main's code.
 
 | status | results | what it is |
 |---|---|---|
@@ -487,17 +487,17 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 - **Question.** Of the plane's governance claims mapped to EU AI Act and GDPR obligations, how many does a test in the repository evidence?
 - **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Evidence for `docs/compliance/`, not compliance; filed under `h1-` by `docs/log/2026-11-21-r4-decision-result-under-h1.md`.
-- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `4c3847af1`, sha256 `6b79554c45f0a3faca68b7d81f3da0704507eb9a736307df391ed2b039276ac4`.
+- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `4c3847af1`, sha256 `eb6d6606fb9ad7c19a4ea30fe1d53b16a49441ebe5e2010555bfb9ecd267424d`.
 
 | value | reads | key path |
 |---|---|---|
-| claims | 55 | `summary.claims` |
-| claims evidenced by a test | 52 | `summary.evidenced` |
-| tests cited | 134 | `summary.tests` |
-| test files cited | 40 | `summary.test_files` |
+| claims | 58 | `summary.claims` |
+| claims evidenced by a test | 55 | `summary.evidenced` |
+| tests cited | 149 | `summary.tests` |
+| test files cited | 47 | `summary.test_files` |
 | obligations | 37 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-26-gv21-measurement-crosswalk-c44.md`](../log/2026-12-26-gv21-measurement-crosswalk-c44.md).
+Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-26-gv30-measurement-crosswalk-merged.md`](../log/2026-12-26-gv30-measurement-crosswalk-merged.md).
 
 ### `research/results/h2-cost-table.json`
 

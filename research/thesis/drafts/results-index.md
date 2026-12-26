@@ -119,10 +119,6 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-21 | TW18 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-21-residue-rows-measurement-erasure-residue.md |
 | 2026-12-21 | TW18 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-21-residue-rows-measurement-erasure-residue.md |
 | 2026-12-23 | GV40 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-23-gv40-measurement-leakage-corrected.md |
-| 2026-12-24 | GV6 | none | research/results/h1-crosswalk.json | research/configs/crosswalk.json | none | docs/log/2026-12-24-gv6-measurement-crosswalk-c44.md |
-| 2026-12-25 | GV10 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-25-gv10-measurement-erasure-residue-shred.md |
-| 2026-12-25 | GV10 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-25-gv10-measurement-erasure-residue.md |
-| 2026-12-25 | GV10 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-25-gv10-measurement-leakage.md |
 | 2026-12-25 | GV46 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-25-gv46-measurement-rls-baseline.md |
 | 2026-12-25 | GV53 | none | research/results/h1-redteam.json | research/configs/redteam.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | GV53 | none | research/results/h2-longmemeval-ttl.json | research/configs/h2-longmemeval-ttl.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
@@ -132,3 +128,10 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-25 | GV53 | none | research/results/h2-label-audit-longmemeval.json | research/configs/label-audit-longmemeval.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | GV53 | none | research/results/h2-frontier-axes.json | research/configs/frontier-axes.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | GV53 | none | research/results/h1-pilot-design.json | research/configs/pilot-design.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
+| 2026-12-25 | PC17 | none | research/results/gv-ablations.json | research/configs/ablations.json | none | docs/log/2026-12-25-pc17-measurement-ablations.md |
+| 2026-12-26 | GV21 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-26-gv21-measurement-erasure-residue-shred.md |
+| 2026-12-26 | GV21 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-26-gv21-measurement-erasure-residue.md |
+| 2026-12-26 | GV24 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-26-gv24-measurement-leakage-rebased.md |
+| 2026-12-26 | GV30 | none | research/results/h1-crosswalk.json | research/configs/crosswalk.json | none | docs/log/2026-12-26-gv30-measurement-crosswalk-merged.md |
+| 2026-12-26 | GV34 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-26-gv34-measurement-leakage-stacked.md |
+| 2026-12-26 | GV34 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-26-gv34-measurement-rls-row.md |
