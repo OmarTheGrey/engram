@@ -25,7 +25,7 @@ const KIM_HELD = { id: "person:kim", level: "person", memberships: ["person:kim"
 const directory: AudienceDirectory = {
   actorsOf: (who) =>
     [SAM_HELD, LI_HELD, KIM_HELD]
-      .filter((a) => a.id === who)
+      .filter((a) => who.has(a.id))
       .map((a) => ({ ...a, source: "user" }) as ReturnType<AudienceDirectory["actorsOf"]>[number]),
 };
 

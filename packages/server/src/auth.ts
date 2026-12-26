@@ -493,8 +493,12 @@ export function bindActor(
  * file beside the keys and subjects files) adds itself here.
  */
 export interface AudienceDirectory {
-  /** The actors `id` acts as at `now`, each distinct actor once; none when the server holds no credential for it. */
-  actorsOf(id: string, now: string): HeldActor[];
+  /**
+   * The actors `ids` act as at `now`, in any order, a repeat allowed; none
+   * for an id the server holds no credential for. Asked once for a whole
+   * audience, so every id is answered from one version of what is held.
+   */
+  actorsOf(ids: ReadonlySet<string>, now: string): readonly HeldActor[];
 }
 
 /**
@@ -506,17 +510,11 @@ export interface AudienceDirectory {
  */
 export function audienceDirectory(credentials: Credentials): AudienceDirectory {
   return {
-    actorsOf(id, now) {
-      const out = [...(credentials.keys?.actors(id, now) ?? [])];
+    actorsOf(ids, now) {
+      const out = [...(credentials.keys?.actors(ids, now) ?? [])];
       for (const actor of credentials.jwt?.subjects.values() ?? [])
-        if (actor.id === id) out.push(actor);
-      const seen = new Set<string>();
-      return out.filter((a) => {
-        const key = JSON.stringify([a.level, [...a.memberships].sort()]);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+        if (ids.has(actor.id)) out.push(actor);
+      return out;
     },
   };
 }
@@ -536,9 +534,12 @@ export const UNRESOLVED_AUDIENCE =
 /**
  * The actors an audience given by `ids` resolves to (card GV34), or
  * undefined when any id resolves to none (the caller refuses the whole
- * guard with UNRESOLVED_AUDIENCE). An id equal to `asker` is the asker,
- * already a recipient, and resolves to nothing without refusing. Without a
- * directory every other id fails.
+ * guard with UNRESOLVED_AUDIENCE), in the order the ids were given, each
+ * distinct actor once. An id equal to `asker` is the asker, already a
+ * recipient, and resolves to nothing without refusing. Without a directory
+ * every other id fails. One pass over what the directory holds, whichever id
+ * fails, made before Plane.guard starts, as authenticating the request is: a
+ * guard's deadline_ms does not cover it.
  */
 export function resolveAudience(
   directory: AudienceDirectory | undefined,
@@ -546,16 +547,18 @@ export function resolveAudience(
   asker: string,
   now: string,
 ): Actor[] | undefined {
-  const out: Actor[] = [];
-  let failed = false;
-  // Every id is looked up, so the work does not stop at the first that fails.
-  for (const id of new Set(ids)) {
-    if (id === asker) continue;
-    const found = directory?.actorsOf(id, now) ?? [];
-    if (found.length === 0) failed = true;
-    for (const a of found) out.push({ id: a.id, level: a.level, memberships: [...a.memberships] });
+  const wanted = new Set(ids);
+  wanted.delete(asker);
+  if (wanted.size === 0) return [];
+  const held = new Map<string, Map<string, Actor>>([...wanted].map((id) => [id, new Map()]));
+  for (const a of directory?.actorsOf(wanted, now) ?? []) {
+    const key = JSON.stringify([a.level, [...a.memberships].sort()]);
+    const of = held.get(a.id);
+    if (of !== undefined && !of.has(key))
+      of.set(key, { id: a.id, level: a.level, memberships: [...a.memberships] });
   }
-  return failed ? undefined : out;
+  const each = [...held.values()];
+  return each.some((of) => of.size === 0) ? undefined : each.flatMap((of) => [...of.values()]);
 }
 
 /** The well-known path of a resource's protected-resource metadata (RFC 9728 section 3.1). */

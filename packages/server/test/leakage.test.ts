@@ -139,7 +139,7 @@ async function served(
     {
       store: { name: "fake", root: "(memory)", adapter, owner: "dana", scope: "person:dana" },
       viewer: null,
-      audienceDirectory: { actorsOf: (id) => AUDIENCE_HELD.filter((a) => a.id === id) },
+      audienceDirectory: { actorsOf: (ids) => AUDIENCE_HELD.filter((a) => ids.has(a.id)) },
     },
   );
   const errors: unknown[] = [];

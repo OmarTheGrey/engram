@@ -281,15 +281,23 @@ export function audienceKeysOf(
 }
 
 /**
- * Card GV34: the actor ids `--audience` names, each value split at commas,
- * blanks dropped, in the order given; undefined when none is given.
+ * Card GV34: the distinct actor ids `--audience` names, each value split at
+ * commas, in the order given; undefined when the flag is not. A name left
+ * empty (`--audience "$TEAM"` with nothing in it, a stray comma) is refused:
+ * the guard would otherwise answer as if that person, or everyone, were not
+ * there (the second review).
  */
 export function audienceIdsOf(values: readonly string[] | undefined): string[] | undefined {
   if (values === undefined) return undefined;
-  const ids = values.flatMap((v) => v.split(",").map((s) => s.trim())).filter((s) => s !== "");
+  const names = values.flatMap((v) => v.split(",").map((s) => s.trim()));
+  if (names.includes(""))
+    throw new UsageError(
+      "--audience leaves a name empty, so someone who will see or hear the answer may be missing from it; give every actor id, comma-separated, or leave the flag out to ask for yourself alone",
+    );
+  const ids = [...new Set(names)];
   if (ids.length > GUARD_AUDIENCE_MAX)
     throw new UsageError(
-      `--audience names ${ids.length} actors; a guard takes at most ${GUARD_AUDIENCE_MAX}`,
+      `--audience names ${ids.length} actor ids; a guard takes at most ${GUARD_AUDIENCE_MAX}`,
     );
   return ids;
 }

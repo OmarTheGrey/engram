@@ -1270,7 +1270,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   if (audienceDirectory === undefined && options.audienceKeys !== undefined)
     try {
       const keys = openKeyStore(resolve(options.cwd, options.audienceKeys));
-      audienceDirectory = { actorsOf: (id, now) => keys.actors(id, now) };
+      audienceDirectory = { actorsOf: (ids, now) => keys.actors(ids, now) };
     } catch (e) {
       throw new UsageError(`--audience-keys: ${(e as Error).message}`);
     }

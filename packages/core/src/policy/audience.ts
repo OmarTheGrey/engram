@@ -21,6 +21,12 @@
 //   holders, gives every such item (items.ts grantedToAudience), and no other
 //   item of those scopes is read. They number at most one more than the
 //   scopes of the member who reads fewest.
+// - whether an item's grants reach every member who needs one is counted, not
+//   walked (coverOf): the ids each live grant names are a run of the sorted
+//   ids, found by a binary search, less those who read the item's scope. So
+//   an item shared with the audience costs a search for each of its grants,
+//   never a judgement of each member, however its grants differ from
+//   another's.
 // - the lowest clearance, and one more per recipient whose own clearance is
 //   what lowers it: an item that recipient owns is judged at the lowest among
 //   the others. At most one such recipient per category.
@@ -63,8 +69,9 @@ export interface AudienceReach {
   clears(item: Labelled): boolean;
   /**
    * Whether every member may read `item` at `at` and every recipient is
-   * cleared for it. `item` is read whole when its scope is outside `everyone`
-   * (its grants decide), by its columns otherwise.
+   * cleared for it. `item` carries its grants when its scope is outside
+   * `everyone` (they decide: read whole, or by the projection's columns and
+   * grants, items.ts grantedToAudience), its columns alone otherwise.
    */
   admits(item: MemoryItem, at: string): boolean;
   /** A recipient other than `owner`: whom a withhold of `owner`'s item is judged for. */
@@ -111,6 +118,92 @@ function witnessesOf(groups: readonly Group[], everyone: ReadonlySet<string>): A
     left = rest;
   }
   return out;
+}
+
+/** The first index of `sorted` whose id `before` is false for; every id before it is one it is true for. */
+function boundary(sorted: readonly string[], before: (id: string) => boolean): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (before(sorted[mid] as string)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * How many of `sorted` (distinct, in code-unit order) the grant target `to`
+ * names, as evaluate.ts grantMatches: the ids with one prefix lie side by
+ * side in that order.
+ */
+function named(sorted: readonly string[], to: string): number {
+  if (!to.endsWith("*")) {
+    const at = boundary(sorted, (id) => id < to);
+    return sorted[at] === to ? 1 : 0;
+  }
+  const prefix = to.slice(0, -1);
+  return (
+    boundary(sorted, (id) => id < prefix || id.startsWith(prefix)) -
+    boundary(sorted, (id) => id < prefix)
+  );
+}
+
+/** `to` without a target another of them already covers, so no id is named by two. */
+function apart(to: readonly string[]): string[] {
+  const kept: string[] = [];
+  const patterns = to.filter((t) => t.endsWith("*")).sort((a, b) => a.length - b.length);
+  for (const p of new Set(patterns))
+    if (!kept.some((k) => grantMatches(k, p.slice(0, -1)))) kept.push(p);
+  const wide = [...kept];
+  for (const t of new Set(to.filter((t) => !t.endsWith("*"))))
+    if (!wide.some((k) => grantMatches(k, t))) kept.push(t);
+  return kept;
+}
+
+/**
+ * Whether the grant targets `to` name every member who does not read
+ * `scope`. An id with several actors needs a grant unless each of them reads
+ * the scope. The ids are sorted once; those who read a scope are gathered the
+ * first time an item of it is asked about, so over a call each member is
+ * looked at once and once more for each scope it reads, and an item costs a
+ * binary search for each of its grants.
+ */
+function coverOf(
+  groups: readonly Group[],
+  judged: (n: number) => void,
+): (scope: string, to: readonly string[]) => boolean {
+  const actors = new Map<string, number>();
+  const readers = new Map<string, Group[]>();
+  for (const g of groups) {
+    for (const m of g.members) actors.set(m.id, (actors.get(m.id) ?? 0) + 1);
+    for (const s of g.scopes) {
+      const had = readers.get(s);
+      if (had === undefined) readers.set(s, [g]);
+      else had.push(g);
+    }
+  }
+  const ids = [...actors.keys()].sort();
+  const reading = new Map<string, string[]>();
+  const whoReads = (scope: string): string[] => {
+    const had = reading.get(scope);
+    if (had !== undefined) return had;
+    const seen = new Map<string, number>();
+    for (const g of readers.get(scope) ?? []) {
+      judged(g.members.length);
+      for (const m of g.members) seen.set(m.id, (seen.get(m.id) ?? 0) + 1);
+    }
+    const out = [...seen].filter(([id, n]) => n === actors.get(id)).map(([id]) => id);
+    out.sort();
+    reading.set(scope, out);
+    return out;
+  };
+  return (scope, to) => {
+    const exempt = whoReads(scope);
+    let left = ids.length - exempt.length;
+    for (const t of apart(to)) left -= named(ids, t) - named(exempt, t);
+    return left === 0;
+  };
 }
 
 /**
@@ -163,8 +256,8 @@ function clearanceAmong(
 /**
  * `members`, the asker left out (none of them its id) and at least one, as a
  * guard by `asker` for `purpose` applies them. `judged` is told how many
- * members each step looked at: every one once here, and in `admits` those it
- * asked a grant of, until one held none.
+ * members each step looked at: every one once here, and in `admits` those who
+ * read an item's scope, once a scope (coverOf), never once an item.
  */
 export function audienceReach(
   policy: Policy,
@@ -178,10 +271,11 @@ export function audienceReach(
   const everyone = new Set(
     [...(groups[0]?.scopes ?? [])].filter((s) => groups.every((g) => g.scopes.has(s))),
   );
+  let cover: ReturnType<typeof coverOf> | undefined;
   const granted = (item: MemoryItem, at: string): boolean => {
     // The read filter's own rule (evaluate.ts liveGrants), asked once per
     // grant for a holder it names, so its class and expiry are judged there
-    // and each member is then only looked up.
+    // and only who the live ones name is left to count.
     const to = item.grants
       .filter(
         (g) =>
@@ -194,19 +288,8 @@ export function audienceReach(
       )
       .map((g) => g.to);
     if (to.length === 0) return false;
-    const exact = new Set(to);
-    const prefixes = to.filter((t) => t.endsWith("*"));
-    let n = 0;
-    const all = groups.every(
-      (g) =>
-        g.scopes.has(item.scope) ||
-        g.members.every((m) => {
-          n++;
-          return exact.has(m.id) || prefixes.some((p) => grantMatches(p, m.id));
-        }),
-    );
-    judged(n);
-    return all;
+    cover ??= coverOf(groups, judged);
+    return cover(item.scope, to);
   };
   const { clears, clear } = clearanceAmong(policy, [asker, ...members], purpose);
   return {

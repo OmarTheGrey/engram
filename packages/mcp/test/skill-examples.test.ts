@@ -39,9 +39,9 @@ async function runLoop(loop: SkillLoop) {
       ? {}
       : {
           audience: {
-            actorsOf: (id: string) =>
+            actorsOf: (ids: ReadonlySet<string>) =>
               (loop.audience ?? [])
-                .filter((a) => a.id === id)
+                .filter((a) => ids.has(a.id))
                 .map((a) => ({ ...a, source: "user" as const }) as never),
           },
         }),

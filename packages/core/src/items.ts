@@ -560,8 +560,38 @@ function grantNames(db: Db, id: string): string {
 }
 
 /**
+ * The grants of the item `i` names, as the projection holds them, a JSON
+ * array of { to, class, expires } (card GV34): a seek of the grants' key for
+ * each item returned.
+ */
+function grantsOf(db: Db): string {
+  return db.dialect === "postgres"
+    ? "(SELECT json_agg(json_build_object('to', x.holder, 'class', x.class, 'expires', x.expires)) FROM item_grants x WHERE x.item_id = i.id)::text"
+    : "(SELECT json_group_array(json_object('to', x.holder, 'class', x.class, 'expires', x.expires)) FROM item_grants x WHERE x.item_id = i.id)";
+}
+
+/** An item by its columns and its grants, no body read: what a grant's class and expiry are judged on. */
+function columnsAndGrants(r: Row): MemoryItem {
+  const held = JSON.parse(String(r.grants ?? "[]")) as {
+    to: string;
+    class: string | null;
+    expires: string | null;
+  }[];
+  return {
+    ...columnsOnly(r),
+    grants: held.map((g) => ({
+      to: g.to,
+      mode: "read",
+      ...(g.class === null ? {} : { class: g.class }),
+      ...(g.expires === null ? {} : { expires: g.expires }),
+    })),
+  } as MemoryItem;
+}
+
+/**
  * The items outside the scopes every member of `audience` reads that a guard
- * naming it could return for `actor` (card GV34), whole, each once, in id
+ * naming it could return for `actor` (card GV34), whole, or by their columns
+ * and grants where only their number is asked (`form`), each once, in id
  * order: those the actor reaches (a scope it reads, or a grant on it) that a
  * witness of the audience is granted (policy/audience.ts), since an item there
  * needs a grant for every member who does not read its scope. The grant index
@@ -569,7 +599,9 @@ function grantNames(db: Db, id: string): string {
  * reach and clearance judged in the statement: no other item of those scopes
  * is read, and an item out of the actor's reach returns no row, though the
  * index entries of the witnesses' grants on such items are visited (stated in
- * plane/guard.ts). Whether every member is granted it is judged on its body.
+ * plane/guard.ts). Whether every member is granted it is judged on its
+ * grants. A row for each grant of such an item that names a witness: this is
+ * what an audience's work grows with (audience-work.test.ts).
  */
 function grantedToAudience(
   db: Db,
@@ -577,6 +609,7 @@ function grantedToAudience(
   actor: Actor,
   audience: AudienceReach,
   clear: ClearSql | undefined,
+  form: "whole" | "columns",
 ): MemoryItem[] {
   if (audience.witnesses.length === 0) return [];
   const holders = [...new Set(audience.witnesses.flatMap((w) => grantHolders(policy, w)))];
@@ -595,7 +628,7 @@ function grantedToAudience(
   let last: string | undefined;
   for (const r of db
     .prepare(
-      `SELECT i.id, i.body FROM ${from}
+      `SELECT ${form === "whole" ? "i.id, i.body" : `i.id, i.scope, i.owner, i.class, i.status, i.sensitivity, i.category, ${grantsOf(db)} AS grants`} FROM ${from}
        WHERE i.scope NOT IN ${list} AND (i.scope IN ${list} OR ${grantNames(db, "i.id")})${own.sql} ORDER BY i.id`,
     )
     .all(
@@ -608,9 +641,29 @@ function grantedToAudience(
     const id = String(r.id);
     if (id === last) continue;
     last = id;
-    out.push(parseItem(db, r.body));
+    out.push(form === "whole" ? parseItem(db, r.body) : columnsAndGrants(r));
   }
   return out;
+}
+
+/**
+ * How many items outside the scopes every member of an audience reads its
+ * guard reaches (card GV34), where nothing but their number is asked (a guard
+ * over candidates): judged on the projection's columns and grants, so no
+ * body is parsed under the log's lock, but one a facet withhold could cover
+ * (card GV49), read whole.
+ */
+function outsideCount(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  heard: Heard,
+  clear: ClearSql | undefined,
+): number {
+  const rows = grantedToAudience(db, policy, actor, heard.audience, clear, "columns");
+  const whole =
+    heard.held === undefined ? undefined : itemsById(db, wantedWhole(rows, actor, heard.held));
+  return rows.filter((i) => !heard.kept(actor, whole?.get(i.id) ?? i)).length;
 }
 
 /**
@@ -720,7 +773,7 @@ function heardNow(
 ): ReachNow {
   const { audience, held, kept } = heard;
   const outside = new Map(
-    grantedToAudience(db, policy, actor, audience, clear)
+    grantedToAudience(db, policy, actor, audience, clear, "whole")
       .filter((i) => !kept(actor, i))
       .map((i) => [i.id, i] as const),
   );
@@ -1425,9 +1478,7 @@ export function reachSome(
           policy,
           actor,
           heard,
-          grantedToAudience(db, policy, actor, heard.audience, clear).filter(
-            (i) => !heard.kept(actor, i),
-          ).length,
+          outsideCount(db, policy, actor, heard, clear),
           ownedAbove(db, policy, actor, heard.audience, clear),
           clear,
         )

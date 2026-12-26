@@ -71,12 +71,18 @@
 // (heardCount), with a count of the asker's grants where every member reads a
 // scope the asker does not, and a seek of a recipient's own items where its
 // clearance alone lowers the audience's: each an index seek
-// (guard-plans.test.ts). So a guard over one candidate reads as many rows
-// whatever the asker's reach holds, and one on the text index as many
-// whatever a scope a member does not read holds (audience-work.test.ts). A
-// withhold in force costs what it costs any read. The statements, rows
-// returned, bodies parsed and hashes do not move with an item outside the
-// asker's reach (card GV8's claim, the timing-parity arm); the index entries
+// (guard-plans.test.ts). What the work grows with is the items of the
+// asker's reach, outside the scopes every member reads, that a witness is
+// granted: a row for each grant of one that names a witness, by its columns
+// and grants over candidates, whole elsewhere, since the item may be
+// returned. Nothing else of the reach is read, so a guard over one candidate
+// reads as many rows however many items the asker reaches that are not
+// shared with the audience, and one on the text index as many whatever else a
+// scope a member does not read holds; and no member is judged again for such
+// an item: who its grants name is counted by binary searches
+// (policy/audience.ts coverOf; audience-work.test.ts). A withhold in force
+// costs what it costs any read. The statements, rows returned, bodies parsed
+// and hashes do not move with an item outside the asker's reach (card GV8's claim, the timing-parity arm); the index entries
 // the database visits do, with the grants held on such items by the few
 // members the seek is made for (policy/audience.ts witnesses), stated and
 // not closed, as for an item above clearance.
@@ -179,10 +185,14 @@ export const GUARD_K_MAX = 100;
  */
 export const GUARD_CANDIDATES_MAX = 200;
 /**
- * The most actors an audience may name (card GV34): a large channel's
- * members. Each is judged once per call, and again only on an item a member
- * is granted outside the scopes every one of them reads, so the bound keeps
- * a guard's work bounded.
+ * The most distinct actor ids an audience may name (card GV34): a large
+ * channel's members. The limit is on ids, never on the actors they resolve
+ * to: an id a server holds several credentials for is several actors, and a
+ * limit on those would refuse an audience the caller cannot shorten and tell
+ * it how many credentials the server holds (the second review). Repeats of one
+ * actor are dropped; the distinct actors, as many as the operator's
+ * credentials hold for those ids, are each looked at once per call and once
+ * more for each scope they read (policy/audience.ts), never once per item.
  */
 export const GUARD_AUDIENCE_MAX = 1000;
 /**
@@ -219,9 +229,10 @@ export interface GuardQuery {
   purpose?: string;
   /**
    * Who will see or hear the answer (card GV34), at most GUARD_AUDIENCE_MAX
-   * actors: an item is admitted only when the asker and every one of them may
-   * read it, at the lowest clearance among them. A member with the asker's
-   * id is left out; absent or empty, the guard is card GV1's.
+   * distinct ids, an id given as several actors being all of them: an item is
+   * admitted only when the asker and every one of them may read it, at the
+   * lowest clearance among them. A member with the asker's id is left out;
+   * absent or empty, the guard is card GV1's.
    */
   audience?: readonly Actor[];
   /**
@@ -353,7 +364,7 @@ export interface DecidedGuard extends GuardResult {
 
 /** An audience as a guard records and applies it (card GV34). */
 export interface GuardAudience {
-  /** The members, the asker left out, as given. */
+  /** The members, the asker left out, each distinct actor once. */
   actors: readonly Actor[];
   /** How many distinct ids they hold. */
   size: number;
@@ -378,10 +389,12 @@ export function audienceDigest(key: DigestKey | undefined, ids: Iterable<string>
 }
 
 /**
- * The audience a guard was given (card GV34), checked: a list of at most
- * GUARD_AUDIENCE_MAX actors, each one a call's actor could be. Members with
- * the asker's id are left out; undefined when none is left, so the guard is
- * card GV1's. The digest is taken only then, under the log's digest key.
+ * The audience a guard was given (card GV34), checked: a list of actors, each
+ * one a call's actor could be, holding at most GUARD_AUDIENCE_MAX distinct
+ * ids. An actor given twice (one id, level and set of memberships) is one.
+ * Members with the asker's id are left out; undefined when none is left, so
+ * the guard is card GV1's. The digest is taken only then, under the log's
+ * digest key.
  */
 function audienceOf(
   value: unknown,
@@ -391,10 +404,6 @@ function audienceOf(
   if (value === undefined) return undefined;
   if (!Array.isArray(value))
     throw new InvalidCallError("Plane.guard: audience must be a list of actors");
-  if (value.length > GUARD_AUDIENCE_MAX)
-    throw new InvalidCallError(
-      `Plane.guard: audience names ${value.length} actors; a guard takes at most ${GUARD_AUDIENCE_MAX}`,
-    );
   for (const [n, member] of value.entries()) {
     const a = ActorShape.safeParse(member);
     if (!a.success)
@@ -402,7 +411,18 @@ function audienceOf(
         `Plane.guard: audience member ${n} is not an actor: ${a.error.issues.map((i) => `${i.path.join(".") || "actor"}: ${i.message}`).join("; ")}`,
       );
   }
-  const actors = (value as Actor[]).filter((m) => m.id !== asker.id);
+  const given = new Set((value as Actor[]).map((m) => m.id)).size;
+  if (given > GUARD_AUDIENCE_MAX)
+    throw new InvalidCallError(
+      `Plane.guard: audience names ${given} distinct actor ids; a guard takes at most ${GUARD_AUDIENCE_MAX}`,
+    );
+  const distinct = new Map<string, Actor>();
+  for (const m of value as Actor[]) {
+    if (m.id === asker.id) continue;
+    const key = JSON.stringify([m.id, m.level, [...new Set(m.memberships)].sort()]);
+    if (!distinct.has(key)) distinct.set(key, m);
+  }
+  const actors = [...distinct.values()];
   if (actors.length === 0) return undefined;
   const ids = new Set(actors.map((m) => m.id));
   return { actors, size: ids.size, digest: audienceDigest(key(), ids) };

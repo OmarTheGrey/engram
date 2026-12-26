@@ -129,17 +129,21 @@ export function resolveLaunch(host: Host): Launch {
 
 /** The flags whose values are paths the hook or server resolves, written absolute. */
 // Card E8.20: --allow-path too, so a user install names the session's folder, not each project's.
+// Card GV34's second review: --audience-keys too, or an entry launched from another folder finds no
+// file; mcp-install.test.ts holds every flag of these commands that names a file to this list.
 const PATH_FLAGS = new Set([
   "root",
   "protect",
   "db",
   "keys",
   "subjects",
+  "jwks",
+  "audience-keys",
   "export-jsonl",
   "allow-path",
 ]);
 
-/** Whether a --db value is a SQLite path (not :memory: or a URL). */
+/** Whether a --db or --jwks value is a path (not :memory: or a URL). */
 const isFilePath = (v: string) => v !== ":memory:" && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v);
 
 /**
@@ -152,7 +156,7 @@ export function absolutePaths(argv: readonly string[], base: string): string[] {
     const flag = out[i] as string;
     if (!flag.startsWith("--") || !PATH_FLAGS.has(flag.slice(2))) continue;
     const v = out[i + 1] as string;
-    if (flag === "--db" && !isFilePath(v)) continue;
+    if ((flag === "--db" || flag === "--jwks") && !isFilePath(v)) continue;
     if (!isAbsolute(v)) out[i + 1] = resolve(base, v);
     i++;
   }
