@@ -749,7 +749,7 @@ The phases, in order (the plan's section 12): 0, baseline (GV1, GV2); 1, fast (G
 | GV8 | Timing parity: the guard's work does not depend on hidden items | merged into post-dogfood as #364 (2026-12-24) | GV1, GV3, GV4, GV5 |
 | GV9 | Sensitivity on items: the schema change, alone | merged into post-dogfood as #352 (2026-12-23) | GV3 |
 | GV10 | Clearance in policy: defaults, clearance per reader and purpose; the twelfth invariant | merged into post-dogfood as #370 (2026-12-25) | GV9, GV1, GV3, GV5, GV8 |
-| GV11 | Deterministic labellers and the monotone rule: any source raises, only the owner or a reviewer lowers | not started | GV9, GV10, GV61, GV62, GV64 |
+| GV11 | Deterministic labellers and the monotone rule: any source raises, only the owner or a reviewer lowers | not started | GV9, GV10, GV61, GV62 |
 | GV12 | The local model labeller: proposed raises off the guard path, measured on the team-memory benchmark | not started | GV11, GV13, GV45 |
 | GV13 | The label review queue: disputed and proposed labels before a reviewer | not started | GV11 |
 | GV14 | The three-way demonstration: no instruction, an instruction and the guard on a local model | not started | GV7, GV8, GV10, GV11, GV45 |
