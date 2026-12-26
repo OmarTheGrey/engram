@@ -721,7 +721,7 @@ export const OPTIONS = {
       "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation (term:<word>, or for an item whose content may be sealed term#<n>, the word's place in the question, printed with the word beside it); with --server give it to engram serve",
     ),
     durability: DURABILITY(
-      "in process only: how the log commits; full survives a power loss, normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) an application crash only; with --server give it to engram serve",
+      "in process only: how the log commits; full survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on), normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) an application crash only; with --server give it to engram serve",
     ),
     "guard-batch": GUARD_BATCH(
       "in process only: on, <max_wait_ms> or <max_wait_ms>,<max_size>: guards decided on one read snapshot and committed together, each answered once its read event has committed; with --server give it to engram serve",
@@ -1725,7 +1725,7 @@ export const OPTIONS = {
       "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation (term:<word>, or term#<n>, the word's place in the question, for an item whose content may be sealed); reads are unchanged",
     ),
     durability: DURABILITY(
-      "how the log commits: full (the default) survives a power loss; normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) survives an application crash, not a power loss; engram doctor states the mode",
+      "how the log commits: full (the default) survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on); normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) survives an application crash, not a power loss; engram doctor states the mode",
     ),
     "guard-batch": GUARD_BATCH(
       "on, <max_wait_ms> or <max_wait_ms>,<max_size> (defaults 2 and 32): guards that arrive together are decided on one read snapshot outside the log's lock and committed in one transaction, each answered only once its read event has committed; reads are unchanged",
@@ -1815,7 +1815,7 @@ export const OPTIONS = {
       "off, or <queue>[/<share>],<rate a second>[/<burst>],<wait ms>, admission control of the guards, as engram serve's: one refused is 503 (the queue or the wait) or 429 (its asker's rate or share) with Retry-After, no memory released and the upstream not called",
     ),
     durability: DURABILITY(
-      "how the log commits: full (the default) survives a power loss; normal survives an application crash, not a power loss",
+      "how the log commits: full (the default) survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on); normal survives an application crash, not a power loss",
     ),
     "audience-keys": AUDIENCE_KEYS(
       "under --insecure-loopback only: the key file whose active keys' actors an x-engram-audience header's ids resolve to (it authenticates nothing)",
@@ -1849,7 +1849,7 @@ export const OPTIONS = {
       "index: memory_guard finds its candidates by the plane's text index, a stated word match over the actor's scopes, each item's matched words in its explanation; other tools are unchanged; with --server give it to engram serve",
     ),
     durability: DURABILITY(
-      "how the log this process opens commits: full survives a power loss, normal an application crash only; with --server give it to engram serve",
+      "how the log this process opens commits: full survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on), normal an application crash only; with --server give it to engram serve",
     ),
     "guard-batch": GUARD_BATCH(
       "on, <max_wait_ms> or <max_wait_ms>,<max_size>: memory_guard calls that arrive together are decided on one read snapshot and committed together; other tools are unchanged; with --server give it to engram serve",

@@ -843,7 +843,8 @@ export interface Workspace {
   /**
    * The durability mode the log's connection commits under (card GV6; stated
    * on GET /viewer since card GV53), read back from it when the opener
-   * opened the log (durabilityReport), never taken from the flag: with no
+   * opened the log (durabilityReport) and again once its connection was made
+   * again (cards GV21, GV58), never taken from the flag: with no
    * flag a Postgres database set to synchronous_commit off is normal, and an
    * in-memory log is memory. Absent until the log is open, and for a
    * workspace over deps a caller opened (`workspaceOf`), whose mode is its
@@ -1389,6 +1390,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let bare: Db | undefined;
   // Card GV53: the mode the log's connection reports, read once when it opens.
   let durability: DurabilityReported | undefined;
+  // Card GV58: reads it back again once the log's handle has a new session.
+  let restateDurability: (() => void) | undefined;
   // Card GV1: the store's background adoption, built below once the plane is.
   let adoption: BackgroundAdoption | undefined;
   // Card GV32b: governance, when the caller asks for it.
@@ -1478,6 +1481,20 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       const db = attestingDb(lease === undefined ? raw.db : lease.db);
       try {
         durability = durabilityReport(raw.db).mode;
+        // Card GV58: a handle that connected again (card GV21) may have met a
+        // server restarted with other settings, so the mode is read again, one
+        // statement a new session; unstated while it cannot be read.
+        const opened = raw.db;
+        let session = opened.session?.();
+        restateDurability = () => {
+          if (opened.session?.() === session) return;
+          try {
+            durability = durabilityReport(opened).mode;
+            session = opened.session?.();
+          } catch {
+            durability = undefined;
+          }
+        };
         // The handle the plane uses keeps the chain (E1.6-1).
         keepLogChain(db);
         // A log holding a wrapped key needs the operator key to open it (OKP),
@@ -1621,6 +1638,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     ...(options.responses === undefined ? {} : { responses: options.responses }),
     // Card GV53: the mode the log's connection commits under, which GET /viewer states.
     get durability() {
+      restateDurability?.();
       return durability;
     },
     ...(governance === undefined

@@ -17,22 +17,30 @@
 //   consistent with what survived. It is never a default and no registered
 //   run uses it.
 //
+// Card GV58: on Postgres both rest on two settings of the server that no
+// connection chooses. With `fsync` off the server never forces its files to
+// stable storage, whatever synchronous_commit says, and with
+// `full_page_writes` off a power loss can leave a page half written that
+// recovery cannot mend; a commit then survives the Engram process and not a
+// power loss, and the log itself can be damaged by one. Such a server is
+// reported as `unsynced`, under either mode.
+//
 // The mode is read back from the connection (durabilityReport), never taken
 // on trust from the flag, so `engram doctor` states what a surface opened
 // with the same --durability commits under, as the backend reports it. A
 // SQLite connection's synchronous is its own setting: doctor cannot read the
 // mode of another running process (engram serve), only state what that mode
 // gives; engram_doctor passes its session's own. A served workspace reads its
-// own connection back when it opens the log and states the mode on GET
-// /viewer (card GV53), which engram_doctor over --server reads.
+// own connection back when it opens the log, and again once that connection was
+// made again (card GV58), and states the mode on GET /viewer (card GV53), which engram_doctor over --server reads.
 import type { Db, Dialect } from "./db.ts";
 
 /** The two modes (`--durability full|normal`). */
 export const DURABILITY_MODES = ["full", "normal"] as const;
 export type Durability = (typeof DURABILITY_MODES)[number];
 
-/** What a connection may report (durabilityReport): a mode, `memory` or `other`. GET /viewer states it (card GV53). */
-export const DURABILITY_REPORTED = [...DURABILITY_MODES, "memory", "other"] as const;
+/** What a connection may report (durabilityReport): a mode, `memory`, `unsynced` (card GV58) or `other`. GET /viewer states it (card GV53). */
+export const DURABILITY_REPORTED = [...DURABILITY_MODES, "memory", "unsynced", "other"] as const;
 export type DurabilityReported = (typeof DURABILITY_REPORTED)[number];
 
 /** What a committed decision survives under a mode. */
@@ -58,9 +66,9 @@ export const SURVIVES: Record<Dialect, Record<Durability, Survives>> = {
 /** The durability a log's connection commits under, as the backend reports it. */
 export interface DurabilityReport {
   backend: Dialect;
-  /** The mode the setting is, or `memory` for an in-memory SQLite log (nothing survives), or `other` for a setting neither mode names. */
+  /** The mode the setting is, or `memory` for an in-memory SQLite log (nothing survives), `unsynced` for a Postgres server run with fsync or full_page_writes off (card GV58), or `other` for a setting neither mode names. */
   mode: DurabilityReported;
-  /** The backend's own setting: `synchronous=FULL`, `synchronous_commit=off`. */
+  /** The backend's own setting: `synchronous=FULL`, `synchronous_commit=off`; fsync and full_page_writes are named only when off. */
   setting: string;
   /** What a committed decision survives; null for `other`. */
   survives: Survives | null;
@@ -72,7 +80,7 @@ export function checkDurability(value: unknown, flag = "--durability"): Durabili
   if (typeof value === "string" && (DURABILITY_MODES as readonly string[]).includes(value))
     return value as Durability;
   throw new RangeError(
-    `${flag} ${JSON.stringify(value)}: the modes are full (the default: a commit survives a power loss) and normal (a commit survives an application crash, not a power loss)`,
+    `${flag} ${JSON.stringify(value)}: the modes are full (the default: a commit survives a power loss, on Postgres only if the server syncs, with fsync and full_page_writes on) and normal (a commit survives an application crash, not a power loss)`,
   );
 }
 
@@ -83,7 +91,8 @@ const SQLITE_SYNCHRONOUS = ["OFF", "NORMAL", "FULL", "EXTRA"] as const;
  * `synchronous` and journal mode (FULL or EXTRA is full; NORMAL in WAL mode
  * is normal; an in-memory database is memory), Postgres's
  * `synchronous_commit` (on, local, remote_write and remote_apply are full;
- * off is normal).
+ * off is normal), unless the server runs with `fsync` or `full_page_writes` off
+ * (unsynced).
  */
 export function durabilityReport(db: Db): DurabilityReport {
   if (db.dialect === "sqlite") {
@@ -115,9 +124,23 @@ export function durabilityReport(db: Db): DurabilityReport {
       survives: mode === "other" ? null : SURVIVES.sqlite[mode],
     };
   }
-  const value = String(
-    db.prepare("SELECT current_setting('synchronous_commit') AS v").get()?.v ?? "",
-  );
+  const row = db
+    .prepare(
+      "SELECT current_setting('synchronous_commit') AS v, current_setting('fsync') AS f, current_setting('full_page_writes') AS p",
+    )
+    .get();
+  const value = String(row?.v ?? "");
+  const unsynced = [
+    ...(row?.f === "off" ? ["fsync=off"] : []),
+    ...(row?.p === "off" ? ["full_page_writes=off"] : []),
+  ];
+  if (unsynced.length > 0)
+    return {
+      backend: "postgres",
+      mode: "unsynced",
+      setting: [`synchronous_commit=${value}`, ...unsynced].join(", "),
+      survives: { application_crash: true, power_loss: false },
+    };
   const mode: Durability | "other" =
     value === "off"
       ? "normal"

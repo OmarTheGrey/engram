@@ -186,7 +186,9 @@ export function checkDigestKey(target: DbTarget): CheckResult {
  * A reported durability mode's status and what a commit under it survives:
  * the one wording of doctor's check and of engram_doctor's over a server
  * (card GV53). Normal is a warning, never a failure: a surface or the
- * database asked for it. So is an in-memory log, which survives less.
+ * database asked for it. So is an in-memory log, which survives less, and a
+ * Postgres server that does not sync (card GV58). A mode a newer server names
+ * and this version does not know is a warning too.
  */
 export function durabilityWords(mode: DurabilityReported): {
   status: "ok" | "warn";
@@ -206,10 +208,21 @@ export function durabilityWords(mode: DurabilityReported): {
       };
     case "memory":
       return { status: "warn", survives: "nothing survives the process" };
+    case "unsynced":
+      return {
+        status: "warn",
+        survives:
+          "a committed decision survives a crash of the Engram process; a power loss or an operating system crash can lose commits and damage the log, since the Postgres server runs with fsync or full_page_writes off",
+      };
     case "other":
       return {
         status: "warn",
         survives: "neither full nor normal; what a commit survives is not stated",
+      };
+    default:
+      return {
+        status: "warn",
+        survives: "a mode this version does not know; what a commit survives is not stated",
       };
   }
 }
