@@ -7,8 +7,8 @@ chapter: implementation
 pillar: govern
 hypothesis: none
 evidence:
-  - packages/gateway/src/defuse.ts
-  - packages/gateway/test/defuse.test.ts
+  - packages/tag/src/openers.ts
+  - packages/tag/test/openers.test.ts
   - packages/tag/src/tag.ts
 supersedes: none
 ---

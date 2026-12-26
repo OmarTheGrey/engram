@@ -8,7 +8,7 @@ pillar: govern
 hypothesis: none
 evidence:
   - packages/gateway/test/review.test.ts
-  - packages/gateway/test/defuse.test.ts
+  - packages/tag/test/openers.test.ts
   - packages/gateway/test/wire.test.ts
   - packages/gateway/test/strict.test.ts
   - packages/gateway/src/sse.ts
