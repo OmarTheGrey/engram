@@ -28,4 +28,9 @@ How it stays governed: nothing is told that comparing two guards, with the audie
 
 Guard: plan section 4, rule 7, the first case: no registered run calls the why-not, and without `audience` its answer is byte for byte today's.
 
+Also here, found when card GV34 was stacked on card GV35 (docs/log/2026-12-26-gv34-failure-replay-without-its-audience.md), each a caller of the guard that cannot name an audience or replay one:
+
+- `memory_simulate` leaves a guard that named an audience out and counts it. A guard step that carries its members (as the workload's named actors, resolved by the server that replays it, never by the session) would let it be replayed; the report says which guards an audience narrowed.
+- The kit, the AI SDK middleware and pi's recall (card GV35's `guard` option) take no `audience`, so an application answering a channel through them guards for its asker alone. The option gains one, an id list or a function of the call, and an id the server cannot resolve fails the call: never a guard without the audience in its place.
+
 Out of scope: naming the member; a why-not for a colleague's guard.

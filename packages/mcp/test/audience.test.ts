@@ -67,6 +67,27 @@ describe("memory_guard with an audience (card GV34)", () => {
     expect(none.text).toContain("audience: the list was empty");
   });
 
+  // Found while the card was stacked on card GV35, whose session workload
+  // replays each guard: replayed without its audience, this one would show
+  // dana's own notes as returned, which the audience kept out.
+  it("memory_simulate leaves a guard that named an audience out of its replay, and says so", async () => {
+    const ws = await agentWorkspace(loadPreset("medium"), { audience: directory });
+    const { call } = await agentClient(ws);
+    await call("memory_guard", { question: "the", audience: ["person:sam"] });
+    // dana alone, and an empty list, are guards for the asker: replayed as any.
+    await call("memory_guard", { question: "the" });
+    await call("memory_guard", { question: "the", audience: [] });
+    const r = await call("memory_simulate", {});
+    expect(r.isError, r.text).toBe(false);
+    const outcomes = (r.structured.baseline as { outcomes: { op: string }[] }).outcomes;
+    expect(outcomes.map((o) => o.op)).toEqual(["read", "read"]);
+    expect(r.structured.left_out).toMatchObject({ guards_with_an_audience: 1 });
+    expect(r.text).toContain("guards_with_an_audience");
+    const plain = await agentClient(ws);
+    await plain.call("memory_guard", { question: "the" });
+    expect((await plain.call("memory_simulate", {})).structured).not.toHaveProperty("left_out");
+  });
+
   it("refuses an id the server holds no credential for, alike whichever, and decides nothing", async () => {
     const ws = await agentWorkspace(loadPreset("medium"), { audience: directory });
     const { call } = await agentClient(ws);

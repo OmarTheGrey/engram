@@ -1465,7 +1465,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       guard: Type.Optional(
         Type.Boolean({
           description:
-            "Explain the guard's answer to the same query instead: its whole-word match on a text index, the fetch's cut (fetch-cut), the cap's (cap-cut) and the read limit's (rank-cut).",
+            "Explain the guard's answer to the same query instead: its whole-word match on a text index, the fetch's cut (fetch-cut), the cap's (cap-cut) and the read limit's (rank-cut). It explains the guard for you alone: an item only an audience kept out is answered as returned.",
         }),
       ),
       k: Type.Optional(
@@ -1581,8 +1581,12 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const g = answer.data as GuardAnswer;
       // Card GV35: a guard that decided is a workload step, so memory_simulate
       // replays it (core's guard step, without its deadline); one cut at the
-      // lock decided and recorded nothing, so it is not a step.
-      if (g.decision_id !== null)
+      // lock decided and recorded nothing, so it is not a step. Nor is one that
+      // named an audience (card GV34), counted instead: replayed without its
+      // members it would show more than it answered.
+      if (g.decision_id !== null && (audience ?? []).some((who) => who !== ctx.content.id))
+        ctx.leaveOutHeard();
+      else if (g.decision_id !== null)
         ctx.record({
           op: "guard",
           as: "agent",

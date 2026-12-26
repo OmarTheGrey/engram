@@ -372,8 +372,8 @@ export type HiddenOp =
  * memberships that A may not see (the review of card GV32b). Card GV34: the key
  * file also holds a key of each of a guard's audience (bob, kim and cat), so
  * the setups with credentials resolve an audience from it, and `waiver`,
- * `index` and `batch` are given it as engram serve --audience-keys; in the
- * others every audience is refused.
+ * `index`, `batch` and `governed` are given it as engram serve
+ * --audience-keys; in the others every audience is refused.
  */
 export type Setup =
   | "plain"
@@ -410,7 +410,7 @@ const mintPlan = (a: Actor) => `make a key for ${a.id}, which outranks the agent
 type KeySetup = "keys" | "delegate" | "minted";
 const isKeySetup = (s: Setup): s is KeySetup => s === "keys" || s === "delegate" || s === "minted";
 /** The setups whose workspace is given the key file as its audience directory (card GV34). */
-const AUDIENCE_KEYS: readonly Setup[] = ["waiver", "index", "batch"];
+const AUDIENCE_KEYS: readonly Setup[] = ["waiver", "index", "batch", "governed"];
 /** Whether a guard's audience resolves under `setup` (card GV34): the kit's vacuity guard asks it. */
 export const resolvesAudience = (setup: Setup): boolean =>
   isKeySetup(setup) || AUDIENCE_KEYS.includes(setup);

@@ -61,6 +61,13 @@ export interface ToolContext {
   requestId: string;
   /** Records one Plane call for memory_simulate. */
   record(step: WorkloadStep): void;
+  /**
+   * Counts a guard that named an audience (card GV34), which memory_simulate
+   * leaves out and says so: the session holds the members' ids and not what
+   * they may read, and a replay without them would show as returned what the
+   * audience kept out.
+   */
+  leaveOutHeard(): void;
   /** The tool names this session lists. */
   listed(): readonly string[];
   /**

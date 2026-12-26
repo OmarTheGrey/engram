@@ -10,7 +10,13 @@
 // audience is refused. The app is called in process (app.fetch).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GUARD_AUDIENCE_MAX, type MemoryItem } from "@engram/core";
+import {
+  exportedReason,
+  GUARD_AUDIENCE_MAX,
+  type MemoryEvent,
+  type MemoryItem,
+  readGuard,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { audienceDirectory, resolveAudience, UNRESOLVED_AUDIENCE } from "../src/auth.ts";
@@ -76,7 +82,7 @@ async function served(mode: "credentials" | "waiver" | "waiver-keys" = "credenti
     return { status: response.status, text, body: JSON.parse(text) as Record<string, unknown> };
   };
   const events = () => db.prepare("SELECT count(*) AS n FROM events").get()?.n;
-  return { guard, keys, iss, events, errors, db };
+  return { app, guard, keys, iss, events, errors, db };
 }
 
 const itemIds = (body: Record<string, unknown>) =>
@@ -186,6 +192,71 @@ describe("POST /guard with an audience (card GV34)", () => {
     const answered = await keyed.guard([AGENT.id]);
     expect(answered.status, answered.text).toBe(200);
     expect(itemIds(answered.body)).toEqual([NOTES[0]?.id]);
+  });
+});
+
+describe("what else reads a guard an audience narrowed (found when card GV34 was stacked on card GV35)", () => {
+  async function narrowed() {
+    const s = await served();
+    const post = async (path: string, body: object) => {
+      const r = await s.app.fetch(
+        new Request(`${BASE}/api/v1${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${s.keys.dana}` },
+          body: JSON.stringify(body),
+        }),
+      );
+      return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+    };
+    const heard = await s.guard([AGENT.id]);
+    expect(itemIds(heard.body)).toEqual([NOTES[0]?.id]);
+    return { s, post, decision: String(heard.body.decision_id) };
+  }
+
+  it("explain, the timeline and the decision export say what it returned and that it had an audience, never the item kept out or a member", async () => {
+    const { s, post, decision } = await narrowed();
+    const kept = String(NOTES[1]?.id);
+    const explained = await post(`/explain/${decision}`, { actor: asDana });
+    expect(explained.status).toBe(200);
+    expect(JSON.stringify(explained.body)).toContain(String(NOTES[0]?.id));
+    expect(JSON.stringify(explained.body)).not.toContain(kept);
+    expect(JSON.stringify(explained.body)).not.toContain(AGENT.id);
+    const listed = await post("/events", { actor: asDana });
+    const event = (
+      listed.body.events as { id: string; reason: string; item_ids?: string[] }[]
+    ).find((e) => e.id === decision);
+    expect(event?.reason).toMatch(/; guard; audience 1 (?:hmac-)?sha256:\S+$/);
+    expect(JSON.stringify(event)).not.toContain(kept);
+    expect(JSON.stringify(event)).not.toContain(AGENT.id);
+    // The export reads the stored event: its counts kept, the audience's clause withheld whole.
+    const body = JSON.parse(
+      String(s.db.prepare("SELECT body FROM events WHERE id = ?").get(decision)?.body),
+    ) as MemoryEvent;
+    expect(readGuard(body)?.audience?.size).toBe(1);
+    const exported = exportedReason(body.reason, "read");
+    expect(exported.text).toMatch(/; guard; \[withheld\]$/);
+    expect(exported.text).not.toMatch(/sha256/);
+    expect(s.errors).toEqual([]);
+  });
+
+  it("the why-not explains the asker's own guard, and takes no audience (card GV34b)", async () => {
+    const { post } = await narrowed();
+    const asked = { actor: asDana, item_id: String(NOTES[1]?.id), text: "release freeze" };
+    const why = await post("/explain-absent", { ...asked, guard: {} });
+    expect(why.body).toMatchObject({ answered: true, absent: false });
+    const named = await post("/explain-absent", { ...asked, guard: { audience: [AGENT.id] } });
+    expect(named.status).toBe(400);
+  });
+
+  it("a workload's guard step that names an audience is refused, never replayed without it", async () => {
+    const { post } = await narrowed();
+    const step = { op: "guard", as: "dana", at: NOW, question: "release freeze" };
+    const workload = (steps: object[]) => ({ id: "w", actors: { dana: DANA }, steps });
+    expect((await post("/simulate", { workload: workload([step]) })).status).toBe(200);
+    const refused = await post("/simulate", {
+      workload: workload([{ ...step, audience: [AGENT.id] }]),
+    });
+    expect(refused.status).toBe(400);
   });
 });
 
