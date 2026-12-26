@@ -73,9 +73,14 @@ describe("memory_guard under the server's admission control (card GV22)", () => 
     expect(refused.text).toMatch(/nothing decided: this actor is past its rate of guards/);
     expect(refused.text).toMatch(/engram\/guard\/rate/);
     expect(refused.text).not.toMatch(/<memory/);
+    // With a deadline too, the refusal is the server's and never told as the deadline's (card GV35).
+    const dated = await mcp.call("memory_guard", { question: "release freeze", deadline_ms: 50 });
+    expect(dated.structured).toMatchObject({ policy_id: GUARD_RATE_ID });
+    expect(dated.text).toMatch(/this actor is past its rate of guards/);
+    expect(dated.text).not.toMatch(/deadline/);
     expect(allEvents(ws.raw).length).toBe(before);
     const stats = await mcp.call("memory_guard_stats", {});
-    expect(stats.text).toMatch(/overload 0; rate 1/);
+    expect(stats.text).toMatch(/overload 0; rate 2/);
   });
 
   it("a full queue is an overload, worded as the server at capacity", async () => {
