@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** Its log goes to a pipe that only the starting process's event loop reads. A synchronous run never lets the loop turn. The server writes an error to its log before it sends it, so a full pipe stops both, and no statement limit ends it. It was met while the review's measurement was run again: a statement got no answer in 35 seconds with no hold of the disk.
 
-**Result.** 263 failed statements filled it, each time; with a parent that reads, 3,000 did not. The test helper's server now logs no client error (`log_min_messages=log`), and a test fails 1,000 statements in a row. A real server logs to a file and is not concerned.
+**Result.** 263 failed statements filled it, each time; with a parent that reads, 3,000 did not. The test helper's server now logs no statement's error (`log_min_messages=log`; FATAL stays), and a test fails 1,000 in a row. A real server logs to a file and is not concerned.
 
 **Consequence.** The residue check starts its own server without the flag; its runs log no error.

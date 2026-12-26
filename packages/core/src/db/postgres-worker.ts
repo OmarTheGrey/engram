@@ -158,7 +158,10 @@ function rows(result: readonly Record<string, unknown>[]): Record<string, unknow
  * A statement that returns columns is counted by its rows (a SELECT, or a
  * write with RETURNING); one without (a plain write, CREATE TABLE AS) by what
  * it changed, and one the server does not count (SHOW, EXPLAIN) cannot be
- * checked. A difference is a fault in the driver, and the handle closes.
+ * checked. A difference is a fault in the driver, and the handle closes. One
+ * legitimate statement differs too, and would close a healthy handle: an
+ * INSERT with RETURNING that a rule (CREATE RULE) turns into an UPDATE, whose
+ * rows come back under the INSERT's own count. Engram creates no rules.
  */
 function answerOf(result: Postgres.RowList<Postgres.Row[]>): Response {
   const got = rows(result);
