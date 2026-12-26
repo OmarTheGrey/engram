@@ -34,6 +34,17 @@ async function runLoop(loop: SkillLoop) {
   const ws = await agentWorkspace(policy, {
     timer: () => 0,
     ...(loop.retrieval === undefined ? {} : { retrieval: loop.retrieval }),
+    // Card GV34: the actors the loop's workspace holds credentials for.
+    ...(loop.audience === undefined
+      ? {}
+      : {
+          audience: {
+            actorsOf: (ids: ReadonlySet<string>) =>
+              (loop.audience ?? [])
+                .filter((a) => ids.has(a.id))
+                .map((a) => ({ ...a, source: "user" as const }) as never),
+          },
+        }),
   });
   // Card TW12: the facts the person stated themselves before the loop.
   for (const [i, fact] of loop.facts.entries()) {
@@ -137,11 +148,34 @@ describe("the skill's examples", () => {
 
   // Card GV5: the text index's example names each item's matched words.
   it("the text index example's guard names each item's matched words", async () => {
-    const loop = loops.find((l) => l.retrieval === "index");
+    const loop = loops.find((l) => l.retrieval === "index" && l.audience === undefined);
     if (loop === undefined) throw new Error("loops.md lost its text index example");
     const { answers } = await runLoop(loop);
     const items = answers[0]?.structured.items as { matched?: string[] }[];
     expect(items.length).toBeGreaterThan(0);
     for (const i of items) expect(i.matched?.length).toBeGreaterThan(0);
+  });
+
+  // Card GV34: the audience example's guard returns only what sam may read too.
+  it("the audience example's guard returns only the team's note, its reason naming the audience by size and digest", async () => {
+    const loop = loops.find((l) => l.audience !== undefined);
+    if (loop === undefined) throw new Error("loops.md lost its audience example");
+    const { answers } = await runLoop(loop);
+    const items = answers[0]?.structured.items as { scope: string }[];
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) expect(i.scope).toBe("team:x");
+    // Without the audience, dana is also given her own note on the freeze.
+    const ws = await agentWorkspace(loadPreset("medium") as Policy, { retrieval: "index" });
+    const { call } = await agentClient(ws);
+    const alone = await call("memory_guard", {
+      question: "Is the release freeze before the team ships?",
+    });
+    const scopes = (alone.structured.items as { scope: string }[]).map((i) => i.scope);
+    expect(scopes).toContain("person:dana");
+    expect(answers[0]?.text).toContain("answered for you and 1 other person");
+    expect(answers[0]?.text).not.toContain("person:sam");
+    // The refusal names no id.
+    expect(answers[2]?.text).not.toContain("person:nobody");
+    expect(answers[2]?.text).toContain("ask the user who will see or hear the answer");
   });
 });

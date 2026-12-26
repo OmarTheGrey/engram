@@ -745,7 +745,8 @@ const sliceKey = (scope: string, clear: ClearSql | undefined): string =>
  * handle, the reach is read as reachOf reads it and nothing is kept. `left`,
  * a guard's time left (card GV7's review, its second finding), bounds the
  * wait for the log's lock when the looks before it fall back to reading under
- * it; read only then, and its running out throws DbLockWaitError.
+ * it; read only then, and its running out throws DbLockWaitError. `audience`
+ * is reachOf's, for the oracle reads alone.
  */
 export function resolvePrincipal(
   db: Db,
@@ -753,11 +754,12 @@ export function resolvePrincipal(
   actor: Actor,
   clear?: ClearSql,
   left?: () => number,
+  audience = false,
 ): Resolved {
   const c = cacheOf(db);
   const scopes = readableScopes(policy, actor);
   if (!c.on || projectionOverride(db)?.reach !== undefined)
-    return { reach: reachOf(db, policy, actor, clear, left), scopes };
+    return { reach: reachOf(db, policy, actor, clear, left, audience), scopes };
   // Card GV10: the reach under clearance holds only what the reader is
   // cleared for, so the clearance (for the read's purpose) joins the key.
   const key =

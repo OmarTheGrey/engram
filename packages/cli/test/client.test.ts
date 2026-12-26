@@ -64,6 +64,28 @@ describe("one client call per command, in process", () => {
   });
 });
 
+describe("engram simulate over a guard that named an audience (card GV34)", () => {
+  it("refuses the workload, exit 1, rather than replay the guard for its asker alone", async () => {
+    const home = await tempDir();
+    const file = join(home, "workload.json");
+    const dana = {
+      id: "person:dana",
+      level: "person",
+      memberships: ["person:dana"],
+      source: "user",
+    };
+    const step = { op: "guard", as: "dana", at: NOW, question: "release" };
+    const run = async (steps: object[]) => {
+      await writeFile(file, JSON.stringify({ id: "w", actors: { dana }, steps }));
+      return cli(["simulate", "--workload", file], { home });
+    };
+    expect((await run([step])).code).toBe(0);
+    const refused = await run([{ ...step, audience: ["person:sam"] }]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("audience");
+  });
+});
+
 describe("engram lint", () => {
   it("prints each finding with its reason as a member, and refuses a non-member", async () => {
     const dir = await tempDir();

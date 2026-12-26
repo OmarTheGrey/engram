@@ -167,6 +167,13 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
   const guardBatch = guardBatchOf(values["guard-batch"], undefined);
   // Card GV22: admission control of POST /guard, on with its defaults unless off.
   const admission = guardAdmissionOf(values["guard-admission"]);
+  // Card GV34: a server with credentials resolves an audience from them; the
+  // key file --audience-keys names serves only a server that holds none.
+  const audienceKeys = values["audience-keys"];
+  if (audienceKeys !== undefined && auth.insecureLoopback !== true)
+    throw new UsageError(
+      "--audience-keys names where an audience resolves on a server with no credentials (--insecure-loopback); a server with credentials resolves an audience from its --keys and --subjects",
+    );
   const workspace = openWorkspace({
     store: values.store,
     root: values.root,
@@ -204,6 +211,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
       now: () => io.now(),
       ...(auditScope === undefined ? {} : { auditScope }),
     },
+    ...(audienceKeys === undefined ? {} : { audienceKeys }),
   });
   // Card GV32b: the memberships the credential files configure, recorded.
   const watch =

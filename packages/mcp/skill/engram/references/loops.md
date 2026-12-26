@@ -107,6 +107,32 @@ args: {"read_id": "$decision"}
 expect: ok
 ```
 
+## Guard an answer others will see or hear
+
+When your answer goes to more people than the user (a channel's thread, a meeting you are speaking in, a shared document), pass everyone who will see or hear it to memory_guard as `audience`, by actor id, at most 1,000. You then get only what the user and every one of them may read, at the lowest clearance among you: a note only the user may read is left out as if it did not exist, never counted, so never hint that something was held back. The server resolves each id from the credentials it holds, never from you; one it cannot resolve refuses the whole call in the same words whichever id it was, so ask the user who is present rather than guessing ids. Name everyone: the audience only narrows, a person you leave out is not protected, and an empty list protects no one (the answer says so). The answer adds a line saying for how many others it was answered; answer them from those items alone. The read it records names how many people the audience held and a digest of their ids, never the ids.
+
+<!-- engram-call retrieval: "index" -->
+<!-- engram-call audience: [{"id": "person:sam", "level": "person", "memberships": ["person:sam", "team:x"]}] -->
+
+```engram-call
+tool: memory_guard
+args: {"question": "Is the release freeze before the team ships?", "audience": ["person:sam"]}
+expect: ok
+save: decision=decision_id
+```
+
+```engram-call
+tool: memory_explain
+args: {"read_id": "$decision"}
+expect: ok
+```
+
+```engram-call
+tool: memory_guard
+args: {"question": "Is the release freeze before the team ships?", "audience": ["person:sam", "person:nobody"]}
+expect: invalid
+```
+
 ## Guard on the text index
 
 A server started with `engram serve --retrieval index` (or a session of `engram mcp --retrieval index`) finds memory_guard's candidates by the plane's own text index instead of the store: a word match over the scopes you read, case, accents and punctuation aside, common words such as "the" and "when" dropped, no stemming, so "start" does not find "starts" and a word inside a longer word is no match. Each item then names `matched`, the words of your question it holds, and the answer adds a line naming the text index and those words; items are offered active first, then by how many words they hold, then the latest. Ask with the words the memory would use: a question of common words or symbols alone ("why?", "do it") matches nothing and returns no item, so ask it again naming what it is about. At most 1,000 matches are offered, those you may read now first (active, within their ttl and validity); when more of those matched, the structured content's complete is false and its cut names the fetch, and memory_explain's reason says `fetch cut at 1000` (before any `cut to <k> of <n>`), so ask with more of the memory's own words. memory_why_not explains the plain read's match (a word inside a longer word counts there); with `guard` it explains the guard's own answer instead, naming fetch-cut or cap-cut where the guard's limits left an item out. Without the option no item names `matched`. `engram_doctor` says whether the index exists and agrees with the log, and `engram_log_verify` with projection names the first item whose index rows differ from the events. `engram_log_rebuild` rebuilds them in place when the user asks.
@@ -144,7 +170,7 @@ expect: ok
 
 ## When the harness guards for you
 
-A harness may guard before every model call without being asked (card GV35): the AI SDK middleware or the framework kit built with their `guard` option, or pi under the Govern profile. The guard's memory tag then arrives in a message of its own (a system message from the middleware) before you are asked, and its decision is recorded as a read. Treat it as memory_guard's answer for the user's last message. A missing tag means the guard admitted nothing, its deadline passed or the server was too busy to run it, and memory was not read in its place. Your own memory_guard calls are a session's guards too: memory_simulate replays each as the read it is, without its deadline, since a deadline never changes what is admitted. A guard or a read you made for a `purpose` shows as denied (`engram/read/clearance`) under a candidate that does not list it, and no preset lists one: that is how the candidate would have answered, not a failure of the replay.
+A harness may guard before every model call without being asked (card GV35): the AI SDK middleware or the framework kit built with their `guard` option, or pi under the Govern profile. The guard's memory tag then arrives in a message of its own (a system message from the middleware) before you are asked, and its decision is recorded as a read. Treat it as memory_guard's answer for the user's last message, for the user alone: it names no audience, so when others will see or hear your answer, call memory_guard yourself with `audience` and answer from that. A missing tag means the guard admitted nothing, its deadline passed or the server was too busy to run it, and memory was not read in its place. Your own memory_guard calls are a session's guards too: memory_simulate replays each as the read it is, without its deadline, since a deadline never changes what is admitted; one that named an audience is not replayed but counted under left_out, since the session does not hold what the audience's members may read. A guard or a read you made for a `purpose` shows as denied (`engram/read/clearance`) under a candidate that does not list it, and no preset lists one: that is how the candidate would have answered, not a failure of the replay.
 
 ```engram-call
 tool: memory_guard

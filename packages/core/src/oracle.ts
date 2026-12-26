@@ -1863,3 +1863,31 @@ export function clearedFor(
         reach = Math.min(reach, rank(r.level));
   return reach >= rank(itemLevel);
 }
+
+// Card GV34 (ADR 0073, decisions 17 and 30): the oracle's reading of a
+// guard's audience, written apart from policy/clearance.ts. A guard whose
+// answer a set of recipients (the asker and its audience) will see or hear
+// may return an item only when every one of them may: invariant 1's
+// `readable` admits it for each (by a readable scope or a live grant, before
+// its ttl), and `clearedFor` admits it for each reading for the guard's
+// purpose. Clearance per recipient is the lowest clearance among them, the
+// owner apart, since an item's owner always reads it; so the oracle judges
+// each recipient alone, never by computing that lowest clearance as the
+// plane does. Status and validity are the item's own and judged by the
+// plane's filter as for any read; a withhold is the caller's to judge
+// (keptBack), since the oracle never reads the plane's table.
+
+/** Whether every one of `recipients`, reading for `purpose` at `at`, may be returned `item`. */
+export function audienceAdmits(
+  policy: Policy,
+  recipients: readonly Actor[],
+  item: MemoryItem,
+  at: string,
+  purpose?: string,
+): boolean {
+  for (const r of recipients) {
+    if (!readable(policy, r, item, at)) return false;
+    if (!clearedFor(policy, r, item, purpose)) return false;
+  }
+  return true;
+}

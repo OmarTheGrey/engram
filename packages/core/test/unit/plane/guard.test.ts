@@ -248,17 +248,18 @@ describe("what Plane.guard refuses, before the log is touched", () => {
     expect(env.plane.events().length).toBe(before);
   });
 
-  test("an audience, naming card GV34; a purpose the policy does not list, refused (card GV10)", async () => {
+  test("an audience of ids, not actors (card GV34); a purpose the policy does not list (card GV10): refused", async () => {
     const env = await seeded(fresh());
     const before = env.plane.events().length;
-    const cases: [Record<string, unknown>, string][] = [
-      [{ audience: ["person:sara", "person:omar"] }, "GV34"],
-    ];
-    for (const [extra, card] of cases) {
-      const call = env.plane.guard(sara, { question: "release freeze", at: AT, ...extra });
-      await expect(call, card).rejects.toThrow(NotImplementedYet);
-      await expect(call, card).rejects.toMatchObject({ card });
-    }
+    // Card GV34 built the audience: core takes actors, which a served surface
+    // resolves from the ids it is given (packages/server/src/auth.ts).
+    const call = env.plane.guard(sara, {
+      question: "release freeze",
+      at: AT,
+      audience: ["person:sara", "person:omar"],
+    } as never);
+    await expect(call).rejects.toThrow(InvalidCallError);
+    await expect(call).rejects.not.toThrow(NotImplementedYet);
     // Card GV10: the policy lists no purposes, so a guard declares none.
     await expect(
       env.plane.guard(sara, { question: "release freeze", at: AT, purpose: "incident-review" }),

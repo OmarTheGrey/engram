@@ -14,9 +14,17 @@
 //    answers it alike, item for item, explanation for explanation, in its
 //    `filtered` count and in the read event as the reader is shown it.
 //
+// 3. Card GV34: a guard naming a random audience (up to two members, of
+//    random levels and memberships, one of them granted items at random)
+//    returns no item that the reader or any member could not read: each
+//    item returned is one invariant 1's `readable` and `clearedFor` admit
+//    for every recipient (the oracle's `audienceAdmits`), clearance thus
+//    judged at the lowest among them in the item's category. And its answer
+//    is the same on the log without every item some recipient may not read.
+//
 // Guards against vacuity: the runs must hold items above clearance that the
-// reader reaches by scope and by grant, and admitted items, a tenth of the
-// runs' worth each.
+// reader reaches by scope and by grant, admitted items, and items the reader
+// may read that an audience excludes, a tenth of the runs' worth each.
 //
 // ENGRAM_CLEARANCE_RUNS sets the run count on SQLite (Postgres runs
 // backend.runs of it). A failure prints fast-check's seed and path.
@@ -31,7 +39,7 @@ import type { Grant, MemoryItem, Policy, SensitivityLevel } from "../../src/sche
 import { type Backend, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 import { testPolicy } from "../unit/plane/helpers.ts";
-import { clearedFor, readable } from "./oracle.ts";
+import { audienceAdmits, clearedFor, readable } from "./oracle.ts";
 
 const RUNS = Number(process.env.ENGRAM_CLEARANCE_RUNS ?? 60);
 const AT = "2026-12-24T10:00:00Z";
@@ -43,6 +51,8 @@ const TEAMS = ["team:platform", "team:legal", "team:payroll"] as const;
 const PURPOSES = ["payroll", "support"] as const;
 const READER = "person:rita";
 const OWNER = "person:omar";
+/** The audience's members (card GV34); a seed may grant the first of them an item. */
+const MEMBERS = ["person:sam", "person:li"] as const;
 const WORDS = ["salary", "freeze", "audit"] as const;
 
 const arbLevel = fc.constantFrom(...LEVELS);
@@ -130,6 +140,8 @@ interface Seed {
   category: string | undefined;
   mine: boolean;
   granted: boolean;
+  /** Card GV34: granted to the audience's first member too. */
+  samGranted: boolean;
   status: "active" | "retired";
   words: string[];
 }
@@ -142,6 +154,7 @@ const arbSeed: fc.Arbitrary<Seed> = fc.record({
   category: fc.constantFrom<string | undefined>(undefined, undefined, ...CATEGORIES, "travel"),
   mine: fc.boolean(),
   granted: fc.boolean(),
+  samGranted: fc.boolean(),
   status: fc.constantFrom("active" as const, "active" as const, "retired" as const),
   words: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 2 }),
 });
@@ -153,23 +166,57 @@ interface Case {
   level: "person" | "team";
   purpose: string | undefined;
   question: string[];
+  /** Card GV34: the audience of the guards that name one. */
+  audience: Actor[];
 }
 
-const arbCase: fc.Arbitrary<Case> = fc.record({
-  policy: arbPolicy,
-  seeds: fc.array(arbSeed, { minLength: 1, maxLength: 8 }),
+/**
+ * A member of the audience: the reader's like (its level and team
+ * memberships, so the same clearance entries apply to it, and only the
+ * owner's exception and the reader's grants tell them apart), open (a
+ * person-level member of every team, so every team's clearance entries
+ * decide for it), or at random.
+ */
+const arbMember = fc.record({
+  id: fc.constantFrom(...MEMBERS),
+  kind: fc.constantFrom("like" as const, "open" as const, "open" as const, "random" as const),
+  level: fc.constantFrom("person" as const, "team" as const),
   memberships: fc.subarray([...TEAMS]),
-  level: fc.constantFrom("person" as const, "person" as const, "team" as const),
-  purpose: fc.constantFrom<string | undefined>(undefined, undefined, ...PURPOSES),
-  question: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 2 }),
 });
+
+const arbCase: fc.Arbitrary<Case> = fc
+  .record({
+    policy: arbPolicy,
+    seeds: fc.array(arbSeed, { minLength: 1, maxLength: 8 }),
+    memberships: fc.subarray([...TEAMS]),
+    level: fc.constantFrom("person" as const, "person" as const, "team" as const),
+    purpose: fc.constantFrom<string | undefined>(undefined, undefined, ...PURPOSES),
+    question: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 2 }),
+    members: fc.array(arbMember, { minLength: 1, maxLength: 2 }),
+  })
+  .map(({ members, ...c }) => ({
+    ...c,
+    audience: members.map(
+      (m): Actor =>
+        m.kind === "like"
+          ? { id: m.id, level: c.level, memberships: [...c.memberships] }
+          : m.kind === "open"
+            ? { id: m.id, level: "person", memberships: [...TEAMS] }
+            : { id: m.id, level: m.level, memberships: m.memberships },
+    ),
+  }));
 
 function itemOf(s: Seed, n: number): MemoryItem {
   const owner = s.mine ? READER : OWNER;
   const scope = s.scope === OWNER && s.mine ? READER : s.scope;
-  const grants: Grant[] = s.granted
-    ? [{ to: READER, class: s.cls, mode: "read", expires: "2027-06-01T00:00:00Z" }]
-    : [];
+  const grants: Grant[] = [
+    ...(s.granted
+      ? [{ to: READER, class: s.cls, mode: "read" as const, expires: "2027-06-01T00:00:00Z" }]
+      : []),
+    ...(s.samGranted
+      ? [{ to: MEMBERS[0], class: s.cls, mode: "read" as const, expires: "2027-06-01T00:00:00Z" }]
+      : []),
+  ];
   const labelled = s.level !== undefined || s.category !== undefined;
   return {
     id: ID(n),
@@ -291,6 +338,33 @@ async function answers(
   return out;
 }
 
+/**
+ * Card GV34: the guards naming the case's audience, on the store's search
+ * and the text index, asked every word, so every item matches and the
+ * audience alone decides what is returned.
+ */
+async function audienceAnswers(env: { plane: Plane; indexed: Plane }, reader: Actor, c: Case) {
+  const question = WORDS.join(" ");
+  const purpose = c.purpose === undefined ? {} : { purpose: c.purpose };
+  const out: { call: string; result: ReturnType<typeof shown> }[] = [];
+  for (const [name, p] of [
+    ["guard with an audience", env.plane],
+    ["guard on the index with an audience", env.indexed],
+  ] as const) {
+    const g = await p.guard(reader, { question, k: 100, at: AT, audience: c.audience, ...purpose });
+    out.push({
+      call: name,
+      result: shown({
+        items: g.items,
+        explanations: g.explanations,
+        filtered: g.filtered,
+        event: g.event,
+      }),
+    });
+  }
+  return out;
+}
+
 describe("the twelfth invariant: clearance (card GV10)", () => {
   forEachBackend((backend) => {
     const name =
@@ -299,6 +373,8 @@ describe("the twelfth invariant: clearance (card GV10)", () => {
       let aboveByScope = 0;
       let aboveByGrant = 0;
       let admitted = 0;
+      let heardAdmitted = 0;
+      let excludedByAudience = 0;
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
           const reader = readerOf(c);
@@ -323,8 +399,39 @@ describe("the twelfth invariant: clearance (card GV10)", () => {
           const kept = items.filter((i) => !above.includes(i));
           const without = await planeWith(backend, c.policy, kept);
           expect(await answers(without, reader, c, ids)).toEqual(got);
+          // Card GV34: an audience narrows to what every recipient may read.
+          const recipients = [reader, ...c.audience];
+          const heard = await audienceAnswers(full, reader, c);
+          for (const { call, result } of heard)
+            for (const id of result.items) {
+              const it = items.find((i) => i.id === id) as MemoryItem;
+              expect(
+                audienceAdmits(c.policy, recipients, it, AT, c.purpose),
+                `${call} returned ${id}`,
+              ).toBe(true);
+              heardAdmitted++;
+            }
+          for (const i of items)
+            if (
+              readable(c.policy, reader, i, AT) &&
+              clearedFor(c.policy, reader, i, c.purpose) &&
+              !audienceAdmits(c.policy, recipients, i, AT, c.purpose)
+            )
+              excludedByAudience++;
+          const common = items.filter((i) =>
+            audienceAdmits(c.policy, recipients, i, AT, c.purpose),
+          );
+          const narrowed = await planeWith(backend, c.policy, common);
+          // The narrowed log has answered no call before: its event ids differ.
+          const idless = (rs: typeof heard) =>
+            rs.map(({ call, result }) => ({
+              call,
+              result: { ...result, event: { ...result.event, id: "" } },
+            }));
+          expect(idless(await audienceAnswers(narrowed, reader, c))).toEqual(idless(heard));
           full.db.close();
           without.db.close();
+          narrowed.db.close();
         }),
         { numRuns: backend.runs(RUNS), seed: seedFor(`${backend.name} ${name}`) },
       );
@@ -337,6 +444,11 @@ describe("the twelfth invariant: clearance (card GV10)", () => {
         floor,
       );
       expect(admitted, "items returned").toBeGreaterThanOrEqual(floor);
+      expect(heardAdmitted, "items returned to an audience").toBeGreaterThanOrEqual(floor);
+      expect(
+        excludedByAudience,
+        "items the reader may read that an audience excludes",
+      ).toBeGreaterThanOrEqual(floor);
     }, 600_000);
   });
 });

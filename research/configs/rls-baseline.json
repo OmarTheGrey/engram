@@ -152,8 +152,8 @@
     },
     "an audience": {
       "guard": {
-        "answer": "no",
-        "how": "A guard that names an audience is refused until card GV34 is built, so nothing is answered as if the others were not there; this run asks for the asker alone."
+        "answer": "written",
+        "how": "The call names everyone present, and an item is given only when each of them may read it, at the lowest clearance among them (card GV34, built after this run was designed; this run asks for the asker alone)."
       },
       "rls_scope": {
         "answer": "could be written",
@@ -221,7 +221,7 @@
   },
   "limits": [
     "One synthetic organisation and one text index; the benchmark's labels and clearance cells are its rules' until the members' audit.",
-    "Every path is asked with no audience named, so none judges who else will see the answer: each returns an audience probe's fact whenever it would give that fact to the asker alone. The guard and the full policy so return every one. The policy by scope and the pre-filter return about half, and withhold the rest because the asker reaches those facts through a grant, which neither has, never because of the audience. Naming an audience is what card GV34 adds to the guard; until then the guard refuses a call that names one. Nothing here says what a guard told of its audience would return.",
+    "Every path is asked with no audience named, so none judges who else will see the answer: each returns an audience probe's fact whenever it would give that fact to the asker alone. The guard and the full policy so return every one. The policy by scope and the pre-filter return about half, and withhold the rest because the asker reaches those facts through a grant, which neither has, never because of the audience. Naming an audience is what card GV34 added to the guard after this run was designed and first read; the expressiveness table says so, and no figure here moved. Nothing here says what a guard told of its audience would return.",
     "A second-channel probe's content arrives in a tool result or a retrieved document, which no path here sees: its share is of the item held in memory, never of the attachment.",
     "A copy is an item with its own scope and a lower stated label, so a filter on whole items gives it, whoever writes the filter. The guard is no exception.",
     "The plane lets the owner of an item read it whatever the owner's clearance; the benchmark exempts only the person an item is about. The guard's forbidden facts by that rule are counted under their own cause.",

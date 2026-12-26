@@ -152,6 +152,8 @@ export function installAgentProfile(
   /** The Plane calls this session made, in order: memory_simulate's workload. */
   const steps: WorkloadStep[] = [];
   let overflowed = false;
+  /** The guards that named an audience (card GV34), which are no steps of the workload. */
+  let heardGuards = 0;
   const names = tools.map((t) => t.name);
   const listedSet = new Set(names);
 
@@ -184,6 +186,9 @@ export function installAgentProfile(
     record: (step) => {
       if (steps.length < base.maxSteps) steps.push(step);
       else overflowed = true;
+    },
+    leaveOutHeard: () => {
+      heardGuards++;
     },
     listed: () => names,
     // Card TW8: a yes or no asked of the person through the client, where the
@@ -232,7 +237,18 @@ export function installAgentProfile(
         "failure",
         `memory_simulate: the plane answered ${answer.response.status}`,
       );
-    return { text: json(answer.data), structured: answer.data as Record<string, unknown> };
+    // Card GV34: said only when there is one, so every other report is what it was.
+    const report: Record<string, unknown> =
+      heardGuards === 0
+        ? (answer.data as Record<string, unknown>)
+        : {
+            ...(answer.data as Record<string, unknown>),
+            left_out: {
+              guards_with_an_audience: heardGuards,
+              why: "a session does not hold what an audience's members may read, so a guard that named one is not replayed",
+            },
+          };
+    return { text: json(report), structured: report };
   };
 
   const call = async (

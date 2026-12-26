@@ -65,6 +65,7 @@ import {
   kitRequestPaths,
   type Plant,
   requestCoverage,
+  resolvesAudience,
   runCase,
   SETUPS,
   type Setup,
@@ -360,6 +361,9 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   credentialDelegate: ["keys", "delegate"],
   credentialMinted: ["keys", "minted"],
   keyRecord: ["keys", "delegate", "minted"],
+  // Card GV34: where a guard's audience ids resolve: the credentials of a
+  // server with them, else the workspace's --audience-keys.
+  audience: ["keys", "delegate", "minted", "waiver", "index", "batch", "governed"],
   viaKey: ["minted"],
   selfAsserted: ["waiver"],
   delegated: ["delegated", "delegate", "minted"],
@@ -385,6 +389,8 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   // Card GV53 (card GV6's review): the mode the log's connection reports.
   durability:
     "the mode the server's connection commits under (card GV6), stated on GET /viewer: a setting of the server and its database, the same for every asker and for both logs of a pair, which no log's content sets; no setup opens a log under normal, since what a crash keeps is not an answer",
+  // Card GV34: engram serve --audience-keys, where the workspace holds no credentials.
+  audienceDirectory: ["waiver", "index", "batch", "governed"],
   // What the plane's deps hold, as the server reads them.
   db: ["plain", "keys", "waiver"],
   adapter: ["plain", "files"],
@@ -434,6 +440,12 @@ interface Tally {
   reached: Set<string>;
   /** Workspace setups the cases ran on. */
   setups: Map<Setup, number>;
+  /**
+   * Card GV34: the guards naming an audience, by setup: refused, answered,
+   * and, of those answered, how many returned something and how many returned
+   * less than the same run's guard without an audience.
+   */
+  heard: Map<Setup, { refused: number; answered: number; returned: number; narrowed: number }>;
 }
 
 const entryKey = (e: { route: string; field: string; when?: string }) =>
@@ -448,6 +460,7 @@ function tally(): Tally {
     present: new Set(),
     reached: new Set(),
     setups: new Map(),
+    heard: new Map(),
   };
 }
 
@@ -456,9 +469,25 @@ async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?:
   t.runs++;
   t.setups.set(c.setup ?? "plain", (t.setups.get(c.setup ?? "plain") ?? 0) + 1);
   const removed = DISCLOSURES.filter((e) => e.under === "removed");
+  const setup = c.setup ?? "plain";
+  const heard = t.heard.get(setup) ?? { refused: 0, answered: 0, returned: 0, narrowed: 0 };
+  t.heard.set(setup, heard);
+  /** What the run's first guard, which names no audience, returned. */
+  let alone: number | undefined;
   const result = await runCase(open, c, option, {
     ...(plant === undefined ? {} : { plant }),
-    inspect: (route, a, b) => {
+    inspect: (route, a, b, asked) => {
+      if (route === "guard") {
+        const audience = (asked as { audience?: string[] }).audience;
+        const items = (JSON.parse(a.text) as { items?: unknown[] }).items?.length ?? 0;
+        if (audience === undefined) alone ??= items;
+        else if (a.status !== 200) heard.refused++;
+        else {
+          heard.answered++;
+          if (items > 0) heard.returned++;
+          if (items < (alone ?? 0)) heard.narrowed++;
+        }
+      }
       if (!option) return;
       for (const answer of [a, b]) {
         let body: unknown;
@@ -485,6 +514,26 @@ async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?:
     const seen = t.undeclared.get(key);
     if (seen === undefined) t.undeclared.set(key, { ...d, n: 1 });
     else seen.n++;
+  }
+}
+
+/**
+ * Card GV34's vacuity guard: on every setup that resolves an audience, guards
+ * naming one were answered, returned something and returned less than the
+ * guard without one, so the property says something of a resolved audience;
+ * on every setup, one naming an id no server holds was refused.
+ */
+function expectHeard(t: Tally) {
+  for (const s of SETUPS) {
+    const h = t.heard.get(s);
+    expect(h?.refused ?? 0, `${s}: guards refused for their audience`).toBeGreaterThan(0);
+    if (!resolvesAudience(s)) {
+      expect(h?.answered, `${s} resolves no audience`).toBe(0);
+      continue;
+    }
+    expect(h?.answered ?? 0, `${s}: guards answered for an audience`).toBeGreaterThan(0);
+    expect(h?.returned ?? 0, `${s}: items returned to an audience`).toBeGreaterThan(0);
+    expect(h?.narrowed ?? 0, `${s}: guards an audience narrowed`).toBeGreaterThan(0);
   }
 }
 
@@ -1320,6 +1369,7 @@ describe("GV31: noninterference over the served app", () => {
       // And on every workspace setup (card GV31's third fix pass).
       for (const s of SETUPS)
         expect(t.setups.get(s) ?? 0, `setup ${s} never ran`).toBeGreaterThan(0);
+      expectHeard(t);
     }, 900_000);
 
     test("under responses.noninterference the property holds: only kept fields differ, and no removed field is answered", async () => {
@@ -1342,6 +1392,7 @@ describe("GV31: noninterference over the served app", () => {
       console.info(`[GV31] ${backend.name} under the option: ${JSON.stringify(r, null, 2)}`);
       expect(r.undeclared, "differences outside the kept fields").toEqual([]);
       expect(r.removed_still_present, "removed fields still answered").toEqual([]);
+      expectHeard(t);
     }, 900_000);
   });
 });

@@ -100,7 +100,9 @@ export {
 } from "./plane/batch.ts";
 
 export {
+  audienceDigest,
   type DecidedGuard,
+  GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
   GUARD_CAP_ID,
   GUARD_DEADLINE_ID,
@@ -111,6 +113,7 @@ export {
   GUARD_OVERLOADED_ID,
   GUARD_RATE_ID,
   GUARD_STAGES,
+  type GuardAudience,
   type GuardCut,
   type GuardQuery,
   type GuardResult,
@@ -683,10 +686,11 @@ export interface Plane {
    * explanations (rows written for those only), the id of the one read event
    * it appended, the time spent in each of the five stages (null with no
    * PlaneDeps.timer), `complete` and `cut` (card GV7). Runs no adoption and
-   * no sweep. A malformed actor, time, question, cap or deadline is refused
-   * with InvalidCallError, as is a purpose the policy does not list (card
-   * GV10), and an audience with NotImplementedYet naming card GV34, before
-   * the log is touched. With `deadline_ms`
+   * no sweep. A malformed actor, time, question, cap, deadline or audience
+   * is refused with InvalidCallError, as is a purpose the policy does not
+   * list (card GV10), before the log is touched. With `audience` (card GV34)
+   * an item is admitted only when the asker and every member may read it, at
+   * the lowest clearance among them. With `deadline_ms`
    * (card GV7) the call is bounded on the injected timer: the wait for the
    * log's lock, the fetch's limit on the text index and the rank, never the
    * filter; a deadline missed at the lock returns an empty context with no

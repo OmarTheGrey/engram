@@ -106,6 +106,7 @@ import {
   twinRefusalAnswer,
 } from "@engram/tag";
 import type { z } from "zod";
+import { type AudienceDirectory, resolveAudience, UNRESOLVED_AUDIENCE } from "./auth.ts";
 import * as C from "./contract.ts";
 import { auditNotesUnderOption, subjectNotesUnderOption } from "./disclosure.ts";
 import { eraseWorkspace, shownReport } from "./erase.ts";
@@ -193,6 +194,12 @@ export interface RouteContext<Req> {
   viaKey?: string;
   /** The served key file's lookup by key id, on a server with API keys (card TW62's review, finding 7). */
   keyRecord?: KeyLookup;
+  /**
+   * Where a guard's audience ids resolve (card GV34, auth.ts
+   * resolveAudience): the credentials a server with them holds, else the
+   * workspace's --audience-keys; absent, every audience is refused.
+   */
+  audience?: AudienceDirectory;
   /**
    * Adds attributes to the decision export's span of one event this request
    * appended (card GV1's fix pass: a guard's stage timings), when the server
@@ -676,20 +683,38 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/guard",
     summary:
-      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k.",
+      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. With audience (card GV34), the actor ids who will see or hear the answer, resolved from the credentials the server holds: only the items the actor and every one of them may read, at the lowest clearance among them; an id the server cannot resolve refuses the whole guard (400) in the same words whichever it was.",
     request: C.GuardRequest,
     response: C.GuardResponse,
-    errors: [400, 501],
+    errors: [400],
     observed: "guard",
     // Card GV22: on a served app with admission control the app may refuse a
     // guard before this handler runs (app.ts), answering admissionAnswer.
-    handler: async ({ workspace, body, now, annotate, observeGuard, waitedMs }) => {
+    handler: async ({
+      workspace,
+      body,
+      now,
+      annotate,
+      observeGuard,
+      waitedMs,
+      audience: directory,
+    }) => {
+      const at = now();
+      // Card GV34: the audience's ids resolved from the credentials this
+      // server holds, never from the request; one that resolves to none
+      // refuses the whole guard, in the same words whichever it was, before
+      // anything is decided or recorded.
+      let audience: Actor[] | undefined;
+      if (body.audience !== undefined) {
+        audience = resolveAudience(directory, body.audience, body.actor.id, at);
+        if (audience === undefined) throw new InvalidCallError(UNRESOLVED_AUDIENCE);
+      }
       const r = await workspace.plane.guard(body.actor, {
         question: body.question,
-        at: now(),
+        at,
         ...(body.k === undefined ? {} : { k: body.k }),
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
-        ...(body.audience === undefined ? {} : { audience: body.audience }),
+        ...(audience === undefined ? {} : { audience }),
         ...(body.deadline_ms === undefined
           ? {}
           : { deadline_ms: Math.max(0, body.deadline_ms - (waitedMs ?? 0)) }),

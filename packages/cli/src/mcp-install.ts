@@ -49,7 +49,14 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HookHarness } from "@engram/mcp";
-import { auditScopeOf, durabilityFlagOf, guardBatchOf, parse, retrievalOf } from "./commands.ts";
+import {
+  audienceKeysOf,
+  auditScopeOf,
+  durabilityFlagOf,
+  guardBatchOf,
+  parse,
+  retrievalOf,
+} from "./commands.ts";
 import { serverOf } from "./connect.ts";
 import { codexHome } from "./harness-settings.ts";
 import { backupPath, hookPlan, InstallRefusal, prepareInto } from "./hook-install.ts";
@@ -1526,6 +1533,8 @@ const IN_PROCESS_ONLY: readonly string[] = [
   "guard-batch",
   // Card GV32b: and names its own audit scope.
   "audit-scope",
+  // Card GV34: and resolves an audience from its own credentials.
+  "audience-keys",
 ];
 
 /** The OS user name the default principal is made from: USER, USERNAME, then LOGNAME. */
@@ -1607,6 +1616,11 @@ export function requestOf(
   durabilityFlagOf(v.durability as string | undefined, undefined);
   guardBatchOf(v["guard-batch"] as string | undefined, undefined);
   auditScopeOf(v["audit-scope"] as string | undefined, undefined);
+  audienceKeysOf(
+    v["audience-keys"] as string | undefined,
+    undefined,
+    v.tools as string | undefined,
+  );
   const argv = ["mcp", "--as", actor];
   const members = (v.member as string[] | undefined) ?? (defaulted ? [actor] : []);
   for (const m of members) argv.push("--member", m);

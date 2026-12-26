@@ -33,12 +33,14 @@ import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } fr
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import {
   adoptionFailureReporter,
+  audienceDirectory,
   type LocalWorkspace,
   type MembershipWatch,
   unnamedProxyNotice,
   watchMemberships,
 } from "@engram/server";
 import {
+  audienceKeysOf,
   auditScopeOf,
   durabilityFlagOf,
   guardAdmissionOf,
@@ -231,6 +233,19 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     port === undefined || serverOf(io, values) !== undefined
       ? undefined
       : guardAdmissionOf(values["guard-admission"]);
+  // Card GV34: memory_guard's audience resolves from this key file over
+  // stdio and under the waiver; over --http with credentials from those, the
+  // ones the transport authenticates its sessions with, read live (a revoked
+  // key's actor stops resolving), and over --server from the server's.
+  const audienceKeys = audienceKeysOf(values["audience-keys"], serverOf(io, values), values.tools);
+  const transportHolds =
+    auth === undefined || auth.insecureLoopback === true
+      ? undefined
+      : audienceDirectory(auth.credentials);
+  if (audienceKeys !== undefined && authenticated)
+    throw new UsageError(
+      "--audience-keys names where an audience resolves with no credentials (stdio, or --http under --insecure-loopback); over --http with credentials memory_guard's audience resolves from them",
+    );
   const actor: Actor | undefined = authenticated
     ? undefined
     : buildActor(values, values.owner, "model");
@@ -342,6 +357,10 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         now: () => io.now(),
         ...(auditScope === undefined ? {} : { auditScope }),
       },
+      // Card GV34: where memory_guard's audience ids resolve: the transport's
+      // credentials, else the key file named.
+      ...(transportHolds === undefined ? {} : { audienceDirectory: transportHolds }),
+      ...(audienceKeys === undefined ? {} : { audienceKeys }),
     }),
     (ws) => {
       opened = ws;

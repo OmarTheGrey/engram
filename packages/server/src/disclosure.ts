@@ -575,6 +575,14 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     // the asker's reach (never a candidate, never counted, its id unknown),
     // so it is among what the asker may not read, which the pairs vary; and
     // the read event's reason names the purpose, the asker's own input.
+    // Card GV34: the request field `audience` adds no declared field. The
+    // server resolves its ids from the credentials it holds, never the log,
+    // and refuses (400) one it cannot resolve in words that name no id, so the
+    // refusal is the same in two logs; a resolved audience only narrows the
+    // asker's reach (an item a member may not read is out of it, never a
+    // candidate or counted), so what is answered is drawn from what the asker
+    // may read; and the read event's reason, which the answer names by id
+    // alone, records the audience's size and digest, the asker's own input.
   ],
   listScopes: [seq],
   explain: [

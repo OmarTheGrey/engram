@@ -77,7 +77,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. */
+        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. With audience (card GV34), the actor ids who will see or hear the answer, resolved from the credentials the server holds: only the items the actor and every one of them may read, at the lowest clearance among them; an id the server cannot resolve refuses the whole guard (400) in the same words whichever it was. */
         post: operations["guard"];
         delete?: never;
         options?: never;
@@ -706,7 +706,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The policy and membership changes the log recorded (card GV32b): each engram/policy/change event (the log opened under a policy other than the one it last recorded: old and new sha256, the policy's id and version) and engram/membership/change event (an actor's configured memberships, level or source changed at a reread of the key or subjects file: what was added and removed), with the actor who started the process that recorded it. Every change, and the policy the log last recorded, to an auditor (a member of the audit scope the server names, --audit-scope, default role:audit); each actor's own membership changes to that actor; nothing else. Notes: a served surface rereads its key file at every request presenting a key and its subjects file at every request presenting a token, and both every 60 seconds; a membership changed and changed back between two rereads leaves no event. Appends no event. */
+        /** The policy and membership changes the log recorded (card GV32b): each engram/policy/change event (the log opened under a policy other than the one it last recorded: old and new sha256, the policy's id and version) and engram/membership/change event (an actor's configured memberships, level or source changed at a reread of the key or subjects file: what was added and removed), with the actor who started the process that recorded it. Every change, and the policy the log last recorded, to an auditor (a member of the audit scope the server names, --audit-scope, default role:audit); each actor's own membership changes to that actor; nothing else. Notes: a served surface rereads its key file at every request presenting a key and its subjects file at every request presenting a token, both at a guard naming an audience and every 60 seconds; a membership changed and changed back between two rereads leaves no event. Appends no event. */
         post: operations["policyHistory"];
         delete?: never;
         options?: never;
@@ -1888,7 +1888,7 @@ export interface components {
             k?: number;
             /** @description Why the context is wanted (card GV10): one of the policy's purposes.list (refused, 400, otherwise). It selects the actor's clearance for that purpose, by category, which the purpose's reach caps; an item above it is out of the actor's reach, never counted, its partition of the text index never read. */
             purpose?: string;
-            /** @description Who will see or hear the answer. Refused (501, card GV34) until card GV34 lands. */
+            /** @description Who will see or hear the answer (card GV34): up to 1000 actor ids, such as a channel's or a meeting's members, a repeated id counting toward that number here though it adds no one. The server resolves each id from the credentials it holds (its key file and subjects file, or --audience-keys in process and under --insecure-loopback), never from the request, so no caller describes a member's memberships; an id held with several memberships or levels resolves to each. An item is then admitted only when the actor and every member may read it (by a readable scope or a live grant, no withhold keeping it from them, and cleared for it at the lowest clearance among them, in its category, for the purpose); an item one of them may not read is out of the guard's reach, never returned or counted, so the answer is the same whether it exists or not. The audience only narrows. The actor's own id is left out; empty, or naming only the actor, the guard is as without it. An id the server cannot resolve refuses the whole guard (400), nothing decided or recorded, in the same words whichever id it was; the read event records the audience's size and a digest of its ids, never an id. */
             audience?: string[];
             /** @description The time the whole call may take, in milliseconds from the guard's start (card GV7): 0 to 60000. It bounds the wait for the log's lock (a lock not taken in time answers an empty context with decision_id null and policy_id engram/guard/deadline, recorded nowhere), the fetch's size on a server built with the text index, and the rank, which stops with what it has scored; the read filter runs on every fetched candidate whatever the deadline. A cut call answers complete false and says where in cut. On a server with admission control (card GV22) the time the guard waited for its turn counts against it. Not covered: the final sync of the read event's commit and a store's own fetch. */
             deadline_ms?: number;
@@ -3165,7 +3165,7 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
-            /** @description Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut), the cap's (cap-cut) and, on the core pipeline, its read limit's (rank-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted. */
+            /** @description Card GV7: explain the guard with the same question (text) and cap instead of /read: its own match (on a server built with the text index, by whole words, so a word inside a longer word is no match), the fetch's cut (fetch-cut), the cap's (cap-cut) and, on the core pipeline, its read limit's (rank-cut), from the guard's own decision, recorded nowhere. The guard explained has no deadline: a deadline changes which admitted items are fetched and ranked, never whether one is admitted. Nor has it an audience (card GV34): it is the asker's own guard, so an item only an audience kept out is answered as returned (card GV34b). */
             guard?: {
                 /** @description The guard's cap, as for /guard; default 10. */
                 k?: number;
@@ -7632,15 +7632,6 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description the Plane method's card has not landed; the body names it */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -151,9 +151,10 @@ serve options:
   --port <n>                  the port (default 7313)
   --as <principal>  --member <scope>  the viewer the inspector shows (default none)
   --audit-scope <scope>       who is shown every policy and membership change (default role:audit)
-  the open records a policy change against the log's head; the key and subjects files are
-  reread at each request presenting a credential and every 60 seconds, and each actor whose
-  memberships, level or source changed is recorded (engram policy history, card GV32b)
+  the open records a policy change against the log's head; the key file is reread
+  at each request presenting a key, the subjects file at each presenting a token, both at a
+  guard naming an audience and every 60 seconds, and each actor whose memberships, level or
+  source changed is recorded (engram policy history, card GV32b)
   the workspace flags above; runs until stopped
 
 mcp options:

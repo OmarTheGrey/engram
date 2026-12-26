@@ -27,6 +27,7 @@ import {
 import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { attestations, attested, attestingDb } from "../src/attest.ts";
+import { UNRESOLVED_AUDIENCE } from "../src/auth.ts";
 import { GuardAdoption, GuardResponse } from "../src/contract.ts";
 import { type DecisionSink, startExport } from "../src/export.ts";
 import { ROUTE_ACTS, ROUTES } from "../src/routes.ts";
@@ -383,8 +384,11 @@ describe("POST /guard", () => {
     const purpose = await post("/guard", { actor: sam, question: "freeze", purpose: "audit" });
     expect(purpose.status).toBe(400);
     expect(JSON.stringify(purpose.body)).toContain("lists no purposes");
+    // Card GV34: this workspace holds no credentials, so an audience resolves to no one and
+    // the guard is refused whole, 400 (packages/server/test/audience.test.ts tests the rest).
     const audience = await post("/guard", { actor: sam, question: "freeze", audience: [dana.id] });
-    expect(audience.body).toMatchObject({ error: { card: "GV34" } });
+    expect(audience.status).toBe(400);
+    expect(audience.body).toMatchObject({ error: { message: UNRESOLVED_AUDIENCE } });
     // A request names no time of its own, as every route's.
     expect((await post("/guard", { actor: sam, question: "freeze", at: NOW })).status).toBe(400);
   });

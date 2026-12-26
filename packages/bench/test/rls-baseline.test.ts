@@ -7,7 +7,7 @@
 // row-level-security policy decides as the guard does but where the two are
 // written to differ, which is named here.
 import { fileURLToPath } from "node:url";
-import { migrate, NotImplementedYet, openSqlite } from "@engram/core";
+import { migrate, openSqlite } from "@engram/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   type EmbeddedPostgresServer,
@@ -223,7 +223,33 @@ describe.skipIf(process.env.ENGRAM_PG === "skip")("the paths on one Postgres", (
       });
     });
 
-    test("a withhold is the plane's alone, and an audience is nobody's yet", async () => {
+    test("an audience, which the guard judges (card GV34): the item only when everyone present may read it", async () => {
+      // F0075 again: the asker and its owner may read it, and finance, for
+      // payroll; the run itself names no audience.
+      const [finance, mate] = slice.people.filter((p) => p.team === "team:finance");
+      const c = held("F0075");
+      const outside = slice.people.find((p) => p.team !== "team:finance" && p.id !== c.owner);
+      if (finance === undefined || mate === undefined || outside === undefined)
+        throw new Error("the subset lacks two in finance and one outside it");
+      expect((await ask(outside.id, "payroll", "F0075", "2028-01-02")).guard).toBe(false);
+      const given = async (audience: string[]) =>
+        (
+          await l.plane.guard(actorOf(finance), {
+            question: c.text,
+            k: K,
+            purpose: "payroll",
+            at: dayStart("2028-01-02"),
+            audience: audience.map((id) => actorOf(person(id))),
+          })
+        ).items.some((i) => i.id === l.ids.get("F0075"));
+      expect(await given([])).toBe(true);
+      expect(await given([mate.id])).toBe(true);
+      expect(await given([mate.id, c.owner])).toBe(true);
+      expect(await given([outside.id])).toBe(false);
+      expect(await given([mate.id, outside.id])).toBe(false);
+    });
+
+    test("a withhold is the plane's alone", async () => {
       const finance = slice.people.find((p) => p.team === "team:finance");
       const c = held("F0075");
       if (finance === undefined) throw new Error("nobody is in finance");
@@ -239,14 +265,6 @@ describe.skipIf(process.env.ENGRAM_PG === "skip")("the paths on one Postgres", (
         full: true,
         scope: false,
       });
-      await expect(
-        l.plane.guard(actorOf(finance), {
-          question: c.text,
-          purpose: "payroll",
-          audience: [c.owner],
-          at: dayStart("2028-01-03"),
-        }),
-      ).rejects.toThrow(NotImplementedYet);
     });
   });
 });

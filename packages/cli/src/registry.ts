@@ -14,7 +14,14 @@
 // The handlers are reached through a dynamic import, so this module imports
 // no command module and the command modules may import their option objects
 // from here without an import cycle.
-import { FACETS, GUARD_CANDIDATES_MAX, INTERVIEW, ProvenanceKind, ScopeLevel } from "@engram/core";
+import {
+  FACETS,
+  GUARD_AUDIENCE_MAX,
+  GUARD_CANDIDATES_MAX,
+  INTERVIEW,
+  ProvenanceKind,
+  ScopeLevel,
+} from "@engram/core";
 import { READER_NAMES } from "@engram/ingest";
 import { SERVER_URL_ENV } from "./connect.ts";
 import type { Io } from "./run.ts";
@@ -344,6 +351,17 @@ const GUARD_ADMISSION = (help: string) =>
     card: "GV22",
   });
 
+/** Card GV34: the key file an audience's ids resolve from on a workspace with no credentials. */
+const AUDIENCE_KEYS = (help: string) =>
+  flag({
+    type: "string",
+    label: "Audience key file",
+    help,
+    control: "file" as const,
+    advanced: true,
+    card: "GV34",
+  });
+
 const SCOPE = (help: string) =>
   flag({ type: "string", label: "Scope", help, control: "scope" as const });
 
@@ -671,6 +689,18 @@ export const OPTIONS = {
       advanced: true,
       card: "GV10",
     }),
+    audience: flag({
+      type: "string",
+      multiple: true,
+      label: "Audience (actor ids)",
+      help: `who will see or hear the answer, such as person:ana,person:li (comma-separated or repeated, at most ${GUARD_AUDIENCE_MAX}): only what you and every one of them may read is returned, at the lowest clearance among you; each id is resolved from the credentials the workspace holds, and one it cannot resolve refuses the guard`,
+      control: "list",
+      advanced: true,
+      card: "GV34",
+    }),
+    "audience-keys": AUDIENCE_KEYS(
+      "in process only: the key file whose active keys' actors an --audience id resolves to (it authenticates nothing); with --server the server resolves from its own credentials",
+    ),
     "deadline-ms": flag({
       type: "string",
       label: "Deadline (ms)",
@@ -1072,7 +1102,7 @@ export const OPTIONS = {
     guard: flag({
       type: "boolean",
       label: "Explain the guard",
-      help: "with --absent: explain engram guard's answer to the query instead: its own match (whole words with --retrieval index), the fetch's cut and the cap's",
+      help: "with --absent: explain engram guard's answer to the query instead: its own match (whole words with --retrieval index), the fetch's cut and the cap's; your own guard, so not what an --audience kept out",
       control: "toggle",
       advanced: true,
       card: "GV7",
@@ -1705,6 +1735,9 @@ export const OPTIONS = {
     ),
     // Card GV32b: who is shown every recorded policy and membership change.
     "audit-scope": AUDIT_SCOPE,
+    "audience-keys": AUDIENCE_KEYS(
+      "under --insecure-loopback only: the key file whose active keys' actors a guard's audience ids resolve to (it authenticates nothing); a server with credentials resolves an audience from them",
+    ),
   },
   mcp: {
     ...STORE_OPTIONS,
@@ -1744,6 +1777,9 @@ export const OPTIONS = {
     ),
     // Card GV32b: who memory_policy_history shows every recorded change.
     "audit-scope": AUDIT_SCOPE,
+    "audience-keys": AUDIENCE_KEYS(
+      "over stdio, or --http under --insecure-loopback: the key file whose active keys' actors memory_guard's audience ids resolve to (it authenticates nothing); over --http with credentials they resolve from those; with --server give it to engram serve",
+    ),
     ...MCP_OFFERS,
   },
   // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried
@@ -1781,6 +1817,10 @@ export const OPTIONS = {
     ),
     // Card GV32b: carried into the harness's entry, as engram mcp takes it.
     "audit-scope": AUDIT_SCOPE,
+    // Card GV34: carried into the harness's entry, as engram mcp takes it.
+    "audience-keys": AUDIENCE_KEYS(
+      "the entry launches engram mcp --audience-keys with this file: memory_guard's audience ids resolve to its active keys' actors",
+    ),
     ...MCP_INSTALL_OWN,
   },
   hook: {
@@ -2673,6 +2713,13 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              it fetched",
       "  --purpose <purpose>         one of the policy's purposes.list (card GV10): your clearance",
       "                              for it, which its reach caps; refused (exit 1) when not listed",
+      "  --audience <id,...>         who will see or hear the answer (card GV34), comma-separated or",
+      `                              repeated, at most ${GUARD_AUDIENCE_MAX}: only what you and every one of them`,
+      "                              may read is returned, at the lowest clearance among you; each id",
+      "                              is resolved from the workspace's credentials, and one it cannot",
+      "                              resolve refuses the guard (exit 1), whichever id it was",
+      "  --audience-keys <file>      in process only: the key file an --audience id resolves from",
+      "                              (its active keys' actors; it authenticates nothing)",
     ],
     // The shared headings keep main's lists (the registry test); the options block names them.
     listedIn: [],
@@ -3122,7 +3169,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              inside a longer word is no match), the fetch's cut (fetch-cut),",
       "                              the cap's (cap-cut) and, on the core pipeline, its read limit's",
       "                              (rank-cut), from the guard's own decision, recorded nowhere; the",
-      "                              guard explained has no deadline",
+      "                              guard explained has no deadline and no audience: an item only an",
+      "                              audience kept out (card GV34) is answered as returned",
       "  --purpose <purpose>         one of the policy's purposes.list (card GV10): the read or guard",
       "                              explained is made for it, under your clearance for it; an item",
       "                              above that clearance is refused as an unknown id",
@@ -3687,9 +3735,10 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  a command that writes nothing, this one included, records none and leaves the last recorded",
       "  policy as it is. The last recorded policy is not what a running server decides under: when",
       "  --policy names another, a note gives both sha256s. engram serve records a membership change",
-      "  when it rereads its key or subjects file (at each request presenting a credential, and every",
-      "  60 seconds); a change made and undone between two rereads leaves no event. The first",
-      "  governed open, and the first reread, are the baseline. Appends no event",
+      "  when it rereads its key file (at each request presenting a key) or subjects file (at each",
+      "  presenting a token), both at a guard naming an audience and every 60 seconds; a change made",
+      "  and undone between two rereads leaves no event. The first governed open, and the first",
+      "  reread, are the baseline. Appends no event",
     ],
     helpAfter: "policy diff",
     listedIn: [],
@@ -4520,9 +4569,10 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --port <n>                  the port (default 7313)",
       "  --as <principal>  --member <scope>  the viewer the inspector shows (default none)",
       "  --audit-scope <scope>       who is shown every policy and membership change (default role:audit)",
-      "  the open records a policy change against the log's head; the key and subjects files are",
-      "  reread at each request presenting a credential and every 60 seconds, and each actor whose",
-      "  memberships, level or source changed is recorded (engram policy history, card GV32b)",
+      "  the open records a policy change against the log's head; the key file is reread",
+      "  at each request presenting a key, the subjects file at each presenting a token, both at a",
+      "  guard naming an audience and every 60 seconds, and each actor whose memberships, level or",
+      "  source changed is recorded (engram policy history, card GV32b)",
       "  the workspace flags above; runs until stopped",
     ],
     listedIn: ["store", "export"],

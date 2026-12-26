@@ -21,7 +21,7 @@ import {
   parsePolicy,
   readGuard,
 } from "@engram/core";
-import { type Listening, listen, openWorkspace } from "@engram/server";
+import { createKey, type Listening, listen, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../src/connect.ts";
 import { cli, FIXTURE, logEvents, NOW, readArgs, tempDir, testId, VALID_FROM } from "./helpers.ts";
@@ -507,6 +507,151 @@ describe("engram guard", () => {
       await server.close();
       workspace.close();
     }
+  });
+});
+
+/**
+ * Card GV34's demonstration: `engram guard "the reorg date?" --as person:sam
+ * --audience person:ana,person:li` in process on a fixture workspace, no
+ * model, no network. sam holds a note of his own on the reorg and reads the
+ * team's; ana and li, held in the --audience-keys file as members of
+ * team:platform, read only the team's. The audience narrows the answer to
+ * the team's note; an id the file does not hold refuses the guard, exit 1,
+ * in the same words whichever id it was, recording nothing.
+ */
+describe("engram guard --audience (card GV34)", () => {
+  const member = (id: string) => ({
+    id,
+    level: "person" as const,
+    memberships: [id, "team:platform"],
+    source: "user" as const,
+  });
+  async function demo() {
+    const dir = await tempDir();
+    const db = join(dir, "engram.db");
+    const keys = join(dir, "audience-keys.json");
+    const now = new Date().toISOString();
+    for (const id of ["person:ana", "person:li"])
+      createKey(keys, { actor: member(id), expires: "2027-12-01T00:00:00Z", now });
+    const sam = member("person:sam");
+    const note = (k: number, scope: string, content: string) =>
+      ({
+        id: testId(830_000 + k),
+        class: "semantic",
+        scope,
+        owner: sam.id,
+        content,
+        provenance: { kind: "user", ref: "demo", hash: `sha256:${"0".repeat(64)}`, actor: sam.id },
+        confidence: 0.9,
+        valid_from: VALID_FROM,
+        valid_to: null,
+        ttl: null,
+        grants: [],
+        version: 1,
+        lineage: [],
+        status: "active",
+        store_ref: null,
+        schema_version: 1,
+      }) as unknown as MemoryItem;
+    const team = note(1, "team:platform", "The reorg date is the first of March.");
+    const own = note(2, "person:sam", "My guess: the reorg date slips to April.");
+    const raw = openSqlite(db);
+    migrate(raw);
+    let n = 0;
+    const writer = createPlane({
+      db: raw,
+      adapter: createFakeAdapter(),
+      policy: loadPreset("medium"),
+      newId: () => testId(840_000 + ++n),
+    });
+    for (const it of [team, own]) {
+      const w = await writer.write(sam, it, NOW);
+      expect(w.event.decision, w.event.reason).toBe("allow");
+    }
+    raw.close();
+    const asSam = ["--as", "person:sam", "--member", "person:sam", "--member", "team:platform"];
+    const guard = (...more: string[]) =>
+      cli(["guard", "the reorg date?", ...asSam, "--db", db, "--audience-keys", keys, ...more]);
+    return { db, keys, team, own, guard, asSam };
+  }
+  const ids = (out: string) =>
+    (JSON.parse(out) as { items: { id: string }[] }).items.map((i) => i.id);
+
+  it("narrows sam's answer to what ana and li may read too, and says so", async () => {
+    const d = await demo();
+    const alone = await d.guard("--json");
+    expect(alone.code, alone.err).toBe(0);
+    expect(ids(alone.out).sort()).toEqual([d.team.id, d.own.id].sort());
+    const heard = await d.guard("--audience", "person:ana,person:li", "--json");
+    expect(heard.code, heard.err).toBe(0);
+    expect(ids(heard.out)).toEqual([d.team.id]);
+    // Repeated flags, and blanks around an id, are the same audience.
+    const repeated = await d.guard(
+      "--audience",
+      "person:ana",
+      "--audience",
+      " person:li ",
+      "--json",
+    );
+    expect(ids(repeated.out)).toEqual([d.team.id]);
+    const text = await d.guard("--audience", "person:ana,person:li");
+    expect(text.code, text.err).toBe(0);
+    expect(text.out).toContain("audience: 2 other people will see or hear this");
+    expect(text.out).not.toContain("person:ana");
+    // The read event records the audience's size and digest, never an id.
+    const last = logEvents(d.db).at(-1) as { reason: string };
+    expect(last.reason).toMatch(/; audience 2 (sha256|hmac-sha256):\S+$/);
+    expect(last.reason).not.toContain("person:li");
+  });
+
+  it("refuses an --audience that leaves a name empty, exit 2, recording nothing: it never answers as if none were named", async () => {
+    const d = await demo();
+    const before = logEvents(d.db).length;
+    // An unset shell variable alone, only commas, and one beside a name.
+    for (const given of [
+      [""],
+      [" "],
+      [","],
+      ["person:ana,"],
+      ["person:ana,,person:li"],
+      ["person:ana", ""],
+    ]) {
+      const r = await d.guard(...given.flatMap((v) => ["--audience", v]));
+      expect(r.code, JSON.stringify(given)).toBe(2);
+      expect(r.err).toContain("--audience");
+      expect(r.err).toContain("empty");
+      expect(r.out).toBe("");
+    }
+    expect(logEvents(d.db).length).toBe(before);
+    // The limit is on distinct ids: a thousand and one mentions of one person are one.
+    const same = await d.guard("--audience", Array(1001).fill("person:ana").join(","), "--json");
+    expect(same.code, same.err).toBe(0);
+    expect(ids(same.out)).toEqual([d.team.id]);
+  });
+
+  it("refuses an id the key file does not hold, exit 1, alike whichever, and --audience-keys over --server, exit 2", async () => {
+    const d = await demo();
+    const before = logEvents(d.db).length;
+    const a = await d.guard("--audience", "person:nobody");
+    const b = await d.guard("--audience", "person:ana,person:zed");
+    for (const r of [a, b]) {
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("the audience names an actor this server holds no credential for");
+    }
+    expect(a.err).not.toContain("nobody");
+    expect(b.err).not.toContain("zed");
+    expect(logEvents(d.db).length).toBe(before);
+    const served = await cli([
+      "guard",
+      "the reorg date?",
+      ...d.asSam,
+      "--audience-keys",
+      d.keys,
+      "--server",
+      "http://127.0.0.1:1",
+    ]);
+    expect(served.code).toBe(2);
+    expect(served.err).toContain("--audience-keys");
   });
 });
 

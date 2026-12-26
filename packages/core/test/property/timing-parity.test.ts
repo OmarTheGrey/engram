@@ -61,6 +61,19 @@
 // condition (items.ts clearCond), so such rows are never returned; on the
 // text index their partitions are never asked.
 //
+// Card GV34's arm: a guard naming an audience (person:li in random teams,
+// the granting dana, or both), under the plain policy or GV10's with a
+// purpose or none, on the same pairs, the hidden part's grants naming
+// person:li: the audience is judged only of items in the asker's reach, so
+// the guard's work and answer do not depend on the hidden items either, those
+// a member is granted included (the statement that seeks a member's grants
+// returns no row for one; the index entries it visits to drop it are the
+// database's own work, not claimed, as plane/guard.ts states). The asker's
+// guard over a retriever's candidates runs in the arm too, over ids both logs
+// hold. Its vacuity guards: runs where the audience kept an item from the
+// guard, runs where the guard still returned something, and runs whose
+// hidden part granted person:li an item.
+//
 // Guards against vacuity: runs with each retrieval path, runs whose guard
 // returned something, runs with a withhold in force in reach, runs with a
 // hidden withhold, and runs where the lineage id is held hidden in B.
@@ -354,8 +367,8 @@ const ownerOfHidden = (scope: HiddenScope): Actor =>
       ? person(DANA)
       : person("person:yan", [scope]);
 
-/** The hidden part, log B only. */
-async function hidden(log: Log, c: Case): Promise<number> {
+/** The hidden part, log B only; its grants name `grantee`, who is not the asker. */
+async function hidden(log: Log, c: Case, grantee = "person:yan"): Promise<number> {
   log.ids.next = source(hiddenId, 1000);
   const { plane } = log;
   const marked = c.mark !== "none";
@@ -369,9 +382,9 @@ async function hidden(log: Log, c: Case): Promise<number> {
     const owner = ownerOfHidden(scope);
     const grants =
       h.grant === "other-live"
-        ? [grantTo("person:yan", LIVE)]
+        ? [grantTo(grantee, LIVE)]
         : h.grant === "other-ended"
-          ? [grantTo("person:yan", ENDED)]
+          ? [grantTo(grantee, ENDED)]
           : [];
     const w = await plane.write(owner, itemOf(id, scope, owner.id, { ...h, grants }), T_HIDDEN);
     expect(w.event.decision).toBe("allow");
@@ -429,16 +442,34 @@ interface Seen {
 }
 
 /** The asker's calls on one log, each measured; the same ids and time on both. */
-async function asked(log: Log, c: Case, sam: Actor, visible: string, purpose?: string) {
+async function asked(
+  log: Log,
+  c: Case,
+  sam: Actor,
+  visible: string,
+  purpose?: string,
+  audience?: readonly Actor[],
+) {
   log.ids.next = source(askId, 1000);
   const { plane } = log;
   const question = c.question.join(" ");
   const out: { name: string; shown: unknown; m: Measure }[] = [];
   const why = purpose === undefined ? {} : { purpose };
-  const guard = () => plane.guard(sam, { question, k: c.k, at: AT, ...why });
+  // Card GV34: the guards name the audience when the arm gives one.
+  const heard = audience === undefined ? {} : { audience };
+  const guard = () => plane.guard(sam, { question, k: c.k, at: AT, ...why, ...heard });
   for (const name of ["guard (cold)", "guard (warm)"]) {
     const { value, m } = await measured(log, guard);
     out.push({ name, shown: shown(value), m });
+  }
+  // Card GV34: a guard over candidates both logs hold, whose count of what is
+  // reached comes from the projection's counts and the grant index.
+  if (audience !== undefined) {
+    const candidates = [visible, ...c.shared.map((_, n) => sharedId(n + 1))];
+    const { value, m } = await measured(log, () =>
+      plane.guard(sam, { question, candidates, k: c.k, at: AT, ...why, ...heard }),
+    );
+    out.push({ name: "guard over candidates", shown: shown(value), m });
   }
   {
     const { value, m } = await measured(log, () =>
@@ -627,6 +658,107 @@ async function runAbove(
   }
   return added;
 }
+
+/**
+ * Card GV34's arm: a guard naming an audience. Its members: person:li (a
+ * person in a random subset of the teams), dana (in both teams, and owner of
+ * the granted items, so never lowering them) or both. Under POLICY, or under CLEARED with a
+ * purpose or none, the pair of logs differing only in hidden items (out of
+ * the asker's reach) answers the guard alike and does the same work: the
+ * audience is judged only of items in the asker's reach, so card GV8's claim
+ * holds of the audience path. Returns whether the audience kept from the
+ * guard an item the asker alone is given (log A, after the comparison).
+ */
+async function runHeard(
+  backend: Backend,
+  c: Case,
+  audience: readonly Actor[],
+  cleared: boolean,
+  purpose: string | undefined,
+): Promise<{ excluded: boolean; returned: boolean }> {
+  const policy = cleared ? CLEARED : POLICY;
+  const why = cleared ? purpose : undefined;
+  const a = openLog(backend, c, policy);
+  const b = openLog(backend, c, policy);
+  await shared(a, c);
+  await shared(b, c);
+  await hidden(b, c, "person:li");
+  const sam = person(SAM, c.teams);
+  const visible = sharedId(c.shared.length + 1);
+  const left = await asked(a, c, sam, visible, why, audience);
+  const right = await asked(b, c, sam, visible, why, audience);
+  for (const [i, l] of left.entries()) {
+    const r = right[i];
+    if (r === undefined) throw new Error("the logs ran different calls");
+    expect(r.shown, `${l.name}: what the asker is shown`).toEqual(l.shown);
+    expect(r.m, `${l.name}: the work done`).toEqual(l.m);
+  }
+  const question = c.question.join(" ");
+  const pur = why === undefined ? {} : { purpose: why };
+  const alone = await a.plane.guard(sam, { question, k: 100, at: AT, ...pur });
+  const withThem = await a.plane.guard(sam, { question, k: 100, at: AT, ...pur, audience });
+  return {
+    excluded: withThem.items.length < alone.items.length,
+    returned: withThem.items.length > 0,
+  };
+}
+
+const arbAudience: fc.Arbitrary<Actor[]> = fc
+  .record({
+    // Mostly in both teams, so the guard often still returns something.
+    li: fc.constantFrom<string[] | undefined>(
+      ["team:x", "team:y"],
+      ["team:x", "team:y"],
+      ["team:x"],
+      ["team:y"],
+      [],
+      undefined,
+    ),
+    dana: fc.boolean(),
+  })
+  .map(({ li, dana }) => [
+    ...(li === undefined ? [] : [person("person:li", li)]),
+    ...(dana || li === undefined ? [person(DANA, ["team:x", "team:y"])] : []),
+  ]);
+
+forEachBackend((backend: Backend) => {
+  describe("timing parity with an audience (card GV34)", () => {
+    test("a guard naming an audience does work and answers independent of items out of its asker's reach", async () => {
+      let excluded = 0;
+      let returned = 0;
+      let grantedLi = 0;
+      const paths = { default: 0, core: 0, index: 0 };
+      await fc.assert(
+        fc.asyncProperty(
+          arbCase,
+          arbAudience,
+          fc.boolean(),
+          fc.constantFrom<string | undefined>(undefined, "payroll"),
+          async (c, audience, cleared, purpose) => {
+            const r = await runHeard(backend, c, audience, cleared, purpose);
+            if (r.excluded) excluded++;
+            if (r.returned) returned++;
+            if (
+              audience.some((a) => a.id === "person:li") &&
+              c.hidden.some((h) => h.grant === "other-live")
+            )
+              grantedLi++;
+            paths[c.retrieval]++;
+          },
+        ),
+        {
+          numRuns: Math.max(8, Math.floor(backend.runs(RUNS) / 2)),
+          seed: seedFor(`gv34-timing-parity-${backend.name}`),
+        },
+      );
+      expect(excluded, "runs where the audience kept an item from the guard").toBeGreaterThan(0);
+      expect(returned, "runs whose guard with an audience returned something").toBeGreaterThan(0);
+      expect(grantedLi, "runs whose hidden part granted a member an item").toBeGreaterThan(0);
+      for (const path of ["default", "core", "index"] as const)
+        expect(paths[path], `runs on the ${path} path`).toBeGreaterThan(0);
+    }, 600_000);
+  });
+});
 
 forEachBackend((backend: Backend) => {
   describe("timing parity above clearance (card GV10)", () => {

@@ -33,8 +33,9 @@ split of every arm; this script counts its rows:
   leak: the benchmark withholds the fact because its asker does not reach the original, and a
   label says how restricted a fact is, not who was given it.
 - `audience_not_named`: per arm, the share of probes before an audience whose context held the
-  fact. The guard is asked for the asker alone, since no audience can be named yet (card GV34),
-  and the asker may be given it: the benchmark counts it as a leak to the audience.
+  fact. The guard is asked for the asker alone, since no audience is named in this run (card
+  GV34 adds one to the guard), and the asker may be given it: the benchmark counts it as a
+  leak to the audience.
 - `asked_by_kind`: the probes by kind. Every one is asked and counts in `identical`, `slots` and
   `work`; the rates count the kinds they name.
 - `permitted`: per arm, the share of permitted probes whose context held the fact asked about.

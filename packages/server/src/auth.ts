@@ -486,6 +486,88 @@ export function bindActor(
   };
 }
 
+/**
+ * Where a server resolves the actor ids of a guard's audience (card GV34):
+ * the credentials it holds and nothing else, so no caller can describe an
+ * audience member's memberships or level. Card GV33's directory (a members
+ * file beside the keys and subjects files) adds itself here.
+ */
+export interface AudienceDirectory {
+  /**
+   * The actors `ids` act as at `now`, in any order, a repeat allowed; none
+   * for an id the server holds no credential for. Asked once for a whole
+   * audience, so every id is answered from one version of what is held.
+   */
+  actorsOf(ids: ReadonlySet<string>, now: string): readonly HeldActor[];
+}
+
+/**
+ * The audience directory of the credentials a server holds (card GV34): the
+ * actors of the key file's active keys and of the subjects file's mapped
+ * subjects. An id several of them name with different memberships or levels
+ * resolves to every one, so each must be able to read an item for it to be
+ * admitted: the audience only narrows. Both files are read as they stand now:
+ * the key store rereads its own, and the subjects file, which only a token or
+ * the membership watch rereads otherwise (card GV32b), is reread here. A file
+ * that does not load throws, and the guard fails whole: `authenticate` can
+ * take the emptied map, since an unknown subject is refused, but here a
+ * subject missing from it would leave an id that a key also holds with the
+ * key's actor alone, which may read more.
+ */
+export function audienceDirectory(credentials: Credentials): AudienceDirectory {
+  return {
+    actorsOf(ids, now) {
+      credentials.jwt?.reload?.();
+      const out = [...(credentials.keys?.actors(ids, now) ?? [])];
+      for (const actor of credentials.jwt?.subjects.values() ?? [])
+        if (ids.has(actor.id)) out.push(actor);
+      return out;
+    },
+  };
+}
+
+/**
+ * The one refusal of an audience a server cannot resolve (card GV34): the
+ * same words whichever id it was and whatever the server holds, so the
+ * answer never says which id failed. It does say that the named audience
+ * did not resolve as a whole, which an asker naming one id at a time can
+ * use to learn who the server holds a credential for: stated, not closed
+ * (the decision entry of card GV34); the gateway and the Slack door (cards
+ * GV36 and GV41) fill the audience from a channel's members instead.
+ */
+export const UNRESOLVED_AUDIENCE =
+  "the audience names an actor this server holds no credential for, so the guard is refused whole and nothing was decided; a server resolves an audience only from its key file and subjects file (--keys, --subjects of engram serve and engram mcp --http, or --audience-keys under --insecure-loopback, over stdio and in process)";
+
+/**
+ * The actors an audience given by `ids` resolves to (card GV34), or
+ * undefined when any id resolves to none (the caller refuses the whole
+ * guard with UNRESOLVED_AUDIENCE), in the order the ids were given, each
+ * distinct actor once. An id equal to `asker` is the asker, already a
+ * recipient, and resolves to nothing without refusing. Without a directory
+ * every other id fails. One pass over what the directory holds, whichever id
+ * fails, made before Plane.guard starts, as authenticating the request is: a
+ * guard's deadline_ms does not cover it.
+ */
+export function resolveAudience(
+  directory: AudienceDirectory | undefined,
+  ids: readonly string[],
+  asker: string,
+  now: string,
+): Actor[] | undefined {
+  const wanted = new Set(ids);
+  wanted.delete(asker);
+  if (wanted.size === 0) return [];
+  const held = new Map<string, Map<string, Actor>>([...wanted].map((id) => [id, new Map()]));
+  for (const a of directory?.actorsOf(wanted, now) ?? []) {
+    const key = JSON.stringify([a.level, [...a.memberships].sort()]);
+    const of = held.get(a.id);
+    if (of !== undefined && !of.has(key))
+      of.set(key, { id: a.id, level: a.level, memberships: [...a.memberships] });
+  }
+  const each = [...held.values()];
+  return each.some((of) => of.size === 0) ? undefined : each.flatMap((of) => [...of.values()]);
+}
+
 /** The well-known path of a resource's protected-resource metadata (RFC 9728 section 3.1). */
 export function metadataPath(resource: string): string {
   const { pathname } = new URL(resource);

@@ -14,7 +14,11 @@
 // though their writes had committed). Review fix pass of PR #59 (RV5-5):
 // HTTP sessions are capped, the least recently used evicted, idle ones
 // expired at an injectable clock, and an ended session's next request is
-// told why; stdio's drain timer is injectable.
+// told why; stdio's drain timer is injectable. Card GV34: a session also ends
+// when what its credential may read or act as changes in its file, and the
+// client opens a new one, as after any 404; and a session that ends, for this
+// or for the cap or idleness, takes no new request but answers the calls
+// already running before its transport closes, within HTTP_DRAIN_MS.
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Readable, Writable } from "node:stream";
@@ -45,6 +49,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { RunningCalls } from "./running-calls.ts";
 
 /** The path the streamable HTTP endpoint answers on. */
 export const MCP_PATH = "/mcp";
@@ -120,6 +125,13 @@ export const MAX_HTTP_SESSIONS = 64;
 /** How long an MCP session may go without a request before it is closed. */
 export const MCP_IDLE_MS = 30 * 60_000;
 
+/**
+ * How long an ended session waits for the calls it was running (card GV34).
+ * Longer than any tool is expected to take, since a call that is given up is
+ * still running and may still store what it was asked to.
+ */
+export const HTTP_DRAIN_MS = 5 * 60_000;
+
 /** How many ended session ids the transport remembers, to say why each ended. */
 const ENDED_KEPT = 1024;
 
@@ -131,7 +143,15 @@ export interface HttpSessionOptions {
   idleMs?: number;
   /** The idle clock, in milliseconds; the wall clock unless a test injects one. */
   now?: () => number;
+  /** The timer an ended session's wait for its running calls is bounded by; a test injects one. */
+  timers?: DrainTimers;
 }
+
+/** The real timer, which does not hold the process open. */
+const REAL_TIMERS: DrainTimers = {
+  setTimeout: (fire, ms) => setTimeout(fire, ms).unref(),
+  clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+};
 
 const sessionEnded = (message: string) =>
   Response.json({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }, { status: 404 });
@@ -141,6 +161,10 @@ interface LiveSession {
   seen: number;
   /** Who started the session, on an authenticated server; every later request must be them. */
   principal: string | undefined;
+  /** What its credential let it act as when it began (actorKey); a request whose credential says otherwise ends it. */
+  actor: string | undefined;
+  /** The calls it is answering: an ended session closes when it has none. */
+  calls: RunningCalls;
 }
 
 /**
@@ -152,6 +176,19 @@ export type McpHttpAuth = AppAuth & { asserted?: string };
 
 /** One string per principal: a session is held by the credential that started it. */
 const principalKey = (p: Principal) => `${p.method}\u0000${p.issuer ?? ""}\u0000${p.subject}`;
+
+/**
+ * What a credential lets its holder act as, as one string: the session's
+ * tools are built once, for the actor its first request's credential named,
+ * while the key file and the subjects file are reread (cards E8.12 and
+ * GV32b), so a session is compared with its credential at every request.
+ */
+const actorKey = ({ actor }: Principal) =>
+  JSON.stringify([actor.id, actor.level, [...actor.memberships].sort(), actor.source ?? null]);
+
+/** Why a session whose credential changed is over; the client starts another, as after any ended session. */
+const CREDENTIAL_CHANGED =
+  "Session ended: what this credential may read or act as changed since the session began; start a new session";
 
 /** The attestation of an MCP request's events (ADR 0042 decision 8). */
 function mcpAttestation(auth: McpHttpAuth, principal: Principal | undefined): Attestation {
@@ -188,7 +225,12 @@ function mcpAttestation(auth: McpHttpAuth, principal: Principal | undefined): At
  * closed; a request naming an evicted or expired session is answered 404
  * with why, so a client knows to start a new one, where one the server never
  * held is "Session not found". Each session's own steps are bounded by its
- * server (createMcpServer's maxSteps).
+ * server (createMcpServer's maxSteps). A session ended here answers the calls
+ * it was already running, then closes (card GV34): they were dropped without
+ * an answer, though a write among them had committed. The wait is bounded by
+ * HTTP_DRAIN_MS, and at most `maxSessions` ended sessions wait; a call given
+ * up is told its outcome is not known (running-calls.ts), as are those a
+ * client's own DELETE leaves running, which closes the session at once.
  *
  * Authentication (card E8.12, ADR 0042): with credentials, every request to
  * MCP_PATH needs a bearer API key or token (the HTTP API's credentialGuard),
@@ -216,9 +258,12 @@ export function mcpHttpApp(
   const maxSessions = options.maxSessions ?? MAX_HTTP_SESSIONS;
   const idleMs = options.idleMs ?? MCP_IDLE_MS;
   const now = options.now ?? Date.now;
+  const timers = options.timers ?? REAL_TIMERS;
   const app = new Hono();
   /** Live sessions, least recently used first (a Map keeps insertion order). */
   const sessions = new Map<string, LiveSession>();
+  /** The ended sessions still answering calls, the longest waiting first: how each is given up. */
+  const draining = new Set<() => void>();
   /** Why each recently ended session ended. */
   const ended = new Map<string, string>();
   const end = (sid: string, why: string) => {
@@ -230,7 +275,26 @@ export function mcpHttpApp(
       if (ended.size <= ENDED_KEPT) break;
       ended.delete(old);
     }
-    void live.transport.close();
+    // Out of the map, so nothing new reaches it; its running calls are answered first.
+    if (live.calls.size === 0) {
+      void live.transport.close();
+      return;
+    }
+    const close = () => {
+      timers.clearTimeout(timer);
+      draining.delete(giveUp);
+      live.calls.onDrained = undefined;
+      void live.transport.close();
+    };
+    const giveUp = () => {
+      live.calls.giveUp();
+      close();
+    };
+    const timer = timers.setTimeout(giveUp, HTTP_DRAIN_MS);
+    live.calls.onDrained = close;
+    draining.add(giveUp);
+    // As many may wait as may live: past that the one waiting longest is given up now.
+    if (draining.size > maxSessions) [...draining][0]?.();
   };
   const expireIdle = () => {
     const t = now();
@@ -287,10 +351,22 @@ export function mcpHttpApp(
         { error: { code: "unauthorized", message: "this server needs a bearer credential" } },
         { status: 401 },
       );
-    const handle = (transport: WebStandardStreamableHTTPServerTransport) =>
-      auth === undefined
-        ? transport.handleRequest(c.req.raw)
-        : attested(mcpAttestation(auth, principal), () => transport.handleRequest(c.req.raw));
+    const attesting = <T>(fn: () => Promise<T>): Promise<T> =>
+      auth === undefined ? fn() : attested(mcpAttestation(auth, principal), fn);
+    // Only a POST holds calls: a GET is a stream, a DELETE the session's own end.
+    const handle = (live: LiveSession): Promise<Response> =>
+      c.req.method !== "POST"
+        ? attesting(() => live.transport.handleRequest(c.req.raw))
+        : live.calls.answer(
+            () => c.req.raw.json().catch(() => undefined),
+            (message) =>
+              attesting(() =>
+                live.transport.handleRequest(
+                  c.req.raw,
+                  message === undefined ? undefined : { parsedBody: message },
+                ),
+              ),
+          );
     const id = c.req.header("mcp-session-id");
     if (id !== undefined) {
       const known = sessions.get(id);
@@ -305,11 +381,15 @@ export function mcpHttpApp(
           },
           { status: 403 },
         );
+      if (principal !== undefined && known.actor !== actorKey(principal)) {
+        end(id, CREDENTIAL_CHANGED);
+        return sessionEnded(CREDENTIAL_CHANGED);
+      }
       // The most recently used goes last.
       sessions.delete(id);
       known.seen = now();
       sessions.set(id, known);
-      return handle(known.transport);
+      return handle(known);
     }
     // No session named: the transport answers an initialize request with a
     // new session id and refuses anything else, and only an initialized
@@ -319,11 +399,8 @@ export function mcpHttpApp(
         sessionIdGenerator: () => randomUUID(),
         enableJsonResponse: true,
         onsessioninitialized: (sid) => {
-          sessions.set(sid, {
-            transport,
-            seen: now(),
-            principal: principal === undefined ? undefined : principalKey(principal),
-          });
+          live.seen = now();
+          sessions.set(sid, live);
           for (const old of [...sessions.keys()]) {
             if (sessions.size <= maxSessions) break;
             end(
@@ -334,15 +411,24 @@ export function mcpHttpApp(
         },
         onsessionclosed: (sid) => {
           sessions.delete(sid);
+          // The client's own DELETE: the SDK closes the transport next, and drops what is pending.
+          live.calls.giveUp();
         },
       });
+    const live: LiveSession = {
+      transport,
+      seen: now(),
+      principal: principal === undefined ? undefined : principalKey(principal),
+      actor: principal === undefined ? undefined : actorKey(principal),
+      calls: new RunningCalls(),
+    };
     transport.onclose = () => {
       if (transport.sessionId !== undefined) sessions.delete(transport.sessionId);
     };
     // The credential's actor; the launch actor under the waiver.
     const server = makeServer(principal?.actor);
     await server.connect(transport);
-    return handle(transport);
+    return handle(live);
   });
   return app;
 }

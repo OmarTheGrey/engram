@@ -338,6 +338,12 @@ export interface KeyStore {
   records?(): readonly KeyRecord[];
   /** Registers what runs after a reread found the file changed (card GV32b); a listener's throw is its own. */
   onReload?(fn: () => void): void;
+  /**
+   * The actors the active keys at `now` act as whose id is one of `ids`
+   * (card GV34: an audience resolved from the credentials a server holds), in
+   * key-file order, one pass over one version of the file however many ids.
+   */
+  actors(ids: ReadonlySet<string>, now: string): HeldActor[];
 }
 
 /** The record of the active key `id` in the key file at `path`, or undefined; a missing file holds none. */
@@ -484,6 +490,10 @@ export function openKeyStore(
     onReload(fn) {
       listeners.push(fn);
     },
+    actors: (ids, now) =>
+      current()
+        .keys.filter((k) => ids.has(k.actor.id) && keyStatus(k, now) === "active")
+        .map((k) => k.actor),
   };
 }
 

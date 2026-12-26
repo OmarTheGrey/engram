@@ -35,6 +35,15 @@
 // candidate, not counted in `filtered`, its id unknown to a by-id read,
 // who-can-read and explain-absent. So the read path applies it through the
 // same predicate shape (policy/withhold.ts Withheld).
+//
+// The audience (card GV34; ADR 0073 decisions 17 and 30): a guard whose
+// answer others will see or hear names them, and an item is admitted only
+// when the asker and every member may read it, its clearance judged, in the
+// item's category, at the lowest clearance among them for the guard's
+// purpose (lowestClearance, clearedForAudience). The owner of an item never
+// lowers it, as above. policy/audience.ts works that out once per guard, and
+// an item the audience excludes is out of the guard's reach as a withheld
+// one is.
 import type { Actor } from "../actor.ts";
 import type { MemoryItem, Policy, SensitivityLevel } from "../schema.ts";
 import { scopeLevel } from "./evaluate.ts";
@@ -218,6 +227,53 @@ export function clearanceFilter(
 }
 
 /**
+ * The lowest of several clearances (card GV34): for each category, the lowest
+ * level every one of them reaches; a category one of them does not name is
+ * reached at no level. Of no clearance at all, the empty map (no recipient,
+ * nothing to clear for), which no caller asks for.
+ */
+export function lowestClearance(clearances: readonly ClearanceMap[]): ClearanceMap {
+  const [first, ...rest] = clearances;
+  const out = new Map<string, SensitivityLevel>();
+  if (first === undefined) return out;
+  for (const [category, level] of first) {
+    let low: SensitivityLevel | undefined = level;
+    for (const c of rest) {
+      const other = c.get(category);
+      if (other === undefined) {
+        low = undefined;
+        break;
+      }
+      if (low !== undefined && clearanceRank(other) < clearanceRank(low)) low = other;
+    }
+    if (low !== undefined) out.set(category, low);
+  }
+  return out;
+}
+
+/**
+ * Whether every one of `recipients`, reading for `purpose`, is cleared for
+ * `item` (card GV34): the item is judged, in its effective category, at the
+ * lowest clearance among the recipients other than its owner (who always
+ * reads its own item, so never lowers it); an item only its owner receives
+ * is cleared. True when the filter is off. The rule for one item, read
+ * plainly; a guard applies audience.ts audienceReach, which works the lowest
+ * clearance out once.
+ */
+export function clearedForAudience(
+  policy: Policy,
+  recipients: readonly Pick<Actor, "id" | "level" | "memberships">[],
+  item: Labelled,
+  purpose?: string,
+): boolean {
+  if (!clearanceOn(policy)) return true;
+  const others = recipients.filter((r) => r.id !== item.owner);
+  if (others.length === 0) return true;
+  const low = lowestClearance(others.map((r) => clearanceOf(policy, r, purpose)));
+  return clearedWith(policy, { id: " " }, low, item);
+}
+
+/**
  * The clearance filter as the reach's statements apply it (card GV10, so a
  * read's rows never hold an item above its reader's clearance, and its work
  * does not depend on such items): the reader's id, whose own items it always
@@ -247,7 +303,14 @@ export function clearSqlOf(
   purpose?: string,
 ): ClearSql | undefined {
   if (!clearanceOn(policy)) return undefined;
-  const clearance = clearanceOf(policy, actor, purpose);
+  return {
+    owner: actor.id,
+    partitions: clearedPartitions(policy, clearanceOf(policy, actor, purpose)),
+  };
+}
+
+/** Every partition a reader holding `clearance` is cleared for as another's reader (ClearSql). */
+export function clearedPartitions(policy: Policy, clearance: ClearanceMap): string[] {
   const partitions: string[] = [];
   for (const level of SCOPE_LEVELS)
     for (const cls of CLASSES)
@@ -263,7 +326,7 @@ export function clearSqlOf(
           if (clearedWith(policy, { id: " " }, clearance, item))
             partitions.push(clearPartition(item));
         }
-  return { owner: actor.id, partitions };
+  return partitions;
 }
 
 /** Whether ClearSql reaches `item`: its owner's, or in a partition it is cleared for. */
