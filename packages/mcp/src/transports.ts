@@ -14,7 +14,11 @@
 // though their writes had committed). Review fix pass of PR #59 (RV5-5):
 // HTTP sessions are capped, the least recently used evicted, idle ones
 // expired at an injectable clock, and an ended session's next request is
-// told why; stdio's drain timer is injectable.
+// told why; stdio's drain timer is injectable. Card GV34: a session also ends
+// when what its credential may read or act as changes in its file, and the
+// client opens a new one, as after any 404; and a session that ends, for this
+// or for the cap or idleness, takes no new request but answers the calls
+// already running before its transport closes, within HTTP_DRAIN_MS.
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Readable, Writable } from "node:stream";
@@ -120,6 +124,13 @@ export const MAX_HTTP_SESSIONS = 64;
 /** How long an MCP session may go without a request before it is closed. */
 export const MCP_IDLE_MS = 30 * 60_000;
 
+/**
+ * How long an ended session waits for the calls it was running (card GV34).
+ * Longer than any tool is expected to take, since a call that is given up is
+ * still running and may still store what it was asked to.
+ */
+export const HTTP_DRAIN_MS = 5 * 60_000;
+
 /** How many ended session ids the transport remembers, to say why each ended. */
 const ENDED_KEPT = 1024;
 
@@ -131,6 +142,30 @@ export interface HttpSessionOptions {
   idleMs?: number;
   /** The idle clock, in milliseconds; the wall clock unless a test injects one. */
   now?: () => number;
+  /** The timer an ended session's wait for its running calls is bounded by; a test injects one. */
+  timers?: DrainTimers;
+}
+
+/** The real timer, which does not hold the process open. */
+const REAL_TIMERS: DrainTimers = {
+  setTimeout: (fire, ms) => setTimeout(fire, ms).unref(),
+  clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+};
+
+/**
+ * What a call is told when its session ended and the wait for it ran out: its
+ * outcome is not known here, so it is never told that it failed. A client that
+ * took it for a failure would send a write again, and store it twice.
+ */
+export const OUTCOME_UNKNOWN = `no answer: this session ended while the call was running, and the server stopped waiting for it after ${HTTP_DRAIN_MS / 1000} seconds. The call was not cancelled: it may have finished, or may still finish, so what it writes may be stored. Start a new session and look (memory_read, memory_events) before you send it again`;
+
+/** The answer, by its request ids, to a body whose calls were given up (OUTCOME_UNKNOWN). */
+async function givenUp(request: Request): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as unknown;
+  const answers = (Array.isArray(body) ? body : [body])
+    .filter((m): m is { id: string | number } => typeof m === "object" && m !== null && "id" in m)
+    .map((m) => ({ jsonrpc: "2.0", id: m.id, error: { code: -32001, message: OUTCOME_UNKNOWN } }));
+  return Response.json(Array.isArray(body) ? answers : (answers[0] ?? null));
 }
 
 const sessionEnded = (message: string) =>
@@ -143,6 +178,13 @@ interface LiveSession {
   principal: string | undefined;
   /** What its credential let it act as when it began (actorKey); a request whose credential says otherwise ends it. */
   actor: string | undefined;
+  /** The requests not yet answered: an ended session closes when it has none. */
+  inFlight: number;
+  /** Set once the session ended while it had some: called when the last is answered. */
+  drained: (() => void) | undefined;
+  /** Resolves when the wait for them ran out. */
+  abandoned: Promise<void>;
+  abandon: () => void;
 }
 
 /**
@@ -203,7 +245,11 @@ function mcpAttestation(auth: McpHttpAuth, principal: Principal | undefined): At
  * closed; a request naming an evicted or expired session is answered 404
  * with why, so a client knows to start a new one, where one the server never
  * held is "Session not found". Each session's own steps are bounded by its
- * server (createMcpServer's maxSteps).
+ * server (createMcpServer's maxSteps). A session ended here answers the calls
+ * it was already running, then closes (card GV34): they were dropped without
+ * an answer, though a write among them had committed. The wait is bounded by
+ * HTTP_DRAIN_MS, and a call given up is told its outcome is not known. A
+ * client's own DELETE closes at once.
  *
  * Authentication (card E8.12, ADR 0042): with credentials, every request to
  * MCP_PATH needs a bearer API key or token (the HTTP API's credentialGuard),
@@ -231,6 +277,7 @@ export function mcpHttpApp(
   const maxSessions = options.maxSessions ?? MAX_HTTP_SESSIONS;
   const idleMs = options.idleMs ?? MCP_IDLE_MS;
   const now = options.now ?? Date.now;
+  const timers = options.timers ?? REAL_TIMERS;
   const app = new Hono();
   /** Live sessions, least recently used first (a Map keeps insertion order). */
   const sessions = new Map<string, LiveSession>();
@@ -245,7 +292,21 @@ export function mcpHttpApp(
       if (ended.size <= ENDED_KEPT) break;
       ended.delete(old);
     }
-    void live.transport.close();
+    // Out of the map, so nothing new reaches it; its running calls are answered first.
+    if (live.inFlight === 0) {
+      void live.transport.close();
+      return;
+    }
+    const timer = timers.setTimeout(() => {
+      live.drained = undefined;
+      live.abandon();
+      void live.transport.close();
+    }, HTTP_DRAIN_MS);
+    live.drained = () => {
+      live.drained = undefined;
+      timers.clearTimeout(timer);
+      void live.transport.close();
+    };
   };
   const expireIdle = () => {
     const t = now();
@@ -302,10 +363,21 @@ export function mcpHttpApp(
         { error: { code: "unauthorized", message: "this server needs a bearer credential" } },
         { status: 401 },
       );
-    const handle = (transport: WebStandardStreamableHTTPServerTransport) =>
-      auth === undefined
-        ? transport.handleRequest(c.req.raw)
-        : attested(mcpAttestation(auth, principal), () => transport.handleRequest(c.req.raw));
+    const handle = async (live: LiveSession): Promise<Response> => {
+      // Kept for its request ids, should the wait for its answer be given up.
+      const copy = c.req.method === "POST" ? c.req.raw.clone() : undefined;
+      const answer = () => live.transport.handleRequest(c.req.raw);
+      live.inFlight++;
+      try {
+        const answered =
+          auth === undefined ? answer() : attested(mcpAttestation(auth, principal), answer);
+        if (copy === undefined) return await answered;
+        return await Promise.race([answered, live.abandoned.then(() => givenUp(copy))]);
+      } finally {
+        live.inFlight--;
+        if (live.inFlight === 0) live.drained?.();
+      }
+    };
     const id = c.req.header("mcp-session-id");
     if (id !== undefined) {
       const known = sessions.get(id);
@@ -328,7 +400,7 @@ export function mcpHttpApp(
       sessions.delete(id);
       known.seen = now();
       sessions.set(id, known);
-      return handle(known.transport);
+      return handle(known);
     }
     // No session named: the transport answers an initialize request with a
     // new session id and refuses anything else, and only an initialized
@@ -338,12 +410,8 @@ export function mcpHttpApp(
         sessionIdGenerator: () => randomUUID(),
         enableJsonResponse: true,
         onsessioninitialized: (sid) => {
-          sessions.set(sid, {
-            transport,
-            seen: now(),
-            principal: principal === undefined ? undefined : principalKey(principal),
-            actor: principal === undefined ? undefined : actorKey(principal),
-          });
+          live.seen = now();
+          sessions.set(sid, live);
           for (const old of [...sessions.keys()]) {
             if (sessions.size <= maxSessions) break;
             end(
@@ -356,13 +424,27 @@ export function mcpHttpApp(
           sessions.delete(sid);
         },
       });
+    let abandon = () => {};
+    const abandoned = new Promise<void>((given) => {
+      abandon = given;
+    });
+    const live: LiveSession = {
+      transport,
+      seen: now(),
+      principal: principal === undefined ? undefined : principalKey(principal),
+      actor: principal === undefined ? undefined : actorKey(principal),
+      inFlight: 0,
+      drained: undefined,
+      abandoned,
+      abandon,
+    };
     transport.onclose = () => {
       if (transport.sessionId !== undefined) sessions.delete(transport.sessionId);
     };
     // The credential's actor; the launch actor under the waiver.
     const server = makeServer(principal?.actor);
     await server.connect(transport);
-    return handle(transport);
+    return handle(live);
   });
   return app;
 }
