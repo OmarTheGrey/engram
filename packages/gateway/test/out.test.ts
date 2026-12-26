@@ -374,7 +374,7 @@ describe("an upstream's odd events", () => {
           answer: (res) => {
             startStream(res);
             res.write("data:\n\ndata: \n\n");
-            res.write(event(chunkOf({ content: `Monday [${TEAM_ID}].` })));
+            res.write(event(chunkOf({ content: `Monday [${TEAM_ID}].` }, "stop")));
             res.end("data: [DONE] \n\n");
           },
         },

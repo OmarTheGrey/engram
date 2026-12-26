@@ -25,9 +25,10 @@
 //     citation after a stop belongs to the sentence the stop ended.
 //
 // A reply that holds something other than plain sentences (tags, character
-// references, a table's cells, pictures, characters that are not seen or that
-// turn the text's direction) is withheld too: what a reader would see there
-// is not what was read here.
+// references, Markdown's links and pictures, a table's cells, emoji,
+// characters that are not seen or that turn the text's direction) is withheld
+// too: what a reader would see there is not what was read here, and a picture
+// is fetched from an address that can carry what was released.
 //
 // The filter reads one character at a time and decides by what it has read,
 // so the result cannot depend on how the reply was cut into pieces; it holds
@@ -77,13 +78,19 @@ const JOINING = /[\u00ad\u200c-\u200f\u061c]/;
 const PARTS = /^[,;:\u00b7\u060c\u061b\u3001]$/;
 /** What goes on with a sentence right after a short form's stop. */
 const GOES_ON = /[,;:/-]/;
-const OPENS = /[\u00bf\u00a1]/;
+/** What begins something of its own without a stop before it: a question, a point of a list. */
+const OPENS = /[\u00bf\u00a1\u2022\u2023\u2043\u2219]/;
 /** What may stand before a list's number on its line. */
 const BULLET = /[-*+>\u2022]/;
 /** A citation in brackets, quotes or emphasis of its own, which core would read as another sentence's. */
 const WRAPPED = /(?:(?!\[)["'*_`~\p{Ps}\p{Pi}]){1,6}(\[[^[\]\n]{1,800}\])/gu;
 const NUMBER = /^v?\d+(?:\.\d+)*$/i;
 const INITIALS = /^(?:\p{Lu}\.)*\p{Lu}$/u;
+
+/** The words a model may put before an id inside its bracket, and a phrase in quotes, as core reads them. */
+const ID_LEAD = /^(?:item|id|ref|source)\s*[:#]?\s*|^#\s*/i;
+const QUOTED =
+  /^["'\u201c\u201d\u2018\u2019\u00ab\u00bb`].+["'\u201c\u201d\u2018\u2019\u00ab\u00bb`]$/s;
 
 /** Short forms before a name. */
 const TITLES = new Set(["dr", "mr", "mrs", "ms", "prof"]);
@@ -194,12 +201,23 @@ export function strictFilter(
     let r = known.get(b);
     if (r === undefined) {
       steps.n += b.length;
+      // Each part is ids alone or one phrase of an item in quotes: words beside them would pass unread.
       const parts = b
         .slice(1, -1)
         .split(/[,;]/)
-        .filter((p) => p.trim() !== "");
-      const read = parts.slice(0, MAX_IDS).map((p) => checkCitations(evidence, `[${p}]`));
-      const cites = read.filter((c) => c.cited_item_ids.length > 0 && c.uncited.length === 0);
+        .map((p) => p.trim())
+        .filter((p) => p !== "")
+        .flatMap((p) => (QUOTED.test(p) ? [p] : p.replace(ID_LEAD, "").split(/\s+/)));
+      const read = parts.slice(0, MAX_IDS).map((p) => ({
+        ...checkCitations(evidence, `[${p}]`),
+        quoted: QUOTED.test(p),
+      }));
+      const cites = read.filter(
+        (c) =>
+          c.cited_item_ids.length > 0 &&
+          c.uncited.length === 0 &&
+          (c.quoted || c.recovered.every((r) => r.how !== "title")),
+      );
       const mark = plainCitationText(b).toLowerCase() === CITATION_INFERENCE_MARK;
       r =
         parts.length > 0 && cites.length === parts.length
@@ -399,6 +417,7 @@ export function strictFilter(
     settleInitial();
     if (withheld !== undefined) return;
     bracket = undefined;
+    closed = lineStart ? "first" : "cites";
     before = "]";
     reference = undefined;
     token = "";
@@ -419,8 +438,15 @@ export function strictFilter(
     if (reply.length > MAX_ANSWER || text.length > MAX_PIECE) return withhold("too_long");
     if (FOREIGN.test(c) && !PLAIN_SYMBOL.test(c) && !LINE.test(c) && c !== "\t")
       return withhold("not_prose");
-    if (UNSEEN.test(c) && (!JOINING.test(c) || UNSEEN.test(unseen))) return withhold("not_prose");
-    unseen = c;
+    if (UNSEEN.test(c) && (!JOINING.test(c) || UNSEEN.test(taken))) return withhold("not_prose");
+    // Markdown: a picture, a link, a link's address on a line of its own.
+    if (c === "[" && taken === "!") return withhold("not_prose");
+    if (taken === "]") {
+      const link = closed === "prose" ? "([:" : closed === "first" ? "(:" : "(";
+      if (link.includes(c)) return withhold("not_prose");
+    }
+    taken = c;
+    closed = "prose";
     if (bracket !== undefined && (c === "[" || LINE.test(c) || bracket.length >= MAX_BRACKET))
       unread();
     if (withheld !== undefined) return;
@@ -431,8 +457,9 @@ export function strictFilter(
       if (c === "]") closeBracket();
     }
   }
-  /** The last character taken, in a bracket or not. */
-  let unseen = "";
+  /** The last character taken, in a bracket or not; and after a `]`, whether it closed a citation, and one that began its line. */
+  let taken = "";
+  let closed: "prose" | "cites" | "first" = "prose";
 
   return {
     push(piece) {

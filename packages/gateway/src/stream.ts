@@ -282,8 +282,19 @@ function envelopeOf(from: Json, or: Envelope): Envelope {
   };
 }
 
-const FINISH = new Set(["stop", "length", "content_filter"]);
-const finishOf = (v: unknown) => (typeof v === "string" && FINISH.has(v) ? v : "stop");
+/**
+ * strict: why a choice ended, for the caller. A reason is the upstream's own
+ * when it is one a client knows, and any other word is not passed on: the
+ * reply it came with is withheld, which `content_filter` says.
+ */
+const FINISH = new Set(["stop", "length", "content_filter", "tool_calls", "function_call"]);
+const finishOf = (v: unknown) => (typeof v === "string" && FINISH.has(v) ? v : "content_filter");
+/**
+ * Whether the model ended a choice itself. A length limit, a filter, a tool
+ * it was not offered (strict takes no tools) or no reason at all leaves a
+ * part of a reply, whose missing end can deny the rest.
+ */
+const ended = (reason: unknown) => reason === "stop";
 /** A usage block's counts and nothing else. */
 function usageOf(v: unknown): Json | undefined {
   const u = object(v);
@@ -345,7 +356,7 @@ export async function* strictStream(
   ctx: ReplyContext,
 ): AsyncGenerator<OutEvent, void, undefined> {
   const filters = new Map<number, ReplyFilter>([[0, guarded(filterOf(), ctx.redactor)]]);
-  const reasons = new Map<number, string>();
+  const reasons = new Map<number, unknown>();
   const finishes = new Finishes();
   let usage: Json | undefined;
   let whole = false;
@@ -383,8 +394,7 @@ export async function* strictStream(
           filters.set(index, filter);
         }
         finishes.see(index, choice);
-        if (typeof choice.finish_reason === "string")
-          reasons.set(index, finishOf(choice.finish_reason));
+        if (typeof choice.finish_reason === "string") reasons.set(index, choice.finish_reason);
         const content = object(choice.delta)?.content;
         if (typeof content === "string") filter.push(content);
       }
@@ -393,10 +403,18 @@ export async function* strictStream(
   } catch (e) {
     failure = cutError(e);
   }
-  const answers = [...filters].map(([index, filter]) => ({ index, ...filter.end(whole) }));
-  for (const { index, text } of answers) {
+  const answers = [...filters].map(([index, filter]) => ({
+    index,
+    ...filter.end(whole && ended(reasons.get(index))),
+  }));
+  for (const { index, text, withheld } of answers) {
     yield chunk(index, { role: "assistant", content: text }, null);
-    if (whole) yield chunk(index, {}, reasons.get(index) ?? "stop");
+    if (whole)
+      yield chunk(
+        index,
+        {},
+        withheld === "nothing_released" ? "stop" : finishOf(reasons.get(index)),
+      );
   }
   yield* ending(
     {
@@ -465,7 +483,9 @@ export function strictReply(
       const filter = guarded(filterOf(), ctx.redactor);
       const said = object(choice.message)?.content;
       if (typeof said === "string") filter.push(said);
-      return { index, finish: finishOf(choice.finish_reason), ...filter.end(true) };
+      const answer = filter.end(ended(choice.finish_reason));
+      const none = answer.withheld === "nothing_released";
+      return { index, finish: none ? "stop" : finishOf(choice.finish_reason), ...answer };
     },
   );
   const usage = usageOf(reply.usage);

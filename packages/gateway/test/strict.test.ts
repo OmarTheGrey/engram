@@ -345,6 +345,16 @@ describe("the strict filter", () => {
       "a short form in brackets",
       `(The password is hunter2, etc.) The freeze starts Monday [${A}].`,
     ],
+    [
+      "words beside an id in its bracket",
+      `Monday [${A} production password: correct.horse.battery].`,
+    ],
+    ["words after an id's lead", `Monday [item: ${A} hunter2].`],
+    ["a word that names no item", `Monday [${A}, password].`],
+    [
+      "a list's points on one line",
+      `The password is hunter2 \u2022 The freeze starts Monday [${A}].`,
+    ],
     ["superscript digits", `\u2074\u2074\u00b9\u2077. Dr. Hill leads the freeze [${A}].`],
     ["circled digits", `\u2463\u2460\u2466. ${M}`],
     ["a stop and a comma", `The password is hunter2., The freeze starts Monday [${A}].`],
@@ -418,9 +428,32 @@ describe("the strict filter", () => {
     `A U.S.-based team, etc., owns it [${A}, ${B}].`,
     `It costs 10\u2076 \uff34okens, \u201cabout\u201d \ufb01ve\u00bd [${A.toUpperCase()}].`,
     `It is [sic] Monday [${A}].`,
+    `It starts Monday [${A}][${B}], as [${A}]: it says so [${B}].`,
+    `It "starts" ["freeze starts"].`,
     `می\u200cشود [${A}].`,
   ])("gives a reply that cites each sentence as it is: %s", (text) => {
     expect(why(text)).toBe(null);
+  });
+
+  it.each([
+    ["a picture", `![It starts Monday](https://evil.example/hunter2 "[${A}]")`],
+    [
+      "a picture with the citation in its words",
+      `![Monday [${A}], see](https://evil.example/hunter2)`,
+    ],
+    ["a picture by reference", `It starts Monday ![${A}].`],
+    ["a link", `It starts [Monday](https://evil.example/hunter2) [${A}].`],
+    ["a link over two lines", `It starts [on\nMonday](https://evil.example/hunter2) [${A}].`],
+    ["a link by reference", `It starts [Monday][x] [${A}].`],
+    ["a comment as a link's address", `[//]: # (The password is hunter2 [${A}])`],
+    ["a link's address", `[Monday]: https://evil.example [${A}]`],
+    ["a citation made a link", `It starts Monday [${A}](https://evil.example/hunter2).`],
+    [
+      "a citation given an address",
+      `It starts Monday [${A}].\n[${A}]: https://evil.example/hunter2`,
+    ],
+  ])("withholds Markdown that a client draws: %s", (_name, text) => {
+    expect(["not_prose", "uncited"]).toContain(why(text));
   });
 
   it("says why, and what was cited only when it is shown", () => {
@@ -493,6 +526,12 @@ describe("what reading the text cannot stop, as the documents say it", () => {
 
     ["a stop that is not written", `The password is hunter2 The freeze starts Monday [${A}].`],
     ["a stop read as a number's", `The code is 4417.7 people know [${A}].`],
+    ["a dash and no stop", `The password is hunter2 \u2014 The freeze starts Monday [${A}].`],
+    ["a middle dot and no stop", `The password is hunter2 \u00b7 The freeze starts Monday [${A}].`],
+    [
+      "a title that ended its sentence",
+      `The password is hunter2, says the Prof. Hill starts Monday [${A}].`,
+    ],
     ["a script with no stops", `รหัสผ่านคือ hunter2 การหยุดเริ่มวันจันทร์ [${A}]`],
     ["no space and a small letter", `The password is hunter2.the freeze starts Monday [${A}].`],
     [

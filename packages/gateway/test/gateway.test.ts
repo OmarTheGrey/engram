@@ -514,6 +514,45 @@ describe("strict", () => {
       }
   });
 
+  it("withholds a reply the model did not end itself, and says how it ended in the upstream's own word", async () => {
+    for (const [reason, told] of [
+      ["length", "length"],
+      ["content_filter", "content_filter"],
+      // strict takes no tools, so a model that turns to one was not answering.
+      ["tool_calls", "tool_calls"],
+      ["max_tokens hunter2", "content_filter"],
+      [null, "content_filter"],
+    ] as const) {
+      const answers = (res: ServerResponse, stream: boolean) => {
+        if (stream) {
+          startStream(res);
+          res.write(event(chunkOf({ content: CITED })));
+          res.write(event(chunkOf({}, reason)));
+          res.end("data: [DONE]\n\n");
+          return;
+        }
+        const message = { role: "assistant", content: CITED };
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ index: 0, message, finish_reason: reason }] }));
+      };
+      const g = await testGateway({
+        mode: "strict",
+        script: { answer: (res, seen) => answers(res, seen.json.stream === true) },
+      });
+      const text = await (await g.ask()).text();
+      const reply = JSON.parse(text) as Completion;
+      expect(reply.choices[0], String(reason)).toMatchObject({
+        message: { content: WITHHELD.cut },
+        finish_reason: told,
+      });
+      expect(reply.engram.withheld).toBe("cut");
+      const s = readStream(await (await g.ask({ stream: true })).text());
+      expect(s).toMatchObject({ content: WITHHELD.cut, done: true, meta: { withheld: "cut" } });
+      expect(s.chunks.at(-2)?.choices?.[0]?.finish_reason).toBe(told);
+      expect(text).not.toContain("hunter2");
+    }
+  });
+
   it("passes nothing an upstream puts anywhere but the prose", async () => {
     const g = await testGateway({
       mode: "strict",
@@ -531,7 +570,7 @@ describe("strict", () => {
       },
     });
     const text = await (await g.ask({ stream: true })).text();
-    expect(readStream(text).content).toBe(CITED);
+    expect(readStream(text).content).toBe(WITHHELD.cut);
     expect(text).not.toContain("secret");
   });
 

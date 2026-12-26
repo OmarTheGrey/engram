@@ -1754,7 +1754,7 @@ export const OPTIONS = {
     mode: flag({
       type: "string",
       label: "Mode",
-      help: "annotate (the default) passes the reply, its citations checked; strict gives the whole reply when each sentence cites a released item, else withholds it",
+      help: "annotate (the default) passes the reply, its citations checked; strict gives the whole reply when each sentence cites a released item (not that the item supports it), else withholds it",
       control: "choice",
       choices: ["annotate", "strict"],
       defaultText: "annotate",

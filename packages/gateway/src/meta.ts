@@ -40,7 +40,7 @@ export interface Meta {
   citations: { item_id: string; verified: boolean }[];
   /** strict: why the reply was withheld (strict.ts), or null when it is the model's own. */
   withheld?: Withheld | null;
-  /** Whether the reply is whole; false when the upstream stopped short. */
+  /** Whether the upstream's reply came to its end; why the model ended it is each choice's finish_reason. */
   complete: boolean;
 }
 
