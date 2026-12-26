@@ -105,20 +105,25 @@ function pulled(
   onError: GatewayOptions["onError"],
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
+  /** The caller left: what a pull still under way brings is no one's. */
+  let left = false;
   return new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
         try {
           const next = await gen.next();
+          if (left) return;
           if (next.done === true) controller.close();
           else controller.enqueue(encoder.encode(next.value));
         } catch (e) {
-          onError?.(e);
           gone.abort();
+          if (left) return;
+          onError?.(e);
           controller.error(e);
         }
       },
       async cancel() {
+        left = true;
         gone.abort();
         await gen.return();
       },

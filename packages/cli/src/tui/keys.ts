@@ -644,6 +644,14 @@ export const KEYS: readonly KeyAction[] = [
     description: "guard statistics: the running server's guard times per stage",
     where: ["surface"],
   },
+  {
+    // Card GV36: the serve screen's W, the gateway in front of a model.
+    action: "gateway",
+    keys: ["shift+w"],
+    label: "W",
+    description: "guard a model: the OpenAI-shaped gateway",
+    where: ["surface"],
+  },
   { action: "new-key", keys: ["n"], label: "n", description: "a new key", where: ["surface"] },
   {
     action: "revoke",

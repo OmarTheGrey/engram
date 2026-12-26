@@ -438,6 +438,16 @@ const PATHS: Readonly<
       await h.press("G");
     },
   },
+  // Card GV36: the gateway, from the serve screen.
+  gateway: {
+    from: "the serve screen, W off its text fields",
+    drive: async (h) => {
+      h.app.openCommand(command("serve") as CommandSpec, {});
+      await h.text();
+      await h.focusField("button:start");
+      await h.press("W");
+    },
+  },
   "key create": {
     from: "the keys screen, n off its key file field",
     drive: async (h) => {

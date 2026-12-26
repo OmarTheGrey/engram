@@ -42,7 +42,15 @@ afterEach(async () => {
 
 export async function fakeUpstream(script: Script) {
   const seen: Seen[] = [];
+  /** The headers of each request that is no POST, such as doctor's. */
+  const probes: IncomingHttpHeaders[] = [];
   const server = createServer((req, res) => {
+    if (req.method !== "POST") {
+      probes.push(req.headers);
+      res.writeHead(405);
+      res.end();
+      return;
+    }
     const pieces: Buffer[] = [];
     req.on("data", (d: Buffer) => pieces.push(d));
     req.on("end", () => {
@@ -97,5 +105,5 @@ export async function fakeUpstream(script: Script) {
     await new Promise<void>((done) => server.close(() => done()));
   };
   open.push(close);
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close };
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, probes, close };
 }

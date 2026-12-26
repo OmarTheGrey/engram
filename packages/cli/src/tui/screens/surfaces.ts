@@ -17,7 +17,7 @@ import {
 } from "./data.ts";
 import { DiscoverScreen, DoctorScreen } from "./machine.ts";
 import { LintScreen, RetainScreen, SimulateScreen } from "./policy.ts";
-import { ServeScreen } from "./serve.ts";
+import { GatewayScreen, ServeScreen } from "./serve.ts";
 import { HookScreen, McpScreen } from "./setup.ts";
 import { TwinScreen } from "./twin.ts";
 
@@ -30,6 +30,8 @@ export const SURFACE_SCREENS: Readonly<Record<string, Make>> = {
   doctor: (s, c, v, p) => new DoctorScreen(s, c, v, p),
   discover: (s, c, v, p) => new DiscoverScreen(s, c, v, p),
   serve: (s, c, v, p) => new ServeScreen(s, c, v, p),
+  // Card GV36: reached from the serve screen (W) and the palette.
+  gateway: (s, c, v, p) => new GatewayScreen(s, c, v, p),
   mcp: (s, c, v, p) => new McpScreen(s, c, v, p),
   "hook claude-code": (s, c, v, p) => new HookScreen(s, c, v, p),
   // Card E8.17: the same screen, setting up Codex's hook.

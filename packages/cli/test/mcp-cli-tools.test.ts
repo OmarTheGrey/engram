@@ -18,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
+import { listenGateway } from "@engram/gateway";
 import {
   AGENT_TOOLS,
   INSTRUCTIONS_BUDGET,
@@ -30,6 +31,7 @@ import {
 import { createEngramClient } from "@engram/sdk";
 import { attestations, listen, openWorkspace, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { fakeUpstream } from "../../gateway/test/fake-upstream.ts";
 import {
   type AgentWorkspace,
   agentClient,
@@ -121,7 +123,8 @@ async function served(
   /** A second session on the same launch whose client declares form elicitation and answers `answer` (card TW62). */
   const asking = (answer: "accept" | "decline") =>
     askingAgentClient(ws, answer, actor, { extraTools, ...options });
-  return { ...mcp, home, project, db, root, log, extraTools, write, asking };
+  const workspace = conn.workspace as NonNullable<typeof conn.workspace>;
+  return { ...mcp, home, project, db, root, log, extraTools, write, asking, workspace };
 }
 
 const listing = async (mcp: Awaited<ReturnType<typeof served>>["mcp"]) =>
@@ -171,8 +174,10 @@ describe("the listing", () => {
     }
     // The CLI tools' descriptions together, beside the built-in 6,500 (ADR 0060 decision 2).
     // Raised from 4,500 to 4,650 by card GV19, whose engram_log_rebuild did not
-    // fit beside card GV18's tools (ADR 0060's amendment of 2026-12-24).
-    expect(total).toBeLessThanOrEqual(4_650);
+    // fit beside card GV18's tools (ADR 0060's amendment of 2026-12-24), and
+    // to 4,850 by card GV36, whose engram_gateway_probe takes 202 (its
+    // amendment of 2026-12-26).
+    expect(total).toBeLessThanOrEqual(4_850);
   });
 
   it("every route the agent profile leaves to the CLI has its CLI tool, and every route has a tool", async () => {
@@ -900,6 +905,8 @@ describe("the leak probe", () => {
     const rest = CLI_NAMES.filter((n) => !seen.has(n)).sort();
     expect(rest).toEqual([
       "engram_audit_verify",
+      // Card GV36: it needs a running gateway; packages/cli/test/gateway.test.ts runs it over one.
+      "engram_gateway_probe",
       "engram_key_revoke",
       "engram_log_rollup",
       "engram_log_seal",
@@ -919,8 +926,23 @@ describe("the skill's examples of the CLI's tools", () => {
   it("has at least one", () => expect(loops.length).toBeGreaterThan(0));
   for (const loop of loops)
     it(`runs ${loop.file}, ${loop.name}`, async () => {
-      const s = await served();
+      const env: Record<string, string> = {};
+      const s = await served(DANA, {}, env);
       for (const f of loop.cli ?? []) cpSync(join(REPO, f), join(s.project, basename(f)));
+      if (loop.gateway === true) {
+        const up = await fakeUpstream({ say: ["Hello."] });
+        const gateway = await listenGateway(s.workspace, {
+          auth: { insecureLoopback: true },
+          asker: DANA,
+          mode: "annotate",
+          upstream: { url: up.url },
+          port: 0,
+          deadline_ms: 60_000,
+          now: () => NOW,
+        });
+        open.push({ close: () => void gateway.close() });
+        env.ENGRAM_GATEWAY_URL = gateway.url;
+      }
       const saved: Record<string, unknown> = {};
       for (const c of loop.calls) {
         const args = JSON.parse(fill(c.args, saved)) as Record<string, unknown>;

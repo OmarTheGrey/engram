@@ -47,7 +47,14 @@ export function upstreamUrl(spec: string): URL {
   return url;
 }
 
-export const isLoopbackUrl = (url: URL) => LOOPBACK.has(url.hostname);
+export const isLoopbackUrl = (url: URL) =>
+  (url.protocol === "http:" || url.protocol === "https:") && LOOPBACK.has(url.hostname);
+
+/** Why a key cannot be sent as a bearer credential, or undefined; it never repeats the key. */
+export const keyRefusal = (key: string | undefined): string | undefined =>
+  key === undefined || /^[\x21-\x7e]*$/.test(key)
+    ? undefined
+    : `${UPSTREAM_KEY_ENV} holds a space, a line break or a character no HTTP header carries`;
 
 export interface UpstreamOptions {
   /** The base URL, checked by upstreamUrl. */
@@ -91,6 +98,8 @@ export interface Upstream {
 
 export function createUpstream(options: UpstreamOptions): Upstream {
   const url = upstreamUrl(options.url);
+  const refused = keyRefusal(options.key);
+  if (refused !== undefined) throw new Error(refused);
   const timeout = options.timeout_ms ?? UPSTREAM_TIMEOUT_MS;
   const call = options.fetch ?? globalThis.fetch;
   const key = options.key === "" ? undefined : options.key;

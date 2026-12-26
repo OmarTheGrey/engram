@@ -21,7 +21,13 @@ import {
 import { serve } from "@hono/node-server";
 import { createGateway } from "./app.ts";
 import type { Mode } from "./route.ts";
-import { createUpstream, isLoopbackUrl, type UpstreamOptions, upstreamUrl } from "./upstream.ts";
+import {
+  createUpstream,
+  isLoopbackUrl,
+  keyRefusal,
+  type UpstreamOptions,
+  upstreamUrl,
+} from "./upstream.ts";
 
 /** The port `engram gateway` listens on unless --port names another. */
 export const GATEWAY_PORT = 7315;
@@ -78,7 +84,7 @@ export function gatewayRefusal(
   }
   if (options.offline === true && !isLoopbackUrl(url))
     return `ENGRAM_OFFLINE=1 refuses the upstream ${url.origin}: only one on loopback may be called`;
-  return undefined;
+  return keyRefusal(options.upstream.key);
 }
 
 /** Listens over `workspace`, whose log is open; UsageError, before anything is bound, for gatewayRefusal. */
