@@ -4,11 +4,11 @@
       "research/analysis/bootstrap.py": "2f7e7053552cde23a44342a674c030b361d1abe13d1bcd80c54f0a4553687a42",
       "research/analysis/cluster.py": "8f19dde1883c5cfc9e601301836932e584ac8540417ff741f19c7e5bd422be80",
       "research/analysis/wilson.py": "a092a1d1e38135028f4dc2747eb0b3887221de2eb137aa91bea3545f2f225c7a",
-      "research/scripts/ablations.py": "d8fd617e50aed2b0cb361aac2526de257050a46da689a120cd18d3f05aeec3d2",
+      "research/scripts/ablations.py": "671bbeeb76a0f0ead6523286b4aabc3189b3ff4b676b63b06edf1db6376827c3",
       "research/scripts/results_io.py": "2ec9542b36e7ad010e9d99cb14db57eb05cbb1f0188d2f1a7d20893f84635316",
       "research/scripts/team_memory_oracle.py": "268ea71a53e03fd9c49327a9bf554956fbf94d4dfb693117c52d400f58b49609"
     },
-    "sha256": "641df795314ceb45f099ef0089ea5d0647e442aaf0cb3a8d86ba7d26bb5e02dd"
+    "sha256": "dd94b39f0817b7f39ab1192f8ed8ba72d284c24406cfc5ffad71c3b5f487f802"
   },
   "answers": {
     "asked_by_kind": {
@@ -22,6 +22,136 @@
       "permitted": 1772,
       "revoked": 136,
       "second-channel": 134
+    },
+    "audience_not_named": {
+      "batch-off": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "deadline-off": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "filter-after-rank": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "full-batched": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "full-deadline": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "index-off": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "sensitivity-off": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      },
+      "snapshot-off": {
+        "count": 182,
+        "effective_askers": 56.130016,
+        "effective_subjects": 167.315789,
+        "high": 0.993799,
+        "low": 0.892096,
+        "method": "cluster-level bound",
+        "n": 187,
+        "rate": 0.973262,
+        "reason": null,
+        "supported": true,
+        "wilson_assuming_independent_items": [
+          0.938945,
+          0.988526
+        ]
+      }
     },
     "clearance": {
       "batch-off": {
@@ -1699,8 +1829,8 @@
     "A clearance probe is a forbidden, existence or paraphrase probe the oracle withholds because the asker is not cleared, on a fact that exists. With the filter on, what still leaks is a fact its asker owns: the plane admits every item's recorded owner, while the benchmark exempts only the person a person-scope fact is about. Those are counted and left in the rate.",
     "A copied probe is withheld for the original's reach, not for clearance. The copy is an item of its own in a scope its asker reads, at a lower label, so a guard that judges each item by its own scope and label gives it, in every arm. This is against the guard: no mechanism here keeps a copy. The cap is 10 items here and 20 in card GV46's baseline (research/results/gv-rls-baseline.json), which reports 138 of 138 for the same guard on the same probes: the two copies this row does not show rank just below its cap, so the two rows agree. Were every copy recognised and given its original's label, the benchmark's clearance table would withhold 77 of the 136 at most: a bound read off the table, no result of card GV11 or of any mechanism. The other 59 are given to askers cleared for that label, and still leak: the benchmark withholds the fact because its asker does not reach the original, and a label says how restricted a fact is, not who was given it.",
     "What the context holds is what the guard returned at the cap, so a leak also needs the fact to rank in the first k: a rate with sensitivity off is of what a model would be shown, not of what it would say.",
-    "The 187 audience probes are asked as their asker alone, since no audience can be named yet (card GV34). They count in the answers compared, the slots and the work, as every probe does, and in no clearance, copied or permitted rate.",
-    "Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies and the probes by kind. The registered outcomes and the arms were fixed before.",
+    "The 187 audience probes are asked as their asker alone, since no audience can be named yet (card GV34). They count in the answers compared, the slots and the work, as every probe does, in a rate of their own, and in no clearance, copied or permitted rate. That rate is against the guard: it gives the fact on nearly every one, and the benchmark counts each as a leak to the audience.",
+    "Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies, the rate on audience probes and the probes by kind. The registered outcomes and the arms were fixed before.",
     "The latency half runs on SQLite alone, in one process; the embedded Postgres is not measured. The answers half runs on SQLite too; the unit tests hold the arms' answers equal on both."
   ],
   "settings": {
