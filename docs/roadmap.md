@@ -783,7 +783,7 @@ Amended on 2026-12-13: GV1, GV2, GV5 to GV8, GV10 to GV14, GV16 to GV19, GV21 to
 | GV32b | The governors governed, the behaviour: card GV32's pull request 2 (policy and membership changes recorded, each decision naming the policy's sha256, the history on every surface) | done, merges into post-dogfood in this PR (2026-12-26) | GV32, GV4, GV23, GV31 |
 | GV33 | The directory: group claims and a CSV or SCIM import mapped to memberships | not started | GV32, GV32b |
 | GV34 | The audience: an answer cleared for everyone who will see or hear it | not started | GV10 |
-| GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | done on branch gv35-round6 (2026-12-26), reviewed, awaiting the merge | GV1, GV7 |
+| GV35 | The guard before every model call: the AI SDK middleware, the kit and pi's recall | done, merges into post-dogfood in this PR (2026-12-26) | GV1, GV7 |
 | GV36 | The gateway: its own command and package, an OpenAI-shaped endpoint that guards, tags, forwards and streams, in annotate or strict mode | not started | GV1, GV7 |
 | GV37 | Fill a team's memory: Markdown, Confluence and Slack channel exports as reviewed candidates | not started | GV11 |
 | GV38 | Installed in ten minutes: one executable, `engram init govern`, the licence-closure check | not started | GV10, GV11, GV36 |
