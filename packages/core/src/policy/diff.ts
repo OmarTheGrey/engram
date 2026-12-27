@@ -81,8 +81,10 @@
 // lands a write, rewrites what a write recorded, admits a read, keeps an item
 // through a sweep or a landing, applies a promotion, admits a replay, lets an
 // approver approve, keeps a drifted procedure or restores a drift-retired one
-// where the ceiling would not; a dimension the property does not draw is
-// covered only by its unit case. An equivalent rewrite (an opt-out split in
+// where the ceiling would not, but for one case: a write the candidate alone
+// holds for review is no trusted item yet, so a less trusted source may
+// rewrite it, held in its turn, where the ceiling, which landed it, refuses.
+// A dimension the property does not draw is covered only by its unit case. An equivalent rewrite (an opt-out split in
 // two, a rule that admits nothing, a reordered eviction over equal items) may
 // still be flagged. Rules are keyed by their first occurrence, as
 // the evaluator's `find` takes them; policyDiff refuses a policy the loader

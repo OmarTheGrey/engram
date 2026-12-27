@@ -4514,7 +4514,8 @@ forEachBackend((backend) => {
       if (env("ENGRAM_DELEGATION_SEEN"))
         process.stderr.write(`${backend.name} facet ${JSON.stringify(seen)}\n`);
       if (PATH !== undefined) return;
-      const floor = Math.max(1, Math.floor(runs / 20));
+      // About one run in twenty is a denied facet grant, so half of that is asked for.
+      const floor = Math.max(1, Math.floor(runs / 40));
       for (const k of ["delegatedFacetGrants", "agentFacetDenials"] as const)
         expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
     },

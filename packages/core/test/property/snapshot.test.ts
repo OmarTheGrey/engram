@@ -512,8 +512,12 @@ async function run(db: Db, c: Case, seen: Seen) {
     expect(Number(db.prepare("SELECT count(*) AS n FROM items").get()?.n)).toBe(0);
     rebuild(db);
   } else {
-    expect(opened?.from).toBe("snapshot");
-    seen.opened++;
+    // A log cut before its first event has lost nothing: its tables agree with it, empty.
+    if (lastSeq(db) < 0) expect(opened, "an empty log is left as it is").toBeNull();
+    else {
+      expect(opened?.from).toBe("snapshot");
+      seen.opened++;
+    }
   }
   expect(stateOf(db), "after the open").toBe(kept);
   expect(openProjection(db), "a projection that agrees is left as it is").toBeNull();
