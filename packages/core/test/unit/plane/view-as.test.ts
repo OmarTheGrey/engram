@@ -9,11 +9,13 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Adapter } from "../../../src/adapter.ts";
+import { migrate } from "../../../src/db/migrate.ts";
 import { currentItems } from "../../../src/events.ts";
 import { readCounts, readViewedAs } from "../../../src/plane/read-reason.ts";
 import { viewAsRows } from "../../../src/plane/view-as.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
+import { forEachBackend } from "../../db/backends.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const VIEWER: Actor = {
@@ -73,6 +75,40 @@ const HIDDEN = item(4, {
   scope: "team:c",
   owner: WRITER.id,
   content: "deploy secret hidden from the lead",
+});
+
+// Card GV67's review: more newer matches the named actor cannot read than a
+// guard's fetch takes (1,000), over the one its guard is given.
+forEachBackend((backend) => {
+  test(`card GV67: view as shows what the guard is given past any number of matches sam may not read, on ${backend.name}`, async () => {
+    const db = backend.open();
+    migrate(db);
+    let n = 900_000;
+    const plane = createPlane({
+      db,
+      adapter: createFakeAdapter({ search: false }),
+      policy: testPolicy(),
+      newId: () => id(++n),
+      retrieval: { pipeline: "index" },
+    });
+    const put = async (i: MemoryItem) => {
+      const { event } = await plane.write(WRITER, i, AT);
+      expect(event.decision, event.reason).toBe("allow");
+    };
+    const at = (n: number, scope: string, from: string) =>
+      item(n, { scope, owner: WRITER.id, content: `deploy note ${n}`, valid_from: from });
+    await put(at(1, "team:a", "2026-09-01T00:00:00Z"));
+    for (let k = 0; k < 1_100; k++) await put(at(10 + k, "team:b", "2026-10-01T00:00:00Z"));
+    const question = "When is the deploy?";
+    const guard = await plane.guard(SAM, { question, at: AT });
+    expect(guard.items.map((i) => i.id)).toEqual([id(1)]);
+    const r = await plane.viewAs(VIEWER, { actor: SAM, question, at: AT });
+    expect(r.rows.map((row) => row.item.id)).toEqual([id(1)]);
+    // The viewer's read took every match, and the guard's own limit stands.
+    expect(readCounts(plane.events().at(-1) as never)?.returned).toBe(1_101);
+    const own = await plane.guard(VIEWER, { question, at: AT });
+    expect(own.complete).toBe(false);
+  }, 120_000);
 });
 
 describe("card GV24: view as", () => {

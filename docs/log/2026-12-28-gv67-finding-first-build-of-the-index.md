@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** The card's point 4, stated now since card GV59 has no budget yet.
 
-**Result.** At 10,000 items about a third of a second on SQLite and one second on an embedded Postgres; at 100,000 about 2.5 and 14 seconds. It happens once; the next open took under 0.03 and 0.13 seconds. On Postgres every item was two exchanges with the server; now a batch of 500 is two, which took 22 seconds to 14 here and saves more over a network. While it runs another process waits for the log.
+**Result.** At 10,000 items about a third of a second on SQLite and one second on an embedded Postgres; at 100,000 about 2.5 and 14 seconds. It happens once; the next open took under 0.03 and 0.13 seconds. On Postgres every item was two exchanges with the server; now a batch is two, which took 22 seconds to 14 here and saves more over a network. While it runs another process waits for the log, but only so long: about 5 seconds on SQLite, 30 on Postgres, and then it fails.
 
 **Consequence.** Card GV59 budgets it. The machine was in use, so these figures are no result.

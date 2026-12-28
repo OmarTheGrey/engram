@@ -239,6 +239,10 @@ describe("engram doctor's text index check (card GV5)", () => {
     const [warned, said] = checkTextIndex(target(db));
     expect(warned).toBe("warn");
     expect(said).toMatch(/1 projected item without a row, 0 rows of no projected item/);
+    // The repair is named, and is one.
+    expect(said).toMatch(/engram log rebuild repairs it/);
+    expect((await cli(["log", "rebuild", "--db", db])).code).toBe(0);
+    expect(checkTextIndex(target(db))[0]).toBe("ok");
   });
 
   it("is one of engram doctor's checks, in its JSON and so in engram_doctor's answer", async () => {

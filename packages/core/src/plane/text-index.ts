@@ -384,13 +384,43 @@ export function unindex(db: Db, before: MemoryItem): void {
   if (row !== undefined && hadWords)
     db.prepare("DELETE FROM item_text WHERE rowid = ?").run(Number(row.n));
 }
-/** Empties the index, for rebuild() to fill again as it projects every event. */
+
+/**
+ * Has the server run what the transaction has sent it so far. The Postgres
+ * handle holds up to 256 writes and sends them with the next statement that
+ * needs an answer (card GV21), and all of one exchange share one wait for it,
+ * so a fill's large statements, held together, passed it however small each.
+ */
+const settle = (db: Db): void => {
+  db.prepare("SELECT 1 AS settled").get();
+};
+
+/** The pages of postings one statement of a clear deletes on Postgres: 16 MB, some 100,000 postings. */
+const CLEAR_PAGES = 2_000;
+
+/**
+ * Empties the index, for rebuild() to fill again as it projects every event.
+ * On Postgres a range of its pages at a time (card GV67's review): one DELETE
+ * of eight million postings passed the statement's 30 seconds, and an open
+ * that has to make the index again would then fail each time. Never a
+ * TRUNCATE, under which a guard's read snapshot would find the index empty.
+ */
 export function clearTextIndex(db: Db): void {
-  db.exec(
-    db.dialect === "sqlite"
-      ? "INSERT INTO item_text (item_text) VALUES ('delete-all')"
-      : "DELETE FROM item_text",
-  );
+  if (db.dialect === "sqlite") db.exec("INSERT INTO item_text (item_text) VALUES ('delete-all')");
+  else {
+    const size = db
+      .prepare(
+        "SELECT pg_relation_size('item_text') / CAST(current_setting('block_size') AS bigint) AS pages",
+      )
+      .get();
+    // The log's lock is held, so no page is added meanwhile.
+    for (let from = 0; from < Number(size?.pages); from += CLEAR_PAGES) {
+      db.exec(
+        `DELETE FROM item_text WHERE ctid >= '(${from},0)'::tid AND ctid < '(${from + CLEAR_PAGES},0)'::tid`,
+      );
+      settle(db);
+    }
+  }
   db.exec("DELETE FROM item_text_rows");
 }
 
@@ -583,42 +613,69 @@ export function fillTextIndex(db: Db): void {
 }
 
 /**
- * The rows and postings indexVersion writes for new items, a batch in two
- * statements (card GV67): on Postgres each statement is an exchange with the
- * server, and a log's first build made two of them an item.
+ * The most bytes of postings one statement of a fill carries to Postgres
+ * (card GV67's review). A batch closed by its number of items alone failed on
+ * wordy ones: past the statement's 30 seconds, past jsonb's 256 MB, or past
+ * the longest string; and since it failed at every open, the log could never
+ * be opened again.
+ */
+export const FILL_BYTES = 4_000_000;
+
+/**
+ * The rows and postings indexVersion writes for new items, in as few
+ * statements as FILL_BYTES allows (card GV67): on Postgres each statement is
+ * an exchange with the server, and a log's first build made two of them an
+ * item. The bytes are counted before any string is built. An item over the
+ * limit by itself is written alone, by indexVersion, as every item was.
  */
 function insertBatch(db: Db, items: readonly MemoryItem[]): void {
-  if (items.length === 0) return;
-  const batch = JSON.stringify(
-    items.map((i) => {
-      const sealed = isSealedContent(i.content);
-      return {
-        id: i.id,
-        scope: i.scope,
-        sealed: sealed ? 1 : 0,
-        postings: sealed ? [] : postingsOf(i, i.content),
-      };
-    }),
-  );
-  db.prepare(
-    `INSERT INTO item_text_rows (item_id, scope, sealed)
-     SELECT t.r ->> 'id', t.r ->> 'scope', CAST(t.r ->> 'sealed' AS integer)
-     FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(r)`,
-  ).run(batch);
-  db.prepare(
-    `INSERT INTO item_text (posting, item_id)
-     SELECT p.value, t.r ->> 'id' FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(r)
-     CROSS JOIN LATERAL jsonb_array_elements_text(t.r -> 'postings') AS p(value)`,
-  ).run(batch);
+  let rows: { id: string; scope: string; sealed: number }[] = [];
+  let postings: { id: string; postings: string[] }[] = [];
+  let bytes = 0;
+  const flush = () => {
+    if (rows.length > 0)
+      db.prepare(
+        `INSERT INTO item_text_rows (item_id, scope, sealed)
+         SELECT t.r ->> 'id', t.r ->> 'scope', CAST(t.r ->> 'sealed' AS integer)
+         FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(r)`,
+      ).run(JSON.stringify(rows));
+    if (postings.length > 0)
+      db.prepare(
+        `INSERT INTO item_text (posting, item_id)
+         SELECT p.value, t.r ->> 'id' FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(r)
+         CROSS JOIN LATERAL jsonb_array_elements_text(t.r -> 'postings') AS p(value)`,
+      ).run(JSON.stringify(postings));
+    rows = [];
+    postings = [];
+    bytes = 0;
+    settle(db);
+  };
+  for (const i of items) {
+    const sealed = isSealedContent(i.content);
+    const own = sealed ? [] : postingsOf(i, i.content);
+    // Each posting with its quotes and comma.
+    const size = own.reduce((n, p) => n + Buffer.byteLength(p, "utf8") + 3, 0);
+    if (size > FILL_BYTES) {
+      indexVersion(db, undefined, i);
+      settle(db);
+      continue;
+    }
+    if (bytes + size > FILL_BYTES) flush();
+    rows.push({ id: i.id, scope: i.scope, sealed: sealed ? 1 : 0 });
+    if (own.length > 0) postings.push({ id: i.id, postings: own });
+    bytes += size;
+  }
+  flush();
 }
 
 /**
  * Whether the index is behind the projection (card GV67): the first or the
  * last projected item by id has no row. Two seeks a side of two keys, so an
  * opener may ask it at every open, whatever the log's size; an item missing
- * between them is engram doctor's to find (textIndexState). appendEvent keeps
- * the two together in one transaction, so only a log changed outside an
- * Engram, or restored without its index, is ever behind.
+ * between them is engram doctor's to find (textIndexState), and engram log
+ * rebuild's to repair. This version's appendEvent keeps the two together in
+ * one transaction, so a log is behind when it was changed outside an Engram,
+ * restored without its index, or written by an older Engram that keeps none.
  */
 const behind = (db: Db): boolean =>
   db
