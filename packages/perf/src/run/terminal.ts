@@ -1,0 +1,504 @@
+// The terminal interface's entries on a real terminal (card GV59b): `engram
+// tui` under a pseudoconsole (ConPTY on Windows, a Unix pty elsewhere) of 120
+// by 36, the keys ./scout.ts found sent to it as a terminal sends them, and
+// what comes back read as a terminal draws it. A press is timed from its
+// writing to the last byte of the first drawing that follows it, and to the
+// last byte before the screen is still.
+//
+// The pseudoconsole draws in frames of its own, so a time here has a floor a
+// person sees too: the same press answered by a program that only echoes it
+// is measured beside every entry, and nothing is taken off.
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import xterm from "@xterm/headless";
+import type { Entry } from "../entry.ts";
+import { fill } from "../world.ts";
+import {
+  type Bench,
+  type Cell,
+  enough,
+  logOf,
+  now,
+  type Outcome,
+  stored,
+  type Taken,
+} from "./bench.ts";
+import type { Tracked, Usage } from "./meter.ts";
+import type { KeptWorld } from "./prepared.ts";
+import { countsOf, environment, killTree, MAIN, probed, probeFolder } from "./processes.ts";
+import { ofProcesses } from "./profile.ts";
+import type { Scouted, Step } from "./scout.ts";
+
+type IPty = {
+  readonly pid: number;
+  onData(cb: (d: string) => void): void;
+  onExit(cb: (e: { exitCode: number }) => void): void;
+  write(d: string): void;
+  resize(columns: number, rows: number): void;
+  kill(): void;
+};
+type PtyModule = {
+  spawn(file: string, args: string[], o: Record<string, unknown>): IPty;
+};
+let loaded: Promise<PtyModule> | undefined;
+const pty = () => {
+  loaded ??= import("@lydell/node-pty").then(
+    (m) => ((m as { default?: PtyModule }).default ?? m) as PtyModule,
+  );
+  return loaded;
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A program under a terminal, each piece of what it draws with when it came. */
+export interface Terminal {
+  pid: number;
+  /** When it was started. */
+  from: number;
+  send(data: string): void;
+  resize(columns: number, rows: number): void;
+  /** What was drawn after `since`: when each piece with something to see in it came. */
+  drawn(since: number): readonly number[];
+  screen(): Promise<string>;
+  raw(): string;
+  /** Its exit code, once it has ended. */
+  code(): number | undefined;
+  ended: Promise<number>;
+  kill(): void;
+}
+
+/** A terminal's commands that draw nothing: control sequences but for colours, titles, and moves. */
+const ESC = "\\u001b";
+const MOVES = new RegExp(
+  [
+    `${ESC}\\[[0-9;?<>=]*[ -/]*[@-~]`,
+    `${ESC}\\][^\\u0007${ESC}]*(?:\\u0007|${ESC}\\\\)`,
+    `${ESC}[()][A-Z0-9]`,
+    `${ESC}[=>78]`,
+    "[\\r\\n]",
+  ].join("|"),
+  "g",
+);
+
+export async function openTerminal(
+  w: KeptWorld,
+  args: readonly string[],
+  more: Readonly<Record<string, string>> = {},
+): Promise<Terminal> {
+  const p = (await pty()).spawn.bind(await pty());
+  const xt = new xterm.Terminal({ cols: 120, rows: 36, allowProposedApi: true, scrollback: 500 });
+  const from = now();
+  const child = p(process.execPath, [...args], {
+    ...{ name: "xterm-256color", cols: 120, rows: 36, cwd: w.world.dir },
+    env: { ...environment(w.world, more), TERM: "xterm-256color" },
+  });
+  const pieces: number[] = [];
+  let raw = "";
+  let code: number | undefined;
+  child.onData((d) => {
+    // A cursor hidden or moved and a mode set are nothing to see.
+    if (d.replace(MOVES, "") !== "") pieces.push(now());
+    raw += d;
+    xt.write(d);
+  });
+  const ended = new Promise<number>((done) =>
+    child.onExit((e) => {
+      code = e.exitCode;
+      done(e.exitCode);
+    }),
+  );
+  return {
+    ...{ pid: child.pid, from, ended },
+    send: (d) => child.write(d),
+    resize: (columns, rows) => {
+      xt.resize(columns, rows);
+      child.resize(columns, rows);
+    },
+    drawn: (since) => pieces.filter((at) => at >= since),
+    screen: async () => {
+      await new Promise<void>((r) => xt.write("", r));
+      const b = xt.buffer.active;
+      return Array.from(
+        { length: xt.rows },
+        (_, i) => b.getLine(b.viewportY + i)?.translateToString(true) ?? "",
+      ).join("\n");
+    },
+    raw: () => raw,
+    code: () => code,
+    kill: () => {
+      if (code === undefined) killTree({ pid: child.pid, kill: () => child.kill() });
+    },
+  };
+}
+
+/** Ids, times and counts differ from one run to the next; the rest of a screen does not. */
+const plain = (text: string) =>
+  text
+    .split("\n")
+    .map((l) =>
+      l
+        .replace(/[0-9a-f]{4,}(-[0-9a-f]{2,})*/g, "0")
+        .replace(/\d+/g, "0")
+        .trim(),
+    )
+    .filter((l) => l !== "");
+/** Whether two screens are the same but for that. */
+export function alike(a: string, b: string, share = 0.85): boolean {
+  const [x, y] = [plain(a), plain(b)];
+  const theirs = new Set(y);
+  const same = x.filter((l) => theirs.has(l)).length;
+  return same >= share * Math.max(x.length, y.length);
+}
+
+/** Waits until nothing has been drawn for `ms`. */
+async function still(t: Terminal, ms: number): Promise<void> {
+  for (;;) {
+    const at = t.drawn(0).at(-1) ?? t.from;
+    const wait = at + ms - now();
+    if (wait <= 0) return;
+    await sleep(wait);
+  }
+}
+
+/** Waits until the screen is what the scout saw, and is still. */
+async function shows(t: Terminal, is: string, what: string, limitMs = 60_000): Promise<void> {
+  const until = now() + limitMs;
+  while (!alike(await t.screen(), is)) {
+    if (t.code() !== undefined) throw new Error(`it ended before ${what}: ${t.raw().slice(-400)}`);
+    if (now() > until) throw new Error(`the screen never came to ${what}:\n${await t.screen()}`);
+    await sleep(15);
+  }
+  await still(t, 60);
+}
+
+async function take(t: Terminal, step: Step, what: string): Promise<void> {
+  if (step.size !== undefined) t.resize(...step.size);
+  // A key at a time, as they are typed: sent together, a terminal may take them for a paste.
+  else if (step.send !== undefined)
+    for (const key of keysOf(step.send)) {
+      t.send(key);
+      await sleep(8);
+    }
+  await shows(t, step.shows, what);
+}
+const keysOf = (send: string): string[] => (send.startsWith("\u001b") ? [send] : [...send]);
+
+/** A tenth of the presses, typing, moving and scrolling, are repeated in one session: each changes the screen again. */
+const REPEATED = new Set(["type", "down", "up", "wheel", "field-down", "field-up"]);
+
+/** Entries whose press ends the interface or hands the screen to another. */
+const ENDS = new Set(["quit", "quit-now", "leave"]);
+
+/** Two pieces further apart than this are two drawings: the pseudoconsole sends a frame every 16 ms or so. */
+const FRAME_MS = 25;
+
+export interface Pressed {
+  first_ms: number;
+  settled_ms: number;
+}
+
+/**
+ * When a program under a terminal ended. The pseudoconsole's own library says
+ * so on Windows a second later, to let the last of the output through, so the
+ * system is asked where it can be.
+ */
+async function gone(t: Terminal, tracked: Tracked): Promise<number> {
+  for (const until = now() + 60_000; now() < until; await sleep(1)) {
+    const is = await tracked.read();
+    if (is === undefined) await t.ended;
+    if (is === undefined || is.active === 0) return now();
+  }
+  throw new Error("it had not ended after 60 s");
+}
+
+/** One press: when its first drawing was whole, and when the last thing was drawn before the screen was still. */
+async function press(
+  t: Terminal,
+  step: Step,
+  group: string,
+  changes: boolean,
+  tracked?: Tracked,
+): Promise<Pressed> {
+  const was = await t.screen();
+  const from = now();
+  if (step.size !== undefined) t.resize(...step.size);
+  else t.send(step.send as string);
+  const until = from + 60_000;
+  const over = () => t.code() !== undefined;
+  while (t.drawn(from).length === 0 && now() < until && !over()) await sleep(1);
+  if (t.drawn(from).length === 0 && !over()) throw new Error("nothing was drawn within 60 s");
+  await sleep(FRAME_MS + 5);
+  // The first thing drawn and what follows it within a frame or so: one drawing.
+  const drawing = () => {
+    const all = t.drawn(from);
+    const end = all.findIndex((at, i) => (all[i + 1] ?? Number.POSITIVE_INFINITY) - at > FRAME_MS);
+    return all[end];
+  };
+  if (ENDS.has(group)) {
+    const at = (tracked === undefined ? await t.ended.then(now) : await gone(t, tracked)) - from;
+    return { first_ms: at, settled_ms: at };
+  }
+  if (changes)
+    while (!alike(await t.screen(), step.shows, 0.75) && now() < until && !over()) await sleep(5);
+  await still(t, 80);
+  if (changes && (await t.screen()) === was && t.drawn(from).length < 2)
+    throw new Error(`nothing on the screen changed:\n${was}`);
+  const settled = t.drawn(from).at(-1) ?? now();
+  return { first_ms: (drawing() ?? settled) - from, settled_ms: settled - from };
+}
+
+const ECHO = `process.stdin.setRawMode(true); let n = 0;
+process.stdin.on("data", () => { process.stdout.write("\\x1b[H" + String(++n).padEnd(20)); });
+process.stdout.write("ready");`;
+
+/** What the terminal alone takes to answer a key: a program that does nothing but write a number. */
+export async function floor(w: KeptWorld, n = 30): Promise<number[]> {
+  const t = await openTerminal(w, ["-e", ECHO]);
+  while (!t.raw().includes("ready")) await sleep(20);
+  await still(t, 100);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = await press(t, { send: "a", shows: "" }, "", false);
+    out.push(p.first_ms);
+    await sleep(20);
+  }
+  t.kill();
+  return out;
+}
+
+/** Runs the scout over some entries, in a process of its own. */
+export async function scouted(
+  w: KeptWorld,
+  entries: readonly Entry[],
+  heard: (s: Scouted) => void,
+): Promise<void> {
+  const child = spawn(process.execPath, [join(import.meta.dirname, "scout.ts")], {
+    cwd: w.world.dir,
+    env: environment(w.world, { NODE_NO_WARNINGS: "1" }),
+    stdio: ["pipe", "pipe", "inherit"],
+    windowsHide: true,
+  });
+  child.stdin.end(JSON.stringify({ world: w.world, entries, log: logOf(w, "main") }));
+  for await (const line of createInterface({ input: child.stdout }))
+    if (line.startsWith("{")) heard(JSON.parse(line) as Scouted);
+}
+
+/** One entry's presses: a few sessions brought to its screen together, then pressed one after another. */
+export async function keys(
+  bench: Bench,
+  w: KeptWorld,
+  cell: Cell,
+  found: Scouted | undefined,
+  echo: readonly number[],
+): Promise<Outcome> {
+  const { entry } = cell;
+  if (entry.run.by !== "keys") throw new Error(`${entry.id} is no key`);
+  if (found === undefined || found.error !== undefined)
+    return { why: `the scout could not come to it: ${found?.error ?? "not scouted"}` };
+  const { group, argv } = entry.run;
+  const changes = entry.answer.changes === true;
+  const each = REPEATED.has(group) ? 5 : 1;
+  const together = found.writes ? 1 : Math.min(5, Math.ceil(cell.want / each));
+  const line = [MAIN, ...fill(stored(argv, cell), w.world.values)];
+  const all: Pressed[] = [];
+  const spent: Usage[] = [];
+  const open: Terminal[] = [];
+  try {
+    const until = now() + cell.seconds * 1000;
+    while (all.length < cell.want && (all.length < cell.least || now() < until)) {
+      if (w.used && (found.writes || all.length === 0)) await w.reset();
+      const sessions = await Promise.all(
+        Array.from({ length: together }, () => openTerminal(w, line)),
+      );
+      open.push(...sessions);
+      const tracked = sessions.map((t) => bench.meter.track(t.pid));
+      await Promise.all(
+        sessions.map(async (t) => {
+          await shows(t, found.start, "its start");
+          for (const [i, s] of found.steps.entries()) await take(t, s, `step ${i + 1}`);
+          await shows(t, found.was, "its screen");
+        }),
+      );
+      for (const [i, t] of sessions.entries()) {
+        const from = await tracked[i]?.read();
+        let n = 0;
+        for (; n < each && all.length < cell.want; n++) {
+          const before = await t.screen();
+          const p = await press(
+            t,
+            n === 0 ? found.press : { ...found.press, shows: "" },
+            group,
+            changes && n === 0,
+            tracked[i],
+          );
+          // The end of a list, or of what can be scrolled: the rest would be presses that do nothing.
+          if (n > 0 && (await t.screen()) === before) break;
+          all.push(p);
+          await still(t, 60);
+        }
+        const to = await tracked[i]?.read();
+        if (from !== undefined && to !== undefined && n > 0)
+          spent.push({ ...to, cpu_ms: (to.cpu_ms - from.cpu_ms) / n });
+        t.kill();
+      }
+      for (const t of tracked) t.close();
+      await Promise.all(sessions.map((t) => Promise.race([t.ended, sleep(5000)])));
+      if (found.writes) w.used = true;
+    }
+    const taken: Taken = {
+      until: "its first drawing, whole",
+      samples_ms: all.map((p) => p.first_ms),
+      settled_ms: all.map((p) => p.settled_ms),
+      direct_ms: [...echo],
+      ...(spent.length === 0
+        ? {}
+        : {
+            cost: {
+              cpu_ms: spent.reduce((a, u) => a + u.cpu_ms, 0) / spent.length,
+              peak_bytes: Math.max(...spent.map((u) => u.peak_bytes)),
+            },
+          }),
+      missing: {
+        counts: "a key's own statements are its command's, whose entry has them",
+        read_bytes: "the terminal's own bytes would be in it",
+      },
+      note: `direct_ms is the same terminal answered by a program that only echoes; with no terminal in it the press took ${found.ms.toFixed(1)} ms once`,
+    };
+    return { taken };
+  } catch (e) {
+    w.used = true;
+    return { why: (e as Error).message.replace(/\n+/g, " / ").slice(0, 600) };
+  } finally {
+    for (const t of open) t.kill();
+  }
+}
+
+/** The text each lifecycle of the interface is started to. */
+const DRAWN: readonly (readonly [RegExp, string])[] = [
+  [/start-line/, "command:"],
+  [/first-run/, "Welcome"],
+  [/./, "Read and explain"],
+];
+
+/** The interface started, or stopped; and a server interrupted at its terminal, which on Windows nothing else can do. */
+export async function terminalLife(
+  bench: Bench,
+  w: KeptWorld,
+  cell: Cell,
+  flight?: Entry,
+): Promise<Outcome> {
+  const { entry } = cell;
+  if (entry.run.by !== "lifecycle") throw new Error(`${entry.id} is no lifecycle`);
+  const { argv, phase } = entry.run;
+  const tui = argv[0] === "tui";
+  const says = tui ? (DRAWN.find(([id]) => id.test(entry.id)) as [RegExp, string])[1] : " on http";
+  try {
+    if (w.used) await w.reset();
+    const up = /\$upstream/.test(JSON.stringify(argv)) ? (await bench.upstream()).url : "";
+    const line = [MAIN, ...fill(stored(argv, cell), { ...w.world.values, upstream: up })];
+    const once = async (more: Record<string, string> = {}) => {
+      const t = await openTerminal(w, line, more);
+      const tracked = bench.meter.track(t.pid);
+      try {
+        let at: number | undefined;
+        while (at === undefined) {
+          if ((await t.screen()).includes(says) || t.raw().includes(says)) at = t.drawn(0).at(-1);
+          else if (t.code() !== undefined) throw new Error(`it ended: ${t.raw().slice(-400)}`);
+          else if (now() - t.from > 120_000) throw new Error(`"${says}" was never drawn`);
+          else await sleep(2);
+        }
+        if (phase === "start") {
+          const usage = await tracked.read();
+          return { ms: at - t.from, usage, from: t.from, pid: t.pid };
+        }
+        await still(t, 1500);
+        const sent = flight === undefined ? [] : await inFlight(t, flight, entry, w);
+        const from = now();
+        t.send(tui ? "q" : "\u0003");
+        const ms = (await gone(t, tracked)) - from;
+        const code = await Promise.race([t.ended, sleep(60_000).then(() => -1)]);
+        await Promise.all(sent);
+        if (code !== 0) throw new Error(`exit ${code}: ${t.raw().slice(-400)}`);
+        return { ms, usage: await tracked.read(), from: t.from, pid: t.pid };
+      } finally {
+        t.kill();
+        tracked.close();
+        await Promise.race([t.ended, sleep(5000)]);
+      }
+    };
+    const first = await once();
+    const all: Awaited<ReturnType<typeof once>>[] = [];
+    const samples: number[] = [];
+    for (const _ of enough(cell, samples)) {
+      const one = await once();
+      all.push(one);
+      samples.push(one.ms);
+    }
+    const usage = all.flatMap((a) => (a.usage === undefined ? [] : [a.usage]));
+    const mean = (k: keyof Usage) => usage.reduce((n, u) => n + u[k], 0) / usage.length;
+    const taken: Taken = {
+      until: phase === "start" ? `"${says}" on the screen` : "the process's end",
+      samples_ms: samples,
+      cold_ms: [first.ms],
+      ...(usage.length === 0 || phase === "stop"
+        ? {}
+        : {
+            cost: {
+              ...{ cpu_ms: mean("cpu_ms"), processes: mean("processes") },
+              ...{ read_bytes: mean("read_bytes"), written_bytes: mean("written_bytes") },
+              peak_bytes: Math.max(...usage.map((u) => u.peak_bytes)),
+              tree_peak_bytes: Math.max(...usage.map((u) => u.tree_peak_bytes)),
+            },
+          }),
+      note: "under a pseudoconsole, whose own start is in it",
+      ...(phase === "stop"
+        ? { missing: { cost: "a process's cost is counted whole, its start in it" } }
+        : {}),
+    };
+    if (cell.detail && phase === "start") {
+      // Ended by a key, so that the probes write what they saw: its stop is in them.
+      const quit = async (more: Record<string, string>) => {
+        const t = await openTerminal(w, line, more);
+        while (!(await t.screen()).includes(says) && t.code() === undefined) await sleep(10);
+        await still(t, 200);
+        t.send(entry.id.includes("start-line") ? "quit\r" : "\u0003");
+        await sleep(300);
+        t.send("\u0003");
+        await Promise.race([t.ended, sleep(20_000)]);
+        t.kill();
+        return { from: t.from, pid: t.pid };
+      };
+      const counted = probeFolder(join(bench.scratch, "count"));
+      await quit(probed({ dir: counted.dir, count: true, whole: true }));
+      if (counted.counts().length > 0)
+        taken.counts = countsOf(counted.counts(), cell.backend === "postgres");
+      const folder = probeFolder(join(bench.scratch, "profile"));
+      const p = await quit(probed({ dir: folder.dir, profile: true, whole: true }));
+      if (folder.profiles().some((x) => x.pid === p.pid))
+        taken.breakdown = ofProcesses(performance.timeOrigin + p.from, folder.profiles(), p.pid);
+    }
+    w.used = true;
+    return { taken };
+  } catch (e) {
+    w.used = true;
+    return { why: (e as Error).message.replace(/\s+/g, " ").slice(0, 600) };
+  }
+}
+
+/** Sends a stop's requests and waits for one to be answered: the rest have reached the server by then. */
+async function inFlight(t: Terminal, flight: Entry, entry: Entry, w: KeptWorld) {
+  const { http } = await import("./wire.ts");
+  const url = / on (http[^\s,;]+)/.exec(t.raw())?.[1];
+  if (url === undefined || flight.run.by !== "request" || entry.run.by !== "lifecycle")
+    throw new Error("no server to send to");
+  const { run } = flight;
+  const sent = Array.from({ length: entry.run.flight?.requests ?? 0 }, () => {
+    const { method, path, body } = fill(run, w.world.values) as typeof run;
+    return http(new URL(url).origin, {
+      ...{ method, path },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }).catch(() => undefined);
+  });
+  await Promise.race(sent);
+  return sent;
+}

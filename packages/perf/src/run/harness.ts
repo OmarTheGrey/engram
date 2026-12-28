@@ -1,0 +1,325 @@
+// A run of the harness (card GV59b): it opens what the drivers share, takes
+// the parts of a plan one after another, and writes each cell as it is done,
+// with what every other process of the machine was using meanwhile. It can be
+// stopped at any time and goes on where it was.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpus, platform, release, tmpdir, totalmem } from "node:os";
+import { join } from "node:path";
+import type { Browser } from "playwright";
+import { loadFigures, quietBy } from "../../../core/bench/guard.ts";
+import { OpenLoopClient } from "../../../core/bench/open-loop.ts";
+import type { Backend, Size } from "../budgets.ts";
+import type { Entry } from "../entry.ts";
+import { startUpstream, type Upstream } from "../upstream.ts";
+import { REPO } from "../world.ts";
+import { type Bench, type Cell, drivers, type Outcome } from "./bench.ts";
+import { page } from "./console.ts";
+import { startMeter } from "./meter.ts";
+import { partitions } from "./partitions.ts";
+import { KEY_GROUPS, type Part, parts } from "./plan.ts";
+import { type KeptWorld, openWorlds, type Worlds, worldIdentity } from "./prepared.ts";
+import { openControl } from "./processes.ts";
+import type { CellRecord, Load, PartitionsRecord, RefusedRecord } from "./samples.ts";
+import { openSamples } from "./samples.ts";
+import type { Scouted } from "./scout.ts";
+import { workload } from "./seeded.ts";
+import { floor, keys, scouted, terminalLife } from "./terminal.ts";
+
+/** Where the worlds are kept: outside the repository, where Engram agrees to keep a key. */
+export const WORK = join(tmpdir(), "engram-speed");
+
+/** A digest of the source files under some folders, line endings aside. */
+function digest(dirs: readonly string[]): string {
+  const h = createHash("sha256");
+  const walk = (dir: string) => {
+    for (const e of readdirSync(join(REPO, dir), { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : 1,
+    )) {
+      const at = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        if (e.name !== "node_modules" && !e.name.startsWith("dist")) walk(at);
+      } else if (/\.(m?ts|tsx|js|json|ya?ml)$/.test(e.name))
+        h.update(`${at}\n${readFileSync(join(REPO, at), "utf8").replaceAll("\r\n", "\n")}`);
+    }
+  };
+  for (const d of dirs) walk(d);
+  return h.digest("hex").slice(0, 16);
+}
+
+/** What makes two cells comparable: the code measured, the harness, the worlds and the machine. */
+export function identity(): Record<string, unknown> {
+  const packages = readdirSync(join(REPO, "packages")).filter(
+    (p) => p !== "perf" && existsSync(join(REPO, "packages", p, "src")),
+  );
+  return {
+    product: digest(packages.map((p) => `packages/${p}/src`)),
+    harness: digest(["packages/perf/src"]),
+    worlds: worldIdentity(),
+    node: process.version,
+    cpu: cpus()[0]?.model.trim() ?? "unknown",
+    cores: cpus().length,
+    memory_bytes: totalmem(),
+    os: `${platform()} ${release()}`,
+  };
+}
+
+/** Everything a run has open. */
+export interface Rig {
+  bench: Bench;
+  worlds: Worlds;
+  drive: ReturnType<typeof drivers>;
+  browser(): Promise<Browser>;
+  world(size: Size, backend: Backend): Promise<KeptWorld>;
+  /** Others' processor use between two times on this process's clock. */
+  load(from: number, to: number): Promise<Load>;
+  scout(entries: readonly Entry[], w: KeptWorld): Promise<Map<string, Scouted>>;
+  close(): Promise<void>;
+}
+
+export async function openRig(
+  work = WORK,
+  say: (s: string) => void = () => undefined,
+): Promise<Rig> {
+  const worlds = openWorlds(work);
+  const meter = await startMeter();
+  const control = await openControl();
+  const client = new OpenLoopClient();
+  await client.loadStart();
+  const { quiet } = workload();
+  let upstream: Promise<Upstream> | undefined;
+  let browser: Promise<Browser> | undefined;
+  const scratch = join(worlds.dir, "scratch");
+  mkdirSync(scratch, { recursive: true });
+  const bench: Bench = {
+    ...{ meter, control, scratch, say },
+    upstream: () => {
+      upstream ??= startUpstream();
+      return upstream;
+    },
+  };
+  const drive = drivers(bench);
+  const kept = join(worlds.dir, "scouted.json");
+  return {
+    ...{ bench, worlds, drive },
+    browser: () => {
+      browser ??= import("playwright").then((p) => p.chromium.launch());
+      return browser;
+    },
+    world: (size, backend) => worlds.open(size, backend, (s) => say(s)),
+    async load(from, to) {
+      const origin = performance.timeOrigin;
+      // The seconds that lie over the cell: a short one is inside one of them.
+      const series = await client.loadRead();
+      const f = loadFigures(series, origin + from, origin + to + 1000);
+      return {
+        seconds: f.seconds,
+        other_mean: Math.round(f.other_mean * 100) / 100,
+        other_worst: Math.round(f.other_worst * 100) / 100,
+        quiet: quietBy(quiet, f),
+      };
+    },
+    async scout(entries, w) {
+      const code = digest(["packages/cli/src", "packages/perf/src"]);
+      const held = existsSync(kept)
+        ? (JSON.parse(readFileSync(kept, "utf8")) as {
+            code: string;
+            found: Record<string, Scouted>;
+          })
+        : { code, found: {} };
+      if (held.code !== code) Object.assign(held, { code, found: {} });
+      const key = (id: string) => `${w.backend} ${w.size} ${id}`;
+      const missing = entries.filter((e) => held.found[key(e.id)] === undefined);
+      if (missing.length > 0) {
+        say(`looking at ${missing.length} of the terminal's entries`);
+        await drive.fresh(w);
+        // A few at a time, the world put back between: one that writes is not another's screen.
+        for (let i = 0; i < missing.length; i += 25) {
+          await scouted(w, missing.slice(i, i + 25), (s) => {
+            held.found[key(s.id)] = s;
+          });
+          writeFileSync(kept, JSON.stringify(held));
+          await w.reset();
+        }
+      }
+      return new Map(entries.map((e) => [e.id, held.found[key(e.id)] as Scouted]));
+    },
+    async close() {
+      await drive.up.stop();
+      await (await browser)?.close();
+      await (await upstream)?.close();
+      await client.loadStop().catch(() => undefined);
+      await client.close();
+      control.close();
+      meter.close();
+      await worlds.close();
+    },
+  };
+}
+
+/** Which of a group's screens to time: the one whose press took longest, or every one of what is done most. */
+export function worstOf(found: ReadonlyMap<string, Scouted>) {
+  return (group: string, of: readonly Entry[]): readonly Entry[] => {
+    const known = of
+      .filter((e) => found.get(e.id)?.error === undefined && found.has(e.id))
+      .sort((a, b) => (found.get(b.id)?.ms ?? 0) - (found.get(a.id)?.ms ?? 0));
+    const most = ["type", "down", "up", "wheel"].includes(group) ? 3 : 1;
+    return known.length === 0 ? of.slice(0, 1) : known.slice(0, most);
+  };
+}
+
+/** Runs one part's cells. */
+export async function runPart(
+  rig: Rig,
+  part: Part,
+  entries: readonly Entry[],
+  found: ReadonlyMap<string, Scouted>,
+  echo: () => Promise<readonly number[]>,
+): Promise<Map<Cell, Outcome>> {
+  const { drive, bench } = rig;
+  const w = await rig.world(part.size, part.backend);
+  if (part.kind === "warm") return drive.warm(w, part.cells);
+  if (part.kind === "spent") return drive.spent(w, part.cells);
+  const cell = part.cells[0] as Cell;
+  const { entry } = cell;
+  const by = (id: string | undefined) => entries.find((e) => e.id === id);
+  const one = async (): Promise<Outcome> => {
+    const { run } = entry;
+    if (run.by === "process") return drive.command(w, cell);
+    if (run.by === "call") return drive.call(w, cell);
+    if (run.by === "request") return drive.firsts(w, cell);
+    if (run.by === "page") return page(drive, await rig.browser(), w, cell);
+    if (run.by === "keys") {
+      await drive.up.stop();
+      return keys(bench, w, cell, found.get(entry.id), await echo());
+    }
+    if (run.by === "lifecycle") {
+      await drive.up.stop();
+      const stdio = run.argv[0] === "mcp" && !run.argv.includes("--http");
+      if (run.argv[0] === "tui") return terminalLife(bench, w, cell);
+      if (run.phase === "start") {
+        const probe = by(run.probe);
+        return probe === undefined ? { why: `no entry ${run.probe}` } : drive.start(w, cell, probe);
+      }
+      return stdio
+        ? drive.closed(w, cell, by(run.flight?.entry))
+        : terminalLife(bench, w, cell, by(run.flight?.entry));
+    }
+    return { why: `the harness does not run ${run.by}` };
+  };
+  return new Map([[cell, await one()]]);
+}
+
+export interface RunOptions {
+  out: string;
+  /** The guard by partitions, at these places, after the cells. */
+  partitions?: readonly { size: Size; backend: Backend }[];
+  /** Stops after this many minutes, between two parts. */
+  minutes?: number;
+  again?: boolean;
+  /** The world of a cell that opens no log. */
+  size?: Size;
+  plan: string;
+  say(s: string): void;
+}
+
+/** Runs a plan's cells that the samples file does not hold yet; how many are left when the time was up. */
+export async function run(
+  rig: Rig,
+  cells: readonly Cell[],
+  entries: readonly Entry[],
+  options: RunOptions,
+): Promise<{ done: number; refused: number; left: number }> {
+  const { out, say } = options;
+  const samples = openSamples(
+    out,
+    {
+      ...{ suite: "engram-speed", plan: options.plan, at: new Date().toISOString() },
+      identity: identity(),
+    },
+    options.again,
+  );
+  const wanted = parts(
+    cells.filter((c) => !samples.done.has(c.key)),
+    options.size,
+  );
+  const screens = cells.filter((c) => c.entry.run.by === "keys" && !samples.done.has(c.key));
+  let found: ReadonlyMap<string, Scouted> = new Map();
+  if (screens.length > 0)
+    found = await rig.scout(
+      screens.map((c) => c.entry),
+      await rig.world(screens[0]?.size ?? "middle", "sqlite"),
+    );
+  let echoes: Promise<readonly number[]> | undefined;
+  const echo = (w: KeptWorld) => {
+    echoes ??= floor(w);
+    return echoes;
+  };
+  const until = performance.now() + (options.minutes ?? Number.POSITIVE_INFINITY) * 60_000;
+  let done = 0;
+  let refused = 0;
+  let left = wanted.length;
+  for (const [i, part] of wanted.entries()) {
+    if (performance.now() > until) break;
+    let from = performance.now();
+    let got: Map<Cell, Outcome>;
+    try {
+      const w = await rig.world(part.size, part.backend);
+      // Making a world is no cell's time.
+      from = performance.now();
+      got = await runPart(rig, part, entries, found, () => echo(w));
+    } catch (e) {
+      got = new Map(part.cells.map((c) => [c, { why: (e as Error).message.slice(0, 600) }]));
+      await rig.drive.up.stop().catch(() => undefined);
+    }
+    const to = performance.now();
+    const load = await rig.load(from, to);
+    const took_s = Math.round((to - from) / part.cells.length) / 1000;
+    for (const cell of part.cells) {
+      const { size, backend, store, key, entry } = cell;
+      const at = { key, entry: entry.id, size, backend, store };
+      const o = got.get(cell) ?? { why: "its part ended without it" };
+      if ("why" in o) {
+        refused++;
+        say(`${entry.id}: refused: ${o.why}`);
+        samples.add({ record: "refused", ...at, why: o.why, took_s } satisfies RefusedRecord);
+        continue;
+      }
+      done++;
+      samples.add(
+        rounded({
+          ...{ record: "cell" as const, ...at, surface: entry.surface, class: entry.class },
+          ...{ frozen: entry.frozen, ...o.taken, load, took_s },
+        }) as CellRecord,
+      );
+    }
+    left--;
+    const took = ((to - from) / 1000).toFixed(1);
+    say(`part ${i + 1} of ${wanted.length}, ${part.name}: ${part.cells.length} in ${took} s`);
+  }
+  for (const { size, backend } of options.partitions ?? []) {
+    if ([...samples.done].some((k) => k.startsWith(`partitions | ${size} | ${backend} `))) continue;
+    if (performance.now() > until) {
+      left++;
+      continue;
+    }
+    const from = performance.now();
+    const rows = await partitions(rig.bench, rig.drive, rig.worlds, size, backend);
+    const load = await rig.load(from, performance.now());
+    for (const r of rows) samples.add(rounded({ ...r, load }) as PartitionsRecord);
+    say(`the guard by partitions, ${size} on ${backend}: ${rows.length} rows`);
+  }
+  return { done, refused, left };
+}
+
+/** Times to the microsecond, and nothing finer: a file of samples is read by people too. */
+const rounded = (value: unknown): unknown =>
+  typeof value === "number"
+    ? Math.round(value * 1000) / 1000
+    : Array.isArray(value)
+      ? value.map(rounded)
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, rounded(v)]))
+        : value;
+
+export { KEY_GROUPS };

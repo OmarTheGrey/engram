@@ -1,0 +1,201 @@
+// Which entries a run times, where, and how many times (card GV59b).
+//
+// `reduced` is the baseline that gates the fixes: the middle size, SQLite with
+// the files store, and Postgres too, without it, for what opens a log; enough
+// samples for a percentile where a class is waited on most. What it leaves out is `LEFT`,
+// said in the table. `full` is every size, both backends and both stores.
+import { BACKENDS, type Backend, type BudgetClass, type Size, type StoreKind } from "../budgets.ts";
+import type { Entry } from "../entry.ts";
+import { type Cell, uses } from "./bench.ts";
+import { cellKey, type Place } from "./samples.ts";
+
+export type PlanName = "reduced" | "full";
+
+/** How many samples a class is given: `want`, or what `seconds` allow and `least` at any rate. */
+type Share = Pick<Cell, "want" | "least" | "seconds">;
+const SHARES: Readonly<Record<BudgetClass, Share>> = {
+  // A percentile past the 95th needs a hundred, one every tenth of a second (admission control).
+  guard: { want: 100, least: 100, seconds: 15 },
+  gateway: { want: 40, least: 20, seconds: 10 },
+  hook: { want: 20, least: 5, seconds: 60 },
+  start: { want: 20, least: 5, seconds: 25 },
+  "tui-first": { want: 20, least: 5, seconds: 25 },
+  command: { want: 20, least: 5, seconds: 25 },
+  served: { want: 40, least: 5, seconds: 5 },
+  "console-first": { want: 20, least: 5, seconds: 15 },
+  "console-page": { want: 20, least: 5, seconds: 15 },
+  "console-key": { want: 10, least: 5, seconds: 10 },
+  "tui-key": { want: 20, least: 5, seconds: 15 },
+  whole: { want: 5, least: 3, seconds: 20 },
+  developer: { want: 1, least: 1, seconds: 0 },
+};
+
+/** What is asked again on Postgres, and what uses something up, is given fewer: each costs a world. */
+const FEWER: Share = { want: 5, least: 3, seconds: 15 };
+const fewer = (s: Share): Share => ({
+  want: Math.min(s.want, 20),
+  least: Math.min(s.least, 5),
+  seconds: Math.min(s.seconds, 10),
+});
+
+function shareOf(e: Entry, place: Place, plan: PlanName): Share {
+  if (e.frozen !== null && plan === "reduced") return { want: 1, least: 1, seconds: 0 };
+  if (uses(e)) return e.class === "whole" ? { want: 3, least: 3, seconds: 15 } : FEWER;
+  const share = SHARES[e.class];
+  if (e.run.by === "request" && e.run.first === true) return FEWER;
+  // The median and the worst of a guard on the second backend: its tail is the level's own harness's.
+  return place.backend === "postgres" && e.class !== "guard" ? fewer(share) : share;
+}
+
+/** What the reduced plan says it leaves out. */
+export const LEFT = [
+  "the small and the large size",
+  "SQLite in a workspace with no store beside its log, and Postgres in one with",
+  "the terminal's keys but one an action, at the screen that took longest, with typing, moving and scrolling at every group's",
+  "the console and the terminal on Postgres",
+  "the frozen products' entries on Postgres, and more than one sample of each on SQLite",
+  "the Makefile's targets",
+  "Linux",
+] as const;
+
+/** The store an entry is timed with in the reduced plan: the files store, or none where it opens none. */
+const storeOf = (e: Entry): StoreKind | null =>
+  e.stores.includes("files") ? "files" : (e.stores[0] ?? null);
+
+/** The entries that are timed one a group: `worst` picks the screen. */
+export const KEY_GROUPS = (entries: readonly Entry[]) => {
+  const groups = new Map<string, Entry[]>();
+  for (const e of entries)
+    if (e.run.by === "keys") groups.set(e.run.group, [...(groups.get(e.run.group) ?? []), e]);
+  return groups;
+};
+
+/** Whether the harness runs an entry at all, by the plan. */
+const timed = (e: Entry, plan: PlanName) =>
+  e.run.by !== "none" && (e.run.by !== "make" || plan === "full");
+
+/** The cells of one entry at one place, or everywhere it is measured. */
+export function cellOf(e: Entry, place: Place, plan: PlanName, detail = true): Cell {
+  const share = shareOf(e, place, plan);
+  const exact = (e.class === "guard" && share.want === 100) || EXACT.has(e.id);
+  return {
+    ...place,
+    ...{ key: cellKey(e.id, place), entry: e, detail: detail && e.frozen === null },
+    ...share,
+    ...(exact ? { exact, least: share.want } : {}),
+  };
+}
+
+/** What is waited on most, given every sample whatever the first ones say: the tail is wanted too. */
+const EXACT = new Set([
+  ...["hook/claude-code", "hook/codex", "process/serve#start", "process/mcp#start"],
+  ...["cli/--help", "cli/guard", "cli/write", "process/tui#start"],
+]);
+
+/** The place an entry is timed at by a plan that names one size and one backend. */
+export const placeOf = (e: Entry, size: Size, backend: Backend): Place => ({
+  size: e.sizes.length === 0 ? null : size,
+  backend: e.backends.length === 0 ? null : backend,
+  store: storeOf(e),
+});
+
+/** The reduced baseline. `worst` answers a group of keys with the entries to time. */
+export function reduced(
+  entries: readonly Entry[],
+  worst: (group: string, of: readonly Entry[]) => readonly Entry[],
+): Cell[] {
+  const out: Cell[] = [];
+  const keys = new Set<Entry>();
+  const govern = entries.filter((e) => e.frozen === null);
+  for (const [group, of] of KEY_GROUPS(govern)) for (const e of worst(group, of)) keys.add(e);
+  for (const e of entries) {
+    if (!timed(e, "reduced")) continue;
+    if (e.run.by === "keys" && !keys.has(e)) continue;
+    out.push(cellOf(e, placeOf(e, "middle", "sqlite"), "reduced"));
+  }
+  for (const e of govern) {
+    if (!timed(e, "reduced") || !e.backends.includes("postgres")) continue;
+    if (e.run.by === "keys" || e.run.by === "page") continue;
+    if (e.run.by === "lifecycle" && e.name.startsWith("tui")) continue;
+    // The store's files cost what they cost beside SQLite: without them it is Postgres that is timed.
+    const place = placeOf(e, "middle", "postgres");
+    const store = e.stores.includes("none") ? ("none" as const) : place.store;
+    out.push(cellOf(e, { ...place, store }, "reduced"));
+  }
+  return out;
+}
+
+/** The full baseline: every entry at every size, on every backend, with and without a store. */
+export function full(entries: readonly Entry[]): Cell[] {
+  const orNone = <T>(xs: readonly T[]): readonly (T | null)[] => (xs.length === 0 ? [null] : xs);
+  return entries
+    .filter((e) => timed(e, "full"))
+    .flatMap((e) =>
+      orNone(e.sizes).flatMap((size) =>
+        orNone(e.backends).flatMap((backend) =>
+          orNone(e.stores).map((store) => cellOf(e, { size, backend, store }, "full")),
+        ),
+      ),
+    );
+}
+
+/** What is run together: the cells one server, one session or one kind of process answers. */
+export interface Part {
+  name: string;
+  size: Size;
+  backend: Backend;
+  kind: "warm" | "spent" | "one";
+  cells: Cell[];
+}
+
+/** At most this many cells answer together, so that a part ends in minutes and a stopped run loses little. */
+const TOGETHER = 12;
+
+/** Cells in the order they are run: world by world, host by host, each part resumable by itself. */
+export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[] {
+  const out: Part[] = [];
+  const open = new Map<string, Part>();
+  const at = (c: Cell) => ({ size: c.size ?? otherwise, backend: c.backend ?? BACKENDS[0] });
+  for (const c of cells) {
+    const { run } = c.entry;
+    const { size, backend } = at(c);
+    const shared = (run.by === "request" && run.first !== true) || run.by === "mcp";
+    const kind = !shared ? "one" : uses(c.entry) ? "spent" : "warm";
+    const host =
+      run.by === "mcp"
+        ? JSON.stringify([c.entry.server?.argv, run.argv, run.transport, c.entry.env])
+        : JSON.stringify(c.entry.server?.argv);
+    // One that rewrites everything leaves another world behind it, so it shares none.
+    const alone = kind === "one" || (kind === "spent" && c.entry.class === "whole");
+    const key = alone
+      ? c.key
+      : JSON.stringify([size, backend, c.store, kind, host, c.entry.log, c.entry.frozen !== null]);
+    let part = open.get(key);
+    if (part === undefined || part.cells.length >= TOGETHER) {
+      part = { name: `${c.entry.surface} on ${backend} ${size}`, size, backend, kind, cells: [] };
+      open.set(key, part);
+      out.push(part);
+    }
+    part.cells.push(c);
+  }
+  const order = (p: Part) => (p.backend === "sqlite" ? 0 : 1);
+  return out
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => order(a.p) - order(b.p) || a.i - b.i)
+    .map((x) => x.p);
+}
+
+/** Seconds a cell takes, where a trial has not said: by how it is run. */
+export const GUESS: Readonly<Record<Entry["run"]["by"], number>> = {
+  ...{
+    process: 40,
+    request: 8,
+    mcp: 8,
+    keys: 25,
+    page: 12,
+    lifecycle: 60,
+    call: 12,
+    make: 120,
+    none: 0,
+  },
+};

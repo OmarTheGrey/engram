@@ -1,0 +1,435 @@
+"""Card GV59b: how long everything Engram does takes, from a run's samples.
+
+Usage:
+    uv run python research/scripts/speed_table.py \\
+        --config research/configs/speed-budget.json --out research/results/gv-speed.json
+    uv run python research/scripts/speed_table.py \\
+        --config research/configs/speed-budget.json --adopt .engram/speed/reduced.jsonl
+
+Timings are not byte-stable, so the work is split in two (AGENTS.md rule 9). `make
+speed` (packages/perf/src/run) times the entries of the inventory and writes one record
+a cell; `--adopt` copies a finished run's file to the config's `samples`, which is
+committed. This script computes the table from the committed samples and nothing else, so
+`make test-repro` regenerates it byte for byte, and with it docs/speed.md's tables,
+written between that file's markers (`--check-doc` only compares them).
+
+What a row says:
+
+- the median, the 95th and 99th percentiles and the worst of its samples, a percentile
+  only when the samples support it (the config's `support`: one of them at or past it),
+  linear between the closest ranks as perf_budget.py's are;
+- a verdict against its class's limits: `over` when a supported percentile is past its
+  limit, or when an unsupported one must be because the median is; `within` only when
+  every percentile the class names is supported and inside; else `undecided`;
+- `time_lost_s`: the runs a day the config assumes, times how far the judged time (the
+  tightest limit's percentile, or the median where that is not supported) is past its
+  limit. It ranks the work and is no measurement of anyone's use;
+- its main cause: the largest part of its profiled run, waiting apart.
+
+A row whose machine was in use says so: each cell's record holds what every other
+process used while it ran, judged again here under the quiet limits. No figure of the
+table is from a quiet machine unless `quiet` says it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from scripts.perf_budget import percentile
+from scripts.results_io import REPO, dumps_result, load_config, sha256_file, write_result
+
+PERCENTILES = {"p50": 50.0, "p95": 95.0, "p99": 99.0}
+
+
+def read_samples(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The header and the records of a samples file; one with no header first is refused."""
+    lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x]
+    if not lines or lines[0].get("record") != "header":
+        raise ValueError(f"{path}: the first line is not a header")
+    keys = [r["key"] for r in lines[1:]]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"{path}: a cell is there twice")
+    return lines[0], lines[1:]
+
+
+def figures(samples: Sequence[float], support: Mapping[str, int]) -> dict[str, Any] | None:
+    """The count, the percentiles the samples support, and the worst; None for no samples."""
+    if not samples:
+        return None
+    ordered = sorted(float(s) for s in samples)
+    out: dict[str, Any] = {"n": len(ordered), "worst_ms": ordered[-1]}
+    for name, q in PERCENTILES.items():
+        if len(ordered) >= support[name]:
+            out[f"{name}_ms"] = percentile(ordered, q)
+    return out
+
+
+def judge(
+    limits: Mapping[str, float], samples: Sequence[float], support: Mapping[str, int]
+) -> tuple[str, float | None]:
+    """The verdict of a row, and how many milliseconds past its limit it is (0 when not)."""
+    if not limits:
+        return "no limit", None
+    if not samples:
+        return "undecided", None
+    ordered = sorted(float(s) for s in samples)
+    middle = percentile(ordered, 50.0)
+    verdict = "within"
+    past = 0.0
+    for name, limit in limits.items():
+        supported = len(ordered) >= support[name]
+        at = percentile(ordered, PERCENTILES[name]) if supported else middle
+        if at > limit:
+            past = max(past, at - limit)
+        elif not supported and verdict == "within":
+            verdict = "undecided"
+    return ("over", past) if past > 0 else (verdict, 0.0)
+
+
+def frequency(rules: Sequence[Mapping[str, Any]], entry: str) -> Mapping[str, Any]:
+    """The first rule an entry's id matches."""
+    for rule in rules:
+        if re.search(str(rule["match"]), entry):
+            return rule
+    raise ValueError(f"no frequency rule matches {entry}")
+
+
+def quiet_limits(config: Mapping[str, Any]) -> dict[str, Any]:
+    path = REPO / config["quiet_limits"]["path"]
+    if sha256_file(path) != config["quiet_limits"]["sha256"]:
+        raise ValueError("the quiet limits file's sha256 differs from the config's")
+    return dict(json.loads(path.read_text(encoding="utf-8")))
+
+
+def is_quiet(limits: Mapping[str, Any], load: Mapping[str, Any]) -> bool:
+    """Whether every other process together stayed under the limits while a cell ran."""
+    return (
+        float(load["seconds"]) > 0
+        and float(load["other_mean"]) <= float(limits["other_cores_mean_max"])
+        and float(load["other_worst"]) <= float(limits["other_cores_worst_second_max"])
+    )
+
+
+def main_cause(breakdown: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """A profiled run's largest cause but waiting, its share, and Engram's function under it."""
+    if breakdown is None:
+        return None
+    causes = {k: float(v) for k, v in breakdown["causes"].items()}
+    working = {k: v for k, v in causes.items() if k != "waiting"}
+    if not working or float(breakdown["wall_ms"]) <= 0:
+        return None
+    name = max(sorted(working), key=lambda k: working[k])
+    under = breakdown.get("under") or []
+    return {
+        "cause": name,
+        "ms": working[name],
+        "share": working[name] / float(breakdown["wall_ms"]),
+        "waiting_ms": causes.get("waiting", 0.0),
+        "at": under[0]["at"] if under else None,
+    }
+
+
+PLACE = ("size", "backend", "store")
+
+
+def row(
+    config: Mapping[str, Any], quiet: Mapping[str, Any], r: Mapping[str, Any]
+) -> dict[str, Any]:
+    """One cell's row of the table."""
+    support = config["support"]
+    limits = config["limits_ms"][r["class"]]
+    samples = r["samples_ms"]
+    verdict, past = judge(limits, samples, support)
+    rule = frequency(config["frequency"]["rules"], r["entry"])
+    out: dict[str, Any] = {
+        "entry": r["entry"],
+        "surface": r["surface"],
+        "class": r["class"],
+        "frozen": r["frozen"],
+        **{k: r[k] for k in PLACE},
+        "until": r["until"],
+        "time": figures(samples, support),
+        "verdict": verdict,
+        "past_limit_ms": past,
+        "runs_a_day": rule["per_day"],
+        "time_lost_s": None if past is None else past * float(rule["per_day"]) / 1000,
+        "quiet": is_quiet(quiet, r["load"]),
+        "load": r["load"],
+        "cost": r.get("cost", {}),
+        "counts": {k: v for k, v in r.get("counts", {}).items() if k != "top_sql"},
+        "breakdown": None,
+        "main_cause": main_cause(r.get("breakdown")),
+        "missing": r.get("missing", {}),
+    }
+    for name in ("cold", "first", "settled", "direct"):
+        if r.get(f"{name}_ms"):
+            out[name] = figures(r[f"{name}_ms"], support)
+    if r.get("breakdown"):
+        b = r["breakdown"]
+        out["breakdown"] = {"wall_ms": b["wall_ms"], "causes": b["causes"], "under": b["under"]}
+    top = (r.get("counts") or {}).get("top_sql")
+    if top:
+        out["top_sql"] = top[:3]
+    if r["class"] == "whole":
+        first = figures(r.get("first_ms") or samples, support) or {}
+        at = first.get("p50_ms", first.get("worst_ms"))
+        out["first_output_within"] = at is not None and at <= float(config["first_output_ms"])
+    return out
+
+
+def ranked(rows: Sequence[Mapping[str, Any]], frozen: bool) -> list[dict[str, Any]]:
+    """The rows past their limit by time lost, an entry once, at its worst place."""
+    worst: dict[str, Mapping[str, Any]] = {}
+    for r in rows:
+        if (r["frozen"] is not None) != frozen or r["verdict"] != "over":
+            continue
+        held = worst.get(r["entry"])
+        if held is None or r["time_lost_s"] > held["time_lost_s"]:
+            worst[r["entry"]] = r
+    order = sorted(worst.values(), key=lambda r: (-r["time_lost_s"], r["entry"]))
+    keep = ("entry", "class", *PLACE, "past_limit_ms", "runs_a_day", "time_lost_s", "main_cause")
+    return [{"rank": i + 1, **{k: r[k] for k in keep}} for i, r in enumerate(order)]
+
+
+def partitions(config: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> list[Any]:
+    """The guard by partitions: each row's times, and what a word more adds to one."""
+    out = []
+    medians: dict[tuple[Any, ...], float] = {}
+    for r in records:
+        time = figures(r["samples_ms"], config["support"])
+        assert time is not None
+        medians[(r["size"], r["backend"], r["partitions"], r["words"])] = time["p50_ms"]
+        keep = ("size", "backend", "partitions", "words", "counts", "load")
+        out.append({**{k: r[k] for k in keep}, "time": time})
+    for r in out:
+        one = medians.get((r["size"], r["backend"], r["partitions"], 1))
+        if r["words"] > 1 and one is not None:
+            r["ms_a_word"] = (r["time"]["p50_ms"] - one) / (r["words"] - 1)
+    return sorted(out, key=lambda r: (r["backend"] != "sqlite", r["partitions"], r["words"]))
+
+
+def build(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
+    header, records = read_samples(samples)
+    quiet = quiet_limits(config)
+    cells = [r for r in records if r["record"] == "cell"]
+    rows = sorted(
+        (row(config, quiet, r) for r in cells),
+        key=lambda r: (r["entry"], str(r["backend"]) != "sqlite", str(r["size"]), str(r["store"])),
+    )
+    loads = [r["load"] for r in cells]
+    quiet_cells = sum(1 for r in rows if r["quiet"])
+    verdicts: dict[str, dict[str, int]] = {}
+    for r in rows:
+        of = verdicts.setdefault("frozen" if r["frozen"] else "govern", {})
+        of[r["verdict"]] = of.get(r["verdict"], 0) + 1
+    return {
+        "name": config["name"],
+        "card": config["card"],
+        "hypothesis": config["hypothesis"],
+        "status": config["status"],
+        "plan": header["plan"],
+        "identity": header["identity"],
+        "samples_sha256": sha256_file(samples),
+        "quiet": {
+            "cells": len(rows),
+            "quiet_cells": quiet_cells,
+            "run_is_quiet": bool(rows) and quiet_cells == len(rows),
+            "limits_status": quiet["status"],
+            "other_mean_cores": sum(float(x["other_mean"]) for x in loads) / max(1, len(loads)),
+            "other_worst_cores": max((float(x["other_worst"]) for x in loads), default=0.0),
+        },
+        "verdicts": verdicts,
+        "ranked": {"govern": ranked(rows, False), "frozen": ranked(rows, True)},
+        "rows": rows,
+        "partitions": partitions(config, [r for r in records if r["record"] == "partitions"]),
+        "refused": [
+            {k: r[k] for k in ("entry", *PLACE, "why")} for r in records if r["record"] == "refused"
+        ],
+        "frequency": config["frequency"],
+        "limits": config["limits"],
+    }
+
+
+def ms(value: float | None) -> str:
+    if value is None:
+        return ""
+    return f"{value:.2f}" if value < 10 else f"{value:.1f}" if value < 100 else f"{value:,.0f}"
+
+
+def _table(head: Sequence[str], lines: Sequence[Sequence[str]]) -> str:
+    return "\n".join(
+        ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+        + ["| " + " | ".join(line) + " |" for line in lines]
+    )
+
+
+def _where(r: Mapping[str, Any]) -> str:
+    return ", ".join(str(r[k]) for k in ("backend", "store") if r[k] is not None)
+
+
+def document(result: Mapping[str, Any]) -> dict[str, str]:
+    """docs/speed.md's generated parts, by the name of their markers."""
+    q = result["quiet"]
+    identity = result["identity"]
+    state = (
+        "Every cell was taken on a quiet machine."
+        if q["run_is_quiet"]
+        else f"Taken on a personal computer in use, not a quiet one: {q['quiet_cells']} of "
+        f"{q['cells']} cells were within the quiet limits. Other processes used "
+        f"{q['other_mean_cores']:.1f} of its {identity['cores']} cores on average "
+        f"over the cells and {q['other_worst_cores']:.1f} in the worst second."
+    )
+    condition = (
+        f"{state} {identity['cpu']}, {identity['os']}, Node {identity['node']}. Samples "
+        f"`{result['samples_sha256'][:12]}`."
+    )
+
+    def rank(of: str) -> str:
+        lines = []
+        for r in result["ranked"][of]:
+            cause = r["main_cause"]
+            said = "" if cause is None else f"{cause['cause']}, {cause['share'] * 100:.0f} per cent"
+            lines.append(
+                [
+                    str(r["rank"]),
+                    f"`{r['entry']}`",
+                    _where(r),
+                    ms(r["past_limit_ms"]),
+                    f"{r['runs_a_day']:,}",
+                    f"{r['time_lost_s']:,.1f}",
+                    said,
+                    "" if cause is None or cause["at"] is None else f"`{cause['at']}`",
+                ]
+            )
+        head = ["", "entry", "where", "ms over", "runs a day", "s lost a day", "main cause", "at"]
+        return _table(head, lines) if lines else "None is over its budget."
+
+    def rows(frozen: bool) -> str:
+        lines = []
+        for r in result["rows"]:
+            if (r["frozen"] is not None) != frozen:
+                continue
+            t = r["time"]
+            lines.append(
+                [
+                    f"`{r['entry']}`",
+                    _where(r),
+                    r["class"],
+                    *(ms(t.get(k)) for k in ("p50_ms", "p95_ms", "p99_ms", "worst_ms")),
+                    str(t["n"]),
+                    r["verdict"],
+                ]
+            )
+        head = ["entry", "where", "class", "median", "p95", "p99", "worst", "samples", "verdict"]
+        return _table(head, lines)
+
+    parts = _table(
+        [
+            "backend",
+            "partitions",
+            "words",
+            "median",
+            "p95",
+            "p99",
+            "ms a word",
+            "statements",
+            "rows",
+        ],
+        [
+            [
+                r["backend"],
+                str(r["partitions"]),
+                str(r["words"]),
+                *(ms(r["time"].get(k)) for k in ("p50_ms", "p95_ms", "p99_ms")),
+                ms(r["ms_a_word"]) if "ms_a_word" in r else "",
+                str(r["counts"]["statements"]),
+                str(r["counts"]["rows"]),
+            ]
+            for r in result["partitions"]
+        ],
+    )
+    assumed = _table(
+        ["entries", "runs a day", "why"],
+        [
+            [
+                f"`{r['match']}`".replace("|", "\\|") if r["match"] else "the rest",
+                f"{r['per_day']:,}",
+                r["why"],
+            ]
+            for r in result["frequency"]["rules"]
+        ],
+    )
+    refused = _table(
+        ["entry", "where", "why"],
+        [
+            [f"`{r['entry']}`", _where(r), r["why"].replace("|", "/")[:200]]
+            for r in result["refused"]
+        ],
+    )
+    return {
+        "condition": condition,
+        "ranked": rank("govern"),
+        "ranked-frozen": rank("frozen"),
+        "frequency": assumed,
+        "partitions": parts,
+        "refused": refused if result["refused"] else "None.",
+        "rows": rows(False),
+        "rows-frozen": rows(True),
+    }
+
+
+def fill_document(text: str, parts: Mapping[str, str]) -> str:
+    """`text` with each generated part put between its markers; a missing marker is refused."""
+    for name, body in parts.items():
+        pattern = re.compile(rf"(<!-- speed:{name} -->\n).*?(<!-- /speed:{name} -->)", re.DOTALL)
+        if not pattern.search(text):
+            raise ValueError(f"docs/speed.md has no part {name}")
+        text = pattern.sub(lambda m, b=body: f"{m[1]}{b}\n{m[2]}", text)  # type: ignore[misc]
+    return text
+
+
+def adopt(config: Mapping[str, Any], run: Path) -> None:
+    """Copies a run's samples to the committed file; one with a torn last line is refused."""
+    read_samples(run)
+    target = REPO / config["samples"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(run, target)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--samples", type=Path, help="a samples file instead of the config's")
+    parser.add_argument("--adopt", type=Path, help="copy a finished run's samples into place first")
+    parser.add_argument("--doc", action="store_true", help="write docs/speed.md's tables")
+    parser.add_argument("--check-doc", action="store_true", help="fail when they are stale")
+    args = parser.parse_args(argv)
+    config = load_config(args.config)
+    if args.adopt is not None:
+        adopt(config, args.adopt)
+    result = build(config, args.samples or REPO / config["samples"])
+    if args.out is not None:
+        write_result(args.out, result)
+    if args.doc or args.check_doc:
+        path = REPO / config["document"]
+        held = path.read_text(encoding="utf-8")
+        # From the result's own bytes, so that the page and the file round alike.
+        filled = fill_document(held, document(json.loads(dumps_result(result))))
+        if args.check_doc and filled != held:
+            print("docs/speed.md is stale: run speed_table.py --doc", file=sys.stderr)
+            return 1
+        if args.doc:
+            path.write_text(filled, encoding="utf-8", newline="\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

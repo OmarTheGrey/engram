@@ -1,22 +1,46 @@
 // `make speed` (card GV59). LIST=1 prints the inventory: counts per surface
 // and class, then every entry with its budget class, what its cost grows
 // with and how it is run; JSON=1 the same as data; SURFACE=, CLASS= and
-// ENTRY= narrow it. The timed run is card GV59b's and is not built.
+// ENTRY= narrow it. Without LIST=1 it times (card GV59b): ENTRY=<id> one
+// entry, printed; else the reduced baseline, or with FULL=1 the full one,
+// into a samples file it can be stopped over and go on from. ESTIMATE=1 says
+// how long that would take and times nothing.
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { BACKENDS, type Backend, type Size, type StoreKind } from "../src/budgets.ts";
 import { inventory } from "../src/inventory.ts";
-import { asJson, asText, filtered } from "../src/list.ts";
+import { asJson, asText, budgetText, filtered } from "../src/list.ts";
+import type { Cell } from "../src/run/bench.ts";
+import { estimate, estimateText } from "../src/run/estimate.ts";
+import { openRig, run, WORK, worstOf } from "../src/run/harness.ts";
+import { cellOf, full, placeOf, reduced } from "../src/run/plan.ts";
+import { type CellRecord, parseSamples, type SampleRecord } from "../src/run/samples.ts";
+import { recordText, timesText } from "../src/run/say.ts";
+import { REPO } from "../src/world.ts";
 
-const USAGE =
-  "usage: make speed LIST=1 [JSON=1] [SURFACE=<surface>] [CLASS=<class>] [ENTRY=<id>], or speed.ts --list [--json] [--surface <surface>] [--class <class>] [--entry <id>]";
+const USAGE = [
+  "usage: make speed LIST=1 [JSON=1] [SURFACE=<surface>] [CLASS=<class>] [ENTRY=<id>]",
+  "       make speed ENTRY=<id> [SIZE=small|middle|large] [BACKEND=sqlite|postgres] [STORE=files|none]",
+  "       make speed [FULL=1] [ESTIMATE=1] [MINUTES=<n>] [OUT=<samples.jsonl>] [AGAIN=1]",
+  "or speed.ts with the same as --list, --entry <id> and the rest",
+].join("\n");
+const SPEED = join(REPO, ".engram/speed");
+
 const parsed = () => {
   try {
     return parseArgs({
       options: {
-        list: { type: "boolean" },
-        json: { type: "boolean" },
-        surface: { type: "string" },
-        class: { type: "string" },
-        entry: { type: "string" },
+        ...{ list: { type: "boolean" }, json: { type: "boolean" } },
+        ...{ surface: { type: "string" }, class: { type: "string" } },
+        entry: { type: "string", multiple: true },
+        ...{ size: { type: "string" }, backend: { type: "string" }, store: { type: "string" } },
+        ...{ full: { type: "boolean" }, estimate: { type: "boolean" }, again: { type: "boolean" } },
+        ...{ minutes: { type: "string" }, out: { type: "string" }, work: { type: "string" } },
+        // The trials an estimate is made from: samples files of earlier runs.
+        from: { type: "string", multiple: true },
+        // The guard by partitions alone, at --size and --backend.
+        partitions: { type: "boolean" },
       },
     }).values;
   } catch (e) {
@@ -28,19 +52,117 @@ const parsed = () => {
 process.stdout.on("error", (e: NodeJS.ErrnoException) => {
   if (e.code !== "EPIPE") throw e;
 });
+const say = (s: string) => process.stderr.write(`speed: ${s}\n`);
+
+async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<number> {
+  const entries = await inventory();
+  if (values.list === true) {
+    const narrowed = values.entry === undefined ? values : { ...values, entry: values.entry[0] };
+    const { entry, surface, class: cls } = narrowed as { entry?: string } & typeof values;
+    const some = filtered(entries, {
+      ...(entry === undefined ? {} : { entry: String(entry) }),
+      ...(surface === undefined ? {} : { surface }),
+      ...(cls === undefined ? {} : { class: cls }),
+    });
+    process.stdout.write(
+      values.json === true ? `${JSON.stringify(asJson(some), null, 2)}\n` : asText(some),
+    );
+    return 0;
+  }
+  const size = (values.size ?? "middle") as Size;
+  const backend = (values.backend ?? "sqlite") as Backend;
+  if (values.entry !== undefined) {
+    const cells: Cell[] = values.entry.map((id) => {
+      const [e] = filtered(entries, { entry: id });
+      if (e === undefined) throw new Error(`no entry ${id}`);
+      if (e.run.by === "none")
+        throw new Error(
+          `${id} is not run by itself: ${e.run.why}; ${e.run.standsIn ?? "nothing"} stands in`,
+        );
+      const place = placeOf(e, size, backend);
+      const store = (values.store as StoreKind | undefined) ?? place.store;
+      return cellOf(e, { ...place, store: place.store === null ? null : store }, "reduced");
+    });
+    const out = values.out ?? join(SPEED, `one-${process.pid}.jsonl`);
+    const rig = await openRig(values.work ?? WORK, say);
+    try {
+      const { refused } = await run(rig, cells, entries, {
+        ...{ out, plan: "entries", say, size },
+        again: true,
+      });
+      const keys = new Set(cells.map((c) => c.key));
+      for (const r of parseSamples(readFileSync(out, "utf8")))
+        if (r.record !== "header" && keys.has((r as CellRecord).key))
+          process.stdout.write(
+            values.json === true
+              ? `${JSON.stringify(r)}\n`
+              : recordText(r as CellRecord, budgetText),
+          );
+      return refused === 0 ? 0 : 1;
+    } finally {
+      await rig.close();
+    }
+  }
+
+  if (values.partitions === true) {
+    const out = values.out ?? join(SPEED, `partitions-${size}-${backend}.jsonl`);
+    const rig = await openRig(values.work ?? WORK, say);
+    try {
+      await run(rig, [], entries, {
+        ...{ out, plan: "partitions", say, partitions: [{ size, backend }] },
+      });
+      for (const r of parseSamples(readFileSync(out, "utf8")))
+        if (r.record === "partitions") {
+          const { partitions: k, words, counts, samples_ms } = r;
+          process.stdout.write(
+            `${k} partitions, ${words} words: ${timesText(samples_ms)}; ${JSON.stringify(counts)}\n`,
+          );
+        }
+      return 0;
+    } finally {
+      await rig.close();
+    }
+  }
+
+  const name = values.full === true ? "full" : "reduced";
+  const records = (files: readonly string[]): SampleRecord[] =>
+    files.filter((f) => existsSync(f)).flatMap((f) => parseSamples(readFileSync(f, "utf8")));
+  const out = values.out ?? join(SPEED, `${name}.jsonl`);
+  if (values.estimate === true) {
+    // The screens are not known before the scout; one a group is the count either way.
+    const cells = name === "full" ? full(entries) : reduced(entries, worstOf(new Map()));
+    const e = estimate(cells, records([...(values.from ?? []), out]));
+    process.stdout.write(values.json === true ? `${JSON.stringify(e)}\n` : estimateText(name, e));
+    return 0;
+  }
+  const rig = await openRig(values.work ?? WORK, say);
+  try {
+    const w = await rig.world("middle", "sqlite");
+    const screens = entries.filter((e) => e.run.by === "keys" && e.frozen === null);
+    const found = await rig.scout(screens, w);
+    const cells = name === "full" ? full(entries) : reduced(entries, worstOf(found));
+    const done = await run(rig, cells, entries, {
+      ...{ out, plan: name, say, again: values.again === true },
+      partitions: (name === "full"
+        ? (["middle", "large"] as const)
+        : (["middle"] as const)
+      ).flatMap((at) => BACKENDS.map((b) => ({ size: at, backend: b }))),
+      ...(values.minutes === undefined ? {} : { minutes: Number(values.minutes) }),
+    });
+    say(`${done.done} cells timed, ${done.refused} refused, ${done.left} parts left, in ${out}`);
+    return done.left > 0 ? 3 : done.refused > 0 ? 1 : 0;
+  } finally {
+    await rig.close();
+  }
+}
+
 const values = parsed();
 if (values === undefined) process.exitCode = 2;
-else if (values.list !== true) {
-  process.stderr.write(
-    "make speed: the timed run is card GV59b's and is not built yet; make speed LIST=1 lists what it will time\n",
-  );
-  process.exitCode = 2;
-} else
+else
   try {
-    const entries = filtered(await inventory(), values);
-    process.stdout.write(
-      values.json === true ? `${JSON.stringify(asJson(entries), null, 2)}\n` : asText(entries),
-    );
+    process.exitCode = await main(values);
+    // A pseudoconsole's or a browser's library may keep a handle: everything asked for is done and written.
+    process.stdout.write("", () => process.exit());
   } catch (e) {
     process.stderr.write(`make speed: ${e instanceof Error ? e.message : String(e)}\n`);
     process.exitCode = 1;
