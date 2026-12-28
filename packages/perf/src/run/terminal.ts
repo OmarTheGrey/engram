@@ -480,7 +480,7 @@ export async function terminalLife(
         await Promise.race([t.ended, sleep(5000)]);
       }
     };
-    const first = await once();
+    const first = cell.exact ? await once() : undefined;
     const all: Awaited<ReturnType<typeof once>>[] = [];
     const samples: number[] = [];
     for (const _ of enough(cell, samples)) {
@@ -493,7 +493,7 @@ export async function terminalLife(
     const taken: Taken = {
       until: phase === "start" ? `"${says}" on the screen` : "the process's end",
       samples_ms: samples,
-      cold_ms: [first.ms],
+      ...(first === undefined ? {} : { cold_ms: [first.ms] }),
       ...(usage.length === 0 || phase === "stop"
         ? {}
         : {

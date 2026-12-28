@@ -818,8 +818,8 @@ export function drivers(bench: Bench) {
         }
         return { r, usage, from, pid: child.pid as number };
       };
-      // The first run of a program's files after others were read is the disk's time: it is not counted, and said.
-      const first = uses(entry) ? undefined : await once();
+      // The first run after others is apart where each is wanted: the system may have to read its files again.
+      const first = uses(entry) || !cell.exact ? undefined : await once();
       const all: Awaited<ReturnType<typeof once>>[] = [];
       const samples: number[] = [];
       const add = (one: Awaited<ReturnType<typeof once>>) => {
@@ -841,7 +841,7 @@ export function drivers(bench: Bench) {
         missing: missingOf(bench, cell),
         note:
           first === undefined || long
-            ? "every sample is a fresh process, on the world as it was made"
+            ? `every sample is a fresh process${uses(entry) ? ", on the world as it was made" : ""}`
             : "every sample is a fresh process; cold_ms is the run before them, whose files the system may not have had in memory",
       };
       leave(w, entry, seq);
@@ -1047,10 +1047,10 @@ export function drivers(bench: Bench) {
           tracked.close();
         }
       };
-      const first = await once();
+      const first = cell.exact ? await once() : undefined;
       const all: Awaited<ReturnType<typeof once>>[] = [];
       const samples: number[] = [];
-      const long = slow([first.ms]);
+      const long = first !== undefined && slow([first.ms]);
       if (long) {
         all.push(first);
         samples.push(first.ms);
@@ -1063,7 +1063,7 @@ export function drivers(bench: Bench) {
       const taken: Taken = {
         until: `the first right answer of ${probe.id}`,
         samples_ms: samples,
-        ...(long ? {} : { cold_ms: [first.ms] }),
+        ...(long || first === undefined ? {} : { cold_ms: [first.ms] }),
         first_ms: all.map((a) => a.listening),
         cost: costOf(
           all.map((a) => a.usage),

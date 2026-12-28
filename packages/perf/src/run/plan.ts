@@ -24,7 +24,7 @@ const SHARES: Readonly<Record<BudgetClass, Share>> = {
   served: { want: 40, least: 5, seconds: 5 },
   "console-first": { want: 20, least: 5, seconds: 15 },
   "console-page": { want: 20, least: 5, seconds: 15 },
-  "console-key": { want: 10, least: 5, seconds: 10 },
+  "console-key": { want: 5, least: 5, seconds: 0 },
   "tui-key": { want: 20, least: 5, seconds: 15 },
   whole: { want: 5, least: 3, seconds: 20 },
   developer: { want: 1, least: 1, seconds: 0 },

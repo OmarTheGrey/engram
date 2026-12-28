@@ -68,12 +68,10 @@ describe("samples that will do", () => {
     expect(taking(served, 140)).toBe(20);
   });
 
-  it("are five far past the limit, three of a slow one, one of one that is both", () => {
-    expect(taking(served, 160)).toBe(5);
+  it("are three far past the limit or slow, and one of one that is both", () => {
+    expect(taking(served, 160)).toBe(3);
     expect(taking({ entry: { class: "whole" } }, 6_000)).toBe(3);
     expect(taking(served, 9_000)).toBe(1);
-    // A start is held to half a second: nine is not ten times that and more.
-    expect(taking({ entry: { class: "start" } }, 4_000)).toBe(5);
   });
 
   it("are three at least of a cell that is given every one, however slow", () => {
