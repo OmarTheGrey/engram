@@ -1526,7 +1526,7 @@ const IN_PROCESS_ONLY: readonly string[] = [
   "import-valid-from",
   "otlp",
   "export-jsonl",
-  // Card GV5: a server is built with its own retrieval (engram serve --retrieval index).
+  // Card GV5: a server is built with its own retrieval (engram serve --retrieval).
   "retrieval",
   // Card GV6: and opens its own log with its own durability and batch.
   "durability",

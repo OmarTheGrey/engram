@@ -540,7 +540,9 @@ export interface ReadHooks {
   /**
    * Card GV24: the read is a viewer's for view as (plane/view-as.ts); its
    * reason names the actor viewed (formatReadReason's `viewing`). A read
-   * passes it with no cap, so it stays a plain read in every other respect.
+   * passes it with no cap, so it stays a plain read in every other respect
+   * but its match on a plane built with the text index, which is a guard's
+   * (card GV67).
    */
   viewing?: Viewing;
   /**
@@ -902,8 +904,13 @@ function prepareReadSync(
   // Card GV5: a guard (a read with a cap) on a plane built with the text
   // index finds its candidates by it, under the lock below; a plain read,
   // with or without the option, is the read it always was, and a guard over
-  // a retriever's candidates (card GV40) reads those ids alone.
-  const indexed = !byIds && hooks?.cap !== undefined && deps.retrieval?.pipeline === "index";
+  // a retriever's candidates (card GV40) reads those ids alone. Card GV67: so
+  // does a viewer's read for view as, which asks what a guard would be given
+  // for the question, so it is matched as that guard is.
+  const indexed =
+    !byIds &&
+    (hooks?.cap !== undefined || hooks?.viewing !== undefined) &&
+    deps.retrieval?.pipeline === "index";
   const terms = queryTerms(query.text);
   const words = indexed ? wordTerms(query.text ?? "") : [];
   // The store's search, when the read makes one, is prepareRead's.

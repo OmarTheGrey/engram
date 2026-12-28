@@ -3,7 +3,7 @@
 //   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --out <samples.jsonl>
 //     [--sizes 1000,10000] [--histories 0,10000] [--backends sqlite] [--runs 10] [--samples 1200]
 //     [--rates 20,40] [--probe-calls 200] [--warmup-calls 50] [--allow-loaded]
-//     [--pg-url postgres://...] [--append] [--durability full|normal]
+//     [--pg-url postgres://...] [--append] [--durability full|normal] [--retrieval index|plane]
 //   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --parity --out <parity.jsonl>
 //     [--sizes 1000] [--hidden 1000,100000] [--backends sqlite] [--probe-calls 200] [--allow-loaded]
 //   node packages/core/bench/guard.ts --config research/configs/perf-budget.json --deadlines 5,10,20 --out <deadlines.jsonl>
@@ -222,7 +222,13 @@ export interface Overrides {
   hidden?: number[];
   /** Card GV7's cells (card GV53): the deadlines, in milliseconds, a deadline run measures. */
   deadlines?: number[];
-  /** How a deadline run's guards find their candidates; absent, the text index. */
+  /**
+   * How the guards find their candidates. Absent, a deadline run's by the
+   * text index and the table's own cells (the probe and the load) by the
+   * plane's match, as card GV2's protocol states them; given for those (card
+   * GV67), it is an override like any other, so the header names it and
+   * perf_budget.py calls the table narrowed and not a result.
+   */
   retrieval?: DeadlineRetrieval;
   /**
    * Card PC17: every run of a cell is made, an overloaded or errored one not
@@ -2193,7 +2199,7 @@ async function* probeWork(
     workload,
     lastId,
     block.protocol.request_timeout_ms,
-    "plane",
+    o.retrieval,
     o.variant,
   );
   try {
@@ -2315,7 +2321,7 @@ async function oneRun(
     workload,
     lastId,
     block.protocol.request_timeout_ms,
-    "plane",
+    o.retrieval,
     o.variant,
   );
   try {
@@ -2614,8 +2620,10 @@ async function main() {
   };
   if (values.parity && values.deadlines !== undefined)
     throw new Error("--parity and --deadlines measure different cells: give one of them");
-  if (values.retrieval !== undefined && values.deadlines === undefined)
-    throw new Error("--retrieval chooses how the deadline cells fetch: give it with --deadlines");
+  if (values.retrieval !== undefined && values.parity)
+    throw new Error(
+      "--retrieval chooses how the table's cells and the deadline cells fetch: not with --parity",
+    );
   const started = Date.now();
   if (values.parity || values.deadlines !== undefined) {
     // Card GV8's parity cells or card GV7's deadline cells alone, to their own samples file.

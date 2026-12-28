@@ -19,9 +19,13 @@
 // The asker's guards then run on both: on a cold principal snapshot, on a
 // warm one, and after one more hidden write lands in both.
 //
+// The plane is built both as every served one is since card GV67, on the text
+// index, and as engram serve --retrieval store builds it.
+//
 // What is outside parity, stated (docs/tasks/GV8.md): the store's own search
-// on a plain read, and the files store's search here when a guard uses it,
-// scan what the folder holds; their work is the store's, not counted. What
+// on a plain read, and the files store's search when a guard uses it (under
+// --retrieval store), scan what the folder holds; their work is the store's,
+// not counted. What
 // is counted is the plane's: statements, rows and transactions on the log's
 // handle, and the calls the plane makes on the store.
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -178,7 +182,10 @@ function instrumented(inner: Adapter) {
 /** A clock that never moves on its own, and an interval that never fires. */
 const stillClock: AdoptionClock = { now: () => 0, every: () => () => undefined };
 
-async function served(backend: Backend) {
+/** How the served plane finds a guard's candidates: the opener's default, or --retrieval store. */
+type Retrieval = "index" | "store";
+
+async function served(backend: Backend, retrieval: Retrieval) {
   const root = await mkdtemp(join(tmpdir(), "engram-gv8-"));
   dirs.push(root);
   await copyFile(
@@ -196,7 +203,13 @@ async function served(backend: Backend) {
   const { adapter, calls } = instrumented(files);
   const ids = { next: (): string => "" };
   const workspace = workspaceOf(
-    { db: counter.db, adapter, policy: loadPreset("medium"), newId: () => ids.next() },
+    {
+      db: counter.db,
+      adapter,
+      policy: loadPreset("medium"),
+      newId: () => ids.next(),
+      ...(retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    },
     {
       store: { name: "files", root, adapter, owner: "dana", scope: DANA },
       adoption: { clock: stillClock, now: () => T_SHARED },
@@ -316,36 +329,42 @@ async function asked(s: Served, c: Case) {
 }
 
 forEachBackend((backend: Backend) => {
-  describe("POST /guard timing parity (card GV8)", () => {
-    test("the route's statements, rows, store calls and response bytes do not depend on hidden items", async () => {
-      let returned = 0;
-      let runs = 0;
-      await fc.assert(
-        fc.asyncProperty(arbCase, async (c) => {
-          const a = await served(backend);
-          const b = await served(backend);
-          await shared(a, c);
-          await shared(b, c);
-          await hidden(b, c);
-          const left = await asked(a, c);
-          const right = await asked(b, c);
-          for (const [i, l] of left.entries()) {
-            const r = right[i];
-            if (r === undefined) throw new Error("the workspaces ran different calls");
-            expect(l.status, l.name).toBe(200);
-            expect(r.status, l.name).toBe(200);
-            expect(r.text, `${l.name}: the response's bytes`).toBe(l.text);
-            expect(r.work, `${l.name}: the work done`).toEqual(l.work);
-            // No adoption, no sweep and no listing on the request path.
-            expect((l.work as { store: { list: number } }).store.list).toBe(0);
-          }
-          runs++;
-          if ((JSON.parse(left[0]?.text ?? "{}").items ?? []).length > 0) returned++;
-        }),
-        { numRuns: backend.runs(RUNS), seed: seedFor(`gv8-route-${backend.name}`) },
-      );
-      expect(runs).toBeGreaterThan(0);
-      expect(returned, "runs whose guard returned something").toBeGreaterThan(0);
-    }, 600_000);
-  });
+  describe.each<Retrieval>(["index", "store"])(
+    "POST /guard timing parity on the %s (cards GV8, GV67)",
+    (retrieval) => {
+      test("the route's statements, rows, store calls and response bytes do not depend on hidden items", async () => {
+        let returned = 0;
+        let runs = 0;
+        await fc.assert(
+          fc.asyncProperty(arbCase, async (c) => {
+            const a = await served(backend, retrieval);
+            const b = await served(backend, retrieval);
+            await shared(a, c);
+            await shared(b, c);
+            await hidden(b, c);
+            const left = await asked(a, c);
+            const right = await asked(b, c);
+            for (const [i, l] of left.entries()) {
+              const r = right[i];
+              if (r === undefined) throw new Error("the workspaces ran different calls");
+              expect(l.status, l.name).toBe(200);
+              expect(r.status, l.name).toBe(200);
+              expect(r.text, `${l.name}: the response's bytes`).toBe(l.text);
+              expect(r.work, `${l.name}: the work done`).toEqual(l.work);
+              // No adoption, no sweep and no listing on the request path.
+              const store = (l.work as { store: { list: number; search: number } }).store;
+              expect(store.list).toBe(0);
+              // On the text index the store is not asked at all.
+              if (retrieval === "index") expect(store.search).toBe(0);
+            }
+            runs++;
+            if ((JSON.parse(left[0]?.text ?? "{}").items ?? []).length > 0) returned++;
+          }),
+          { numRuns: backend.runs(RUNS), seed: seedFor(`gv8-route-${backend.name}`) },
+        );
+        expect(runs).toBeGreaterThan(0);
+        expect(returned, "runs whose guard returned something").toBeGreaterThan(0);
+      }, 600_000);
+    },
+  );
 });

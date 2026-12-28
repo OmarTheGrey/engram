@@ -662,7 +662,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/read",
     summary:
-      "Read through the plane as the actor at the server's clock, validity windows at `at` when given: with a store, its owner's sweep when the owner reads and the adoption of its memories run first; every returned item is explained.",
+      "Read through the plane as the actor at the server's clock, validity windows at `at` when given: with a store, its owner's sweep when the owner reads and the adoption of its memories run first; every returned item is explained. Over a store with a search of its own the text is matched by it, and the files, Letta and MCP memory stores want every word of it: ask a whole question of /guard.",
     request: C.ReadRequest,
     response: C.ReadResponse,
     errors: [400],
@@ -711,7 +711,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/guard",
     summary:
-      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. With audience (card GV34), the actor ids who will see or hear the answer, resolved from the credentials the server holds: only the items the actor and every one of them may read, at the lowest clearance among them; an id the server cannot resolve refuses the whole guard (400) in the same words whichever it was.",
+      "The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items that hold a word of the question, found by the plane's text index (card GV67; under engram serve --retrieval store, those /read finds for the same text), each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. With audience (card GV34), the actor ids who will see or hear the answer, resolved from the credentials the server holds: only the items the actor and every one of them may read, at the lowest clearance among them; an id the server cannot resolve refuses the whole guard (400) in the same words whichever it was.",
     request: C.GuardRequest,
     response: C.GuardResponse,
     errors: [400],

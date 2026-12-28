@@ -3,10 +3,13 @@
 // read that actor's guard would be given, and nothing about any item the
 // viewer may not read.
 //
-// It runs in two steps, both through the read path of read.ts unchanged:
+// It runs in two steps, both through the read path of read.ts:
 //
 // 1. The viewer's own read of the question (no purpose: the viewer's own
-//    reach and clearance), recorded as any read is, one read event whose
+//    reach and clearance), matched as a guard on this plane is (by the text
+//    index when it is built on one, its first TEXT_INDEX_FETCH_DEFAULT
+//    matches; card GV67), so a question a guard would answer is not shown as
+//    one it would not; recorded as any read is, one read event whose
 //    reason ends `; viewing as <actor> (level <level>, member of <scopes>)`
 //    (and ` for purpose <p>`), so the log says who looked at whose view and
 //    how they described them (read-reason.ts readViewedAs).

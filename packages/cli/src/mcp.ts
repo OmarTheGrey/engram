@@ -168,7 +168,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     throw new UsageError(
       "--noninterference shapes the agent profile's answers; condition C7's tools (--tools c7) are a registered condition and keep theirs",
     );
-  // Card GV5: memory_guard on the plane's text index; over --server the server's own.
+  // Cards GV5 and GV67: memory_guard on the plane's text index unless the store is asked for;
+  // over --server the server's own.
   const retrieval = retrievalOf(values.retrieval, serverOf(io, values));
   // Card GV6: the log's durability mode and memory_guard's batch; over --server the server's own.
   const durability = durabilityFlagOf(values.durability, serverOf(io, values));
@@ -181,7 +182,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     );
   if (retrieval !== undefined && values.tools === "c7")
     throw new UsageError(
-      "--retrieval index builds the agent profile's guard; condition C7's tools (--tools c7) are a registered condition and read as they always have",
+      "--retrieval builds the agent profile's guard; condition C7's tools (--tools c7) are a registered condition and read as they always have",
     );
   // Over --server the server's own option shapes the answers (engram serve --noninterference).
   if (values.noninterference === true && serverOf(io, values) !== undefined)
@@ -345,8 +346,14 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // alike, as engram serve --noninterference; the CLI's own tools are
       // classed, refused or stripped by their disclosure (tools/noninterference.ts).
       ...(values.noninterference === true ? { responses: { noninterference: true } } : {}),
-      // Card GV5: memory_guard's candidates by the plane's text index.
-      ...(retrieval === undefined ? {} : { retrieval }),
+      // Card GV67: condition C7's tools, a registered condition with no
+      // guard, name the plane they have always run on; the agent profile's
+      // memory_guard finds its candidates by the text index unless told.
+      ...(values.tools === "c7"
+        ? { retrieval: "store" as const }
+        : retrieval === undefined
+          ? {}
+          : { retrieval }),
       // Card GV6: the durability mode and memory_guard's batch, when asked.
       ...(durability === undefined ? {} : { durability }),
       ...(guardBatch === undefined ? {} : { guardBatch }),

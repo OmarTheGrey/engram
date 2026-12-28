@@ -76,7 +76,8 @@ export async function agentWorkspace(
   policy: Policy = loadPreset("medium"),
   options: {
     noninterference?: boolean;
-    retrieval?: "index";
+    /** `store`: as engram serve --retrieval store builds its plane; absent, the served default, the text index (card GV67). */
+    retrieval?: "store";
     keyProvider?: KeyProvider;
     /** Card GV6: as engram serve --guard-batch builds its plane. */
     guardBatch?: { max_wait_ms?: number; max_size?: number };
@@ -97,8 +98,7 @@ export async function agentWorkspace(
       adapter: createFakeAdapter(),
       policy,
       newId,
-      // Card GV5: as engram serve --retrieval index builds its plane.
-      ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+      ...(options.retrieval === "store" ? {} : { retrieval: { pipeline: "index" as const } }),
       // Card GV52: a person scope's content sealed, as under erasure.mode shred.
       ...(options.keyProvider === undefined ? {} : { keyProvider: options.keyProvider }),
       // Card GV6: guards decided on one read snapshot and committed in a batch.
@@ -142,7 +142,13 @@ export async function storeAgentWorkspace(): Promise<{
   let t = 0;
   const clock: AdoptionClock = { now: () => t, every: () => () => undefined };
   const workspace = workspaceOf(
-    { db, adapter, policy: loadPreset("medium"), newId },
+    {
+      db,
+      adapter,
+      policy: loadPreset("medium"),
+      newId,
+      retrieval: { pipeline: "index" as const },
+    },
     {
       store: { name: "fake", root: "", adapter, owner: "dana", scope: "person:dana" },
       adoption: { clock, now: () => NOW },

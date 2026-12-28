@@ -504,8 +504,11 @@ describe("the agent profile's tools, each through an MCP client", () => {
     // Fix pass, finding 1: no stage timing reaches the model, in either part of the answer.
     expect(r.structured).not.toHaveProperty("timings");
     expect(JSON.stringify(r.structured)).not.toMatch(/"timings"|resolve|fetch_ms|record_ms/);
-    // Follow-up, item 2: with no store there is nothing to adopt, and nothing is said of one.
-    expect(r.text).toMatch(/<\/engram:memory>$/);
+    // Follow-up, item 2: with no store there is nothing to adopt, and nothing is said of one;
+    // the last line names the words matched on the text index (card GV67: the default).
+    expect(r.text).toMatch(
+      /<\/engram:memory>\nengram: matched by words on the text index: release, freeze$/,
+    );
     expect(r.structured.adoption).toBeNull();
     expect(agentTools().find((t) => t.name === "memory_guard")?.description).toContain(
       "never scans the store itself",
@@ -602,7 +605,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const before = ws.workspace.plane.events().length;
     const r = await call("memory_view_as", {
       whose: { id: SAM.id, level: SAM.level, memberships: SAM.memberships },
-      question: "the",
+      question: "When does the team ship, and when is the release freeze?",
     });
     expect(r.isError, r.text).toBe(false);
     // dana reads her person scope and team:x; of that, sam reads team:x alone.
@@ -670,7 +673,9 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const bare = await agentClient(await agentWorkspace());
     const none = await bare.call("memory_guard", { question: "release freeze" });
     expect(none.isError).toBe(false);
-    expect(none.text).toMatch(/<\/engram:memory>$/);
+    expect(none.text).toMatch(
+      /<\/engram:memory>\nengram: matched by words on the text index: release, freeze$/,
+    );
     expect(none.text).not.toMatch(/adopt|outside the plane|not in this answer/);
     expect(none.structured.adoption).toBeNull();
     // A store whose loop has finished no pass yet.
@@ -820,7 +825,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const { call } = await agentClient(await agentWorkspace(undefined, { timer: () => now++ }));
     let text = "";
     for (let deadline_ms = 1; deadline_ms < 200 && !text.includes("at the rank"); deadline_ms++) {
-      const r = await call("memory_guard", { question: "the", deadline_ms });
+      const r = await call("memory_guard", { question: "release freeze team", deadline_ms });
       expect(r.isError, r.text).toBe(false);
       text = r.text;
     }

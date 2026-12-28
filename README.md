@@ -50,7 +50,7 @@ Sam is on that team and asks a question. This is the call an assistant makes bef
 
 ```sh
 engram guard "when does the deploy key rotate?" --db engram.db --root memory --owner alice \
-  --as person:sam --member team:payments --retrieval index
+  --as person:sam --member team:payments
 ```
 
 It prints, among other lines:
@@ -64,13 +64,13 @@ It prints, among other lines:
    > The deploy key rotates every 90 days.
 ```
 
-`--retrieval index` matches the question word by word. Without it the guard looks for the question as one phrase, so Sam would get nothing either.
+The guard matches the question word by word, leaving out common words such as "when" and "the". `engram read` is for looking up a word or two: over a folder it wants every word you type, so ask questions of the guard. (`--retrieval store` has the guard search the folder that way too, as it did before.)
 
 Bob is not on the team. The same question, as Bob:
 
 ```sh
 engram guard "when does the deploy key rotate?" --db engram.db --root memory --owner alice \
-  --as person:bob --retrieval index
+  --as person:bob
 ```
 
 ```

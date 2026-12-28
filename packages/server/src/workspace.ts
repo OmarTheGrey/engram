@@ -35,6 +35,7 @@ import {
   type Actor,
   type Adapter,
   type CommitBatch,
+  catchUpTextIndex,
   checkLiveOperatorKey,
   createPlane,
   type Db,
@@ -620,6 +621,8 @@ export interface Log {
   target: DbTarget;
   /** The migrations this open applied; empty when the log was up to date. */
   applied: number[];
+  /** How long they took, in milliseconds (card GV67). */
+  migrate_ms: number;
 }
 
 /**
@@ -658,7 +661,9 @@ export function openLog(
       check(state);
     }
     first?.(db);
-    return { db, target, applied: migrate(db) };
+    const from = performance.now();
+    const applied = migrate(db);
+    return { db, target, applied, migrate_ms: performance.now() - from };
   } catch (e) {
     db.close();
     throw e;
@@ -1180,13 +1185,19 @@ export interface WorkspaceOptions extends StoreFlags {
   /** How the served answers are shaped (card GV31): engram serve --noninterference. */
   responses?: ResponseOptions;
   /**
-   * Card GV5: `index` builds the plane with `retrieval: { pipeline: "index" }`,
-   * so a guard finds its candidates by the plane's text index
-   * (packages/core/src/plane/text-index.ts) and never asks the store; every
-   * other call is as without it. Given only by `--retrieval index` (engram
-   * serve, engram mcp, engram guard); absent from every registered run.
+   * How a guard finds its candidates (cards GV5 and GV67). `index`, the
+   * default: the plane is built with `retrieval: { pipeline: "index" }`, so a
+   * guard asks the plane's text index (packages/core/src/plane/text-index.ts)
+   * and never the store, and a question in a sentence finds what it asks
+   * about. `store` (`--retrieval store`): the store's own search, or with no
+   * store the plane's own match, as before card GV67. Every other call is
+   * alike under both. The opener is the product's surfaces' alone: a
+   * registered condition or a benchmark builds its plane itself, through
+   * `workspaceOf` or `createPlane`, whose default is still the store, and
+   * condition C7's tools (engram mcp --tools c7), which hold no guard, name
+   * `store`.
    */
-  retrieval?: "index";
+  retrieval?: "index" | "store";
   /**
    * Card GV6: the durability mode the log commits under (db/durability.ts):
    * `normal` is SQLite's synchronous NORMAL, Postgres's synchronous_commit
@@ -1254,6 +1265,30 @@ export interface WorkspaceOptions extends StoreFlags {
   };
 }
 
+/** Migration 16 fills the text index and migration 21 fills it again, by partition. */
+const TEXT_INDEX_MIGRATIONS: ReadonlySet<number> = new Set([16, 21]);
+
+const holdsItems = (db: Db): boolean =>
+  db.prepare("SELECT id FROM items LIMIT 1").get() !== undefined;
+
+/**
+ * Card GV67: why opening a log built its text index, once, and for how long:
+ * `made`, the log was from before the index (the time is that of every
+ * migration the open applied), or `behind`, the index lacked rows.
+ */
+export interface TextIndexBuilt {
+  why: "made" | "behind";
+  ms: number;
+}
+
+/** What a surface says of it; it names no count, which would be of the whole log. */
+export function textIndexBuiltWords({ why, ms }: TextIndexBuilt): string {
+  const took = `once (${(ms / 1000).toFixed(ms < 10_000 ? 2 : 0)} s)`;
+  return why === "made"
+    ? `this log was made before the text index, so it was built now, ${took}`
+    : `the text index was behind this log, so it was built again, ${took}`;
+}
+
 /** A workspace on this machine: its log is opened on first use, or by `open`. */
 export interface LocalWorkspace extends Workspace {
   target: DbTarget;
@@ -1261,6 +1296,8 @@ export interface LocalWorkspace extends Workspace {
   policyLabel: string;
   /** Opens and migrates the log now; `mustExist` refuses a target with no log. */
   open(mustExist?: boolean): Log;
+  /** Card GV67: the text index built when the log was opened, for the surface to say; undefined when it was not. */
+  textIndexBuilt(): TextIndexBuilt | undefined;
   /**
    * The operator key provider the workspace loaded (card OKP): under shred at
    * once, otherwise when `open` finds a wrapped key in the log; undefined
@@ -1407,6 +1444,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         };
   let recordedPolicy: PolicyRecorded | undefined;
   let pendingChange = false;
+  let indexBuilt: TextIndexBuilt | undefined;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   // Card GV21: the writer lease, when this workspace serves the log.
@@ -1532,6 +1570,15 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         // the events after it, with this handle's keys attached; any other log
         // is left as it was (one read of the snapshot table).
         if (options.projectionAtOpen !== false) openProjection(db);
+        // Card GV67: an index this open's migrations made, or one it finds
+        // behind the log, built here once, and said by the surface.
+        const old = raw.applied.length > 0 && !raw.applied.includes(1);
+        if (old && raw.applied.some((id) => TEXT_INDEX_MIGRATIONS.has(id)) && holdsItems(db))
+          indexBuilt = { why: "made", ms: raw.migrate_ms };
+        if (options.retrieval !== "store" && options.projectionAtOpen !== false) {
+          const from = performance.now();
+          if (catchUpTextIndex(db)) indexBuilt = { why: "behind", ms: performance.now() - from };
+        }
         // Card GV32b: the policy the log is opened under, recorded against its
         // head, outside any request's context (the process's own record).
         if (governance !== undefined) {
@@ -1613,8 +1660,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     ...(options.responses?.noninterference === true
       ? { planSeqs: false, redactRetention: true }
       : {}),
-    // Card GV5: a guard's candidates by the plane's text index, when asked.
-    ...(options.retrieval === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    // Cards GV5 and GV67: a guard's candidates by the plane's text index, unless the store is asked for.
+    ...(options.retrieval === "store" ? {} : { retrieval: { pipeline: "index" as const } }),
     // Card GV6: guards batched on a read snapshot, when asked.
     ...(options.guardBatch === undefined ? {} : { commit: { batch: options.guardBatch } }),
     // Card GV32b: every event names the policy's sha256, when governance is recorded.
@@ -1668,6 +1715,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     target,
     policyLabel: `${policy.id} v${policy.version}`,
     open,
+    textIndexBuilt: () => indexBuilt,
     keyProvider: () => provider,
     ended: () =>
       lease?.state === "lost"

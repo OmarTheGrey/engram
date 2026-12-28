@@ -161,14 +161,16 @@ describe("the help names engram tui", () => {
     );
   });
 
-  it("lists tui with its line mode, and engram tui --help prints the help", async () => {
+  it("lists tui with its line mode, and engram tui --help prints its own part of the help (card GV67)", async () => {
     expect(HELP).toContain(
       "\n  tui               the terminal interface; --line or ENGRAM_TUI_LINE=1 for one prompt a line\n",
     );
     expect(HELP).toContain("\ntui options (card E8.15b; docs/design/tui.md):\n");
     const r = await cli(["tui", "--help"]);
     expect(r.code).toBe(0);
-    expect(r.out).toBe(HELP);
+    expect(r.out).toMatch(/^usage: engram tui\n/);
+    expect(r.out).toContain("\ntui options (card E8.15b; docs/design/tui.md):\n");
+    expect(r.out).not.toContain("guard options");
   });
 });
 

@@ -1,10 +1,10 @@
 // Card GV5 over MCP (plan rule 8): on a workspace built with the text index
-// (engram serve or engram mcp --retrieval index), memory_guard finds its
+// (every served one since card GV67), memory_guard finds its
 // candidates by the plane's word match and names, per item, the question's
 // words it holds (`matched`, from the item's term:<word> components); the
 // tag carries the items as before, and a line names the text index and the
-// words matched. Without the option memory_guard's answer has no `matched`. A word inside a longer word is no match under the index,
-// as the card states.
+// words matched. Under --retrieval store memory_guard's answer has no `matched`. A
+// word inside a longer word is no match under the index, as the card states.
 import { loadPreset } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
@@ -15,7 +15,7 @@ type GuardItem = { item_id: string; score: number; matched?: string[] };
 
 describe("memory_guard on the text index (card GV5)", () => {
   it("names each item's matched words, ranks by them, and keeps the tag as before", async () => {
-    const ws = await agentWorkspace(undefined, { retrieval: "index" });
+    const ws = await agentWorkspace();
     const { call } = await agentClient(ws);
     const r = await call("memory_guard", { question: "When does the release freeze start?" });
     expect(r.isError, r.text).toBe(false);
@@ -38,7 +38,6 @@ describe("memory_guard on the text index (card GV5)", () => {
   it("under shred names the matched words of a sealed item from its term#<n> components", async () => {
     const shred = { ...loadPreset("medium"), erasure: { mode: "shred" as const } };
     const ws = await agentWorkspace(shred, {
-      retrieval: "index",
       keyProvider: fakeKeyProvider({ seed: "gv51" }),
     });
     const { call } = await agentClient(ws);
@@ -60,7 +59,7 @@ describe("memory_guard on the text index (card GV5)", () => {
   // Card GV35's second review: card GV5 answered such a question with every
   // item in reach.
   it("a question of common words or symbols alone returns no item, decided and recorded", async () => {
-    const ws = await agentWorkspace(undefined, { retrieval: "index" });
+    const ws = await agentWorkspace();
     const { call } = await agentClient(ws);
     for (const question of ["why?", "do it", "???"]) {
       const r = await call("memory_guard", { question });
@@ -71,12 +70,12 @@ describe("memory_guard on the text index (card GV5)", () => {
     }
   });
 
-  it("a word inside a longer word is no match; without the option no item names matched words", async () => {
-    const indexed = await agentWorkspace(undefined, { retrieval: "index" });
+  it("a word inside a longer word is no match; under --retrieval store no item names matched words", async () => {
+    const indexed = await agentWorkspace();
     const partial = await (await agentClient(indexed)).call("memory_guard", { question: "eleas" });
     expect(partial.isError, partial.text).toBe(false);
     expect(partial.structured.items).toEqual([]);
-    const plain = await agentWorkspace();
+    const plain = await agentWorkspace(undefined, { retrieval: "store" });
     const r = await (await agentClient(plain)).call("memory_guard", { question: "release freeze" });
     expect(r.isError, r.text).toBe(false);
     const items = r.structured.items as GuardItem[];

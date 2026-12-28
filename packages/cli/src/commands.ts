@@ -78,6 +78,7 @@ import {
   Scope,
   type SimReport,
   type SubjectAccessReport,
+  sentenceReadHint,
   subjectAccessOf,
   subjectRefusal,
   Timestamp,
@@ -248,7 +249,7 @@ export interface WorkspaceFlags {
   policy?: string | undefined;
   db?: string | undefined;
   server?: string | undefined;
-  /** Card GV5: engram guard --retrieval index, in process only. */
+  /** Cards GV5 and GV67: engram guard --retrieval index|store, in process only. */
   retrieval?: string | undefined;
   /** Card GV6: engram guard --durability full|normal, in process only. */
   durability?: string | undefined;
@@ -411,24 +412,25 @@ export function guardBatchOf(
 }
 
 /**
- * Card GV5: the workspace option `--retrieval` names, checked: `index`, or
- * nothing. With a server named it is refused, since the server's plane is
- * built with its own (engram serve --retrieval index).
+ * Cards GV5 and GV67: the workspace option `--retrieval` names, checked:
+ * `index`, `store`, or nothing, which the opener takes as index. With a
+ * server named it is refused, since the server's plane is built with its own
+ * (engram serve --retrieval).
  */
 export function retrievalOf(
   value: string | undefined,
   server: string | undefined,
-): "index" | undefined {
+): "index" | "store" | undefined {
   if (value === undefined) return undefined;
-  if (value !== "index")
+  if (value !== "index" && value !== "store")
     throw new UsageError(
-      `--retrieval ${value}: the one retrieval is index (the plane's text index, card GV5); leave it out for the store's own search`,
+      `--retrieval ${value}: give index (the plane's text index, the default) or store (the store's own search)`,
     );
   if (server !== undefined)
     throw new UsageError(
-      "--retrieval index builds the plane this process opens; over --server give it to engram serve",
+      `--retrieval ${value} builds the plane this process opens; over --server give it to engram serve`,
     );
-  return "index";
+  return value;
 }
 
 /** The in-process workspace's options from a command's flags. */
@@ -443,7 +445,10 @@ const workspaceOf =
     db: flags.db,
     requireStore,
     readOnlyStore,
-    ...(flags.retrieval === "index" ? { retrieval: "index" as const } : {}),
+    // Card GV67: absent, the opener's default, the plane's text index.
+    ...(flags.retrieval === undefined
+      ? {}
+      : { retrieval: retrievalOf(flags.retrieval, undefined) }),
     // Card GV6: the log's durability mode and the guards' batch, when named.
     ...(flags.durability === undefined
       ? {}
@@ -771,6 +776,9 @@ export const READ = plane({
       `${plural(r.items.length, "item")} returned${filteredText(r.filtered)}`,
       `  ${r.event.reason}`,
     );
+    // Card GV67: why a sentence found nothing, from the query alone.
+    const hint = r.items.length === 0 ? sentenceReadHint(p.text) : null;
+    if (hint !== null) lines.push(`  ${hint}; engram guard takes a question as you would ask it`);
     for (const { item, explanation } of rows) {
       if (!explanation) continue;
       lines.push(
@@ -885,7 +893,7 @@ export const GUARD = plane({
       throw new UsageError(
         "--timings prints the stage times core measures in process, on this machine; a server never answers them (they grow with the whole log), so --timings takes no --server",
       );
-    // Card GV5: the text index, in process only (refused with --server).
+    // Card GV5: how the candidates are found, in process only (refused with --server).
     retrievalOf(values.retrieval, serverOf(io, values));
     // Card GV6: the durability mode and the batch, in process only too.
     durabilityFlagOf(values.durability, serverOf(io, values));

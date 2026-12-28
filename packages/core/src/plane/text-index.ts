@@ -580,6 +580,40 @@ export function fillTextIndex(db: Db): void {
   }
 }
 
+/**
+ * Whether the index is behind the projection (card GV67): the first or the
+ * last projected item by id has no row. Two seeks a side of two keys, so an
+ * opener may ask it at every open, whatever the log's size; an item missing
+ * between them is engram doctor's to find (textIndexState). appendEvent keeps
+ * the two together in one transaction, so only a log changed outside an
+ * Engram, or restored without its index, is ever behind.
+ */
+const behind = (db: Db): boolean =>
+  db
+    .prepare(
+      `SELECT e.id FROM (SELECT min(id) AS id FROM items UNION ALL SELECT max(id) AS id FROM items) e
+       WHERE e.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM item_text_rows r WHERE r.item_id = e.id)`,
+    )
+    .get() !== undefined;
+
+/**
+ * Card GV67: an index behind the projection made again whole from the
+ * projected items, once, as migration 21 made it, under the log's lock (where
+ * it is asked again, since another process may have made it meanwhile). True
+ * when it was. The shared opener calls it for a workspace whose guards search
+ * the index (packages/server openWorkspace), which is what a user of a log
+ * would otherwise have to know to do.
+ */
+export function catchUpTextIndex(db: Db): boolean {
+  if (!behind(db)) return false;
+  return db.transaction(() => {
+    if (!behind(db)) return false;
+    clearTextIndex(db);
+    fillTextIndex(db);
+    return true;
+  });
+}
+
 /** Whether the tokeniser's sigma fold (card GV19) can change the words of `content`: it holds a sigma after decomposition. */
 const holdsSigma = (content: unknown): boolean =>
   /[Σς]/u.test(contentText(content).normalize("NFKD"));

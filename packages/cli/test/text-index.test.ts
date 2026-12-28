@@ -1,7 +1,8 @@
 // Card GV5's surfaces in the CLI: `engram guard --retrieval index` finds its
 // candidates by the plane's text index in process, each explained word by
-// word; the flag takes index alone and is refused with --server (the
-// server's plane is built with its own, engram serve --retrieval index);
+// word (the default since card GV67, default-retrieval.test.ts); the flag
+// takes index or store and is refused with --server (the server's plane is
+// built with its own);
 // engram mcp refuses it beside condition C7's tools and over --server; engram
 // mcp install carries it into the entry, and refuses it over --server;
 // engram doctor reports whether the index exists and agrees with the
@@ -61,8 +62,12 @@ describe("engram guard --retrieval index (card GV5)", () => {
         .slice(before)
         .map((e) => e.op),
     ).toEqual(["read"]);
-    // Without the option no explanation names a matched word.
-    const plain = await cli(["guard", "release freeze", "--owner", "dana", "--db", db, "--json"]);
+    // By the store's search no explanation names a matched word.
+    const plain = await cli(
+      ["guard", "release freeze", "--retrieval", "store", "--owner", "dana", "--db", db].concat(
+        "--json",
+      ),
+    );
     expect(plain.code, plain.err).toBe(0);
     for (const e of (JSON.parse(plain.out) as { explanations: Explained[] }).explanations)
       expect(Object.keys(e.score.components).some((k) => k.startsWith("term:"))).toBe(false);
@@ -111,7 +116,7 @@ describe("engram guard --retrieval index (card GV5)", () => {
     expect(keys.filter((k) => k.startsWith("term"))).toEqual(["term#1", "term#2"]);
   });
 
-  it("takes index alone, and is refused with --server", async () => {
+  it("takes index or store alone, and is refused with --server", async () => {
     const { db } = await adopted();
     const bad = await cli([
       "guard",
@@ -124,7 +129,7 @@ describe("engram guard --retrieval index (card GV5)", () => {
       db,
     ]);
     expect(bad.code).toBe(2);
-    expect(bad.err).toMatch(/--retrieval core: the one retrieval is index/);
+    expect(bad.err).toMatch(/--retrieval core: give index .* or store/);
     const served = await cli([
       "guard",
       "release",
@@ -188,7 +193,7 @@ describe("engram mcp and engram mcp install with --retrieval (card GV5)", () => 
       { ...at, cwd: other },
     );
     expect(bad.code).toBe(2);
-    expect(bad.err).toMatch(/the one retrieval is index/);
+    expect(bad.err).toMatch(/--retrieval bm25: give index .* or store/);
     const served = await cli(
       [
         "mcp",
@@ -214,7 +219,9 @@ describe("engram doctor's text index check (card GV5)", () => {
     const { db } = await adopted();
     const [status, detail] = checkTextIndex(target(db));
     expect(status, detail).toBe("ok");
-    expect(detail).toMatch(/^4 rows, one per projected item; engram serve, mcp and guard use it/);
+    expect(detail).toMatch(
+      /^4 rows, one per projected item; engram guard, serve, mcp and gateway find by it/,
+    );
     // A row taken out behind the plane's back: the check warns and names a rebuild.
     let n = 0;
     const ws = openWorkspace({

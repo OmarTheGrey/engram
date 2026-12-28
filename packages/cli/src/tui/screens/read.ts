@@ -7,6 +7,7 @@
 // Explain is `engram explain <readId>`: the inspector's explain view
 // (explainView), or the CLI's error and, when the read's event is known, who
 // made it. Nothing here decides: every word about a decision is the answer's.
+import { sentenceReadHint } from "@engram/core";
 import type { ExplainResponse, Explanation, MemoryEvent, ReadResponse } from "@engram/sdk";
 import {
   buildLanes,
@@ -320,9 +321,12 @@ export class ReadScreen extends RichScreen {
     if (wide) out.push(...para(oneLine(e.reason), width, "   "));
     const rest = height - out.length;
     if (answer.items.length === 0) {
+      // Card GV67: why a sentence found nothing, from the query sent alone.
+      const hint = sentenceReadHint(requestOf<{ text?: string }>(r, READ_ROUTE)?.text);
       out.push(
         "",
         ` No items returned. ${oneLine(e.reason)}`,
+        ...(hint === null ? [] : ["", ...para(`${hint}; G asks the guard the question.`, width)]),
         "",
         " ctrl+o changes who you act as; Home's Write a memory writes one.",
       );

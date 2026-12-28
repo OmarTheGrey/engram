@@ -7,13 +7,16 @@
 // asks the store's own search as before; `--retrieval index`, which an entry
 // installed before the card may hold, still works. Existing logs need nothing
 // of their user: one made before the index, one whose index is behind, a
-// sealed one, and one a server is serving. `engram read` and memory_read keep
+// sealed one, and one a server is serving. View as asks what that guard would
+// be given, so it finds what it would. `engram read` and memory_read keep
 // their match and say so when a sentence finds nothing. Temporary homes only.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MIGRATIONS, migrate, openSqlite, parsePolicy } from "@engram/core";
+import { type Actor, MIGRATIONS, migrate, openSqlite, parsePolicy } from "@engram/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshSchema, openInSchema, postgresUrl } from "../../core/test/db/backends.ts";
+import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
+import { connect } from "../src/connect.ts";
 import { type CliOptions, cli, logEvents, REPO, tempDir } from "./helpers.ts";
 
 const QUESTION = "What is the Orion renewal price?";
@@ -51,20 +54,32 @@ async function place(db?: string): Promise<Place> {
 
 async function remember(p: Place, content = MEMORY): Promise<void> {
   const w = await cli(
-    ["write", ...p.ws, ...ALICE, "--scope", "team:sales", "--class", "semantic", "--content"].concat(
-      content,
-    ),
+    [
+      "write",
+      ...p.ws,
+      ...ALICE,
+      "--scope",
+      "team:sales",
+      "--class",
+      "semantic",
+      "--content",
+    ].concat(content),
     p.options,
   );
   expect(w.code, w.out + w.err).toBe(0);
 }
 
+/** Every server's ids from one count: two servers of one log never make an id twice. */
+let ids = 0;
+
 /** Starts a serving command on a free port and returns its URL, stopped after the test. */
-async function start(args: string[], options: CliOptions): Promise<{ url: string; said(): string }> {
+async function start(
+  args: string[],
+  options: CliOptions,
+): Promise<{ url: string; said(): string }> {
   const { run } = await import("../src/run.ts");
   const stop = new AbortController();
   let said = "";
-  let ids = 0;
   const heard = (s: string) => {
     said += s;
   };
@@ -85,7 +100,8 @@ async function start(args: string[], options: CliOptions): Promise<{ url: string
     await running;
   });
   const listening = /(http:\/\/127\.0\.0\.1:\d+(?:\/mcp)?)/;
-  for (let i = 0; i < 1200 && !listening.test(said); i++) await new Promise((r) => setTimeout(r, 25));
+  for (let i = 0; i < 1200 && !listening.test(said); i++)
+    await new Promise((r) => setTimeout(r, 25));
   const url = listening.exec(said)?.[1];
   if (url === undefined) throw new Error(`no address: ${said}`);
   return { url, said: () => said };
@@ -134,12 +150,12 @@ async function tool(url: string, name: string, args: Record<string, unknown>) {
   };
 }
 
-/** An answer with what one call names of itself taken out: ids and how long ago the store was looked at. */
+/** An answer with what one call names of itself taken out: ids, and whether and how long ago the store was looked at. */
 const blind = (s: string) =>
   s
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>")
-    .replace(/finished \d+ s ago/g, "finished <n> s ago")
-    .replace(/"age_ms":\d+/g, '"age_ms":<n>');
+    .replace(/engram: the store is adopted in the background.*/g, "<adoption>")
+    .replace(/"age_ms":(\d+|null)/g, '"age_ms":<n>');
 
 const actorOf = (flags: string[]) => ({
   id: flags[1],
@@ -360,7 +376,9 @@ describe("a log that exists already needs nothing of its user (card GV67, point 
     const g = await cli(["guard", QUESTION, ...p.ws, ...SAM], p.options);
     expect(g.code, g.err).toBe(0);
     expect(g.out).toContain(MEMORY);
-    expect(g.err).toMatch(/^engram: the text index was behind this log, so it was built again, once/);
+    expect(g.err).toMatch(
+      /^engram: the text index was behind this log, so it was built again, once/,
+    );
     const verified = await cli(["log", "verify", "--db", p.db, "--projection"], p.options);
     expect(verified.out).not.toMatch(/FAILED/);
     expect((await cli(["guard", QUESTION, ...p.ws, ...SAM], p.options)).err).toBe("");
@@ -372,16 +390,26 @@ describe("a log that exists already needs nothing of its user (card GV67, point 
     const medium = join(REPO, "packages/core/policies/medium.yaml");
     writeFileSync(
       policy,
-      JSON.stringify({ ...parsePolicy(readFileSync(medium, "utf8"), medium), erasure: { mode: "shred" } }),
+      JSON.stringify({
+        ...parsePolicy(readFileSync(medium, "utf8"), medium),
+        erasure: { mode: "shred" },
+      }),
     );
     const key = join(await tempDir(), "operator.key");
     expect((await cli(["operator-key", "create", "--out", key], p.options)).code).toBe(0);
     const options = { ...p.options, env: { ENGRAM_OPERATOR_KEY: key } };
     const ws = [...p.ws, "--policy", policy];
     const w = await cli(
-      ["write", ...ws, ...ALICE, "--scope", "person:alice", "--class", "semantic", "--content"].concat(
-        MEMORY,
-      ),
+      [
+        "write",
+        ...ws,
+        ...ALICE,
+        "--scope",
+        "person:alice",
+        "--class",
+        "semantic",
+        "--content",
+      ].concat(MEMORY),
       options,
     );
     expect(w.code, w.out + w.err).toBe(0);
@@ -402,6 +430,42 @@ describe("a log that exists already needs nothing of its user (card GV67, point 
     const over = await cli(["guard", QUESTION, ...SAM, "--server", s.url], p.options);
     expect(over.code, over.err).toBe(0);
     expect(over.out).toContain(MEMORY);
+  });
+});
+
+describe("view as answers what that guard would (card GV67)", () => {
+  it("memory_view_as finds, for a colleague's sentence, the memory their guard would be given, and nothing for an outsider", async () => {
+    const p = await place();
+    await remember(p);
+    // As engram mcp over stdio serves it: a self-asserted viewer over HTTP is refused.
+    const io = {
+      out: () => undefined,
+      err: () => undefined,
+      cwd: p.dir,
+      home: p.dir,
+      now: () => new Date().toISOString(),
+      newId: () => `01960000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+      env: {},
+      nodeVersion: process.versions.node,
+      repo: REPO,
+    };
+    const flags = { db: p.db, root: p.root, owner: "alice" };
+    const conn = connect(
+      io,
+      flags,
+      () => ({ ...flags }),
+      (ws) => ws.open(),
+    );
+    stops.push(async () => conn.close());
+    const ws = { client: conn.client, newId: io.newId } as AgentWorkspace;
+    const { call } = await agentClient(ws, actorOf(ALICE) as Actor);
+    const as = async (who: string[]) => {
+      const r = await call("memory_view_as", { whose: actorOf(who), question: QUESTION });
+      expect(r.isError, r.text).toBe(false);
+      return (r.structured.rows as unknown[]).length;
+    };
+    expect(await as(SAM)).toBe(1);
+    expect(await as(BOB)).toBe(0);
   });
 });
 
@@ -434,7 +498,10 @@ describe("engram read and memory_read keep their match and say so (card GV67, po
     expect(asked.text).toMatch(/every word/);
     expect(asked.text).toContain("memory_guard");
     await stops.pop()?.();
-    const c7 = await start(["mcp", "--insecure-loopback", ...p.ws, ...SAM, "--tools", "c7"], p.options);
+    const c7 = await start(
+      ["mcp", "--insecure-loopback", ...p.ws, ...SAM, "--tools", "c7"],
+      p.options,
+    );
     const plain = await tool(c7.url, "memory_read", { query: QUESTION });
     expect(plain.text).not.toMatch(/every word/);
   });
@@ -458,7 +525,9 @@ describe("engram <command> --help (card GV67, point 5)", () => {
     const stats = await cli(["guard", "stats", "-h"]);
     expect(stats.out).toMatch(/^usage: engram guard stats/);
     const key = await cli(["key", "--help"]);
-    for (const sub of ["key create", "key list", "key revoke"]) expect(key.out).toContain(sub);
+    for (const sub of ["  create --keys", "usage: engram key list", "usage: engram key revoke"])
+      expect(key.out).toContain(sub);
+    expect((await cli(["help", "guard"])).out).toBe((await cli(["guard", "--help"])).out);
     const { REGISTRY } = await import("../src/registry.ts");
     for (const s of REGISTRY) {
       const r = await cli([...s.name.split(" "), "--help"]);

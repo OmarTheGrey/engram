@@ -1253,9 +1253,11 @@ export interface PlaneDeps {
    * asker's readable scopes, ranked by matched words and cut at `fetch`
    * (default TEXT_INDEX_FETCH_DEFAULT, the stage card GV7's deadline sets),
    * each item's relevance explained word by word; the store is never
-   * searched by a guard. Plane.read and every other call are as unset. Set
-   * only by `engram serve`, `engram mcp` and `engram guard` with
-   * `--retrieval index`; absent from every preset and registered config.
+   * searched by a guard. Plane.read and every other call are as unset. The
+   * shared opener (packages/server openWorkspace) sets it for every product
+   * surface unless `--retrieval store` is given (card GV67); it is unset
+   * here, so a caller that builds its own plane (the runner, the benchmarks,
+   * every registered config) reads as it always has, and no preset names it.
    */
   retrieval?: { pipeline: "core"; limit?: number } | { pipeline: "index"; fetch?: number };
   /**

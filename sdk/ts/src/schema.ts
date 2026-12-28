@@ -43,7 +43,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read through the plane as the actor at the server's clock, validity windows at `at` when given: with a store, its owner's sweep when the owner reads and the adoption of its memories run first; every returned item is explained. */
+        /** Read through the plane as the actor at the server's clock, validity windows at `at` when given: with a store, its owner's sweep when the owner reads and the adoption of its memories run first; every returned item is explained. Over a store with a search of its own the text is matched by it, and the files, Letta and MCP memory stores want every word of it: ask a whole question of /guard. */
         post: operations["read"];
         delete?: never;
         options?: never;
@@ -77,7 +77,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items /read returns for the same text, each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. With audience (card GV34), the actor ids who will see or hear the answer, resolved from the credentials the server holds: only the items the actor and every one of them may read, at the lowest clearance among them; an id the server cannot resolve refuses the whole guard (400) in the same words whichever it was. */
+        /** The guard (card GV1): what the actor may be told for a question before the model is asked, at the server's clock: the first k (default 10) of the admitted, ranked items that hold a word of the question, found by the plane's text index (card GV67; under engram serve --retrieval store, those /read finds for the same text), each explained, the id of the read event recorded and whether the call ran in full; never a stage time, which only the operator's decision export and statistics keep. Runs no sweep and no adoption (the server adopts its store in the background and states the age of its last pass, in whole seconds); its answer carries no event, so no seq, sync report or chain head. With candidates (card GV40), the item ids an external retriever proposes: the subset the read filter admits, in the retriever's order, each explained, capped at k. With audience (card GV34), the actor ids who will see or hear the answer, resolved from the credentials the server holds: only the items the actor and every one of them may read, at the lowest clearance among them; an id the server cannot resolve refuses the whole guard (400) in the same words whichever it was. */
         post: operations["guard"];
         delete?: never;
         options?: never;
@@ -1936,7 +1936,7 @@ export interface components {
         };
         GuardResponse: {
             items: components["schemas"]["MemoryItem"][];
-            /** @description Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server built with the text index (engram serve --retrieval index) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content. */
+            /** @description Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server whose guards search the text index (every one but engram serve --retrieval store) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content. */
             explanations: components["schemas"]["Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered: number;
@@ -6406,7 +6406,7 @@ export interface components {
         };
         NI_GuardResponse: {
             items: components["schemas"]["MemoryItem"][];
-            /** @description Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server built with the text index (engram serve --retrieval index) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content. */
+            /** @description Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server whose guards search the text index (every one but engram serve --retrieval store) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content. */
             explanations: components["schemas"]["NI_Explanation"][];
             /** @description The read's own count, not a count of what the guard returned: the items in the asker's reach (a scope it may read as a member, or a grant naming it) that match the question (with candidates, that the retriever proposed) and that the read filter removed: outside their validity window, not active, past their ttl, or reached through a grant whose class or expiry fails. Never an item outside the asker's reach, one a withhold keeps from it, or an admitted item the cap cut. */
             filtered?: number;
