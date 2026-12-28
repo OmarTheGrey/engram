@@ -7,6 +7,7 @@ import { contentDigest, projectionKey, refillDigests, storedDigest } from "./cry
 import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { noteAppended } from "./db/landed.ts";
+import { PAGE_ROWS, pageOf } from "./db/pages.ts";
 import { valueList } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
 import {
@@ -993,18 +994,22 @@ export function projectInto(copy: Db, log: Db, key: string | null): void {
 /** Projects every event of `log` after `after`, as stored, a batch at a time; returns how many. */
 function replayInto(db: Db, after: number, log: Db = db): number {
   let n = 0;
-  const page = log.prepare(
-    `SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${BATCH}`,
+  // A page ends at a number of characters too (db/pages.ts), so wide events are not read hundreds at once.
+  const sizes = log.prepare(
+    `SELECT seq, octet_length(body) AS n FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE_ROWS}`,
   );
+  const page = log.prepare("SELECT seq, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq");
   for (let from = after; ; ) {
-    const rows = page.all(from);
+    const asked = sizes.all(from);
+    if (asked.length === 0) break;
+    const last = Number((asked[pageOf(asked.map((r) => Number(r.n))) - 1] as Row).seq);
+    const rows = page.all(from, last);
     for (const r of rows) {
       const stored = JSON.parse(String(r.body)) as MemoryEvent;
       project(db, stored, stored.item ? plainContent(db, stored.item) : undefined, log);
       n++;
     }
-    if (rows.length < BATCH) break;
-    from = Number(rows[rows.length - 1]?.seq);
+    from = last;
   }
   return n;
 }

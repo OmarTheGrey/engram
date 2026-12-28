@@ -56,7 +56,6 @@ import { mayBeAsk } from "../plane/ask-mark.ts";
 import { type MemoryEvent, type MemoryItem, PersonScope, type Policy } from "../schema.ts";
 import {
   type AttestationRecord,
-  attestationsBetween,
   chainCanonical,
   committedParts,
   LABEL_PARTS,
@@ -91,16 +90,12 @@ import {
   lastCutEnd,
   limitsOf,
   projectionAtCut,
-  rangeChanged,
   SAVED_WITH_LAST,
   sealCut,
   sha256Hex,
 } from "./run.ts";
 import { snapshotDigest, storeSnapshot } from "./snapshot.ts";
 import { manifestOf } from "./walk.ts";
-
-/** Chain entries a seal reads at a time, with their events and attestations. */
-const PAGE = 500;
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -246,6 +241,7 @@ export function sealSegment(
   let unsealed: string | undefined;
   return cutRun(
     db,
+    "seal",
     options,
     () => {
       const from = (lastCutEnd(db, "seal") ?? -1) + 1;
@@ -287,39 +283,6 @@ function personItems(db: Db): () => readonly string[] {
   };
 }
 
-/** The chain's entries from position `from` on, each with its event's body and attestation row, a page at a time. */
-function* entriesOf(db: Db, from: number) {
-  const page = db.prepare(
-    `SELECT pos, kind, seq, data FROM chain WHERE pos >= ? ORDER BY pos LIMIT ${PAGE}`,
-  );
-  const events = db.prepare("SELECT seq, body FROM events WHERE seq >= ? AND seq <= ?");
-  for (let next = from; ; ) {
-    const rows = page.all(next);
-    // The entries chain the events' seqs in order, without a gap (the walk).
-    const seqs = rows.flatMap((r) => (r.seq === null ? [] : [Number(r.seq)]));
-    const [first, last] = [seqs[0], seqs.at(-1)];
-    const bodies = new Map<number, string>();
-    let attestations: ReadonlyMap<number, AttestationRecord> = new Map();
-    if (first !== undefined && last !== undefined) {
-      for (const r of events.all(first, last)) bodies.set(Number(r.seq), String(r.body));
-      attestations = attestationsBetween(db, first, last);
-    }
-    for (const r of rows) {
-      const seq = r.seq === null ? null : Number(r.seq);
-      yield {
-        pos: Number(r.pos),
-        kind: String(r.kind),
-        seq,
-        data: String(r.data),
-        body: seq === null ? undefined : bodies.get(seq),
-        attestation: seq === null ? undefined : attestations.get(seq),
-      };
-    }
-    if (rows.length < PAGE) return;
-    next = Number(rows.at(-1)?.pos) + 1;
-  }
-}
-
 /** One segment of the entries since the last: to the head, or as far as one file goes. */
 function sealPart(db: Db, context: CutContext, options: CutOptions, limits: CutLimits): CutPart {
   const { log, walker } = context;
@@ -347,12 +310,20 @@ function sealPart(db: Db, context: CutContext, options: CutOptions, limits: CutL
   const entries: SegmentEntry[] = [];
   const attestations: AttestationRecord[] = [];
   const bodies = new TreeBuilder();
+  // The entries' own root and the tree after each, for a part's boundary.
+  const start = walker.nextSegment;
+  const leaves = new TreeBuilder();
+  const tree = TreeBuilder.from(start.frontier);
+  let hash = start.hash;
   let seqs = null as { from: number; through: number } | null;
   const n = walker.counts.seals + 1;
   const manifest = manifestOf(walker.cuts);
   let chars = CUT_FRAME_CHARS + JSON.stringify(manifest).length;
   let more = false;
-  for (const e of entriesOf(db, from)) {
+  // Each row is checked against what the run verified as it is read here, once,
+  // and that is the copy the file holds (log/walk.ts reread).
+  const rows = walker.reread(from);
+  for (let e = rows.next(); e !== undefined; e = rows.next()) {
     const entry: SegmentEntry = { pos: e.pos, kind: e.kind, seq: e.seq, data: e.data };
     if (e.seq !== null) {
       if (e.body === undefined) throw new Error(`event ${e.seq} is chained but not in the log`);
@@ -376,25 +347,35 @@ function sealPart(db: Db, context: CutContext, options: CutOptions, limits: CutL
     chars += room;
     entries.push(entry);
     if (row !== undefined) attestations.push(row);
+    leaves.push(e.leaf);
+    tree.push(e.leaf);
+    hash = e.hash;
     if (e.seq !== null) {
       bodies.push(leafHash(entry.body as string));
       seqs = { from: seqs?.from ?? e.seq, through: e.seq };
     }
   }
+  rows.finish();
   const events = seqs === null ? 0 : seqs.through - seqs.from + 1;
   const saving = more
     ? { payload: null, skipped: SAVED_WITH_LAST }
     : projectionAtCut(db, options.maxSnapshotChars);
   const prev = walker.cuts.at(-1)?.point ?? null;
-  // A part that others follow names where it ends and what it holds, read
-  // again between two hashes the run verified (log/run.ts).
+  // A part that others follow names where it ends and what it holds.
   let part: { through: number; leaves: string } | undefined;
   if (more) {
-    const through = (entries.at(-1) as SegmentEntry).pos;
-    const linked = walker.relink(from, through, { start: walker.nextSegment });
-    if (linked === null) throw rangeChanged(walker);
-    walker.part(linked.held, linked.end);
-    part = { through, leaves: linked.held.leaves as string };
+    part = { through: (entries.at(-1) as SegmentEntry).pos, leaves: leaves.root() };
+    walker.part(
+      {
+        from,
+        ...part,
+        events,
+        first: seqs?.from ?? null,
+        last: seqs?.through ?? null,
+        start,
+      },
+      { frontier: tree.frontier(), hash },
+    );
   }
   const boundary: SealBoundary = {
     kind: "seal",
@@ -426,9 +407,11 @@ function sealPart(db: Db, context: CutContext, options: CutOptions, limits: CutL
   // The last part ends with its own boundary, after the version entry a log's
   // first cut appends.
   if (part === undefined)
-    for (const e of entriesOf(db, size))
-      entries.push({ pos: e.pos, kind: e.kind, seq: e.seq, data: e.data });
-  const tree = part === undefined ? cut.start : cut.before;
+    for (const r of db
+      .prepare("SELECT pos, kind, data FROM chain WHERE pos >= ? ORDER BY pos")
+      .all(size))
+      entries.push({ pos: Number(r.pos), kind: String(r.kind), seq: null, data: String(r.data) });
+  const before = part === undefined ? cut.start : cut.before;
   const through = part?.through ?? cut.pos;
   const doc: SegmentFile = {
     format: SEGMENT_FORMAT,
@@ -438,8 +421,8 @@ function sealPart(db: Db, context: CutContext, options: CutOptions, limits: CutL
     n,
     root: checkpoint.root,
     prev,
-    frontier: tree.frontier,
-    prev_hash: tree.hash,
+    frontier: before.frontier,
+    prev_hash: before.hash,
     consistency: cut.consistency,
     from,
     through,

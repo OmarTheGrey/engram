@@ -28,13 +28,22 @@ import type { Actor } from "../../../src/actor.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { keepChain } from "../../../src/log/chain.ts";
-import { verifyCutFiles } from "../../../src/log/cut.ts";
+import { decompressCut, type SegmentFile, verifyCutFiles } from "../../../src/log/cut.ts";
 import { rollupReads } from "../../../src/log/rollup.ts";
+import { sealSegment } from "../../../src/log/segment.ts";
 import { verifyChain, walkChain } from "../../../src/log/verify.ts";
+import { createPlane } from "../../../src/plane.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { Policy } from "../../../src/schema.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../../helpers/chain.ts";
+import { AT, id, item, testPolicy } from "../plane/helpers.ts";
 
+const DANA: Actor = {
+  id: "person:dana",
+  level: "person",
+  memberships: ["person:dana", "team:core"],
+  source: "user",
+};
 const EVENTS = 24_000;
 const ITEMS = 1200;
 const WORKLOAD = new URL("../../../../../research/configs/guard-workload.json", import.meta.url);
@@ -77,9 +86,13 @@ const SMALL_HEAP = ["--max-old-space-size=48", "--max-semi-space-size=2"];
 
 /** The helper on a copy of the log, with files of `events` entries. */
 function run(name: string, node: string[], events: number, ...rest: string[]) {
+  return runOn(built, name, node, events, ...rest);
+}
+
+function runOn(from: string, name: string, node: string[], events: number, ...rest: string[]) {
   const folder = mkdtempSync(join(dir, `${name}-`));
   const path = join(folder, "log.sqlite");
-  copyFileSync(built, path);
+  copyFileSync(from, path);
   const r = spawnSync(
     process.execPath,
     [...node, "--no-warnings", HELPER, path, String(events), ...rest],
@@ -122,6 +135,62 @@ describe("a cut in a small heap (card GV68)", () => {
       db.close();
     }
   }, 120_000);
+});
+
+// The review's finding 3: a page was five hundred rows whatever they held, so
+// wide entries were half a gigabyte in memory at once.
+describe("wide entries in a small heap (card GV68's review, finding 3)", () => {
+  test("280 items of half a million characters are sealed, verified and rebuilt from in a heap smaller than they are", async () => {
+    const wide = join(dir, "wide.sqlite");
+    // Wider together than a snapshot may be, so none is read whole for one.
+    const WIDE = 280;
+    const CHARS = 500_000;
+    const db = openSqlite(wide);
+    try {
+      migrate(db);
+      keepChain(db, seededKeeper(69));
+      let n = 0;
+      const plane = createPlane({
+        db,
+        adapter: createFakeAdapter(),
+        policy: testPolicy({}),
+        newId: () => id(550_000 + ++n),
+      });
+      for (let i = 1; i <= WIDE; i++) {
+        const w = await plane.write(
+          DANA,
+          item(i, {
+            scope: "team:core",
+            owner: DANA.id,
+            content: `note ${i} ${"wide ".repeat(CHARS / 5)}`,
+          }),
+          AT,
+        );
+        expect(w.event.decision).toBe("allow");
+      }
+      await plane.read(DANA, { at: AT, text: "note" });
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      db.close();
+    }
+    const heap = ["--max-old-space-size=96", "--max-semi-space-size=2"];
+    const r = runOn(wide, "wide", heap, 1000, "", String(2 ** 22));
+    expect(r.status, r.stderr.slice(-2000)).toBe(0);
+    const did = JSON.parse(r.stdout);
+    expect(did).toMatchObject({
+      moved: 1,
+      held: WIDE + 1,
+      first_break: null,
+      files_ok: true,
+      projection: "OK",
+      // Its projection is wider than a snapshot holds, so none was saved.
+      from: "events",
+      replayed: WIDE + 1,
+    });
+    expect(did.segments).toBeGreaterThan(20);
+    expect(did.raw_bytes).toBeGreaterThan(WIDE * CHARS);
+    expect(did.heap_limit).toBeLessThan(WIDE * CHARS);
+  }, 240_000);
 });
 
 describe("a run killed (card GV68)", () => {
@@ -168,6 +237,47 @@ describe("a run killed (card GV68)", () => {
           rollups: held.length,
           rolled_up: EVENTS - ITEMS,
         });
+      } finally {
+        db.close();
+      }
+    }, 120_000);
+
+  // The rollup's five files first, then the seal's: the seventh is its second.
+  for (const [where, segments] of [
+    ["write:7", 1],
+    ["committed:7", 2],
+  ] as const)
+    test(`at ${where}, in the seal, leaves the rollup and ${segments} segments in a log that verifies, and the next seal goes on`, () => {
+      const r = run(where.replace(":", "-"), [], 5000, where);
+      expect(r.stdout).toBe("");
+      expect(r.status === 0, "the process was killed").toBe(false);
+      const db = openSqlite(r.path);
+      try {
+        keepChain(db, seededKeeper(1));
+        const signer = fixedSigner();
+        const pinned = { verify: ed25519Check, pin: signer.key };
+        const before = verifyChain(db, pinned);
+        expect(before.first_break).toBeNull();
+        expect(before.counts).toMatchObject({ rollups: 5, seals: segments });
+        const held = readdirSync(r.cuts)
+          .sort()
+          .filter((name) => !name.includes("-segment-") || Number(name.slice(-14, -9)) <= segments)
+          .map((name) => ({ name, bytes: readFileSync(join(r.cuts, name)) as Uint8Array }));
+        expect(held).toHaveLength(5 + segments);
+        const rest = sealSegment(db, {
+          at: "2026-10-25T12:00:00Z",
+          signer,
+          verify: ed25519Check,
+          policy: { erasure: { mode: "shred" } },
+          limits: { events: 5000 },
+          write: (name, bytes) => held.push({ name, bytes }),
+        });
+        expect(rest.cuts[0]?.n).toBe(segments + 1);
+        expect(verifyCutFiles(held, { ...pinned, walk: walkChain(db) }).first_break).toBeNull();
+        const positions = held
+          .filter((f) => f.name.includes("-segment-"))
+          .flatMap((f) => (JSON.parse(decompressCut(f.bytes).text) as SegmentFile).entries.length);
+        expect(positions.reduce((a, b) => a + b, 0)).toBe(walkChain(db).size);
       } finally {
         db.close();
       }

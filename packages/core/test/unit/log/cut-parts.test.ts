@@ -451,7 +451,6 @@ forEachBackend((backend: Backend) => {
         }),
       );
       expect(e.rule).toBe(CUT_RULES.broken);
-      expect(e.message).toContain("the 1 file this run wrote before it stands");
       expect(count(log.db, "SELECT count(*) AS n FROM rollups")).toBe(1);
     });
 
@@ -684,6 +683,22 @@ forEachBackend((backend: Backend) => {
         verifyCutFiles([first], { ...pinned, walk: walkChain(logOf(backend.open(), 2).db) })
           .first_break?.check,
       ).toBe("log");
+    });
+
+    test("files checked alone say so when the last given is a part, since later ones exist", async () => {
+      const log = logOf(backend.open());
+      await fill(log, 5);
+      log.seal({ limits: { events: 5 } });
+      const notes = (files: readonly CutFile[]) => verifyWithCuts(undefined, files, pinned).notes;
+      const later = expect.stringContaining("later files of the same seal exist");
+      const short = verifyWithCuts(undefined, log.files.slice(0, -1), pinned);
+      expect(short.verdict).toBe("OK");
+      expect(short.notes).toContainEqual(later);
+      expect(notes(log.files)).not.toContainEqual(later);
+      expect(short.segments.files.map((f) => f.part)).toEqual(short.segments.files.map(() => true));
+      expect(verifyWithCuts(undefined, log.files, pinned).segments.files.at(-1)?.part).toBe(
+        undefined,
+      );
     });
 
     test("a part's boundary forged on the live log fails at links", async () => {

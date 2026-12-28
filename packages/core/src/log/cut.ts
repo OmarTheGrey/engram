@@ -243,6 +243,8 @@ export interface CutFileReport {
   codec: CutCodec | null;
   /** The read events or chain entries it holds. */
   events: number | null;
+  /** Set for a part of a seal that others follow (card GV68): it is never the last of its seal's files. */
+  part?: true;
 }
 
 export interface CutsReport {
@@ -647,6 +649,7 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
   );
   report.signed = signed;
   report.events = seqs.length;
+  if (part) report.part = true;
   return {
     report,
     pos,
@@ -877,6 +880,11 @@ export function verifyWithCuts(
       head: null,
       notes: [
         "the files were checked alone, with no log: each recomputes the checkpoint it carries, and the segments given follow one another; give the log to check them against its chain",
+        ...(segments.files.findLast((f) => f.kind === "seal")?.part === true
+          ? [
+              "the last segment given is a part of a seal that other parts followed (card GV68), so later files of the same seal exist and are not among those given: only the log shows how many",
+            ]
+          : []),
         ...(signed
           ? []
           : [

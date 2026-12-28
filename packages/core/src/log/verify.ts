@@ -263,7 +263,7 @@ export function verifyChainWalk(
 export function verifyWalker(
   db: Db,
   options: VerifyOptions,
-  walking: Pick<WalkOptions, "visit" | "anchors"> = {},
+  walking: Pick<WalkOptions, "visit" | "relinks" | "rereads"> = {},
 ): { report: ChainReport; walker: ChainWalker } {
   // The sizes the checkpoints name are known before the walk, which keeps the
   // root and hash at each as it passes it.

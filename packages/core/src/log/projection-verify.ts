@@ -34,6 +34,7 @@
 import { storedDigest } from "../crypto/digest-key.ts";
 import type { Db, Row } from "../db/db.ts";
 import { migrate } from "../db/migrate.ts";
+import { PAGE_ROWS, pageOf } from "../db/pages.ts";
 import { openSqlite } from "../db/sqlite.ts";
 import { projectInto } from "../events.ts";
 import { isSealedContent, postingsOf } from "../plane/text-index.ts";
@@ -66,7 +67,6 @@ export interface ProjectionReport {
 /** The verdict's exit code: 0 the same, 1 a difference. */
 export const PROJECTION_EXIT = { OK: 0, DIFFERS: 1 } as const;
 
-const PAGE = 500;
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 
 interface TableSpec {
@@ -121,12 +121,18 @@ const TABLES: TableSpec[] = [
   { table: "item_text_rows", keys: ["item_id"], columns: ["scope", "sealed"] },
 ];
 
-/** The rows after `after` (a key tuple) in key order, a page. */
-function page(db: Db, spec: TableSpec, after: (string | null)[] | null): Row[] {
-  const cols = [...spec.keys, ...spec.columns].join(", ");
+/** The rows after `after` (a key tuple) in key order: at most `limit` of `columns`. */
+function page(
+  db: Db,
+  spec: TableSpec,
+  after: (string | null)[] | null,
+  columns: readonly string[],
+  limit: number,
+): Row[] {
+  const cols = columns.join(", ");
   const order = spec.keys.join(", ");
   if (after === null)
-    return db.prepare(`SELECT ${cols} FROM ${spec.table} ORDER BY ${order} LIMIT ${PAGE}`).all();
+    return db.prepare(`SELECT ${cols} FROM ${spec.table} ORDER BY ${order} LIMIT ${limit}`).all();
   // (k1, k2, ...) > (a1, a2, ...), written out for both backends.
   const ors: string[] = [];
   const params: string[] = [];
@@ -137,18 +143,29 @@ function page(db: Db, spec: TableSpec, after: (string | null)[] | null): Row[] {
   });
   return db
     .prepare(
-      `SELECT ${cols} FROM ${spec.table} WHERE ${ors.join(" OR ")} ORDER BY ${order} LIMIT ${PAGE}`,
+      `SELECT ${cols} FROM ${spec.table} WHERE ${ors.join(" OR ")} ORDER BY ${order} LIMIT ${limit}`,
     )
     .all(...params);
 }
 
-/** Every row of a table in key order, a page at a time. */
+/**
+ * Every row of a table in key order, a page at a time. A table with bodies is
+ * asked their sizes first, so a page of wide items ends at a number of
+ * characters (db/pages.ts).
+ */
 function* rowsOf(db: Db, spec: TableSpec): Generator<Row> {
+  const columns = [...spec.keys, ...spec.columns];
   let after: (string | null)[] | null = null;
   for (;;) {
-    const rows = page(db, spec, after);
+    let limit = PAGE_ROWS;
+    if (spec.columns.includes("body")) {
+      const sizes = page(db, spec, after, ["octet_length(body) AS n"], PAGE_ROWS);
+      if (sizes.length === 0) return;
+      limit = pageOf(sizes.map((r) => Number(r.n)));
+    }
+    const rows = page(db, spec, after, columns, limit);
     yield* rows;
-    if (rows.length < PAGE) return;
+    if (rows.length < limit || rows.length === 0) return;
     const last = rows[rows.length - 1] as Row;
     after = spec.keys.map((k) => text(last[k]));
   }
@@ -175,20 +192,14 @@ const cmpKey = (a: (string | null)[], b: (string | null)[]) => {
  */
 function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDifference | null } {
   const want = new Map<string, Set<string>>();
-  const items = copy.prepare(`SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${PAGE}`);
-  for (let after = ""; ; ) {
-    const rows = items.all(after);
-    for (const r of rows) {
-      const item = JSON.parse(String(r.body)) as MemoryItem;
-      if (isSealedContent(item.content)) continue;
-      for (const p of postingsOf(item, item.content)) {
-        const ids = want.get(p) ?? new Set<string>();
-        ids.add(item.id);
-        want.set(p, ids);
-      }
+  for (const r of rowsOf(copy, { table: "items", keys: ["id"], columns: ["body"] })) {
+    const item = JSON.parse(String(r.body)) as MemoryItem;
+    if (isSealedContent(item.content)) continue;
+    for (const p of postingsOf(item, item.content)) {
+      const ids = want.get(p) ?? new Set<string>();
+      ids.add(item.id);
+      want.set(p, ids);
     }
-    if (rows.length < PAGE) break;
-    after = String(rows[rows.length - 1]?.id);
   }
   // The postings the log holds, and the items each lists.
   let held: string[];

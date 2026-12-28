@@ -5,7 +5,7 @@
 // scratch log under shred with a test operator key, the same for a content
 // seal; a seal under redaction refused with its rule. No model, no network.
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { loadPreset } from "@engram/core";
 import { describe, expect, it } from "vitest";
@@ -129,6 +129,38 @@ describe("engram log rollup (card GV18)", () => {
     expect(readdirSync(folder).sort()).toEqual(
       [`.x-rollup-000001.json.zst.${process.pid}.partial`, "x-rollup-000001.json.zst"].sort(),
     );
+  });
+
+  it("a write that puts fewer bytes than given is finished, and one that lies about it is refused before the commit (card GV68's review)", async () => {
+    const folder = await tempDir();
+    const bytes = new Uint8Array(1000).map((_, i) => i % 251);
+    const name = "x-rollup-000001.json.zst";
+    // At most 300 bytes a call, as a full pipe or a network share may take.
+    let calls = 0;
+    const short = cutWriter(folder, undefined, (fd, b, at) => {
+      calls++;
+      return writeSync(fd, b, at, Math.min(300, b.length - at));
+    });
+    short.write(name, bytes);
+    expect(calls).toBe(4);
+    short.commit();
+    expect([...readFileSync(join(folder, name))]).toEqual([...bytes]);
+    // Says it took all of it, and did not.
+    const lying = await tempDir();
+    const lost = cutWriter(lying, undefined, (fd, b, at) => {
+      writeSync(fd, b, at, 400);
+      return b.length - at;
+    });
+    expect(() => lost.write(name, bytes)).toThrow(
+      /does not read back as it was written \(400 of 1000/,
+    );
+    lost.abort();
+    expect(readdirSync(lying)).toEqual([]);
+    // Takes nothing more: refused, not tried for ever.
+    const full = cutWriter(lying, undefined, () => 0);
+    expect(() => full.write(name, bytes)).toThrow(/took 0 of 1000 bytes; nothing is cut/);
+    full.abort();
+    expect(readdirSync(lying)).toEqual([]);
   });
 
   it("a temporary name that cannot be removed after the link is a note, not a failure (GV18's third review)", async () => {
@@ -267,6 +299,9 @@ describe("a range longer than one file (card GV68)", () => {
         new RegExp(`\\n  rollup ${i + 1}: 2 read events .*file ${f.replaceAll(".", "\\.")} `),
       );
     });
+    // Each file is said on stderr as it commits, and none says that no snapshot was saved.
+    expect(text.err.match(/^engram log rollup: rollup \d: 2 read events /gm)).toHaveLength(3);
+    expect(text.out + text.err).not.toContain("no projection snapshot saved");
     // The snapshot is the last file's, and the note is the last checkpoint's.
     expect(text.out.match(/projection snapshot 1 saved/g)).toHaveLength(1);
     expect(text.out.match(/^engram\.log\//gm)).toHaveLength(1);
@@ -301,8 +336,9 @@ describe("a range longer than one file (card GV68)", () => {
     writeFileSync(join(probe, name(2)), "not this cut's");
     const stopped = await cut(probe, "--json");
     expect(stopped.code).toBe(1);
+    expect(stopped.err.match(/\bstands?\b/g), "said once").toHaveLength(1);
     expect(stopped.err).toContain(
-      `stopped after 1 file, each its own cut of the log, which stand (${name(1)})`,
+      `stopped after 1 file, each its own cut of the log, which stand: ${name(1)};`,
     );
     expect(stopped.err).toContain(`${join(probe, name(2))} exists already`);
     expect(JSON.parse(stopped.out).cuts).toMatchObject([{ n: 1, file: name(1) }]);

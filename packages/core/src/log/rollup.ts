@@ -46,6 +46,7 @@
 // first read event it has no room for, and reads the log a page at a time, so
 // what a rollup holds in memory is one file's rows, not its range's.
 import type { Db, Row } from "../db/db.ts";
+import { pageOf } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { parseReadReason, readAskedOf, readByIdTarget, readValidAt } from "../plane/read-reason.ts";
 import { clauseIn } from "../policy/person-acts.ts";
@@ -100,6 +101,7 @@ export {
   type CutResult,
   type CutRun,
   projectionAtCut,
+  SAVED_WITH_LAST,
 } from "./run.ts";
 
 /** Read events a rollup reads at a time, with their explanation rows. */
@@ -128,6 +130,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
   let content: number | undefined;
   return cutRun(
     db,
+    "rollup",
     options,
     () => {
       const from = (lastCutEnd(db, "rollup") ?? -1) + 1;
@@ -191,8 +194,14 @@ const nothing = (from: number, through: number): CutResult => ({
 
 /** The live read events of a seq range with their explanation rows and chain entries, a page at a time. */
 function* readsOf(db: Db, from: number, through: number) {
+  // A page ends at a number of characters too, the explanation rows' among them (db/pages.ts).
+  const sizes = db.prepare(
+    `SELECT e.seq, octet_length(e.body) + coalesce((SELECT sum(octet_length(x.body))
+       FROM explanations x WHERE x.read_id = e.id), 0) AS n
+     FROM events e WHERE e.op = 'read' AND e.seq >= ? AND e.seq <= ? ORDER BY e.seq LIMIT ${PAGE}`,
+  );
   const page = db.prepare(
-    `SELECT seq, id, body FROM events WHERE op = 'read' AND seq >= ? AND seq <= ? ORDER BY seq LIMIT ${PAGE}`,
+    "SELECT seq, id, body FROM events WHERE op = 'read' AND seq >= ? AND seq <= ? ORDER BY seq",
   );
   const explain = db.prepare(
     rowsByKeySql(db, "explanations", { column: "read_id", type: "text" }, [
@@ -204,11 +213,19 @@ function* readsOf(db: Db, from: number, through: number) {
   );
   const chain = db.prepare(rowsBySeqSql(db, "chain", ["seq", "pos", "data"]));
   for (let next = from; ; ) {
-    const reads = page.all(next, through);
-    const live = reads.flatMap((r) => {
+    const asked = sizes.all(next, through);
+    if (asked.length === 0) return;
+    const last = Number((asked[pageOf(asked.map((r) => Number(r.n))) - 1] as Row).seq);
+    const live = page.all(next, last).map((r) => {
       const text = String(r.body);
       const body = JSON.parse(text) as MemoryEvent;
-      return stubMark(body) === null ? [{ seq: Number(r.seq), text, body }] : [];
+      // A verified log holds no stub past its last rollup's range.
+      if (stubMark(body) !== null)
+        throw new CutRefused(
+          CUT_RULES.broken,
+          `event ${Number(r.seq)} is a rolled-up read's stub in a range no rollup has covered: it was changed since the log was verified; nothing more is cut`,
+        );
+      return { seq: Number(r.seq), text, body };
     });
     const rows = new Map<string, RollupFile["explanations"]>();
     for (const x of explain.all(JSON.stringify(live.map((e) => String(e.body.id))))) {
@@ -231,8 +248,7 @@ function* readsOf(db: Db, from: number, through: number) {
         entry: entries.get(e.seq),
         rows: (rows.get(String(e.body.id)) ?? []).sort((a, b) => a.rank - b.rank),
       };
-    if (reads.length < PAGE) return;
-    next = Number(reads.at(-1)?.seq) + 1;
+    next = last + 1;
   }
 }
 
@@ -315,9 +331,7 @@ function rollupPart(
   // run's last is checked by the walk of the whole log.
   if (
     more &&
-    walker.relink((events[0] as { pos: number }).pos, (events.at(-1) as { pos: number }).pos, {
-      rollup: n,
-    }) === null
+    !walker.relink((events[0] as { pos: number }).pos, (events.at(-1) as { pos: number }).pos, n)
   )
     throw rangeChanged(walker);
   const prev = walker.cuts.at(-1)?.point ?? null;

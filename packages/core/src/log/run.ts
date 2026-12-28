@@ -23,18 +23,27 @@
 //     later part first reads the entries appended since, and checks that they
 //     link from the hash the walk ended at up to the head row; a cut another
 //     process made meanwhile makes it walk the whole log again;
-//   - before a part that is not the last commits, reads the entries it cut
-//     again, as they stand after it, and checks that they link between two
-//     hashes the walk itself computed, and that its boundary commits to
-//     exactly the stubs or entries it left there;
+//   - before a part that is not the last commits, checks the rows it cut
+//     against what that walk read. A rollup's are read again as it left them:
+//     they must link between two hashes the walk computed, and its boundary
+//     must commit to exactly the stubs there. A seal's are checked as they are
+//     copied, against a digest the walk took of every row, whole;
 //   - before the last part commits, walks the whole log again, every part's
 //     boundary, stub and checkpoint included: a run of one part is so checked
 //     exactly as before the card.
-// So a run reads the log about three times whatever its number of parts. A
-// part signs only a root the run computed from entries it verified itself, so
-// a log rewritten elsewhere while a run is between two parts is never vouched
-// for by the later checkpoints: it stops matching them, and the last walk (or
-// the next `engram log verify`) names where.
+// So a run reads the log about three times whatever its number of parts. An
+// erasure changes rows it is right to change, and so does another process's
+// cut: when one was appended since the last part, the run walks the whole log
+// again and takes its hashes and digests anew, so a row changed beside the
+// erasure is met by that walk's checks.
+//
+// What a part's file and boundary hold is therefore what the run verified: a
+// row changed by someone with database access after the walk, in a range still
+// to be cut, stops the run before that part is signed, put back later or not.
+// A row changed in a range already cut, or outside every part, is in no later
+// file; it is found by the last walk, if it is still changed then. A rollup's
+// explanation rows are in no chain entry, before the card or since: a file
+// holds them as they stood when they were moved.
 //
 // The projection is compared with the events and saved (card GV19) once, with
 // the last part.
@@ -65,7 +74,7 @@ import {
   storeCheckpoint,
   verifyWalker,
 } from "./verify.ts";
-import type { ChainWalker, LastCut, VisitedEvent } from "./walk.ts";
+import { type ChainWalker, type LastCut, RowsChanged, type VisitedEvent } from "./walk.ts";
 
 /** A cut refused, with the rule that refused it; nothing was written. */
 export class CutRefused extends Error {
@@ -234,6 +243,7 @@ export interface CutContext {
 /** The verification every run starts with, under the signer's key pinned. */
 function verifiedFirst(
   db: Db,
+  kind: CutResult["kind"],
   options: CutOptions,
   visit: ((event: VisitedEvent) => void) | undefined,
 ): CutContext {
@@ -244,7 +254,10 @@ function verifiedFirst(
       ...(options.verify === undefined ? {} : { verify: options.verify }),
       ...(options.held === undefined ? {} : { held: options.held }),
     },
-    { anchors: true, ...(visit === undefined ? {} : { visit }) },
+    {
+      ...(kind === "rollup" ? { relinks: true } : { rereads: true }),
+      ...(visit === undefined ? {} : { visit }),
+    },
   );
   if (report.first_break !== null || report.log === null)
     throw new CutRefused(
@@ -254,13 +267,24 @@ function verifiedFirst(
   return { log: report.log, walker };
 }
 
-/** The walk of a run at its next part: carried on over what was appended since, or made again after another's cut. */
-function carriedOn(db: Db, options: CutOptions, held: CutContext): CutContext {
+/**
+ * The walk of a run at its next part: carried on over what was appended since,
+ * or made again when that holds an erasure's manifest or another process's
+ * cut, which change rows the walk has read.
+ */
+function carriedOn(
+  db: Db,
+  kind: CutResult["kind"],
+  options: CutOptions,
+  held: CutContext,
+): CutContext {
   const { walker } = held;
-  const another = db
-    .prepare("SELECT pos FROM chain WHERE pos >= ? AND kind IN ('rollup', 'seal') LIMIT 1")
+  const rewrote = db
+    .prepare(
+      "SELECT pos FROM chain WHERE pos >= ? AND kind IN ('rollup', 'seal', 'manifest') LIMIT 1",
+    )
     .get(walker.tree.size);
-  if (another !== undefined) return verifiedFirst(db, options, undefined);
+  if (rewrote !== undefined) return verifiedFirst(db, kind, options, undefined);
   walker.resume();
   if (walker.failure !== null)
     throw new CutRefused(
@@ -284,6 +308,7 @@ export interface CutPart {
  */
 export function cutRun(
   db: Db,
+  kind: CutResult["kind"],
   options: CutOptions,
   before: () => ((event: VisitedEvent) => void) | undefined,
   part: (context: CutContext, made: number) => CutPart,
@@ -294,23 +319,20 @@ export function cutRun(
     let r: CutPart;
     try {
       r = db.transaction(() => {
-        if (context !== undefined) context = carriedOn(db, options, context);
+        if (context !== undefined) context = carriedOn(db, kind, options, context);
         else {
           if (!keepsChain(db))
             throw new CutRefused(
               CUT_RULES.chain,
               "a cut is made only on a handle that keeps the log's chain (the shared opener's)",
             );
-          context = verifiedFirst(db, options, before());
+          context = verifiedFirst(db, kind, options, before());
         }
         return part(context, cuts.length);
       });
     } catch (e) {
-      if (e instanceof CutRefused && cuts.length > 0)
-        throw new CutRefused(
-          e.rule,
-          `${e.message}; the ${cuts.length} ${cuts.length === 1 ? "file" : "files"} this run wrote before it ${cuts.length === 1 ? "stands" : "stand"}, and the next run goes on after ${cuts.length === 1 ? "it" : "them"}`,
-        );
+      if (e instanceof RowsChanged)
+        throw new CutRefused(CUT_RULES.broken, `${e.message}; nothing more is cut`);
       throw e;
     }
     if (r.cut.n !== null) {
@@ -400,9 +422,10 @@ export function sealCut(
   return { cut, checkpoint };
 }
 
-/** The error of a range that no longer links between the hashes the run verified (ChainWalker.relink). */
-export const rangeChanged = (walker: ChainWalker): Error =>
-  new Error(
+/** The refusal of a rollup whose range no longer links between the hashes the run verified (ChainWalker.relink). */
+export const rangeChanged = (walker: ChainWalker): CutRefused =>
+  new CutRefused(
+    CUT_RULES.broken,
     `the entries just cut do not verify (${walker.failure?.check}: ${walker.failure?.detail}); the cut is rolled back`,
   );
 

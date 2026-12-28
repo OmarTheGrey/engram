@@ -22,6 +22,7 @@
 // latest checkpoint kept outside are as unprotected. `log checkpoint` signs
 // only after everything verifies under the signer's own key and the held
 // checkpoints given (E1.6-2).
+import { createHash } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -36,7 +37,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   type ChainCutsReport,
   type ChainReport,
@@ -57,6 +58,7 @@ import {
   type RebuildReport,
   rebuild,
   rollupReads,
+  SAVED_WITH_LAST,
   sealingProvider,
   sealSegment,
   shredding,
@@ -380,10 +382,18 @@ function cutFolder(io: Io, out: string | undefined, command: string): string {
  * the same number) writes. A name already taken in the folder is refused by
  * name, and the cut rolled back. `remove` is node's rmSync but in a test,
  * which makes the temporary name's removal fail (GV18's third review).
+ *
+ * Card GV68's review: a write may put fewer bytes than it was given and say
+ * so only in what it returns, and a rollup's rows leave the log in the same
+ * transaction, so the whole file is written, then read back from the disk and
+ * its sha256 compared before the cut may commit. `put` is node's writeSync but
+ * in a test.
  */
 export function cutWriter(
   folder: string,
   remove: (path: string) => void = (path) => rmSync(path, { force: true }),
+  put: (fd: number, bytes: Uint8Array, at: number) => number = (fd, bytes, at) =>
+    writeSync(fd, bytes, at, bytes.length - at),
 ) {
   let pending: { tmp: string; path: string } | undefined;
   return {
@@ -395,13 +405,23 @@ export function cutWriter(
         );
       const tmp = join(folder, `.${name}.${process.pid}.partial`);
       const fd = openSync(tmp, "wx");
+      // From here a throw rolls the cut back, and abort() takes the file away.
+      pending = { tmp, path };
       try {
-        writeSync(fd, bytes);
+        for (let at = 0; at < bytes.length; ) {
+          const n = put(fd, bytes, at);
+          if (n <= 0) throw new Error(`${tmp} took ${at} of ${bytes.length} bytes; nothing is cut`);
+          at += n;
+        }
         fsyncSync(fd);
       } finally {
         closeSync(fd);
       }
-      pending = { tmp, path };
+      const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+      if (sha256(readFileSync(tmp)) !== sha256(bytes))
+        throw new Error(
+          `${tmp} does not read back as it was written (${statSync(tmp).size} of ${bytes.length} bytes, or other bytes): the disk is full or failing; nothing is cut`,
+        );
     },
     /**
      * After the commit: the file under its name, never over a file another
@@ -418,7 +438,8 @@ export function cutWriter(
       const { tmp, path } = pending;
       pending = undefined;
       const kept = (why: string) =>
-        new Error(
+        new CutFileKept(
+          tmp,
           `the cut is committed but its file could not be put under its name: ${tmp} holds it; rename it to ${path} (${why})`,
         );
       try {
@@ -449,6 +470,15 @@ export function cutWriter(
       pending = undefined;
     },
   };
+}
+
+/** A committed cut whose file is still under its temporary name `tmp`. */
+class CutFileKept extends Error {
+  readonly tmp: string;
+  constructor(tmp: string, message: string) {
+    super(message);
+    this.tmp = tmp;
+  }
 }
 
 /**
@@ -521,7 +551,7 @@ function cutLine(r: CutResult, label?: string): string {
   const s = r.snapshot;
   const snapshot =
     s === null
-      ? r.snapshot_skipped === null
+      ? r.snapshot_skipped === null || r.snapshot_skipped === SAVED_WITH_LAST
         ? ""
         : `; no projection snapshot saved: ${r.snapshot_skipped}`
       : `; projection snapshot ${s.n} saved (${s.items} items through seq ${s.seq}, ${s.bytes} bytes ${s.codec}), checked against the events, its digest in the boundary`;
@@ -603,10 +633,19 @@ async function cutCommand(command: "rollup" | "seal", args: string[], io: Io): P
       write: (name: string, bytes: Uint8Array) => writer.write(name, bytes),
       // Each file reaches its name once its own transaction has committed, so
       // a run stopped later leaves the files before it under theirs.
+      // Each is said as it commits, when more than one is made: a long run is
+      // followed, and one that is killed has named what it left.
       committed: (cut: CutResult) => {
-        made.push(cut);
-        const note = writer.commit();
-        if (note !== undefined) io.err(`engram log ${command}: ${note}\n`);
+        try {
+          const note = writer.commit();
+          made.push(cut);
+          if (note !== undefined) io.err(`engram log ${command}: ${note}\n`);
+        } catch (e) {
+          made.push(e instanceof CutFileKept ? { ...cut, file: basename(e.tmp) } : cut);
+          throw e;
+        }
+        if (made.length > 1 || cut.snapshot_skipped === SAVED_WITH_LAST)
+          io.err(`engram log ${command}: ${cutLine(cut)}\n`);
       },
     };
     let r: CutRun;
@@ -620,7 +659,7 @@ async function cutCommand(command: "rollup" | "seal", args: string[], io: Io): P
       const refused = e instanceof CutRefused;
       if (made.length > 0) {
         io.err(
-          `engram log ${command}: stopped after ${made.length === 1 ? "1 file" : `${made.length} files`}, each its own cut of the log, which stand (${made.map((c) => c.file).join(", ")}); the next run goes on after them\n`,
+          `engram log ${command}: stopped after ${made.length === 1 ? "1 file" : `${made.length} files`}, each its own cut of the log, which stand: ${made.map((c) => c.file).join(", ")}; the next run goes on after them\n`,
         );
         if (values.json)
           io.out(

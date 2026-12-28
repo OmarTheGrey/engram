@@ -19,7 +19,7 @@ export function valueList(db: Pick<Db, "dialect">): string {
 /**
  * The statement reading `columns` of the rows of `table` whose `key` (an
  * indexed column) a JSON array (one parameter) lists: numbers for a seq, text
- * otherwise. On Postgres each value is a lateral seek, as itemsByIdsSql
+ * otherwise. A column may be an expression named with AS. On Postgres each value is a lateral seek, as itemsByIdsSql
  * explains.
  */
 export function rowsByKeySql(
@@ -29,7 +29,7 @@ export function rowsByKeySql(
   columns: readonly string[],
 ): string {
   if (db.dialect === "postgres")
-    return `SELECT ${columns.map((c) => `r.${c}`).join(", ")}
+    return `SELECT ${columns.map((c) => `r.${c.split(" AS ").at(-1)}`).join(", ")}
       FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
       CROSS JOIN LATERAL (SELECT ${columns.join(", ")} FROM ${table}
         WHERE ${key.column} = t.value::${key.type} OFFSET 0) r`;

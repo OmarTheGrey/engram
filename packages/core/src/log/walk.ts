@@ -11,17 +11,29 @@
 //     a manifest claimed. What a manifest says of an earlier event is read
 //     back from the log by its seq;
 //   - per open rollup and per segment, a count and the frontiers of its roots.
-// So its memory is a page's rows, the cuts and checkpoints of the log, and
-// three bits an event. The order of the checks, and the break each names, are
+// So its memory is a page's rows (db/pages.ts: a number of them, and of their
+// characters), the cuts and checkpoints of the log, and three bits an event. The order of the checks, and the break each names, are
 // as before: a break of a later check found on the way is held until every
 // check before it has passed.
 //
 // A run of several cuts (log/run.ts) keeps one walk across its transactions:
-// `resume` reads the entries appended since, and `relink` reads a range again
-// between two hashes the walk itself computed (one kept every ANCHOR_EVERY
-// entries), so a part is checked before and after it is cut without the whole
-// log being walked for each part.
+// `resume` reads the entries appended since, and a part's own entries are
+// checked against what the walk read, one of two ways, with one hash kept
+// every ANCHOR_EVERY entries:
+//   - a rollup changes its rows, so `relink` reads them after it and checks
+//     that they link between two chain hashes the walk computed. A read event
+//     commits its whole body to its leaf, and the stub left for it is made from
+//     the body the file holds, so the leaf alone says the body is the one
+//     verified;
+//   - a seal copies its rows as they stand, and much of what it copies is not
+//     in a leaf: a leaf holds commitments to an item's content and provenance,
+//     not the values, a digest of an attestation row, and for a rolled-up read
+//     only what its stub's text names. So the walk also keeps a digest of every
+//     row it read, whole, and `reread` gives the rows a part copies while it
+//     checks them against it: what is copied is what was digested, in one read.
+import { createHash, type Hash } from "node:crypto";
 import type { Db, Row } from "../db/db.ts";
+import { PAGE_ROWS, pageOf } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { ERASURE_ID } from "../events.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
@@ -57,10 +69,7 @@ import {
 import { CompactRange, consistencyFrom, type Frontier, TreeBuilder } from "./merkle.ts";
 import { redacted, redactedLintReason } from "./redact.ts";
 
-/** Rows read at a time. */
-export const WALK_PAGE = 500;
-
-/** A walk that `relink`s keeps the chain's hash every this many entries. */
+/** A walk a run of cuts keeps holds one hash every this many entries (WalkOptions). */
 export const ANCHOR_EVERY = 1024;
 
 export interface Check {
@@ -149,8 +158,27 @@ export interface WalkOptions {
   sizes?: Iterable<number>;
   /** Called with each event entry whose link held; what it finds is the caller's. */
   visit?: (event: VisitedEvent) => void;
-  /** Keep the hashes `relink` starts from and ends at. */
-  anchors?: boolean;
+  /** Keep the chain hashes `relink` starts from and ends at (a rollup's run). */
+  relinks?: boolean;
+  /** Keep the digests of the rows read that `reread` compares (a seal's run). */
+  rereads?: boolean;
+}
+
+/** An entry a seal copies, as `reread` read it: its row, its event's body and attestation, and its leaf. */
+export interface RereadEntry {
+  pos: number;
+  kind: string;
+  seq: number | null;
+  data: string;
+  hash: string;
+  body: string | undefined;
+  attestation: AttestationRecord | undefined;
+  leaf: string;
+}
+
+/** Rows a part was about to copy that are not the rows the run verified. */
+export class RowsChanged extends Error {
+  override readonly name = "RowsChanged";
 }
 
 const COLUMNS = ["id", "op", "item_id", "actor", "scope_from", "scope_to", "decision"] as const;
@@ -350,6 +378,9 @@ export class ChainWalker {
   private readonly sizes: ReadonlySet<number>;
   private readonly visit: WalkOptions["visit"];
   private readonly anchors: string[] | null;
+  /** The digest of each block of ANCHOR_EVERY entries' rows, and of the one being read. */
+  private readonly digests: string[] | null;
+  private block: Hash = createHash("sha256");
   /** The chain position of the last row read, and the next seq an event entry must chain. */
   private pos = 0;
   private next = 0;
@@ -395,7 +426,8 @@ export class ChainWalker {
     this.db = db;
     this.sizes = new Set(options.sizes ?? []);
     this.visit = options.visit;
-    this.anchors = options.anchors === true ? [] : null;
+    this.anchors = options.relinks === true ? [] : null;
+    this.digests = options.rereads === true ? [] : null;
   }
 
   /** The tree before the entries the next segment holds. */
@@ -503,6 +535,7 @@ export class ChainWalker {
     this.pos = Number(row.pos);
     this.ends = this.partEnds();
     if (this.ends[0] !== undefined) this.heldLeaves = new TreeBuilder();
+    this.digest(row, undefined, undefined);
     this.push(leaf, hash, null);
     this.checks.push({ name: "genesis", ok: true });
   }
@@ -533,6 +566,11 @@ export class ChainWalker {
     return out;
   }
 
+  /** One entry's rows taken into the digest of its block. */
+  private digest(row: Row, stored: Row | undefined, attestation: AttestationRecord | undefined) {
+    if (this.digests !== null) digestRows(this.block, row, stored, attestation);
+  }
+
   /** One entry's leaf and hash taken into what the walk keeps of the tree. */
   private push(leaf: string, hash: string, seq: number | null): void {
     this.tree.push(leaf);
@@ -540,7 +578,13 @@ export class ChainWalker {
     this.hash = hash;
     const size = this.tree.size;
     if (this.sizes.has(size)) this.marks.set(size, { root: this.tree.root(), hash });
-    if (this.anchors !== null && size % ANCHOR_EVERY === 0) this.anchors.push(hash);
+    if (size % ANCHOR_EVERY === 0) {
+      this.anchors?.push(hash);
+      if (this.digests !== null) {
+        this.digests.push(this.block.digest("hex"));
+        this.block = createHash("sha256");
+      }
+    }
     if (seq !== null) {
       this.held.events++;
       this.held.first ??= seq;
@@ -574,13 +618,10 @@ export class ChainWalker {
 
   /** Every entry after the last one read, a page at a time. */
   private advance(): void {
-    const page = this.db.prepare(
-      `SELECT pos, kind, seq, data, hash FROM chain WHERE pos > ? ORDER BY pos LIMIT ${WALK_PAGE}`,
-    );
     for (;;) {
-      const rows = page.all(this.pos);
-      if (rows.length > 0) this.readPage(rows);
-      if (rows.length < WALK_PAGE) return;
+      const rows = chainPage(this.db, this.pos + 1, Number.MAX_SAFE_INTEGER);
+      if (rows.length === 0) return;
+      this.readPage(rows);
     }
   }
 
@@ -641,6 +682,11 @@ export class ChainWalker {
       const before: TreeAt | undefined =
         cut === undefined ? undefined : { frontier: this.tree.frontier(), hash: this.hash };
       const start = this.sealing?.start ?? EMPTY_TREE;
+      this.digest(
+        row,
+        seq === null ? undefined : stored.get(seq),
+        seq === null ? undefined : attests.get(seq),
+      );
       this.push(leaf, String(row.hash), seq);
       this.pos = pos;
       if (cut !== undefined) this.passCut(cut, pos, before as TreeAt, start);
@@ -871,8 +917,8 @@ export class ChainWalker {
     }
     for (const seq of manifest.redacted) if (seq >= this.next) this.early.add(seq);
     const chained = manifest.redacted.filter((s) => s >= this.start && s < this.next);
-    for (let at = 0; at < chained.length; at += WALK_PAGE) {
-      const some = chained.slice(at, at + WALK_PAGE);
+    for (let at = 0; at < chained.length; at += PAGE_ROWS) {
+      const some = chained.slice(at, at + PAGE_ROWS);
       const salted = new Set(
         db
           .prepare(rowsBySeqSql(db, "chain_salts", ["seq"]))
@@ -1152,7 +1198,7 @@ export class ChainWalker {
       [last + 1, Number.MAX_SAFE_INTEGER],
     ] as const) {
       for (let after = from; ; ) {
-        const rows = [...attestationsBetween(this.db, after, to, WALK_PAGE).values()];
+        const rows = [...attestationsBetween(this.db, after, to, PAGE_ROWS).values()];
         const ids = new Map(
           this.db
             .prepare(rowsBySeqSql(this.db, "events", ["seq", "id"]))
@@ -1160,7 +1206,7 @@ export class ChainWalker {
             .map((r) => [Number(r.seq), String(r.id)]),
         );
         for (const r of rows) if (this.names(r.seq, r.event_id, ids.get(r.seq) ?? null)) n++;
-        if (rows.length < WALK_PAGE) break;
+        if (rows.length < PAGE_ROWS) break;
         after = (rows.at(-1) as { seq: number }).seq + 1;
       }
     }
@@ -1168,77 +1214,39 @@ export class ChainWalker {
   }
 
   /**
-   * Reads the entries from position `from` to `through` again and checks that
-   * they still link between two hashes this walk computed when it passed them
-   * (`anchors`), so what a cut takes from them, and what it left in their
-   * place, is what the walk verified (card GV68). `rollup` names the rollup
-   * whose stubs the range now holds, which its boundary must commit to when
-   * the walk resumes. Returns what a segment of exactly these entries holds,
-   * and where the tree stands after them. `start` is the tree before `from`;
-   * without it the frontiers returned are of the range alone and unused.
+   * Reads the entries from position `from` to `through` again, as rollup
+   * `rollup` left them, and checks that they still link between two hashes
+   * this walk computed when it passed them (card GV68). The stubs that name
+   * the rollup are those its boundary must commit to when the walk resumes.
+   * Returns whether they do.
    */
-  relink(
-    from: number,
-    through: number,
-    options: { rollup?: number; start?: TreeAt } = {},
-  ): { held: Held; end: TreeAt } | null {
-    if (this.anchors === null) throw new Error("relink takes a walk that keeps anchors");
+  relink(from: number, through: number, rollup: number): boolean {
+    if (this.anchors === null) throw new Error("relink takes a walk that keeps its hashes");
     const anchors = this.anchors;
     const block = Math.floor(from / ANCHOR_EVERY);
     const until = Math.min((Math.floor(through / ANCHOR_EVERY) + 1) * ANCHOR_EVERY, this.tree.size);
     let hash = block === 0 ? CHAIN_SEED : (anchors[block - 1] as string);
-    const start = options.start ?? { frontier: { size: 0, nodes: [] }, hash };
-    const tree = TreeBuilder.from(start.frontier);
-    const leaves = new TreeBuilder();
-    const held: Held = {
-      from,
-      through,
-      events: 0,
-      first: null,
-      last: null,
-      leaves: null,
-      start,
-    };
-    let end: TreeAt = start;
-    const page = this.db.prepare(
-      `SELECT pos, kind, seq, data, hash FROM chain WHERE pos >= ? AND pos < ? ORDER BY pos LIMIT ${WALK_PAGE}`,
-    );
     this.guarded(() => {
       for (let at = block * ANCHOR_EVERY; at < until; ) {
-        const rows = page.all(at, until);
-        const seqs = rows.filter((r) => r.kind === "event").map((r) => Number(r.seq));
-        const stored =
-          seqs.length === 0
-            ? new Map<number, Row>()
-            : storedEvents(this.db, seqs[0] as number, (seqs[0] as number) + seqs.length - 1);
+        const rows = chainPage(this.db, at, until);
+        if (rows.length === 0) this.fail("links", `position ${at} is missing`, at);
+        const stored = eventsOf(this.db, rows);
         const stubIds: string[] = [];
         for (const row of rows) {
           const pos = Number(row.pos);
           if (pos !== at) this.fail("links", `position ${at} is missing`, at);
           at++;
-          const inside = pos >= from && pos <= through;
           let leaf: string;
           if (row.kind === "event") {
             const seq = Number(row.seq);
-            const b = parsed(stored.get(seq)?.body);
-            const given = parsed(row.data);
-            if (!isRecord(b) || b.seq !== seq || !isRecord(given))
+            const e = leafOf(row, stored.get(seq));
+            if (e === undefined)
               return this.fail("links", `event ${seq} or its entry is gone or changed`, pos, seq);
-            const body = b as unknown as MemoryEvent;
-            const mark = stubMark(body);
-            leaf =
-              mark === null
-                ? leafHash(eventRecord(body, given as Record<string, string>))
-                : mark.leaf;
-            if (inside) {
-              held.events++;
-              held.first ??= seq;
-              held.last = seq;
-              if (mark !== null && mark.rollup === options.rollup) {
-                this.stubsOf(mark.rollup).push(seq, pos, mark.leaf, body);
-                this.counts.rolled_up++;
-                stubIds.push(String(body.id));
-              }
+            leaf = e.leaf;
+            if (e.stub === rollup && pos >= from && pos <= through) {
+              this.stubsOf(rollup).push(seq, pos, leaf, e.body);
+              this.counts.rolled_up++;
+              stubIds.push(String(e.body.id));
             }
           } else leaf = leafHash(String(row.data));
           hash = chainLink(hash, leaf);
@@ -1249,13 +1257,7 @@ export class ChainWalker {
               pos,
               row.seq === null ? null : Number(row.seq),
             );
-          if (inside) {
-            leaves.push(leaf);
-            tree.push(leaf);
-            if (pos === through) end = { frontier: tree.frontier(), hash };
-          }
         }
-        if (rows.length === 0) this.fail("links", `position ${at} is missing`, at);
         if (stubIds.length > 0) this.explained ??= explainedRead(this.db, stubIds);
       }
       const trusted =
@@ -1267,9 +1269,80 @@ export class ChainWalker {
           until - 1,
         );
     });
-    if (this.failure !== null) return null;
-    held.leaves = leaves.root();
-    return { held, end };
+    return this.failure === null;
+  }
+
+  /**
+   * The entries from position `from` on, for a seal's part to copy, each with
+   * its rows as they are read now. They are digested as they are given, a
+   * block at a time from the block's start, and a block that is not the one
+   * the walk digested throws RowsChanged. The caller stops where its part
+   * ends and calls `finish`, which reads the rest of that block: until it
+   * returns, the last block's rows are not checked.
+   */
+  reread(from: number): { next(): RereadEntry | undefined; finish(): void } {
+    if (this.digests === null) throw new Error("reread takes a walk that keeps its digests");
+    const { db } = this;
+    const digests = this.digests;
+    const size = this.tree.size;
+    const first = Math.floor(from / ANCHOR_EVERY) * ANCHOR_EVERY;
+    let at = first;
+    let block = createHash("sha256");
+    let rows: Row[] = [];
+    let stored: ReadonlyMap<number, Row> = new Map();
+    let attests: ReadonlyMap<number, AttestationRecord> = new Map();
+    const changed = (): never => {
+      const start = Math.floor(Math.max(at - 1, 0) / ANCHOR_EVERY) * ANCHOR_EVERY;
+      throw new RowsChanged(
+        `the rows at chain positions ${start} to ${Math.min(start + ANCHOR_EVERY, size) - 1} are not the ones this run verified: an event, its columns, its entry or its attestation was changed since`,
+      );
+    };
+    const step = (): RereadEntry | undefined => {
+      if (at >= size) return undefined;
+      if (rows.length === 0) {
+        rows = chainPage(db, at, size);
+        stored = eventsOf(db, rows);
+        const seqs = [...stored.keys()];
+        attests =
+          seqs.length === 0
+            ? new Map()
+            : attestationsBetween(db, seqs[0] as number, seqs.at(-1) as number);
+      }
+      const row = rows.shift();
+      if (row === undefined || Number(row.pos) !== at) return changed();
+      const seq = row.seq === null ? null : Number(row.seq);
+      const event = seq === null ? undefined : stored.get(seq);
+      const attestation = seq === null ? undefined : attests.get(seq);
+      digestRows(block, row, event, attestation);
+      at++;
+      const whole = at % ANCHOR_EVERY === 0;
+      if (whole || at === size) {
+        const read = whole ? digests[at / ANCHOR_EVERY - 1] : this.block.copy().digest("hex");
+        if (block.digest("hex") !== read) changed();
+        block = createHash("sha256");
+      }
+      const leaf = seq === null ? leafHash(String(row.data)) : leafOf(row, event)?.leaf;
+      if (leaf === undefined) return changed();
+      return {
+        pos: at - 1,
+        kind: String(row.kind),
+        seq,
+        data: String(row.data),
+        hash: String(row.hash),
+        body: event === undefined ? undefined : String(event.body),
+        attestation,
+        leaf,
+      };
+    };
+    return {
+      next: () => {
+        while (at < from) step();
+        return step();
+      },
+      finish: () => {
+        while (at < size && at % ANCHOR_EVERY !== 0) step();
+      },
+    };
   }
 
   /**
@@ -1288,6 +1361,70 @@ export class ChainWalker {
       start: end,
     };
   }
+}
+
+/** One entry's rows, every column as text with its length, into a block's digest. */
+function digestRows(
+  block: Hash,
+  row: Row,
+  stored: Row | undefined,
+  attestation: AttestationRecord | undefined,
+): void {
+  const field = (v: unknown) => {
+    if (v === null || v === undefined) block.update("-;");
+    else {
+      const s = String(v);
+      block.update(`${s.length}:`);
+      block.update(s);
+    }
+  };
+  for (const k of ["pos", "kind", "seq", "data", "hash"]) field(row[k]);
+  field(stored?.seq);
+  for (const k of COLUMNS) field(stored?.[k]);
+  field(stored?.body);
+  field(attestation === undefined ? undefined : chainCanonical(attestation));
+}
+
+/** An event entry's leaf from its rows, and the rollup its stub names; undefined when they are not one event's. */
+function leafOf(
+  row: Row,
+  stored: Row | undefined,
+): { leaf: string; body: MemoryEvent; stub: number | null } | undefined {
+  const b = parsed(stored?.body);
+  const given = parsed(row.data);
+  if (!isRecord(b) || b.seq !== Number(row.seq) || !isRecord(given)) return undefined;
+  const body = b as unknown as MemoryEvent;
+  const mark = stubMark(body);
+  return {
+    body,
+    stub: mark?.rollup ?? null,
+    leaf: mark?.leaf ?? leafHash(eventRecord(body, given as Record<string, string>)),
+  };
+}
+
+/** The chain's rows from position `from` to before `before`, a page of them, the size of each with its event's body. */
+function chainPage(db: Db, from: number, before: number): Row[] {
+  const sizes = db
+    .prepare(
+      `SELECT c.pos, octet_length(c.data)
+         + coalesce((SELECT octet_length(e.body) FROM events e WHERE e.seq = c.seq), 0) AS n
+       FROM chain c WHERE c.pos >= ? AND c.pos < ? ORDER BY c.pos LIMIT ${PAGE_ROWS}`,
+    )
+    .all(from, before);
+  if (sizes.length === 0) return [];
+  const last = sizes[pageOf(sizes.map((r) => Number(r.n))) - 1] as Row;
+  return db
+    .prepare(
+      "SELECT pos, kind, seq, data, hash FROM chain WHERE pos >= ? AND pos <= ? ORDER BY pos",
+    )
+    .all(from, Number(last.pos));
+}
+
+/** The event rows a page of verified chain rows chains, whose seqs follow one another. */
+function eventsOf(db: Db, rows: readonly Row[]): Map<number, Row> {
+  const seqs = rows.filter((r) => r.kind === "event").map((r) => Number(r.seq));
+  const first = seqs[0];
+  return first === undefined ? new Map() : storedEvents(db, first, first + seqs.length - 1);
 }
 
 /** The manifest of the segments a list of cuts holds (log/chain.ts ManifestEntry). */
@@ -1313,7 +1450,7 @@ function storedEvents(db: Db, from: number, through: number): Map<number, Row> {
   return new Map(
     db
       .prepare(
-        "SELECT seq, id, op, item_id, actor, scope_from, scope_to, decision, body FROM events WHERE seq >= ? AND seq <= ?",
+        "SELECT seq, id, op, item_id, actor, scope_from, scope_to, decision, body FROM events WHERE seq >= ? AND seq <= ? ORDER BY seq",
       )
       .all(from, through)
       .map((r) => [Number(r.seq), r]),
@@ -1325,8 +1462,16 @@ function* eventsBySeq(
   db: Db,
   seqs: readonly number[],
 ): Generator<[number, MemoryEvent | undefined]> {
-  for (let at = 0; at < seqs.length; at += WALK_PAGE) {
-    const some = seqs.slice(at, at + WALK_PAGE);
+  for (let at = 0; at < seqs.length; ) {
+    const page = seqs.slice(at, at + PAGE_ROWS);
+    const sizes = new Map(
+      db
+        .prepare(rowsBySeqSql(db, "events", ["seq", "octet_length(body) AS n"]))
+        .all(JSON.stringify(page))
+        .map((r) => [Number(r.seq), Number(r.n)]),
+    );
+    const some = page.slice(0, pageOf(page.map((seq) => sizes.get(seq) ?? 0)));
+    at += some.length;
     const bodies = new Map(
       db
         .prepare(rowsBySeqSql(db, "events", ["seq", "body"]))
