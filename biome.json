@@ -79,6 +79,33 @@
       }
     },
     {
+      "includes": ["packages/perf/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@earendil-works/pi-ai": "AGENTS.md What not to do and card GV59a: packages/perf reads what pi registers through packages/pi-extension and packages/pi-package, and imports no pi package itself.",
+                  "@earendil-works/pi-coding-agent": "AGENTS.md What not to do and card GV59a: packages/perf reads what pi registers through packages/pi-extension and packages/pi-package, and imports no pi package itself.",
+                  "@earendil-works/pi-durable": "AGENTS.md What not to do and card GV59a: packages/perf reads what pi registers through packages/pi-extension and packages/pi-package, and imports no pi package itself.",
+                  "@earendil-works/pi-tui": "AGENTS.md What not to do and card GV59a: packages/perf reads what pi registers through packages/pi-extension and packages/pi-package, and imports no pi package itself.",
+                  "node-llama-cpp": "AGENTS.md What not to do and card TW48: node-llama-cpp is reached only from packages/model."
+                },
+                "patterns": [
+                  {
+                    "group": ["@earendil-works/pi-*/**"],
+                    "message": "AGENTS.md What not to do and card GV59a: packages/perf reads what pi registers through packages/pi-extension and packages/pi-package, and imports no pi package itself."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/core/test/**", "!packages/core/test/property/delegation.test.ts"],
       "linter": {
         "rules": {

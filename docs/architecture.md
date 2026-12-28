@@ -306,7 +306,7 @@ Surfaces
 
 ## Repository layout
 
-See `AGENTS.md` for the authoritative map. In short: `packages/core` (plane, no I/O, no pi imports), `packages/adapters`, `packages/pi-extension`, `packages/pi-package`, `packages/mcp`, `packages/cli`, `packages/server`, `packages/gateway`, `packages/ui`, `packages/bench`, `packages/runner`, `research/` (Python: configs, scripts, results, analysis, thesis), `sdk/` (generated), `docs/`.
+See `AGENTS.md` for the authoritative map. In short: `packages/core` (plane, no I/O, no pi imports), `packages/adapters`, `packages/pi-extension`, `packages/pi-package`, `packages/mcp`, `packages/cli`, `packages/server`, `packages/gateway`, `packages/ui`, `packages/bench`, `packages/runner`, `packages/perf` (the speed card's list, of no product), `research/` (Python: configs, scripts, results, analysis, thesis), `sdk/` (generated), `docs/`.
 
 ## Open items this file does not settle
 

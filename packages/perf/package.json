@@ -1,0 +1,31 @@
+{
+  "name": "@engram/perf",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The speed card's list of everything Engram does (card GV59a): each surface read from the source that defines it, each entry with its budget, its cost inputs and how to run it. No product package depends on it.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@engram/adapters": "workspace:*",
+    "@engram/ai-sdk": "workspace:*",
+    "@engram/cli": "workspace:*",
+    "@engram/core": "workspace:*",
+    "@engram/gateway": "workspace:*",
+    "@engram/kit": "workspace:*",
+    "@engram/mcp": "workspace:*",
+    "@engram/pi-extension": "workspace:*",
+    "@engram/pi-package": "workspace:*",
+    "@engram/sdk": "workspace:*",
+    "@engram/server": "workspace:*",
+    "@engram/view": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "age-encryption": "0.3.1",
+    "typescript": "5.9.3"
+  }
+}

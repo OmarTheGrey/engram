@@ -299,6 +299,54 @@ importers:
         specifier: 1.31.1
         version: 1.31.1
 
+  packages/perf:
+    dependencies:
+      '@engram/adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      '@engram/ai-sdk':
+        specifier: workspace:*
+        version: link:../ai-sdk
+      '@engram/cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@engram/core':
+        specifier: workspace:*
+        version: link:../core
+      '@engram/gateway':
+        specifier: workspace:*
+        version: link:../gateway
+      '@engram/kit':
+        specifier: workspace:*
+        version: link:../kit
+      '@engram/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@engram/pi-extension':
+        specifier: workspace:*
+        version: link:../pi-extension
+      '@engram/pi-package':
+        specifier: workspace:*
+        version: link:../pi-package
+      '@engram/sdk':
+        specifier: workspace:*
+        version: link:../../sdk/ts
+      '@engram/server':
+        specifier: workspace:*
+        version: link:../server
+      '@engram/view':
+        specifier: workspace:*
+        version: link:../view
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.1
+        version: 1.32.1(zod@4.6.7)
+      age-encryption:
+        specifier: 0.3.1
+        version: 0.3.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/pi-extension:
     dependencies:
       '@earendil-works/pi-ai':
