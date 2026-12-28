@@ -50,18 +50,25 @@ describe("which commands and routes are refused with no store is as the inventor
         },
       });
       workspace.open();
-      const app = createApp(workspace, { port: 7313, now: clock });
-      const { method, path, body, status } = fill(entry.run, w.values);
-      const r = await app.fetch(
-        new Request(`http://127.0.0.1:7313${path}`, {
-          method,
-          headers: { host: "127.0.0.1:7313", "content-type": "application/json" },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        }),
-      );
-      const said = (await r.text()).slice(0, 500);
-      expect(r.status, said).toBe(entry.stores.includes("none") ? (status ?? 200) : 503);
-      workspace.close();
+      try {
+        const app = createApp(workspace, { port: 7313, now: clock });
+        const { method, path, body, status } = fill(entry.run, w.values);
+        const r = await app.fetch(
+          new Request(`http://127.0.0.1:7313${path}`, {
+            method,
+            headers: { host: "127.0.0.1:7313", "content-type": "application/json" },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          }),
+        );
+        const said = await r.text();
+        // An act on several says of each what became of it, and answers.
+        const refused = r.status === 503 || /no store is open/.test(said);
+        expect(refused, said.slice(0, 500)).toBe(!entry.stores.includes("none"));
+        if (!refused) expect(r.status, said.slice(0, 500)).toBe(status ?? 200);
+      } finally {
+        // One left open keeps the world's files, and every test after waits for them.
+        workspace.close();
+      }
     },
   );
 });

@@ -75,10 +75,14 @@ export function partitioned(size: number): { actor: Actor; item: MemoryItem }[] 
   return out;
 }
 
-const question = (words: number, turn: number) => {
+/** A question of so many topics, the first one some item of the asker's carries: a small log holds only the first few. */
+const question = (words: number, turn: number, each: number) => {
   const w = workload();
   const { topics } = w.questions;
-  return Array.from({ length: words }, (_, i) => topics[(turn + i) % topics.length]).join(" ");
+  return Array.from(
+    { length: words },
+    (_, i) => topics[((turn % Math.min(topics.length, each)) + i) % topics.length],
+  ).join(" ");
 };
 
 async function build(open: () => ReturnType<typeof openSqlite>, size: Size): Promise<void> {
@@ -99,7 +103,7 @@ async function build(open: () => ReturnType<typeof openSqlite>, size: Size): Pro
     await seedItems(deps, partitioned(items), at);
     const reads = Array.from({ length: events - items }, (_, i) => ({
       actor: askerOf(PARTITIONS[i % PARTITIONS.length] as number),
-      question: question(1, i >> 2),
+      question: question(1, i >> 2, Math.floor(items * REACH)),
       k: w.questions.k,
     }));
     await seedReads(deps, reads, at);
@@ -118,6 +122,7 @@ export async function partitions(
   samples = 100,
 ): Promise<Omit<PartitionsRecord, "load">[]> {
   const from = now();
+  const each = Math.floor(SIZES[size].items * REACH);
   const dir = join(worlds.dir, `partitions-${backend}-${size}`);
   const file = join(dir, "engram.db");
   const name = `partitions_${size}`;
@@ -166,7 +171,11 @@ export async function partitions(
   const cell = { store: null } as unknown as Cell;
   const all = PARTITIONS.flatMap((k) => WORDS.map((words) => ({ k, words, ms: [] as number[] })));
   const ask = async (origin: string, k: number, words: number, turn: number) => {
-    const body = JSON.stringify({ actor: askerOf(k), question: question(words, turn), k: 10 });
+    const body = JSON.stringify({
+      actor: askerOf(k),
+      question: question(words, turn, each),
+      k: 10,
+    });
     const a = await http(origin, { method: "POST", path: "/api/v1/guard", body });
     const got = JSON.parse(a.text) as { items?: unknown[]; decision_id?: unknown };
     if (a.status !== 200 || typeof got.decision_id !== "string" || (got.items ?? []).length === 0)

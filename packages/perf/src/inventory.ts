@@ -136,7 +136,12 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       name,
       class: s.class,
       inputs: s.inputs,
-      ...over(surface, s.run, NEEDS_STORE.has(like ?? name)),
+      // A hook guards a store's folder: with none there is nothing it would block.
+      ...over(
+        surface,
+        s.run,
+        surface === "hook" || NEEDS_STORE.has(like ?? name) || NEEDS_STORE.has(name),
+      ),
       frozen: s.frozen ?? null,
       run: s.run,
       fresh: s.fresh === true,

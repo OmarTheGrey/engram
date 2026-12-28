@@ -179,5 +179,7 @@ describe("a samples file", () => {
 it("two screens are alike when only their ids, times and counts differ", () => {
   const a = " engram  Home\n> [r] Read and explain\n  12 events, 0193ab00-0000-7000\n";
   expect(alike(a, a.replace("12", "845").replace("0193ab00", "0193ffff"))).toBe(true);
+  // A terminal without the marks draws others in their place.
+  expect(alike("  \u2713 allow\n \u25b8 write 4", "  + allow\n ~ write 4")).toBe(true);
   expect(alike(a, " engram  Read\n  nothing here\n  12 events")).toBe(false);
 });

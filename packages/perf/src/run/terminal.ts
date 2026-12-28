@@ -132,7 +132,7 @@ export async function openTerminal(
   };
 }
 
-/** Ids, times and counts differ from one run to the next; the rest of a screen does not. */
+/** Ids, times and counts differ from one run to the next, and the marks of a terminal that has them all from one that has not: a screen's words do not. */
 const plain = (text: string) =>
   text
     .split("\n")
@@ -140,6 +140,7 @@ const plain = (text: string) =>
       l
         .replace(/[0-9a-f]{4,}(-[0-9a-f]{2,})*/g, "0")
         .replace(/\d+/g, "0")
+        .replace(/[^A-Za-z0]+/g, " ")
         .trim(),
     )
     .filter((l) => l !== "");
@@ -161,10 +162,10 @@ async function still(t: Terminal, ms: number): Promise<void> {
   }
 }
 
-/** Waits until the screen is what the scout saw, and is still. */
+/** Waits until the screen is what the scout saw, and is still. Its lists may hold a few rows the scout's did not, and the other way. */
 async function shows(t: Terminal, is: string, what: string, limitMs = 60_000): Promise<void> {
   const until = now() + limitMs;
-  while (!alike(await t.screen(), is)) {
+  while (!alike(await t.screen(), is, 0.6)) {
     if (t.code() !== undefined) throw new Error(`it ended before ${what}: ${t.raw().slice(-400)}`);
     if (now() > until) throw new Error(`the screen never came to ${what}:\n${await t.screen()}`);
     await sleep(15);
@@ -224,10 +225,15 @@ async function press(
   const from = now();
   if (step.size !== undefined) t.resize(...step.size);
   else t.send(step.send as string);
-  const until = from + 60_000;
+  const until = from + (changes || ENDS.has(group) ? 60_000 : 2_000);
   const over = () => t.code() !== undefined;
   while (t.drawn(from).length === 0 && now() < until && !over()) await sleep(1);
-  if (t.drawn(from).length === 0 && !over()) throw new Error("nothing was drawn within 60 s");
+  if (t.drawn(from).length === 0 && !over())
+    throw new Error(
+      changes
+        ? "nothing was drawn within 60 s"
+        : "it draws the same screen again, and the pseudoconsole passes on only what changed: nothing reached the terminal",
+    );
   await sleep(FRAME_MS + 5);
   // The first thing drawn and what follows it within a frame or so: one drawing.
   const drawing = () => {
@@ -240,7 +246,7 @@ async function press(
     return { first_ms: at, settled_ms: at };
   }
   if (changes)
-    while (!alike(await t.screen(), step.shows, 0.75) && now() < until && !over()) await sleep(5);
+    while (!alike(await t.screen(), step.shows, 0.6) && now() < until && !over()) await sleep(5);
   await still(t, 80);
   if (changes && (await t.screen()) === was && t.drawn(from).length < 2)
     throw new Error(`nothing on the screen changed:\n${was}`);
