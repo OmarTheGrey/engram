@@ -13,6 +13,7 @@ import { uuidv7 } from "@engram/cli";
 import xterm from "@xterm/headless";
 import { startTui } from "../../../cli/src/tui/app.ts";
 import { FakeTerminal } from "../../../cli/src/tui/term.ts";
+import type { StoreKind } from "../budgets.ts";
 import type { Entry } from "../entry.ts";
 import { fill, REPO, type World } from "../world.ts";
 import { gained, last } from "./log.ts";
@@ -31,6 +32,8 @@ export interface Scouted {
   press: Step;
   /** The screen before the press. */
   was: string;
+  /** The store beside the log it was come to with: some screens show what a store alone answers. */
+  store?: StoreKind | null;
   /** The press with no terminal in it, drawn. */
   ms: number;
   /** Whether what it does to the log is more than a read. */

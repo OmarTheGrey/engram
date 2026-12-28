@@ -13,7 +13,7 @@ import { inventory } from "../src/inventory.ts";
 import { asJson, asText, budgetText, filtered } from "../src/list.ts";
 import type { Cell } from "../src/run/bench.ts";
 import { estimate, estimateText } from "../src/run/estimate.ts";
-import { nextScreens, openRig, run, WORK, worstOf } from "../src/run/harness.ts";
+import { lookedAt, nextScreens, openRig, run, WORK, worstOf } from "../src/run/harness.ts";
 import { partitionedLog } from "../src/run/partitions.ts";
 import { cellOf, full, placeOf, quick, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type SampleRecord } from "../src/run/samples.ts";
@@ -151,7 +151,7 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
     const screens = entries.filter((e) => e.run.by === "keys" && e.frozen === null);
     const looks = (values.surface ?? "tui") === "tui" && backend === "sqlite";
     const found = looks
-      ? await rig.scout(screens, await rig.world(size, "sqlite"), "none")
+      ? await lookedAt(rig, screens, await rig.world(size, "sqlite"))
       : new Map<string, Scouted>();
     if (values.prepare === true) {
       for (const b of BACKENDS) {
@@ -162,9 +162,17 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
       return 0;
     }
     const planned = name === "full" ? full(entries) : reduced(entries, worstOf(found), size);
-    const cells = (values.quick === true ? quick(planned) : planned).filter(mine);
+    // A key is timed with the store its screen was come to with.
+    const placed = (c: Cell): Cell => {
+      const store = found.get(c.entry.id)?.store;
+      return c.entry.run.by !== "keys" || store === undefined || store === c.store
+        ? c
+        : cellOf(c.entry, { size: c.size, backend: c.backend, store }, name);
+    };
+    const all = planned.map(placed);
+    const cells = (values.quick === true ? quick(all) : all).filter(mine);
     const done = await run(rig, cells, entries, {
-      ...{ out, plan: name, say, size, again: values.again === true },
+      ...{ out, plan: name, say, size, found, again: values.again === true },
       partitions: (name === "full" ? (["middle", "large"] as const) : ([size] as const)).flatMap(
         (at) =>
           BACKENDS.filter((b) => (values.backend ?? b) === b && values.surface === undefined).map(
@@ -177,9 +185,9 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
     for (let tries = 0; tries < 4 && looks && done.left === 0; tries++) {
       const next = nextScreens(screens, found, records([out]));
       if (next.length === 0) break;
-      const more = next.map((e) => cellOf(e, placeOf(e, size, "sqlite"), "reduced"));
+      const more = next.map((e) => placed(cellOf(e, placeOf(e, size, "sqlite"), "reduced")));
       const again = await run(rig, values.quick === true ? quick(more) : more, entries, {
-        ...{ out, plan: name, say, size },
+        ...{ out, plan: name, say, size, found },
       });
       done.done += again.done;
       done.refused += again.refused;
