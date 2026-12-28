@@ -187,6 +187,7 @@ export function probeFolder(dir: string) {
     dir,
     profiles: () => read<Profiled>("profile"),
     counts: () => read<Record<string, unknown>>("count"),
+    remove: () => rmSync(dir, { recursive: true, force: true }),
   };
 }
 

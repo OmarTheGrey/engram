@@ -289,95 +289,129 @@ export async function scouted(
     if (line.startsWith("{")) heard(JSON.parse(line) as Scouted);
 }
 
-/** One entry's presses: a few sessions brought to its screen together, then pressed one after another. */
+/** The presses of a few entries: every session of theirs brought to its screen together, then pressed one after another. */
 export async function keys(
   bench: Bench,
   w: KeptWorld,
-  cell: Cell,
-  found: Scouted | undefined,
+  cells: readonly Cell[],
+  found: ReadonlyMap<string, Scouted>,
   echo: readonly number[],
-): Promise<Outcome> {
-  const { entry } = cell;
-  if (entry.run.by !== "keys") throw new Error(`${entry.id} is no key`);
-  if (found === undefined || found.error !== undefined)
-    return { why: `the scout could not come to it: ${found?.error ?? "not scouted"}` };
-  const { group, argv } = entry.run;
-  const changes = entry.answer.changes === true;
-  const each = REPEATED.has(group) ? 5 : 1;
-  const together = found.writes ? 1 : Math.min(5, Math.ceil(cell.want / each));
-  const line = [MAIN, ...fill(stored(argv, cell), w.world.values)];
-  const all: Pressed[] = [];
-  const spent: Usage[] = [];
+): Promise<Map<Cell, Outcome>> {
+  const out = new Map<Cell, Outcome>();
   const open: Terminal[] = [];
-  try {
-    const until = now() + cell.seconds * 1000;
-    while (all.length < cell.want && (all.length < cell.least || now() < until)) {
-      if (w.used && (found.writes || all.length === 0)) await w.reset();
-      const sessions = await Promise.all(
-        Array.from({ length: together }, () => openTerminal(w, line)),
-      );
-      open.push(...sessions);
-      const tracked = sessions.map((t) => bench.meter.track(t.pid));
-      await Promise.all(
-        sessions.map(async (t) => {
-          await shows(t, found.start, "its start");
-          for (const [i, s] of found.steps.entries()) await take(t, s, `step ${i + 1}`);
-          await shows(t, found.was, "its screen");
-        }),
-      );
-      for (const [i, t] of sessions.entries()) {
-        const from = await tracked[i]?.read();
-        let n = 0;
-        for (; n < each && all.length < cell.want; n++) {
-          const before = await t.screen();
-          const p = await press(
-            t,
-            n === 0 ? found.press : { ...found.press, shows: "" },
-            group,
-            changes && n === 0,
-            tracked[i],
-          );
-          // The end of a list, or of what can be scrolled: the rest would be presses that do nothing.
-          if (n > 0 && (await t.screen()) === before) break;
-          all.push(p);
-          await still(t, 60);
-        }
-        const to = await tracked[i]?.read();
-        if (from !== undefined && to !== undefined && n > 0)
-          spent.push({ ...to, cpu_ms: (to.cpu_ms - from.cpu_ms) / n });
-        t.kill();
+  /** One session of an entry, on its screen. */
+  const come = async (cell: Cell, s: Scouted) => {
+    const { argv } = cell.entry.run as Extract<Entry["run"], { by: "keys" }>;
+    const t = await openTerminal(w, [MAIN, ...fill(stored(argv, cell), w.world.values)]);
+    open.push(t);
+    await shows(t, s.start, "its start");
+    for (const [i, step] of s.steps.entries()) await take(t, step, `step ${i + 1}`);
+    await shows(t, s.was, "its screen");
+    return { t, tracked: bench.meter.track(t.pid) };
+  };
+  const pressed = async (
+    cell: Cell,
+    s: Scouted,
+    all: readonly Awaited<ReturnType<typeof come>>[],
+  ) => {
+    const { group } = cell.entry.run as Extract<Entry["run"], { by: "keys" }>;
+    const changes = cell.entry.answer.changes === true;
+    const each = REPEATED.has(group) ? Math.ceil(cell.want / SESSIONS) : 1;
+    const presses: Pressed[] = [];
+    const spent: Usage[] = [];
+    for (const { t, tracked } of all) {
+      const from = await tracked.read();
+      let n = 0;
+      for (; n < each && presses.length < cell.want; n++) {
+        const before = await t.screen();
+        const step = n === 0 ? s.press : { ...s.press, shows: "" };
+        const p = await press(t, step, group, changes && n === 0, tracked);
+        // The end of a list, or of what can be scrolled: the rest would be presses that do nothing.
+        if (n > 0 && (await t.screen()) === before) break;
+        presses.push(p);
+        await still(t, 60);
       }
-      for (const t of tracked) t.close();
-      await Promise.all(sessions.map((t) => Promise.race([t.ended, sleep(5000)])));
-      if (found.writes) w.used = true;
+      const to = await tracked.read();
+      if (from !== undefined && to !== undefined && n > 0)
+        spent.push({ ...to, cpu_ms: (to.cpu_ms - from.cpu_ms) / n });
+      t.kill();
+      tracked.close();
     }
-    const taken: Taken = {
-      until: "its first drawing, whole",
-      samples_ms: all.map((p) => p.first_ms),
-      settled_ms: all.map((p) => p.settled_ms),
-      direct_ms: [...echo],
-      ...(spent.length === 0
-        ? {}
-        : {
-            cost: {
-              cpu_ms: spent.reduce((a, u) => a + u.cpu_ms, 0) / spent.length,
-              peak_bytes: Math.max(...spent.map((u) => u.peak_bytes)),
-            },
-          }),
-      missing: {
-        counts: "a key's own statements are its command's, whose entry has them",
-        read_bytes: "the terminal's own bytes would be in it",
-      },
-      note: `direct_ms is the same terminal answered by a program that only echoes; with no terminal in it the press took ${found.ms.toFixed(1)} ms once`,
-    };
-    return { taken };
-  } catch (e) {
-    w.used = true;
-    return { why: (e as Error).message.replace(/\n+/g, " / ").slice(0, 600) };
+    return { presses, spent };
+  };
+  const said = (e: unknown) => (e as Error).message.replace(/\n+/g, " / ").slice(0, 600);
+  const taken = (s: Scouted, of: Awaited<ReturnType<typeof pressed>>): Taken => ({
+    until: "its first drawing, whole",
+    samples_ms: of.presses.map((p) => p.first_ms),
+    settled_ms: of.presses.map((p) => p.settled_ms),
+    direct_ms: [...echo],
+    ...(of.spent.length === 0
+      ? {}
+      : {
+          cost: {
+            cpu_ms: of.spent.reduce((a, u) => a + u.cpu_ms, 0) / of.spent.length,
+            peak_bytes: Math.max(...of.spent.map((u) => u.peak_bytes)),
+          },
+        }),
+    missing: {
+      counts: "a key's own statements are its command's, whose entry has them",
+      read_bytes: "the terminal's own bytes would be in it",
+    },
+    note: `direct_ms is the same terminal answered by a program that only echoes; with no terminal in it the press took ${s.ms.toFixed(1)} ms once`,
+  });
+
+  const known = cells.filter((cell) => {
+    const s = found.get(cell.entry.id);
+    if (s !== undefined && s.error === undefined) return true;
+    out.set(cell, { why: `the scout could not come to it: ${s?.error ?? "not scouted"}` });
+    return false;
+  });
+  const of = (cell: Cell) => found.get(cell.entry.id) as Scouted;
+  try {
+    if (w.used) await w.reset();
+    const calm = known.filter((c) => !of(c).writes);
+    const sessions = await Promise.all(
+      calm.map((c) =>
+        Promise.all(Array.from({ length: Math.min(SESSIONS, c.want) }, () => come(c, of(c)))).catch(
+          (e) => said(e),
+        ),
+      ),
+    );
+    for (const [i, cell] of calm.entries()) {
+      const all = sessions[i];
+      if (typeof all === "string" || all === undefined) out.set(cell, { why: String(all) });
+      else
+        try {
+          out.set(cell, { taken: taken(of(cell), await pressed(cell, of(cell), all)) });
+        } catch (e) {
+          out.set(cell, { why: said(e) });
+        }
+    }
+    // One that writes has the world to itself, as it was made, for each press.
+    for (const cell of known.filter((c) => of(c).writes))
+      try {
+        const all: Awaited<ReturnType<typeof pressed>> = { presses: [], spent: [] };
+        for (let n = 0; n < Math.min(3, cell.want); n++) {
+          await w.reset();
+          const one = await pressed(cell, of(cell), [await come(cell, of(cell))]);
+          await sleep(300);
+          all.presses.push(...one.presses);
+          all.spent.push(...one.spent);
+        }
+        w.used = true;
+        out.set(cell, { taken: taken(of(cell), all) });
+      } catch (e) {
+        w.used = true;
+        out.set(cell, { why: said(e) });
+      }
   } finally {
     for (const t of open) t.kill();
+    await Promise.all(open.map((t) => Promise.race([t.ended, sleep(3000)])));
   }
+  return out;
 }
+/** Sessions of one entry, each pressed once, or a few times for what is repeated. */
+const SESSIONS = 5;
 
 /** The text each lifecycle of the interface is started to. */
 const DRAWN: readonly (readonly [RegExp, string])[] = [

@@ -34,8 +34,9 @@ const SHARES: Readonly<Record<BudgetClass, Share>> = {
 const FEWER: Share = { want: 3, least: 3, seconds: 0 };
 const fewer = (s: Share): Share => ({
   want: Math.min(s.want, 20),
-  least: Math.min(s.least, 5),
-  seconds: Math.min(s.seconds, 10),
+  least: Math.min(s.least, 3),
+  // A served call takes milliseconds, so its twenty cost nothing; a process is taken three times.
+  seconds: s === SHARES.served ? 3 : 0,
 });
 
 function shareOf(e: Entry, place: Place, plan: PlanName): Share {
@@ -51,7 +52,7 @@ function shareOf(e: Entry, place: Place, plan: PlanName): Share {
 export const LEFT = [
   "the small and the large size",
   "SQLite with no store beside its log, and Postgres with one, for what is timed with the other",
-  "the store's files under a key of the terminal, a control of the console and a frozen product",
+  "the store's files under a key of the terminal, a control of the console, a frozen product, and a tool or a call that asks a route timed with them",
   "the terminal's keys but one an action, at the screen that took longest, with typing, moving and scrolling at every group's",
   "the console and the terminal on Postgres",
   "the frozen products' entries on Postgres, and more than one sample of each on SQLite",
@@ -60,21 +61,27 @@ export const LEFT = [
 ] as const;
 
 /**
- * The store an entry is timed with in the reduced plan: the files store, or
- * none where it opens none. The files' own cost is every read's, seconds of
- * it at the middle size, and is in every command, route, tool, call and page.
- * It is left out of what is about something else: a key or a control, whose
- * drawing is timed, the frozen products, and Postgres.
+ * The store an entry is timed with in the reduced plan. Reading the store's
+ * files is a part of every read, seconds of it at the middle size: it is in
+ * each command, hook, route, Plane method, store operation, task and page,
+ * and on the other surfaces in the few entries `WITH_FILES` names. The rest
+ * is timed with no store, so that what is its own is seen: the other tools
+ * and calls, which ask the same routes, the drawing of a key or a control,
+ * the frozen products, and Postgres. What is refused with no store has one.
  */
 export function storeOf(e: Entry, backend: Backend = "sqlite"): StoreKind | null {
-  const apart =
-    backend === "postgres" ||
-    e.frozen !== null ||
-    e.class === "tui-key" ||
-    e.class === "console-key";
-  if (apart && e.stores.includes("none")) return "none";
+  const files =
+    backend === "sqlite" &&
+    e.frozen === null &&
+    (["cli", "hook", "http", "store", "plane", "task", "process"].includes(e.surface)
+      ? !["jwt", "noninterference", "export", "store"].includes(e.server?.name ?? "")
+      : WITH_FILES.test(e.id));
+  if (!files && e.stores.includes("none")) return "none";
   return e.stores.includes("files") ? "files" : (e.stores[0] ?? null);
 }
+/** On the other surfaces, what waits for the files or is asked most: its neighbours ask the same routes. */
+const WITH_FILES =
+  /^mcp\/(agent|c7|http)\/(memory_read|memory_guard|memory_write|tools\/list|initialize)$|^kit\/recall|^ai-sdk\/middleware|^pi\/(load|before_agent_start)|^console\/(page |first (overview|workspace)$)/;
 
 /** The entries that are timed one a group: `worst` picks the screen. */
 export const KEY_GROUPS = (entries: readonly Entry[]) => {
@@ -163,12 +170,12 @@ export interface Part {
   name: string;
   size: Size;
   backend: Backend;
-  kind: "warm" | "spent" | "one";
+  kind: "warm" | "spent" | "keys" | "one";
   cells: Cell[];
 }
 
 /** At most this many cells answer together, so that a part ends in minutes and a stopped run loses little; more where each sample of the part costs a world. */
-const TOGETHER = { one: 1, warm: 12, spent: 20 } as const;
+const TOGETHER = { one: 1, warm: 12, spent: 20, keys: 3 } as const;
 
 /** Cells in the order they are run: world by world, host by host, each part resumable by itself. */
 export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[] {
@@ -179,7 +186,7 @@ export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[
     const { run } = c.entry;
     const { size, backend } = at(c);
     const shared = (run.by === "request" && run.first !== true) || run.by === "mcp";
-    const kind = !shared ? "one" : uses(c.entry) ? "spent" : "warm";
+    const kind = shared ? (uses(c.entry) ? "spent" : "warm") : run.by === "keys" ? "keys" : "one";
     const host =
       run.by === "mcp"
         ? JSON.stringify([c.entry.server?.argv, run.argv, run.transport, c.entry.env])
@@ -204,7 +211,9 @@ export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[
     }
     part.cells.push(c);
   }
-  const order = (p: Part) => (p.backend === "sqlite" ? 0 : 1);
+  // What decides the work first, so that a run stopped early has it: Govern on SQLite, on Postgres, the frozen.
+  const order = (p: Part) =>
+    p.cells[0]?.entry.frozen !== null ? 2 : p.backend === "sqlite" ? 0 : 1;
   return out
     .map((p, i) => ({ p, i }))
     .sort((a, b) => order(a.p) - order(b.p) || a.i - b.i)

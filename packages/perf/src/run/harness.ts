@@ -185,6 +185,10 @@ export async function runPart(
   const w = await rig.world(part.size, part.backend);
   if (part.kind === "warm") return drive.warm(w, part.cells);
   if (part.kind === "spent") return drive.spent(w, part.cells);
+  if (part.kind === "keys") {
+    await drive.up.stop();
+    return keys(bench, w, part.cells, found, await echo());
+  }
   const cell = part.cells[0] as Cell;
   const { entry } = cell;
   const by = (id: string | undefined) => entries.find((e) => e.id === id);
@@ -194,10 +198,6 @@ export async function runPart(
     if (run.by === "call") return drive.call(w, cell);
     if (run.by === "request") return drive.firsts(w, cell);
     if (run.by === "page") return page(drive, await rig.browser(), w, cell);
-    if (run.by === "keys") {
-      await drive.up.stop();
-      return keys(bench, w, cell, found.get(entry.id), await echo());
-    }
     if (run.by === "lifecycle") {
       await drive.up.stop();
       const stdio = run.argv[0] === "mcp" && !run.argv.includes("--http");
@@ -227,6 +227,9 @@ export interface RunOptions {
   plan: string;
   say(s: string): void;
 }
+
+/** Counted and profiled runs beside each other: each keeps a core or two, and none is a time. */
+const BESIDE = 6;
 
 /** Runs a plan's cells that the samples file does not hold yet; how many are left when the time was up. */
 export async function run(
@@ -265,12 +268,52 @@ export async function run(
   let done = 0;
   let refused = 0;
   let left = wanted.length;
+  /** Cells that are timed and not looked at yet: written once they are. */
+  let timed: { cell: Cell; outcome: Outcome; load: Load; took_s: number }[] = [];
+  const write = async () => {
+    const batch = timed;
+    timed = [];
+    const from = performance.now();
+    const looked = batch.filter((t) => "look" in t.outcome && t.outcome.look !== undefined);
+    await Promise.all(
+      looked.map(async ({ outcome }) => {
+        if (!("taken" in outcome)) return;
+        await outcome.look?.().catch((e) => {
+          const counts = `the counted run failed: ${(e as Error).message.slice(0, 300)}`;
+          outcome.taken.missing = { ...outcome.taken.missing, counts };
+        });
+      }),
+    );
+    const each = (performance.now() - from) / 1000 / Math.max(1, looked.length);
+    for (const t of batch) {
+      const { size, backend, store, key, entry } = t.cell;
+      const at = { key, entry: entry.id, size, backend, store };
+      const took_s = Math.round((t.took_s + (looked.includes(t) ? each : 0)) * 1000) / 1000;
+      if ("why" in t.outcome) {
+        refused++;
+        const { why } = t.outcome;
+        say(`${entry.id}: refused: ${why}`);
+        samples.add({ record: "refused", ...at, why, took_s } satisfies RefusedRecord);
+        continue;
+      }
+      done++;
+      samples.add(
+        rounded({
+          ...{ record: "cell" as const, ...at, surface: entry.surface, class: entry.class },
+          ...{ frozen: entry.frozen, ...t.outcome.taken, load: t.load, took_s },
+        }) as CellRecord,
+      );
+    }
+  };
+  let world: KeptWorld | undefined;
   for (const [i, part] of wanted.entries()) {
     if (performance.now() > until) break;
     let from = performance.now();
     let got: Map<Cell, Outcome>;
     try {
       const w = await rig.world(part.size, part.backend);
+      if (w !== world) await write();
+      world = w;
       // Making a world is no cell's time.
       from = performance.now();
       got = await runPart(rig, part, entries, found, () => echo(w));
@@ -280,29 +323,19 @@ export async function run(
     }
     const to = performance.now();
     const load = await rig.load(from, to);
-    const took_s = Math.round((to - from) / part.cells.length) / 1000;
-    for (const cell of part.cells) {
-      const { size, backend, store, key, entry } = cell;
-      const at = { key, entry: entry.id, size, backend, store };
-      const o = got.get(cell) ?? { why: "its part ended without it" };
-      if ("why" in o) {
-        refused++;
-        say(`${entry.id}: refused: ${o.why}`);
-        samples.add({ record: "refused", ...at, why: o.why, took_s } satisfies RefusedRecord);
-        continue;
-      }
-      done++;
-      samples.add(
-        rounded({
-          ...{ record: "cell" as const, ...at, surface: entry.surface, class: entry.class },
-          ...{ frozen: entry.frozen, ...o.taken, load, took_s },
-        }) as CellRecord,
-      );
-    }
+    const took_s = (to - from) / part.cells.length / 1000;
+    for (const cell of part.cells)
+      timed.push({
+        ...{ cell, load, took_s },
+        outcome: got.get(cell) ?? { why: "its part ended without it" },
+      });
+    const waiting = timed.filter((t) => "look" in t.outcome).length;
+    if (waiting === 0 || waiting >= BESIDE) await write();
     left--;
     const took = ((to - from) / 1000).toFixed(1);
     say(`part ${i + 1} of ${wanted.length}, ${part.name}: ${part.cells.length} in ${took} s`);
   }
+  await write();
   for (const { size, backend } of options.partitions ?? []) {
     if ([...samples.done].some((k) => k.startsWith(`partitions | ${size} | ${backend} `))) continue;
     if (performance.now() > until) {
