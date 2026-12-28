@@ -959,7 +959,7 @@ function freshCuts(ctx: ToolContext, cuts: string): string {
   return folder;
 }
 
-const CUT_MAX_ARG = str(
+const CUT_ENTRIES_ARG = str(
   "entries one file holds at most, 2 to 50000 (default 50000); a longer range makes several files",
 );
 
@@ -994,7 +994,7 @@ async function cutTool(
         ...(command === "rollup"
           ? flag("through", args.through as string | undefined)
           : policyFlag(ctx)),
-        ...flag("max-events", args.max_events as string | undefined),
+        ...flag("entries", args.entries as string | undefined),
         ...flags("checkpoint", held),
       ],
       ctx,
@@ -1041,7 +1041,7 @@ export const LOG_ROLLUP: CliTool = {
       key: str("the operator's Ed25519 private key (PEM), e.g. engram_signing_key_create's"),
       out: CUT_OUT_ARG,
       through: str("roll up to this seq (default the head)"),
-      max_events: CUT_MAX_ARG,
+      entries: CUT_ENTRIES_ARG,
       checkpoint: CHECKPOINT_ARG,
       db: DB_ARG,
     },
@@ -1071,7 +1071,7 @@ export const LOG_SEAL: CliTool = {
     {
       key: str("the operator's Ed25519 private key (PEM)"),
       out: CUT_OUT_ARG,
-      max_events: CUT_MAX_ARG,
+      entries: CUT_ENTRIES_ARG,
       checkpoint: CHECKPOINT_ARG,
       db: DB_ARG,
     },

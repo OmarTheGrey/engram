@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Found on rereading, before any run met it: the default bounds are far from it, a small character bound was not. A part now holds at least two entries whatever its characters, and an entry over 2^26 characters is refused, so two always fit one file's string. A test seals with a bound of one character.
 
-**Consequence.** `--max-events` starts at 2.
+**Consequence.** `--entries` starts at 2.

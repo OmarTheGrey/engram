@@ -635,7 +635,7 @@ describe("the log, the audit report and the erasure receipt", () => {
     const key = await call("engram_signing_key_create");
     const r = await call("engram_log_rollup", {
       key: key.structured.private_key_file as string,
-      max_events: "2",
+      entries: "2",
     });
     expect(r.ok, r.text).toBe(true);
     const paths = r.structured.paths as string[];
@@ -654,7 +654,7 @@ describe("the log, the audit report and the erasure receipt", () => {
     expect((v.structured.segments as { files: unknown[] }).files).toHaveLength(3);
     const bad = await call("engram_log_rollup", {
       key: key.structured.private_key_file as string,
-      max_events: "1",
+      entries: "1",
     });
     expect(bad.ok).toBe(false);
     expect(bad.text).toContain("from 2 to 50000");

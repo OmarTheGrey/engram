@@ -2069,7 +2069,7 @@ export const OPTIONS = {
       advanced: true,
       card: "GV18",
     }),
-    "max-events": flag({
+    entries: flag({
       type: "string",
       label: "Entries a file",
       help: "read events one file holds at most, 2 to 50000 (default 50000); a longer range makes several files",
@@ -2090,7 +2090,7 @@ export const OPTIONS = {
   "log seal": {
     db: { ...DB, help: "the event log; it must exist" },
     policy: { ...POLICY, help: "the policy whose erasure mode is read: only shred seals content" },
-    "max-events": flag({
+    entries: flag({
       type: "string",
       label: "Entries a file",
       help: "chain entries one file holds at most, 2 to 50000 (default 50000); a longer range makes several files",
@@ -5346,7 +5346,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     title: "Roll up read events",
     usage: "log rollup",
     summary:
-      "move the next range's read events and their explanations into signed, compressed files",
+      "move the next range's read events and their explanations into a signed, compressed file",
     listed: true,
     home: false,
     group: "audit",
@@ -5358,7 +5358,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder",
       "  --through <seq>             roll up to this seq (default the head); it begins where the last",
       "                              rollup ended",
-      "  --max-events <n>            read events one file holds at most (default 50000, the most)",
+      "  --entries <n>               read events one file holds at most (default 50000, the most)",
       "  --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it",
       "  a file holds at most 50000 of them and 67108864 characters of JSON, and a longer range",
       "  makes as many files as it takes (card GV68): each a cut of its own, with its own number,",
@@ -5388,7 +5388,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     title: "Seal a content segment",
     usage: "log seal",
     summary:
-      "copy the chain since the last segment into signed, compressed segment files (shred only)",
+      "copy the chain since the last segment into a signed, compressed segment file (shred only)",
     listed: true,
     home: false,
     group: "audit",
@@ -5400,7 +5400,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder",
       "  --policy <preset|path>      the policy; under redact the seal is refused",
       "                              (engram/log/seal/redaction)",
-      "  --max-events <n>            chain entries one file holds at most (default 50000, the most)",
+      "  --entries <n>               chain entries one file holds at most (default 50000, the most)",
       "  --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it",
       "  a file holds at most 50000 of them and 67108864 characters of JSON, and a longer range",
       "  makes as many files as it takes (card GV68): each a cut of its own, with its own number,",

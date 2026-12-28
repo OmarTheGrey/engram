@@ -254,7 +254,7 @@ describe("a range longer than one file (card GV68)", () => {
   it("rolls up into several files, lists each in text and in --json, and they verify together", async () => {
     const { db, read, priv, pub } = await readLog();
     const out = await tempDir();
-    const cut = ["log", "rollup", "--db", db, "--key", priv, "--out", out, "--max-events", "2"];
+    const cut = ["log", "rollup", "--db", db, "--key", priv, "--out", out, "--entries", "2"];
     const text = await cli(cut);
     expect(text.code, text.err).toBe(0);
     const files = readdirSync(out).sort();
@@ -264,7 +264,7 @@ describe("a range longer than one file (card GV68)", () => {
     );
     files.forEach((f, i) => {
       expect(text.out).toMatch(
-        new RegExp(`\\n  rollup ${i + 1} of .*: 2 read events .*file ${f.replaceAll(".", "\\.")} `),
+        new RegExp(`\\n  rollup ${i + 1}: 2 read events .*file ${f.replaceAll(".", "\\.")} `),
       );
     });
     // The snapshot is the last file's, and the note is the last checkpoint's.
@@ -293,7 +293,7 @@ describe("a range longer than one file (card GV68)", () => {
     const { db, priv, pub } = await readLog();
     const probe = await tempDir();
     const cut = (out: string, ...rest: string[]) =>
-      cli(["log", "rollup", "--db", db, "--key", priv, "--out", out, "--max-events", "2", ...rest]);
+      cli(["log", "rollup", "--db", db, "--key", priv, "--out", out, "--entries", "2", ...rest]);
     // The second file's name is taken in the folder: its part is refused and rolled back.
     const first = await cli(["log", "verify", "--db", db, "--json"]);
     const name = (n: number) =>
@@ -318,7 +318,7 @@ describe("a range longer than one file (card GV68)", () => {
     expect(done.out).toMatch(/ok {4}segments/);
   });
 
-  it("--max-events takes a whole number a file can hold", async () => {
+  it("--entries takes a whole number a file can hold", async () => {
     const { db, priv } = await readLog();
     for (const n of ["1", "50001", "2.5", "many"]) {
       const r = await cli([
@@ -330,7 +330,7 @@ describe("a range longer than one file (card GV68)", () => {
         priv,
         "--out",
         await tempDir(),
-        "--max-events",
+        "--entries",
         n,
       ]);
       expect(r.code, n).toBe(2);
@@ -389,7 +389,7 @@ describe("engram log seal (card GV18)", () => {
       expect((await cli(["write", ...store, "--content", `note ${note}`], { env })).code).toBe(0);
     const { priv, pub } = keys(dir, "operator");
     const seal = ["log", "seal", "--db", db, "--policy", policy, "--key", priv, "--out", out];
-    const s = await cli([...seal, "--max-events", "3", "--json"], { env });
+    const s = await cli([...seal, "--entries", "3", "--json"], { env });
     expect(s.code, s.out + s.err).toBe(0);
     const files = JSON.parse(s.out).cuts.map((c: { file: string }) => c.file) as string[];
     expect(files.length).toBeGreaterThan(1);

@@ -509,11 +509,12 @@ function ratioText(r: CutResult): string {
 }
 
 /** What one cut did, less its command's name and its checkpoint's note. */
-function cutLine(r: CutResult, label: string): string {
+function cutLine(r: CutResult, label?: string): string {
+  const of = label === undefined ? "" : ` of ${label}`;
   const what =
     r.kind === "rollup"
-      ? `rollup ${r.n} of ${label}: ${r.events} read events and ${r.explanations} explanation rows of seqs ${r.from} to ${r.through} moved${keptText(r.kept, ", ", " kept live")}`
-      : `segment ${r.n} of ${label}: chain positions ${r.from} to ${r.through}, ${r.events} events`;
+      ? `rollup ${r.n}${of}: ${r.events} read events and ${r.explanations} explanation rows of seqs ${r.from} to ${r.through} moved${keptText(r.kept, ", ", " kept live")}`
+      : `segment ${r.n}${of}: chain positions ${r.from} to ${r.through}, ${r.events} events`;
   // Card GV19: the projection saved with the cut, which an open or a rebuild
   // loads, or why none was (its review: a projection that differs from the
   // events is never saved).
@@ -541,18 +542,18 @@ function cutText(command: string, r: CutRun, label: string): string {
       : `chain positions ${r.from} to ${r.through} of ${label}, ${r.events} events, copied into ${r.cuts.length} files`;
   return [
     `engram log ${command}: ${total} (${r.bytes} bytes, ${ratioText(r)}), each sealed by its own checkpoint`,
-    ...r.cuts.map((c) => `  ${cutLine(c, label)}`),
+    ...r.cuts.map((c) => `  ${cutLine(c)}`),
     note,
   ].join("\n");
 }
 
-/** --max-events: a smaller file than the default bound (card GV68). */
+/** --entries: a smaller file than the default bound (card GV68). */
 function cutLimit(given: unknown): Partial<CutLimits> | undefined {
   if (given === undefined) return undefined;
   const events = Number(given);
   if (!Number.isSafeInteger(events) || events < 2 || events > CUT_LIMITS.events)
     throw new UsageError(
-      `--max-events ${String(given)} is not a whole number from 2 to ${CUT_LIMITS.events}`,
+      `--entries ${String(given)} is not a whole number from 2 to ${CUT_LIMITS.events}`,
     );
   return { events };
 }
@@ -575,7 +576,7 @@ async function cutCommand(command: "rollup" | "seal", args: string[], io: Io): P
     if (!Number.isSafeInteger(through) || through < 0)
       throw new UsageError(`--through ${String(values.through)} is not a seq`);
   }
-  const limits = cutLimit(values["max-events"]);
+  const limits = cutLimit(values.entries);
   const ws = openWorkspace({
     ...(values.db === undefined ? {} : { db: values.db as string }),
     ...(values.policy === undefined ? {} : { policy: values.policy as string }),
