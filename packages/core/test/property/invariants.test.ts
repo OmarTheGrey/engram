@@ -184,6 +184,7 @@ import {
   offboard,
   type Plane,
   type PlaneDeps,
+  UnreportedErasureError,
 } from "../../src/plane.ts";
 import { sameGrant } from "../../src/policy/evaluate.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
@@ -4337,10 +4338,12 @@ async function twoHandleWalk(
       },
       list: async (scope: string) => {
         await pass(`${name} list ${scope}`);
+        // The writer stops at its first step in the log after this listing: a
+        // store that only fails the listing no longer stops an offboarding (card GV69).
         if (plan.crash === "offboard-list") {
           plan.crash = "none";
-          crashes++;
-          throw crashed();
+          plan.failTransaction = true;
+          return store.list(scope);
         }
         const listed = await store.list(scope);
         await pass(`${name} listed ${scope}`);
@@ -4500,7 +4503,9 @@ async function twoHandleWalk(
       try {
         await offboard(d, W_HR, request, W_AT);
       } catch (e) {
-        if (!(e instanceof Error && e.message === crashed().message)) throw e;
+        // One after the erasure is the cause of the error that says so (card GV69).
+        const met = e instanceof UnreportedErasureError ? e.cause : e;
+        if (!(met instanceof Error && met.message === crashed().message)) throw e;
         // Stopped after its mark: the person scope stays frozen until a rerun.
         seen.offboardCrashes++;
         const plan = plans.get(d) as Plan;

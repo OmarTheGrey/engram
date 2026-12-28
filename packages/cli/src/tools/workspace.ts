@@ -532,6 +532,7 @@ export const ERASE: CliTool = {
       statement: ReceiptStatement | null;
       reclaimed?: { truncated: boolean };
       reclaim_error?: string;
+      receipt_error?: string;
     };
     const { report, statement } = answer;
     if (report.decision === "deny" || statement === null) claim?.release();
@@ -542,16 +543,24 @@ export const ERASE: CliTool = {
         structured: { decision: "deny", report },
         outcome: "deny",
       };
+    // Card GV69: the erasure stands by now, so a receipt that fails is said beside its report.
+    let receiptError = answer.receipt_error;
     if (statement !== null && target !== undefined && signer !== undefined)
-      placeReceipt(target, envelopeText(signErasureReceipt(statement, signer)));
+      try {
+        placeReceipt(target, envelopeText(signErasureReceipt(statement, signer)));
+      } catch (err) {
+        claim?.release();
+        receiptError = err instanceof Error ? err.message : String(err);
+      }
     const erased = report.erased?.items.length ?? 0;
     return {
-      ok: answer.reclaim_error === undefined,
-      text: `${this.name}: ${report.reason}${target === undefined ? "" : `; receipt signed and written to ${target.file}`}${answer.reclaim_error === undefined ? "" : `; the log was not reclaimed (${answer.reclaim_error}), so verify-receipt answers unchecked at its bytes until it is`}`,
+      ok: answer.reclaim_error === undefined && receiptError === undefined,
+      text: `${this.name}: ${report.reason}${target === undefined ? "" : receiptError === undefined ? `; receipt signed and written to ${target.file}` : `; the receipt was not written (${receiptError}): the erasure and its report stand, and the receipt of another ${this.name} of ${e.person} names this offboarding`}${answer.reclaim_error === undefined ? "" : `; the log was not reclaimed (${answer.reclaim_error}), so verify-receipt answers unchecked at its bytes until it is`}`,
       structured: {
         decision: "allow",
         erased,
-        receipt: target?.file ?? null,
+        receipt: receiptError === undefined ? (target?.file ?? null) : null,
+        ...(receiptError === undefined ? {} : { receipt_error: receiptError }),
         report,
         ...(answer.reclaimed === undefined ? {} : { reclaimed: answer.reclaimed }),
         ...(answer.reclaim_error === undefined ? {} : { reclaim_error: answer.reclaim_error }),

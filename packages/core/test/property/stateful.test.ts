@@ -71,6 +71,7 @@ import {
   offboard,
   type Plane,
   type PlaneDeps,
+  UnreportedErasureError,
 } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
@@ -310,7 +311,9 @@ async function surviving<T>(m: Model, r: Real, call: () => Promise<T>): Promise<
   try {
     return await call();
   } catch (e) {
-    if (!(e instanceof Crashed)) throw e;
+    // One after an offboarding's erasure is the cause of the error that says so (card GV69).
+    const met = e instanceof UnreportedErasureError ? e.cause : e;
+    if (!(met instanceof Crashed)) throw e;
     m.alive = false;
     m.crashed = true;
     m.seen.crashes++;

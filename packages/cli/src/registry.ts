@@ -4004,11 +4004,17 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  log and the receipt's file are checked first: nothing is erased over a log that does",
       "  not verify or to a receipt file refused as above; a rename that fails after the erasure",
       "  names the temporary file holding the signed receipt",
+      "  Once something is erased the report is printed, whatever fails after it. A later run",
+      "  names what an earlier one left in the store, and its receipt names the offboardings",
+      "  before it, so an erasure that lost its report or its receipt has both from the next run",
     ],
     listedIn: [],
     exitCodes: [
       { code: 0, when: "erased, and the receipt written when asked" },
-      { code: 1, when: "denied, nothing erased; or an error, such as no log" },
+      {
+        code: 1,
+        when: "denied, nothing erased; erased, but the receipt or the reclaim failed, which the report says; or an error, such as no log",
+      },
       PLANE_EXITS.usage,
     ],
     writes: () => "erase",

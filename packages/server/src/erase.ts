@@ -18,6 +18,12 @@
 //      whole), then the reclaim (SQLite only), so a reclaim that fails leaves
 //      the receipt standing (finding E914V-1).
 //
+// Once the plane has offboarded, the report is always returned (card GV69):
+// a cache that cannot be read, a receipt that cannot be stated or put in
+// place, and a reclaim that fails each leave their own words beside it, never
+// an error in its stead. A receipt that failed is had from a later run, whose
+// receipt names the offboardings before it.
+//
 // The signing is never here: the operator's private key stays with the
 // caller, which signs the statement (core's signErasureReceipt). A route
 // caller signs what the route answered; verify-receipt rereads the log and
@@ -57,27 +63,34 @@ export function storeIdentity(kind: string, root: string): string | undefined {
   }
 }
 
+/** A step's failure after the erasure committed: the words are of the step alone, and never the driver's own. */
+const afterwards = (e: unknown, step: string) =>
+  logUnavailable(e)
+    ? `the connection to the log's database was lost before ${step}; the erasure stands`
+    : failureWords(e);
+
 /**
  * After the offboarding: the receipt first, then the reclaim, so a reclaim
  * that fails (a lock another connection holds, no room for VACUUM) leaves the
  * receipt standing and says so (finding E914V-1). The reclaim appends no
- * event, so the receipt's head is the same either way.
+ * event, so the receipt's head is the same either way. A receipt that fails
+ * is said as well, since the erasure and its report stand (card GV69).
  */
 export function afterErasure(steps: {
   receipt?: () => void;
   reclaim?: () => { truncated: boolean };
-}): { reclaimed?: { truncated: boolean }; reclaimError?: string } {
-  steps.receipt?.();
-  if (steps.reclaim === undefined) return {};
+}): { reclaimed?: { truncated: boolean }; reclaimError?: string; receiptError?: string } {
+  const said: { receiptError?: string } = {};
   try {
-    return { reclaimed: steps.reclaim() };
+    steps.receipt?.();
   } catch (e) {
-    // The erasure has committed by now; the words are of the reclaim alone, and never the driver's own.
-    return {
-      reclaimError: logUnavailable(e)
-        ? "the connection to the log's database was lost before the reclaim finished; the erasure stands"
-        : failureWords(e),
-    };
+    said.receiptError = afterwards(e, "the receipt was made");
+  }
+  if (steps.reclaim === undefined) return said;
+  try {
+    return { ...said, reclaimed: steps.reclaim() };
+  } catch (e) {
+    return { ...said, reclaimError: afterwards(e, "the reclaim finished") };
   }
 }
 
@@ -148,8 +161,10 @@ export interface Erasure {
   report: DeletionReport;
   /** The person's stores outside the log, as deleted after the offboarding (card TW21). */
   outside_log?: OutsideLog;
-  /** The receipt's statement, unsigned; null without a receipt or on a deny. */
+  /** The receipt's statement, unsigned; null without a receipt, on a deny, or when it failed. */
   statement: ReceiptStatement | null;
+  /** Why the receipt asked for was not made or not put in place; the erasure and its report stand (card GV69). */
+  receiptError?: string;
   reclaimed?: { truncated: boolean };
   reclaimError?: string;
 }
@@ -199,23 +214,22 @@ export async function eraseWorkspace(
   );
   if (report.decision === "deny") return { report, statement: null };
   let outside: OutsideLog | undefined;
-  const logCache =
-    workspace.ingestRoot === undefined ? undefined : ingestCacheOf(workspace.ingestRoot, db);
-  if (logCache !== undefined) {
-    try {
+  try {
+    const logCache =
+      workspace.ingestRoot === undefined ? undefined : ingestCacheOf(workspace.ingestRoot, db);
+    if (logCache !== undefined)
       outside = { ingest_cache_files: eraseIngestCache(logCache, options.person) };
-    } catch (e) {
-      outside = {
-        ingest_cache_files: 0,
-        ingest_cache_error: e instanceof Error ? e.message : String(e),
-      };
-    }
+  } catch (e) {
+    outside = {
+      ingest_cache_files: 0,
+      ingest_cache_error: afterwards(e, "the cache was found"),
+    };
   }
   let statement: ReceiptStatement | null = null;
   const issue = () => {
     if (!options.receipt) return;
     const identity = storeIdentity(store.name, store.root);
-    statement = erasureReceipt(db, {
+    const made = erasureReceipt(db, {
       begin: (report.events[0] as DeletionReport["events"][number]).seq,
       report: (report.events.at(-1) as DeletionReport["events"][number]).seq,
       at: options.now(),
@@ -238,9 +252,10 @@ export async function eraseWorkspace(
             ],
           }),
     });
-    options.place?.(statement);
+    options.place?.(made);
+    statement = made;
   };
-  const { reclaimed, reclaimError } = afterErasure({
+  const { reclaimed, reclaimError, receiptError } = afterErasure({
     receipt: issue,
     ...(options.reclaim ? { reclaim: () => reclaimSqlite(db) } : {}),
   });
@@ -250,6 +265,7 @@ export async function eraseWorkspace(
     ...(outside === undefined ? {} : { outside_log: outside }),
     ...(reclaimed === undefined ? {} : { reclaimed }),
     ...(reclaimError === undefined ? {} : { reclaimError }),
+    ...(receiptError === undefined ? {} : { receiptError }),
   };
 }
 

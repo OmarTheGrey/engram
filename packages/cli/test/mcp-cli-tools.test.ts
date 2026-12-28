@@ -15,6 +15,7 @@
 // the agent (engram_key_create); the key tool's description was shortened to
 // keep its budget.
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
@@ -315,6 +316,31 @@ describe("through the MCP client", () => {
         surface: "mcp_stdio",
         actor: "person:dana",
       });
+  });
+
+  // Card GV69: the erasure has committed when its receipt is put in place.
+  it("a receipt that cannot be put in place is said beside the erasure's report, and the claimed file goes", async () => {
+    const { call, project, workspace } = await served();
+    const { privateKey } = generateKeyPairSync("ed25519");
+    const key = join(project, "key.pem");
+    writeFileSync(key, privateKey.export({ type: "pkcs8", format: "pem" }));
+    const receipt = join(project, "receipt.json");
+    const { adapter } = workspace.deps;
+    const list = adapter.list;
+    adapter.list = async (scope) => {
+      // Taken after the tool checked it: the sweep follows the erasure.
+      mkdirSync(join(project, `.receipt.json.${process.pid}.tmp`), { recursive: true });
+      return list.call(adapter, scope);
+    };
+    const args = { person: "person:dana", receipt, key };
+    const plan = await call("memory_erase", args);
+    const done = await call("memory_erase", { ...args, confirm: plan.structured.confirm });
+    expect(done.isError).toBe(true);
+    expect(done.text).toContain("offboarded person:dana: 1 items erased");
+    expect(done.text).toContain("the receipt was not written");
+    expect(done.structured).toMatchObject({ decision: "allow", erased: 1, receipt: null });
+    expect(done.structured.receipt_error).toEqual(expect.any(String));
+    expect(existsSync(receipt)).toBe(false);
   });
 
   // Card GV50's review, its blocking finding: the plane's plan is bound into

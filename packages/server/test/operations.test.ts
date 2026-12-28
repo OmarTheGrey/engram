@@ -118,6 +118,67 @@ describe("POST /erase", () => {
   });
 });
 
+// Card GV69: once something is erased, the caller is told of it whatever
+// fails after: a log that takes no more (500, in the plane's words, never
+// the database's), or a receipt that cannot be made (its reason beside the
+// report). The next call completes it.
+describe("POST /erase after something is erased (card GV69)", () => {
+  it("a log that takes no more: 500 says what stands and what to do, and the next call completes it", async () => {
+    const { ws, client, files } = await opened();
+    const { db, adapter } = ws.deps;
+    const [list, transaction] = [adapter.list, db.transaction];
+    adapter.list = async () => {
+      db.transaction = () => {
+        throw new Error("database is locked");
+      };
+      return [];
+    };
+    const body = { actor: user, person: "person:dana", receipt: true };
+    const failed = await client.POST("/api/v1/erase", { body });
+    adapter.list = list;
+    db.transaction = transaction;
+    expect(failed.response.status).toBe(500);
+    const said = JSON.stringify(failed.error);
+    expect(said).toContain("2 items of person:dana are erased, and that stands");
+    expect(said).toContain("offboard person:dana again");
+    expect(said).not.toContain("locked");
+    expect(files()).toHaveLength(0);
+    const { data } = await client.POST("/api/v1/erase", { body });
+    const again = C.EraseResponse.parse(data);
+    expect(again.report.reason).toContain("completes the offboarding begun at");
+    expect(again.statement).toMatchObject({
+      predicate: { earlier: [{ report_seq: null, results: { items_erased: 2 } }] },
+    });
+    ws.close();
+  });
+
+  it("a receipt that cannot be made: the report is answered with why, and no statement", async () => {
+    const { ws, client } = await opened();
+    // The chain cannot be read once the erasure has committed (the sweep follows it).
+    let broken = false;
+    const { db } = ws.deps;
+    const prepare = db.prepare;
+    db.prepare = (sql) => {
+      if (/chain_checkpoints/.test(sql) && broken) throw new Error("the chain could not be read");
+      return prepare.call(db, sql);
+    };
+    const { adapter } = ws.deps;
+    const list = adapter.list;
+    adapter.list = async (scope) => {
+      broken = true;
+      return list.call(adapter, scope);
+    };
+    const { data } = await client.POST("/api/v1/erase", {
+      body: { actor: user, person: "person:dana", receipt: true },
+    });
+    const answer = C.EraseResponse.parse(data);
+    expect(answer.report.decision).toBe("allow");
+    expect(answer.statement).toBeNull();
+    expect(answer.receipt_error).toBe("the chain could not be read");
+    ws.close();
+  });
+});
+
 // Card GV50, item 4 (ADR 0071's amendment of 2026-12-23): POST /erase takes
 // the safeguards every other person act has. A delegate key's offboarding
 // names the plan POST /acts/plan words for it as it stands: none, or a stale

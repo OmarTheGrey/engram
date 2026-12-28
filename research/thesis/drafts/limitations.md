@@ -1743,6 +1743,8 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 - **2026-12-28, GV68, failure.** A seal in parts could sign forged content that nothing noticed afterwards. The card's review showed it on both backends. Consequence: Rollup parts were not affected: a read's whole body is in its leaf.
 - **2026-12-28, GV68, failure.** The first version of the seal in parts could run for ever. Consequence: `--entries` starts at 2.
 - **2026-12-28, GV68, failure.** The CLI wrote a cut's file with one call and ignored how many bytes it took. A short write ended with exit 0, and a rollup's reasons and explanations were gone from the log and from the file. Consequence: A cut reads its file once more. A disk that answers from its cache and loses the bytes later is not caught.
+- **2026-12-28, GV69, failure.** With the card's first build, 127 of the trace replay's 226 tests failed, and with them the stateful model and the first invariant across two handles. Consequence: Only tests changed for it, but the error is now used only when something was erased. A caller that tells failures apart by class finds the first in `cause`; a lost log keeps its own class.
+- **2026-12-28, GV69, failure.** An offboarding of a person who was asked a question failed after it had erased, whenever the store refused a delete or no longer held a record. Card GV59a found it and holds the finding. Consequence: Fixed. The same loss was reachable by a store that cannot be listed, a put-back that fails, a receipt that cannot be made and a checkpoint that throws; each is closed with a test.
 
 ## Govern
 

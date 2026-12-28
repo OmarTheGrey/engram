@@ -66,6 +66,7 @@ import {
   createPlane,
   offboard,
   type PlaneDeps,
+  UnreportedErasureError,
 } from "../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../src/schema.ts";
 import { id, item, testPolicy } from "../unit/plane/helpers.ts";
@@ -797,7 +798,11 @@ export async function replay(trace: Trace): Promise<Replayed> {
           handle.dead = true;
           release(handle, true);
           await settle(handle);
-          if (!(handle.error instanceof Killed))
+          // An offboarding stopped after its erasure ends with the error that
+          // says so, the stop its cause (card GV69); nothing more is written.
+          const ended =
+            handle.error instanceof UnreportedErasureError ? handle.error.cause : handle.error;
+          if (!(ended instanceof Killed))
             throw new ReplayError(
               `the stopped handle ${handle.name} ended with ${String(handle.error)}`,
             );

@@ -135,6 +135,8 @@ export class DbConnectionLostError extends Error {
   readonly in_doubt: boolean;
   /** The events the call that met this loss had recorded before it (landed.ts): they stand. */
   recorded: readonly string[] = [];
+  /** What the call says of its own acts that stand, in the plane's words (an offboarding without its report, card GV69). */
+  stands?: string;
   /**
    * Nothing of the call ran: the server is still working on an earlier commit of
    * this handle whose answer was lost, and the log's lock did not come free in
