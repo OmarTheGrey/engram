@@ -112,6 +112,44 @@ async function build(open: () => ReturnType<typeof openSqlite>, size: Size): Pro
   }
 }
 
+/** The log of a size on a backend, made when it is not there yet: its address and its folder. */
+export async function partitionedLog(
+  worlds: Worlds,
+  size: Size,
+  backend: Backend,
+  say: (s: string) => void,
+): Promise<{ db: string; dir: string }> {
+  const dir = join(worlds.dir, `partitions-${backend}-${size}`);
+  const name = `partitions_${size}`;
+  let db = join(dir, "engram.db");
+  if (backend === "postgres") {
+    const url = new URL(await worlds.postgresUrl());
+    url.pathname = `/${name}`;
+    db = url.href;
+  }
+  const made = join(dir, "made");
+  if (existsSync(made)) return { db, dir };
+  say(`making the log of partitions, ${size} on ${backend}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(join(dir, "home"), { recursive: true });
+  if (backend === "postgres") {
+    const admin = openPostgres(await worlds.postgresUrl(), { timeoutMs: 300_000 });
+    admin.exec(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    admin.exec(`CREATE DATABASE ${name}`);
+    admin.close();
+  }
+  const open = () =>
+    backend === "sqlite" ? openSqlite(db) : openPostgres(db, { timeoutMs: 300_000 });
+  await build(open, size);
+  if (backend === "postgres") {
+    const h = open();
+    h.exec("VACUUM ANALYZE");
+    h.close();
+  }
+  writeFileSync(made, "");
+  return { db, dir };
+}
+
 /** Times every asker and question of one backend and size, one guard of each in turn. */
 export async function partitions(
   bench: Bench,
@@ -121,38 +159,9 @@ export async function partitions(
   backend: Backend,
   samples = 100,
 ): Promise<Omit<PartitionsRecord, "load">[]> {
-  const from = now();
   const each = Math.floor(SIZES[size].items * REACH);
-  const dir = join(worlds.dir, `partitions-${backend}-${size}`);
-  const file = join(dir, "engram.db");
-  const name = `partitions_${size}`;
-  let db = file;
-  if (backend === "postgres") {
-    const url = new URL(await worlds.postgresUrl());
-    url.pathname = `/${name}`;
-    db = url.href;
-  }
-  const made = join(dir, "made");
-  if (!existsSync(made)) {
-    bench.say(`making the log of partitions, ${size} on ${backend}`);
-    rmSync(dir, { recursive: true, force: true });
-    mkdirSync(join(dir, "home"), { recursive: true });
-    if (backend === "postgres") {
-      const admin = openPostgres(await worlds.postgresUrl(), { timeoutMs: 300_000 });
-      admin.exec(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-      admin.exec(`CREATE DATABASE ${name}`);
-      admin.close();
-    }
-    const open = () =>
-      backend === "sqlite" ? openSqlite(db) : openPostgres(db, { timeoutMs: 300_000 });
-    await build(open, size);
-    if (backend === "postgres") {
-      const h = open();
-      h.exec("VACUUM ANALYZE");
-      h.close();
-    }
-    writeFileSync(made, "");
-  }
+  const { db, dir } = await partitionedLog(worlds, size, backend, bench.say);
+  const from = now();
   const world = {
     ...{ dir, now: new Date().toISOString() },
     env: { ENGRAM_OFFLINE: "1" },

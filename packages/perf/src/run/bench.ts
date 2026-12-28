@@ -1196,7 +1196,9 @@ async function directly(bench: Bench, entry: Entry, w: KeptWorld): Promise<numbe
 }
 
 /** Stores whose every write is slow enough that a large one would take the hours of the run: measured small, and said. */
-const SMALL = /^(letta|sealed letta|mcp-memory|mem0)\//;
+const SMALL = /^(mcp-memory|mem0)\//;
+/** Each write is about three processes of git: half a second. */
+const GIT = /^(sealed )?letta\//;
 /** How many records a store entry's store is given beside what the world's folder holds. */
 export function recordsOf(entry: Entry, place: Place): number {
   const items =
@@ -1205,5 +1207,6 @@ export function recordsOf(entry: Entry, place: Place): number {
   if (/^files\//.test(entry.name)) return 1;
   if (/^sealed files\//.test(entry.name)) return 100;
   if (SMALL.test(entry.name)) return Math.min(items, 100);
+  if (GIT.test(entry.name)) return 20;
   return items;
 }
