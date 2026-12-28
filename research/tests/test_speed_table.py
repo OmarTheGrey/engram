@@ -1,4 +1,4 @@
-"""Card GV59b: research/scripts/speed_table.py, on made-up samples (nothing is timed)."""
+"""Card GV59b: packages/perf/baseline/speed_table.py, on made-up samples and the committed ones."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import speed_table
 
-from scripts import speed_table
 from scripts.results_io import REPO, dumps_result, load_config
 
-CONFIG = REPO / "research/configs/speed-budget.json"
+CONFIG = REPO / "packages/perf/baseline/speed-budget.json"
 SUPPORT = {"p50": 3, "p95": 20, "p99": 100}
 
 
@@ -123,7 +123,7 @@ def test_a_run_beside_other_work_never_says_it_was_quiet(tmp_path: Path) -> None
     assert result["quiet"]["quiet_cells"] == 1
     assert result["quiet"]["run_is_quiet"] is False
     condition = speed_table.document(result)["condition"]
-    assert "in use, not a quiet one: 1 of 2 cells" in condition
+    assert "in use, never a quiet run: 1 of 2 cells" in condition
 
 
 def test_a_samples_file_with_a_cell_twice_or_no_header_is_refused(tmp_path: Path) -> None:
@@ -172,3 +172,32 @@ def test_the_page_has_a_place_for_every_part() -> None:
     assert filled.count("-->\nx\n<!--") == len(parts)
     with pytest.raises(ValueError, match="no part other"):
         speed_table.fill_document(page, {"other": "x"})
+
+
+def test_a_number_from_one_sample_says_so_wherever_it_ranks(tmp_path: Path) -> None:
+    config = load_config(CONFIG)
+    samples = [
+        cell("mcp/agent/memory_approve", [117000.0], **{"class": "served"}),
+        cell("cli/a", [900.0] * 3, harness="another"),
+    ]
+    page = speed_table.document(speed_table.build(config, write(tmp_path / "s.jsonl", samples)))
+    assert "117,000 (one sample)" in page["ranked"]
+    assert "| 900 | 400 |" in page["ranked"]
+    # The one the harness was mended for is marked, and its count with it.
+    assert "| 3* |" in page["rows"]
+
+
+def test_the_committed_table_and_page_are_what_the_samples_give() -> None:
+    """Byte for byte, from the committed samples alone; a stale file is named on stderr."""
+    assert speed_table.main(["--check"]) == 0
+
+
+def test_the_table_goes_where_it_is_told(tmp_path: Path) -> None:
+    config = load_config(CONFIG)
+    page = tmp_path / "speed.md"
+    page.write_text((REPO / config["document"]).read_text(encoding="utf-8"), encoding="utf-8")
+    own = tmp_path / "config.json"
+    own.write_text(json.dumps({**config, "document": str(page)}), encoding="utf-8")
+    out = tmp_path / "gv-speed.json"
+    assert speed_table.main(["--config", str(own), "--out", str(out)]) == 0
+    assert out.read_bytes() == (REPO / config["result"]).read_bytes()

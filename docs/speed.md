@@ -1,6 +1,8 @@
 # How long everything takes
 
-Card [GV59](tasks/GV59.md) measures everything Engram does and makes it fast. This page is its baseline: what each thing took before any fix, ranked by the time it costs. Every table here is written by `research/scripts/speed_table.py` from the committed samples (`research/results/gv-speed-samples.jsonl`); nothing in one is typed by hand.
+Card [GV59](tasks/GV59.md) measures everything Engram does and makes it fast. This page is its baseline: what each thing took before any fix, ranked by the time it costs. Every table here is written by `packages/perf/baseline/speed_table.py` from the committed samples beside it; nothing in one is typed by hand.
+
+It is an engineering baseline and not a result. No row of `research/results/MANIFEST.md` names it: a Govern row that serves no hypothesis is let in only when the pre-registration or a proposal names its file, and none does yet. That is the lead's to decide.
 
 ## The conditions
 
@@ -32,7 +34,7 @@ Each entry is run through the surface a person or an agent uses: a command and a
 
 ## The work, by time lost
 
-Time lost is how far a row is past its budget times how often it runs. How often is assumed, to rank the work, and stated below; nobody's use was counted.
+Time lost is how far a row is past its budget times how often it runs. Where a number says one sample, it is one: the entry took over eight seconds and more than ten times its budget. How often is assumed, to rank the work, and stated below; nobody's use was counted.
 
 <!-- speed:ranked -->
 <!-- /speed:ranked -->
@@ -63,7 +65,7 @@ A guard asks each partition of the text index its asker may read. Every asker he
 
 ## Every row
 
-Times in milliseconds. An empty percentile is one the samples do not support.
+Times in milliseconds. An empty percentile is one the samples do not support. The cores are what every other process of the machine used while the row was taken. A star marks samples taken after the harness was mended for that row.
 
 <!-- speed:rows -->
 <!-- /speed:rows -->
