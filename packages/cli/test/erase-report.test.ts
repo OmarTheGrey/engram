@@ -7,7 +7,7 @@
 // receipt that cannot be put in place is said beside the report, exit 1. On a
 // files store, with the log on SQLite and on embedded Postgres.
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Actor,
@@ -201,6 +201,67 @@ for (const backend of backends)
         if (left > 0) expect(v.out).toMatch(/store:files: .*1 record left in the store/);
       });
     }
+
+    it("a folder that cannot be listed: exit 1, no other's scope named, and no other's timeline changed", async () => {
+      const db = await backend.log();
+      const w = await asked(db);
+      const carol = ["--as", "person:carol", "--member", "person:carol"];
+      const dave = ["--as", "person:dave", "--member", "person:dave", "--member", "team:secret"];
+      const store = ["--root", w.root, "--owner", "dana", "--db", db];
+      for (const [who, scope] of [
+        [carol, "person:carol"],
+        [dave, "team:secret"],
+      ] as const) {
+        const note = ["--scope", scope, "--content", `A note of ${scope}`];
+        const r = await cli(["write", ...store, ...who, ...note]);
+        expect(r.code, r.out + r.err).toBe(0);
+      }
+      const seen = async () =>
+        Promise.all(
+          [carol, dave].map(async (who) => {
+            const e = await cli(["events", "--db", db, ...who]);
+            expect(e.code, e.err).toBe(0);
+            return e.out;
+          }),
+        );
+      const before = await seen();
+      let out = "";
+      let made = 0;
+      const code = await run(w.erase, {
+        out: (s) => {
+          out += s;
+        },
+        err: (s) => {
+          out += s;
+        },
+        cwd: CWD,
+        home: HOME,
+        now: () => NOW,
+        newId: () => {
+          // The first erase event follows the deletions: the folder is a file from then on.
+          if (++made === 3) {
+            renameSync(w.root, `${w.root}-away`);
+            writeFileSync(w.root, "");
+          }
+          return testId(++ids);
+        },
+        env: {},
+        nodeVersion: process.versions.node,
+        repo: REPO,
+      });
+      rmSync(w.root);
+      renameSync(`${w.root}-away`, w.root);
+      expect(code, out).toBe(1);
+      expect(out).toContain("3 items erased");
+      expect(out).toMatch(/not finished: [0-9]+ scopes not swept/);
+      expect(out).toContain("person:dana is not a member of");
+      expect(out).not.toMatch(/carol|dave|secret/);
+      expect(await seen()).toEqual(before);
+      expect(statementOf(w.receipt).predicate.format).toBe("engram-erasure-receipt/2");
+      const v = await cli(w.verify);
+      expect(v.out).not.toMatch(/^ {2}fail/m);
+      expect(v.code, v.out).toBe(3);
+    });
 
     it("a receipt that cannot be put in place is said beside the report, exit 1, and the next run's covers it", async () => {
       const w = await asked(await backend.log());

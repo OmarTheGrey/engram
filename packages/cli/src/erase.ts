@@ -38,7 +38,8 @@
 // itself keeps the report from being made, the error says what is erased and
 // that running erase again completes it.
 //
-// Exit codes: erase 0 erased, 1 denied or an error; verify-receipt 0 valid,
+// Exit codes: erase 0 erased, 1 denied, something left for another run
+// (items a store failure kept, scopes not swept, records not put back), or an error; verify-receipt 0 valid,
 // 1 invalid or an error, 3 unchecked (what it could not check is named);
 // 2 is usage, for both.
 import {
@@ -204,7 +205,7 @@ export function placeReceipt(target: { file: string; temp: string }, text: strin
     renameSync(target.temp, target.file);
   } catch (e) {
     throw new Error(
-      `the signed receipt is in ${target.temp}: it could not be renamed to ${target.file} (${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "an error"}); the erasure is done, so move that file into place`,
+      `the signed receipt is in ${target.temp}: it could not be renamed to ${target.file} (${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "an error"}); the erasure is done, so keep that file and move it into place: under shred it holds the digest of the data key, which no later receipt can`,
     );
   }
 }
@@ -276,6 +277,8 @@ function erasedText(
     lines.push(`    not found in the store: ${l.ref.key} (item ${l.items.join(", ")})`);
   if (report.shredded !== undefined)
     lines.push(`  data key versions shredded: ${report.shredded.versions.join(", ") || "none"}`);
+  if (report.unfinished !== undefined)
+    lines.push(`  not finished: ${report.unfinished.join(", ")}; run engram erase again (exit 1)`);
   for (const n of report.not_reached) lines.push(`  not reached: ${n}`);
   // Card TW21: the person's stores outside the log.
   if (outside !== undefined)
@@ -405,7 +408,9 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         }`,
       );
     // Card TW21's review: a person's cache the erasure could not delete fails the command.
-    return reclaimError === undefined &&
+    // Card GV69: and so does what the store failed to erase, sweep or put back.
+    return report.unfinished === undefined &&
+      reclaimError === undefined &&
       receiptError === undefined &&
       outside_log?.ingest_cache_error === undefined
       ? 0

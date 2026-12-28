@@ -39,6 +39,7 @@ import {
   type OffboardRequest,
   offboard,
   type PlaneDeps,
+  UnreportedErasureError,
 } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { Grant, MemoryEvent, MemoryItem } from "../../../src/schema.ts";
@@ -573,13 +574,19 @@ forEachBackend((backend) => {
 
   describe("crash windows of the offboarding", () => {
     /** Dana's person item 1 and role item 2, then the offboarding on the first handle, stopped as armed. */
+    /**
+     * An offboarding, its stop as it was met: one after the erasure is the
+     * cause of the error that says what is erased (card GV69).
+     */
+    const leaving = (h: Handle) =>
+      offboard(h.deps, hr, LEAVE, AT).catch((e: unknown) => {
+        throw e instanceof UnreportedErasureError ? e.cause : e;
+      });
     async function stopped(w: World, arm: (fp: Failpoints) => void, expected: unknown = Crashed) {
       await seed(w.first, person(1));
       await seed(w.first, role(2));
       arm(w.first.fp);
-      await expect(offboard(w.first.deps, hr, LEAVE, AT)).rejects.toThrow(
-        expected as typeof Crashed,
-      );
+      await expect(leaving(w.first)).rejects.toThrow(expected as typeof Crashed);
       return w.next();
     }
 
@@ -676,7 +683,7 @@ forEachBackend((backend) => {
       await seed(second, person(1));
       await seed(second, role(2));
       second.fp.arm("store.delete:after", "crash", (hit) => hit.ref?.key === id(5));
-      await expect(offboard(second.deps, hr, LEAVE, AT)).rejects.toThrow(Crashed);
+      await expect(leaving(second)).rejects.toThrow(Crashed);
       const h = w.next();
       expect(eventsByItem(w.log, id(5))).toEqual([]);
       expect((await w.store.list("person:dana")).map((i) => i.id)).toEqual([]);
@@ -691,6 +698,7 @@ forEachBackend((backend) => {
       w.first.fp.arm("store.delete:before", { raise: 1 });
       const first = await offboard(w.first.deps, hr, LEAVE, AT);
       expect(first.erased.store_failures.map((f) => f.items)).toEqual([[id(1)]]);
+      expect(first.unfinished).toEqual(["1 item not erased"]);
       expect(erasureOpen(w.log, "person:dana")).toBe(false);
       expect(itemById(w.log, id(1))).toBeDefined();
       const h = w.next();

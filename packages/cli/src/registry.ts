@@ -4013,7 +4013,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       { code: 0, when: "erased, and the receipt written when asked" },
       {
         code: 1,
-        when: "denied, nothing erased; erased, but the receipt or the reclaim failed, which the report says; or an error, such as no log",
+        when: "denied, nothing erased; erased, but the store failed to erase, sweep or put back something, or the receipt or the reclaim failed, which the report says; or an error, such as no log",
       },
       PLANE_EXITS.usage,
     ],

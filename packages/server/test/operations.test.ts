@@ -152,6 +152,44 @@ describe("POST /erase after something is erased (card GV69)", () => {
     ws.close();
   });
 
+  it("a store that lists nothing: the answer names no scope of another's, and their timelines are as before", async () => {
+    const { ws, client } = await opened();
+    const carol = { ...user, id: "person:carol", memberships: ["person:carol"] };
+    const dave = { ...user, id: "person:dave", memberships: ["person:dave", "team:secret"] };
+    for (const [k, actor, scope] of [
+      [11, carol, "person:carol"],
+      [12, dave, "team:secret"],
+    ] as const) {
+      const { data } = await client.POST("/api/v1/items", {
+        body: { actor, item: itemFor(k, { scope, content: `A note of ${scope}` }) },
+      });
+      expect(data?.event.decision).toBe("allow");
+    }
+    const seen = async () =>
+      Promise.all(
+        [carol, dave].map(
+          async (actor) => (await client.POST("/api/v1/events", { body: { actor } })).data,
+        ),
+      );
+    const before = await seen();
+    const { adapter } = ws.deps;
+    const list = adapter.list;
+    adapter.list = async (scope) => {
+      const e = new Error(`EACCES: permission denied, scandir '/srv/engram/${scope}'`);
+      throw Object.assign(e, { code: "EACCES" });
+    };
+    const { data } = await client.POST("/api/v1/erase", {
+      body: { actor: user, person: "person:dana" },
+    });
+    adapter.list = list;
+    const answer = C.EraseResponse.parse(data);
+    expect(answer.report.unfinished).toEqual(["3 scopes not swept"]);
+    expect(JSON.stringify(answer)).toContain("2 scopes person:dana is not a member of (EACCES)");
+    expect(JSON.stringify(answer)).not.toMatch(/carol|dave|secret/);
+    expect(await seen()).toEqual(before);
+    ws.close();
+  });
+
   it("a receipt that cannot be made: the report is answered with why, and no statement", async () => {
     const { ws, client } = await opened();
     // The chain cannot be read once the erasure has committed (the sweep follows it).

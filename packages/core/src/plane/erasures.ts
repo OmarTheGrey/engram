@@ -8,6 +8,7 @@
 import type { StoreRef } from "../adapter.ts";
 import type { Db } from "../db/db.ts";
 import { ERASURE_ID, erases, eventsByItem, keptInStore, NOT_FOUND_CLAUSE } from "../events.ts";
+import { STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import type { MemoryEvent } from "../schema.ts";
 import { PURGE_CLAUSE } from "./adopt.ts";
 import {
@@ -16,6 +17,7 @@ import {
   closesClause,
   OFFBOARD_BEGIN_ID,
   OFFBOARD_REPORT_ID,
+  OFFBOARD_SWEPT_ID,
   scopeMarks,
 } from "./commit.ts";
 
@@ -82,6 +84,67 @@ export const isErase = (e: MemoryEvent, person: string): boolean =>
   e.op === "retire" &&
   (e.scope_from === person || e.reason.startsWith(`erased with ${person} at offboarding: `));
 
+/**
+ * What failed, for an event: a system error's code, or the error's class.
+ * Never its words, which may name a store's path or a scope the event's
+ * readers may not know of (the review of card GV69).
+ */
+export function failureKind(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && /^[A-Z][A-Z0-9_]*$/.test(code)) return code;
+  return e instanceof Error ? e.name : "an error";
+}
+
+/**
+ * The reason of the one event an offboarding appends when its store could
+ * not list scopes: how many, never which, since the event is read in the
+ * person scope and the scopes are the whole log's.
+ */
+export const notSweptReason = (person: string, scopes: number, kinds: string): string =>
+  `the sweep at the offboarding of ${person} (${OFFBOARD_SWEPT_ID}) failed in the store, which could not list ${scopes} scope${scopes === 1 ? "" : "s"} (${kinds}); what the erasure must not leave there may still be there, and offboarding again sweeps`;
+
+const NOT_SWEPT =
+  /^the sweep at the offboarding of \S+ \(\S+\) failed in the store, which could not list ([0-9]+) scopes? /;
+
+/** How many scopes `event` says were not swept (notSweptReason); 0 for any other event. */
+export function notSweptIn(event: MemoryEvent): number {
+  if (event.policy_id !== STORE_FAILURE_ID || event.item_id !== null) return 0;
+  return Number(NOT_SWEPT.exec(event.reason)?.[1] ?? 0);
+}
+
+/**
+ * The events of `events` that belong to the offboarding of `person` begun by
+ * `begin`. One actor's calls at one time carry the same actor and time, so
+ * where that actor also offboarded someone else then, the person decides: an
+ * event in the person scope, an erasure of theirs, or one whose words name
+ * them where offboard.ts writes whose offboarding it was. Where the actor
+ * did not, every event is this one's, as before.
+ */
+export function eventsOf(
+  db: Db,
+  person: string,
+  begin: MemoryEvent,
+  events: readonly MemoryEvent[],
+): MemoryEvent[] {
+  const another = db
+    .prepare("SELECT body FROM events WHERE actor = ? AND op = 'retire' AND item_id IS NULL")
+    .all(begin.actor)
+    .map((r) => JSON.parse(String(r.body)) as MemoryEvent)
+    .some(
+      (e) =>
+        e.policy_id === OFFBOARD_BEGIN_ID && e.ts === begin.ts && e.scope_from !== begin.scope_from,
+    );
+  if (!another) return [...events];
+  return events.filter(
+    (e) =>
+      e.scope_from === person ||
+      isErase(e, person) ||
+      e.reason.includes(` handed over from ${person} to `) ||
+      e.reason.includes(`; it stays ${person}'s, and `) ||
+      e.reason.includes(`, which an offboarding of ${person} took out`),
+  );
+}
+
 /** One offboarding as the log holds it. */
 export interface PastOffboarding {
   begin: MemoryEvent;
@@ -95,7 +158,7 @@ export interface PastOffboarding {
  * The offboardings of `person` whose begin mark lies before `begin`, in log
  * order, as the log stood at `until`. One's events are the retirements and
  * updates made by its actor at its time (every event of one call carries
- * both), up to its report, or, when it made none, up to the actor's next
+ * both) for that person (eventsOf), up to its report, or, when it made none, up to the actor's next
  * offboarding at the same time.
  */
 export function offboardingsBefore(
@@ -123,10 +186,15 @@ export function offboardingsBefore(
         begin: b,
         report,
         // The bodies as stored: no field read of these events is ever sealed.
-        events: events
-          .all(b.actor, b.seq, last)
-          .map((r) => JSON.parse(String(r.body)) as MemoryEvent)
-          .filter((e) => e.ts === b.ts),
+        events: eventsOf(
+          db,
+          person,
+          b,
+          events
+            .all(b.actor, b.seq, last)
+            .map((r) => JSON.parse(String(r.body)) as MemoryEvent)
+            .filter((e) => e.ts === b.ts),
+        ),
       };
     });
 }
@@ -135,6 +203,8 @@ export function offboardingsBefore(
 export interface LeftRecord {
   item: string;
   ref: StoreRef;
+  /** Whether the erasure found no record there, rather than one the store would not delete. */
+  missed: boolean;
   /** What the erasure met there, for a report's words. */
   why: string;
   /** Adoption has deleted the record since: when it is gone, the plane took it. */
@@ -169,16 +239,17 @@ export function leftRecords(db: Db, person: string, begin: number): LeftRecord[]
     const ref = history.filter((e) => e.seq < erase.seq && e.item?.store_ref).at(-1)
       ?.item?.store_ref;
     if (!ref) continue;
+    const missed = outcomeOf(erase, "not_found") === "not_found";
     // Adoption refuses such a record and deletes it (plane/adopt.ts); a delete
     // that failed is recorded after the refusal, under the store's rule.
     const last = since.filter((e) => e.reason.startsWith(ADOPTION_PREFIX)).at(-1);
     out.push({
       item,
       ref,
-      why:
-        outcomeOf(erase, "not_found") === "not_found"
-          ? `no record was found at its ref when it was erased (${erase.ts}); one is there now`
-          : refusalOf(erase),
+      missed,
+      why: missed
+        ? `no record was found at its ref when it was erased (${erase.ts})`
+        : refusalOf(erase),
       purged:
         last?.policy_id === ADOPT_ERASED_ID &&
         (last.reason.includes(PURGE_CLAUSE) || last.reason.includes("was deleted from the store")),

@@ -110,10 +110,13 @@
 //
 // The report after the erasure (card GV69). The transaction that erases
 // commits before the report is made, so each step between the two ends in the
-// report, whatever the store does: a scope the store cannot list is not swept,
-// and a record it cannot take back after a stale sweep is named, each by one
-// deny event under the store's rule and a line of not_reached; offboarding
-// again sweeps. Only the log itself (its database, or the operator key the
+// report, whatever the store does: scopes the store cannot list are not swept,
+// and records it cannot take back after a stale sweep are counted, one deny
+// event for each of the two under the store's rule, in the person scope, and
+// a line of not_reached; offboarding again sweeps. The sweep goes over every
+// scope of the log, most of them none of the caller's: an event says how many
+// and what kind of failure, never which scope, item or path, and the report
+// names only the scopes the caller is a member of and counts the rest. Only the log itself (its database, or the operator key the
 // shred needs) can still keep the report from being made. The scope then stays
 // frozen, and the error says what is erased and stands and that offboarding
 // again completes it: UnreportedErasureError, or a lost log's own error with
@@ -138,6 +141,7 @@ import {
   prepareSealing,
   sealsStore,
   shredding,
+  unopenedRecord,
 } from "../crypto/sealed.ts";
 import { DbConnectionLostError } from "../db/db.ts";
 import { logUnavailable } from "../db/unavailable.ts";
@@ -145,6 +149,7 @@ import {
   appendEvent,
   currentItems,
   ERASURE_ID,
+  erasedStoreContent,
   erases,
   eventsByItem,
   keptInStore,
@@ -191,7 +196,14 @@ import {
   staleness,
   touchedSince,
 } from "./commit.ts";
-import { isErase, leftRecords, offboardingsBefore, outcomeOf } from "./erasures.ts";
+import {
+  failureKind,
+  isErase,
+  leftRecords,
+  notSweptReason,
+  offboardingsBefore,
+  outcomeOf,
+} from "./erasures.ts";
 import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
 import { recordedFailure, storeDelete, storeWrite } from "./store-change.ts";
@@ -244,7 +256,8 @@ export interface DeletionReport {
      * (NotDeletableError), and the erased items holding them: the record is
      * left in the store for the person to delete there. With them, the
      * records an earlier offboarding of the person left there, or did not
-     * find, that are in the store now (card GV69), and the items it erased.
+     * find, that are in the store now, or that the store could not read now
+     * (card GV69), and the items it erased; `error` says which.
      */
     left_in_store: { ref: StoreRef; error: string; items: string[] }[];
     /**
@@ -270,6 +283,13 @@ export interface DeletionReport {
   };
   /** What this erasure does not reach, in words; no content. */
   not_reached: string[];
+  /**
+   * What the store failed to do that another offboarding does (card GV69):
+   * items not erased, scopes not swept, records not deleted by the sweep or
+   * not put back. Absent when nothing failed so; a surface that ends with a
+   * status fails on it.
+   */
+  unfinished?: string[];
   /** The events appended, in log order. */
   events: MemoryEvent[];
   /**
@@ -839,8 +859,15 @@ async function run(
   // has committed, so its report is made all the same (card GV69).
   let swept = 0;
   let sweepFailed = 0;
-  const unswept: { scope: string; error: string }[] = [];
-  const notPutBack: { item: string; scope: string; held: boolean; error: string }[] = [];
+  let sweepRetry = 0;
+  const unswept: { scope: string; error: string; kind: string }[] = [];
+  const notPutBack: {
+    item: string;
+    scope: string;
+    held: boolean;
+    error: string;
+    kind: string;
+  }[] = [];
   const others = db
     .prepare(
       `SELECT DISTINCT scope_to AS scope FROM events WHERE scope_to IS NOT NULL
@@ -858,20 +885,7 @@ async function run(
     } catch (e) {
       // The log's own failure is not the store's (db/unavailable.ts).
       if (logUnavailable(e)) throw e;
-      unswept.push({ scope, error: errorText(e) });
-      events.push(
-        appendEvent(db, {
-          ...base,
-          id: newId(),
-          op: "retire",
-          item_id: null,
-          scope_from: scope,
-          scope_to: null,
-          decision: "deny",
-          reason: `the sweep of ${scope} at the offboarding of ${person} (${OFFBOARD_SWEPT_ID}) failed in the store, which could not list it: ${errorText(e)}; what the erasure must not leave there may still be there, and offboarding again sweeps it`,
-          policy_id: STORE_FAILURE_ID,
-        }),
-      );
+      unswept.push({ scope, error: errorText(e), kind: failureKind(e) });
       continue;
     }
     for (const record of listed) {
@@ -926,6 +940,7 @@ async function run(
         events.push(outcome);
         if (failure) sweepFailed++;
         else swept++;
+        if (failure && !forGood) sweepRetry++;
         continue;
       }
       // Put back what the log now holds for it, as a stale writer does
@@ -954,20 +969,8 @@ async function run(
             scope,
             held: desired !== null,
             error: errorText(e),
+            kind: failureKind(e),
           });
-          events.push(
-            appendEvent(db, {
-              ...base,
-              id: newId(),
-              op: "update",
-              item_id: record.id,
-              scope_from: scope,
-              scope_to: scope,
-              decision: "deny",
-              reason: `the sweep of ${scope} at the offboarding of ${person} (${OFFBOARD_SWEPT_ID}) took the record of item ${record.id}, which another handle changed meanwhile, and the store could not be put back as the log has it: ${errorText(e)}; ${desired ? "the log holds the item and the store may not" : "the store may still hold the record, which adoption refuses and deletes"}`,
-              policy_id: STORE_FAILURE_ID,
-            }),
-          );
           break;
         }
         if (!db.transaction(() => touchedSince(db, record.id, again))) break;
@@ -975,11 +978,43 @@ async function run(
     }
   }
 
+  // One event for each, in the person scope (card GV69, its review): a store
+  // that lists nothing fails for every scope of the log, and none of the
+  // people of those scopes may read of this departure.
+  const kinds = (failed: readonly { kind: string }[]) =>
+    [...new Set(failed.map((f) => f.kind))].sort().join(", ");
+  const storeFailed = (reason: string) =>
+    events.push(
+      appendEvent(db, {
+        ...base,
+        id: newId(),
+        op: "retire",
+        item_id: null,
+        scope_from: person,
+        scope_to: null,
+        decision: "deny",
+        reason,
+        policy_id: STORE_FAILURE_ID,
+      }),
+    );
+  if (unswept.length > 0) storeFailed(notSweptReason(person, unswept.length, kinds(unswept)));
+  if (notPutBack.length > 0)
+    storeFailed(
+      `the sweep at the offboarding of ${person} (${OFFBOARD_SWEPT_ID}) took ${notPutBack.length} store record${notPutBack.length === 1 ? "" : "s"} that another handle changed meanwhile, and the store could not be put back as the log has it (${kinds(notPutBack)})`,
+    );
+  // The report names a scope to a member of it, and counts the others.
+  const named = <T extends { scope: string }>(failed: readonly T[]) =>
+    failed.filter((f) => actor.memberships.includes(f.scope));
+  const strangers = (n: number) => `${n} scope${n === 1 ? "" : "s"} ${actor.id} is not a member of`;
+
   // What an earlier erasure of this scope left in a store, or did not find
   // there, as the store holds it now (card GV69): the log's erase events say
   // which, whether or not that offboarding made its report. Nothing is
-  // deleted here; a read that throws means a record is there, as above.
+  // deleted here. A record with other content than was erased is not the
+  // erased one: the person put it there since.
   const stillLeft: DeletionReport["erased"]["left_in_store"] = [];
+  const unread: DeletionReport["erased"]["left_in_store"] = [];
+  let replaced = 0;
   const stillMissing: DeletionReport["erased"]["not_found_in_store"] = [];
   const elsewhere = new Set<string>();
   for (const left of leftRecords(db, person, begun.seq)) {
@@ -990,20 +1025,36 @@ async function run(
     }
     // A ref a projected item holds is that item's record.
     if (itemsByStoreRef(db, left.ref).length > 0) continue;
-    const there = await adapter.read(left.ref).then(
-      (r) => r !== undefined,
-      (e: unknown) => {
-        if (logUnavailable(e)) throw e;
-        return true;
-      },
-    );
-    if (there) stillLeft.push({ ref: left.ref, error: left.why, items: [left.item] });
-    else if (!left.purged) stillMissing.push({ ref: left.ref, items: [left.item] });
+    let record: MemoryItem | undefined;
+    try {
+      record = await adapter.read(left.ref);
+    } catch (e) {
+      if (logUnavailable(e)) throw e;
+      unread.push({
+        ref: left.ref,
+        error: `${left.why}; the store could not read it now (${errorText(e)}), so whether the record is there is not known`,
+        items: [left.item],
+      });
+      continue;
+    }
+    if (record === undefined) {
+      if (!left.purged) stillMissing.push({ ref: left.ref, items: [left.item] });
+    } else if (
+      erasedStoreContent(db, left.item).has(mergingContentHash(record.content)) ||
+      unopenedRecord(db, record)
+    )
+      stillLeft.push({
+        ref: left.ref,
+        error: left.missed ? `${left.why}; it is there now` : left.why,
+        items: [left.item],
+      });
+    else replaced++;
   }
   // The offboardings that erased and made no report, which this one's report
-  // closes with its own (commit.ts erasureOpen).
+  // closes with its own (commit.ts erasureOpen); looked up only when one is open.
   const open = openErasures(db, person);
-  const completes = offboardingsBefore(db, person, begun.seq, begun.seq)
+  const anotherOpen = [...open].some((mark) => mark !== begun.id);
+  const completes = (anotherOpen ? offboardingsBefore(db, person, begun.seq, begun.seq) : [])
     .filter((o) => o.report === null && open.has(o.begin.id))
     .map((o) => ({ at: o.begin.ts, erased: o.events.filter((e) => isErase(e, person)) }))
     .filter((o) => o.erased.length > 0);
@@ -1048,6 +1099,16 @@ async function run(
           `${stillMissing.length} store record${stillMissing.length === 1 ? "" : "s"} an earlier offboarding of ${person} left in the store or did not find there ${stillMissing.length === 1 ? "is" : "are"} not in the store ${adapter.name} now, which is not proven deleted: see not_found_in_store; the person may have deleted ${stillMissing.length === 1 ? "it" : "them"} there, or the store may have moved`,
         ]
       : []),
+    ...(unread.length > 0
+      ? [
+          `${unread.length} store record${unread.length === 1 ? "" : "s"} an earlier offboarding of ${person} left in the store ${adapter.name} or did not find there could not be read now, so whether ${unread.length === 1 ? "it is" : "they are"} there is not known: see left_in_store`,
+        ]
+      : []),
+    ...(replaced > 0
+      ? [
+          `${replaced} store ref${replaced === 1 ? "" : "s"} of ${replaced === 1 ? "an item" : "items"} an earlier offboarding of ${person} erased ${replaced === 1 ? "holds" : "hold"} other content now, put there since: not what was erased, and the person's own`,
+        ]
+      : []),
     ...(elsewhere.size > 0
       ? [
           `${items(elsewhere.size)} an earlier offboarding of ${person} erased had a record left in another store than ${adapter.name}, which this offboarding did not read`,
@@ -1055,10 +1116,20 @@ async function run(
       : []),
     ...(unswept.length > 0
       ? [
-          `${unswept.length} scope${unswept.length === 1 ? "" : "s"} could not be listed in the store ${adapter.name}, so what the erasure must not leave there was not swept: ${unswept.map((u) => `${u.scope} (${u.error})`).join("; ")}; offboarding again sweeps ${unswept.length === 1 ? "it" : "them"}`,
+          `${unswept.length} scope${unswept.length === 1 ? "" : "s"} could not be listed in the store ${adapter.name}, so what the erasure must not leave there was not swept: ${[
+            ...named(unswept).map((u) => `${u.scope} (${u.error})`),
+            ...(unswept.length > named(unswept).length
+              ? [`${strangers(unswept.length - named(unswept).length)} (${kinds(unswept)})`]
+              : []),
+          ].join("; ")}; offboarding again sweeps ${unswept.length === 1 ? "it" : "them"}`,
         ]
       : []),
-    ...notPutBack.map(
+    ...(notPutBack.length > named(notPutBack).length
+      ? [
+          `${notPutBack.length - named(notPutBack).length} store record${notPutBack.length - named(notPutBack).length === 1 ? "" : "s"} in scopes ${actor.id} is not a member of, which another handle changed while the sweep took them, could not be put back as the log has them`,
+        ]
+      : []),
+    ...named(notPutBack).map(
       (n) =>
         `the record of item ${n.item} in ${n.scope}, which another handle changed while the sweep took it, could not be put back as the log has it (${n.error}): ${n.held ? `the store ${adapter.name} may no longer hold it, and the log does` : `the store ${adapter.name} may still hold it, and adoption refuses and deletes it`}`,
     ),
@@ -1082,6 +1153,18 @@ async function run(
         ]
       : []),
   ];
+  const unfinished = [
+    ...(keptBack.length > 0 ? [`${items(keptBack.length)} not erased`] : []),
+    ...(unswept.length > 0
+      ? [`${unswept.length} scope${unswept.length === 1 ? "" : "s"} not swept`]
+      : []),
+    ...(sweepRetry > 0
+      ? [`${sweepRetry} left record${sweepRetry === 1 ? "" : "s"} not deleted by the sweep`]
+      : []),
+    ...(notPutBack.length > 0
+      ? [`${notPutBack.length} store record${notPutBack.length === 1 ? "" : "s"} not put back`]
+      : []),
+  ];
   const keptClause = keptBack.length > 0 ? `${keptBack.length} kept after a store failure, ` : "";
   const leftClause =
     (notHanded.length > 0 ? `, ${notHanded.length} not handed over` : "") +
@@ -1093,6 +1176,7 @@ async function run(
       ? `, ${notPutBack.length} store record${notPutBack.length === 1 ? "" : "s"} not put back`
       : "") +
     (stillLeft.length > 0 ? `, ${stillLeft.length} erased earlier still in the store` : "") +
+    (unread.length > 0 ? `, ${unread.length} erased earlier the store could not read` : "") +
     completes
       .map(({ at: when, erased: done }) => {
         const of = (o: string) => done.filter((e) => outcomeOf(e, "not_found") === o).length;
@@ -1195,7 +1279,7 @@ async function run(
       items: [...ids].sort(),
       store_refs: deleted,
       store_failures: failures,
-      left_in_store: [...leftInStore, ...stillLeft],
+      left_in_store: [...leftInStore, ...stillLeft, ...unread],
       not_found_in_store: [...notFound, ...stillMissing],
       events_redacted: redactedEvents,
       explanation_rows: explanationRows,
@@ -1203,6 +1287,7 @@ async function run(
     },
     not_reached,
     events,
+    ...(unfinished.length > 0 ? { unfinished } : {}),
     ...(versions === null ? {} : { shredded: { versions } }),
   };
 }

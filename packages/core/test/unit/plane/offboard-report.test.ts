@@ -29,6 +29,8 @@ import { adoptStoreItems, createPlane, type PlaneDeps } from "../../../src/plane
 import { STORE_FAILURE_ID } from "../../../src/policy/evaluate.ts";
 import {
   erasureReceipt,
+  RECEIPT_FORMAT,
+  RECEIPT_FORMAT_2,
   type ReceiptStatement,
   signErasureReceipt,
   verifyErasureReceipt,
@@ -61,13 +63,18 @@ function faulty() {
   const faults = {
     refuses: new Set<string>(),
     moved: new Set<string>(),
+    /** Read fails, by key. */
+    unreadable: new Set<string>(),
     list: null as ((scope: string) => Promise<void>) | null,
     write: null as (() => Promise<void>) | null,
     deleted: null as ((key: string) => Promise<void>) | null,
   };
   const adapter: Adapter = {
     ...inner,
-    read: async (ref: StoreRef) => (faults.moved.has(ref.key) ? undefined : inner.read(ref)),
+    read: async (ref: StoreRef) => {
+      if (faults.unreadable.has(ref.key)) throw new Error("EIO: i/o error, read");
+      return faults.moved.has(ref.key) ? undefined : inner.read(ref);
+    },
     write: async (i: MemoryItem) => {
       await faults.write?.();
       return inner.write(i);
@@ -77,6 +84,13 @@ function faulty() {
         throw new NotDeletableError("the record is read-only (0444)");
       await inner.delete(ref);
       await faults.deleted?.(ref.key);
+    },
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      if (faults.refuses.has(ref.key))
+        throw new NotDeletableError("the record is read-only (0444)");
+      const done = await (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+      await faults.deleted?.(ref.key);
+      return done;
     },
     list: async (scope: string) => {
       await faults.list?.(scope);
@@ -252,6 +266,7 @@ forEachBackend((backend) => {
           },
         });
         expect("earlier" in statement.predicate).toBe(false);
+        expect(statement.predicate.format).toBe(RECEIPT_FORMAT);
         expect(failures(verified)).toEqual([]);
         expect(check(verified, "store:fake")?.status).toBe("unchecked");
         expect(verifyChain(env.db).first_break).toBeNull();
@@ -297,6 +312,7 @@ forEachBackend((backend) => {
         expect(erasureOpen(env.db, ALICE)).toBe(false);
         const { statement, text, verified } = await receiptOf(env, report);
         expect(statement.predicate.results.items_erased).toBe(0);
+        expect(statement.predicate.format).toBe(RECEIPT_FORMAT_2);
         expect(statement.predicate.earlier).toHaveLength(1);
         expect(statement.predicate.earlier?.[0]).toMatchObject({
           at: at(6),
@@ -353,7 +369,7 @@ forEachBackend((backend) => {
       env.store.faults.moved.clear();
       const report = await leave(env, 7);
       expect(report.erased.left_in_store.map((l) => l.items)).toEqual([[id(2)]]);
-      expect(report.erased.left_in_store[0]?.error).toContain("one is there now");
+      expect(report.erased.left_in_store[0]?.error).toContain("it is there now");
       await adoptStoreItems(env.deps, alice, ALICE, at(8));
       expect(await env.store.inner.read({ adapter: "fake", key: id(2) })).toBeUndefined();
       const after = await leave(env, 9);
@@ -379,6 +395,95 @@ forEachBackend((backend) => {
       const { verified } = await receiptOf(env, second);
       expect(failures(verified)).toEqual([]);
       expect(check(verified, "store:fake")?.status).toBe("ok");
+    });
+
+    for (const seen of ["the sweep could not delete it", "the store could not be listed"])
+      test(`a deleted record restored before the second run, where ${seen}: its receipt is unchecked, never invalid`, async () => {
+        const env = await asked(backend.open());
+        const backup = (await env.store.inner.read({ adapter: "fake", key: id(1) })) as MemoryItem;
+        const first = await leave(env, 6);
+        expect(first.erased.store_refs).toHaveLength(3);
+        await env.store.inner.write(backup);
+        const listing = seen.includes("listed");
+        if (listing)
+          env.store.faults.list = async () => {
+            throw new Error("the store is unavailable");
+          };
+        else env.store.faults.refuses.add(id(1));
+        const second = await leave(env, 7);
+        env.store.faults.list = null;
+        const { verified } = await receiptOf(env, second);
+        expect(failures(verified)).toEqual([]);
+        expect(verified.verdict).toBe("unchecked");
+        expect(check(verified, "store:fake")?.detail).toContain("1 record left in the store");
+        // Restored after a run that found nothing against it, it is evidence.
+        await env.store.inner.delete({ adapter: "fake", key: id(1) });
+        env.store.faults.refuses.clear();
+        const third = await receiptOf(env, await leave(env, 8));
+        expect(failures(third.verified)).toEqual([]);
+        await env.store.inner.write(backup);
+        expect(failures(await verify(env, third.text)).map((c) => c.name)).toEqual(["store:fake"]);
+      });
+
+    test("a store that cannot read what was left: said so, and never that the record is there", async () => {
+      const env = await asked(backend.open());
+      faultIn(env, BOTH);
+      await hit(env, 6);
+      env.store.faults.unreadable.add(id(1)).add(id(2));
+      const report = await leave(env, 7);
+      expect(report.erased.left_in_store.map((l) => l.items)).toEqual([[id(1)], [id(2)]]);
+      for (const l of report.erased.left_in_store) {
+        expect(l.error).toContain("could not read it now (EIO");
+        expect(l.error).not.toContain("is there now");
+      }
+      expect(report.reason).toContain("2 erased earlier the store could not read");
+      expect(report.reason).not.toContain("still in the store");
+    });
+
+    test("other content the person put at the ref since is not called the erased record", async () => {
+      const env = await asked(backend.open());
+      faultIn(env, REFUSED);
+      await hit(env, 6);
+      await env.store.inner.write(
+        item(1, { scope: ALICE, owner: ALICE, content: "A new note.", version: 2 }),
+      );
+      const report = await leave(env, 7);
+      expect(report.erased.left_in_store).toEqual([]);
+      expect(report.erased.not_found_in_store).toEqual([]);
+      expect(report.not_reached.join("\n")).toContain("1 store ref of an item");
+      expect(report.not_reached.join("\n")).toContain("other content now");
+    });
+
+    test("two people offboarded by one actor at one time: each receipt counts its own", async () => {
+      const env = await asked(backend.open());
+      await env.plane.write(bob, item(50, { scope: BOB, owner: BOB, content: "Bob's." }), at(5));
+      const hr: Actor = { ...actor("person:hr"), memberships: [ALICE, BOB, "role:lead"] };
+      const lead: Actor = { ...bob, memberships: [BOB, "role:lead"] };
+      const desk = item(51, { scope: "role:lead", owner: BOB, content: "The desk." });
+      expect((await env.plane.write(lead, desk, at(5))).event.decision).toBe("allow");
+      const roles = [{ scope: "role:lead", successor: "person:sam" }];
+      // Alice's stops before its report, so its events run on past Bob's.
+      env.store.faults.list = async () => {
+        throw new DbConnectionLostError("lost");
+      };
+      await expect(offboard(env.deps, hr, { person: ALICE, roles: [] }, at(6))).rejects.toThrow();
+      env.store.faults.list = null;
+      await env.store.inner.write(item(9, { scope: BOB, owner: BOB, content: "Never written." }));
+      const gone = await offboard(env.deps, hr, { person: BOB, roles }, at(6));
+      expect(gone.handover[0]?.items).toEqual([id(51)]);
+      const again = await offboard(env.deps, hr, { person: ALICE, roles: [] }, at(7));
+      const { statement, verified } = await receiptOf(env, again);
+      expect(statement.predicate.earlier?.[0]?.results).toMatchObject({
+        items_erased: 4,
+        handed_over: 0,
+        swept: { deleted: 0, refused: 0 },
+      });
+      expect(failures(verified)).toEqual([]);
+      const bobs = await receiptOf(env, gone);
+      expect(bobs.statement.predicate.results).toMatchObject({
+        handed_over: 1,
+        swept: { deleted: 1, refused: 0 },
+      });
     });
 
     test("a later run over another store: what was left in the first is said unread, and its receipt is unchecked", async () => {
@@ -423,6 +528,7 @@ forEachBackend((backend) => {
       const { statement } = await receiptOf(env, await leave(env, 7));
       const before = structuredClone(statement) as ReceiptStatement;
       delete before.predicate.earlier;
+      before.predicate.format = RECEIPT_FORMAT;
       const v = await verify(env, envelopeText(signErasureReceipt(before, signer)));
       expect(failures(v)).toEqual([]);
       expect(v.notes.join("\n")).toContain("1 earlier offboarding");
@@ -450,6 +556,7 @@ forEachBackend((backend) => {
       expect(report.decision).toBe("allow");
       expect(report.erased.items).toHaveLength(4);
       expect(report.reason).toContain("1 scope not swept");
+      expect(report.unfinished).toEqual(["1 scope not swept"]);
       expect(report.not_reached.join("\n")).toMatch(/could not be listed.*person:alice.*EACCES/);
       const deny = report.events.find((e) => e.policy_id === STORE_FAILURE_ID);
       expect(deny).toMatchObject({
@@ -461,12 +568,72 @@ forEachBackend((backend) => {
       env.store.faults.list = null;
       const { statement, verified } = await receiptOf(env, report);
       expect(statement.predicate.results).toMatchObject({ kept_back: 0, not_swept: 1 });
+      expect(statement.predicate.format).toBe(RECEIPT_FORMAT_2);
       expect(check(verified, "complete")).toMatchObject({ status: "unchecked" });
       expect(check(verified, "complete")?.detail).toContain("1 scope not swept");
       expect(failures(verified)).toEqual([]);
       const second = await leave(env, 7);
       expect(second.reason).toContain("1 left records swept");
       expect(await env.store.inner.read({ adapter: "fake", key: id(9) })).toBeUndefined();
+    });
+
+    test("a store that lists nothing: one event for every scope, in the person scope, naming none; the report names the caller's own", async () => {
+      const env = await asked(backend.open());
+      for (let k = 0; k < 40; k++) {
+        const who = actor(`person:p${k}`);
+        const mine = item(100 + k, { scope: who.id, owner: who.id, content: `Note ${k}.` });
+        expect((await env.plane.write(who, mine, at(5))).event.decision).toBe("allow");
+      }
+      env.store.faults.list = async (scope) => {
+        throw Object.assign(new Error(`EACCES: permission denied, scandir '/srv/mem/${scope}'`), {
+          code: "EACCES",
+        });
+      };
+      const report = await leave(env, 6);
+      const denies = report.events.filter((e) => e.policy_id === STORE_FAILURE_ID);
+      expect(denies).toHaveLength(1);
+      expect(denies[0]).toMatchObject({ item_id: null, scope_from: ALICE, scope_to: null });
+      expect(denies[0]?.reason).toContain("could not list 42 scopes (EACCES)");
+      for (const e of report.events) expect(e.reason).not.toMatch(/srv|team:core|person:p[0-9]/);
+      const said = report.not_reached.join("\n");
+      expect(said).toContain("person:alice (EACCES: permission denied");
+      expect(said).toContain("team:core (EACCES");
+      expect(said).toContain("40 scopes person:alice is not a member of (EACCES)");
+      expect(JSON.stringify(report)).not.toMatch(/person:p[0-9]/);
+      const { statement, verified } = await receiptOf(env, report);
+      expect(statement.predicate.results.not_swept).toBe(42);
+      expect(failures(verified)).toEqual([]);
+    });
+
+    test("a put-back the store fails in a scope the caller is no member of is counted, never named", async () => {
+      const [mine, theirs] = backend.pair();
+      const env = await asked(mine);
+      keepChain(theirs, seededKeeper(70));
+      const secret: Actor = { ...bob, memberships: [BOB, "team:secret"] };
+      const held = { scope: "team:secret", owner: BOB };
+      await env.plane.write(secret, item(8, { ...held, content: "The launch." }), at(5));
+      await env.store.inner.write(item(9, { ...held, content: "Traced.", lineage: [id(1)] }));
+      env.store.faults.deleted = async (key) => {
+        if (key !== id(9)) return;
+        env.store.faults.deleted = null;
+        const other = createPlane({ ...env.deps, db: theirs });
+        await other.write(secret, item(9, { ...held, content: "Bob's own note." }), at(6));
+        env.store.faults.write = async () => {
+          throw new Error(`ENOSPC: no space left on device, write '/srv/mem/${id(9)}.md'`);
+        };
+      };
+      const report = await leave(env, 6);
+      env.store.faults.write = null;
+      expect(report.unfinished).toEqual(["1 store record not put back"]);
+      expect(report.not_reached.join("\n")).toContain(
+        "1 store record in scopes person:alice is not a member of",
+      );
+      const { events, ...answer } = report;
+      expect(JSON.stringify(answer)).not.toMatch(/team:secret|srv/);
+      expect(JSON.stringify(answer)).not.toContain(id(9));
+      const deny = events.find((e) => e.policy_id === STORE_FAILURE_ID);
+      expect(JSON.stringify(deny)).not.toMatch(/team:secret|srv/);
+      expect(JSON.stringify(deny)).not.toContain(id(9));
     });
 
     test("a put-back the store fails: the report is made and names the item the store lost", async () => {
@@ -495,8 +662,10 @@ forEachBackend((backend) => {
       expect(report.decision).toBe("allow");
       expect(report.events.at(-1)?.policy_id).toBe(OFFBOARD_REPORT_ID);
       const deny = report.events.find((e) => e.policy_id === STORE_FAILURE_ID);
-      expect(deny).toMatchObject({ op: "update", item_id: id(9), decision: "deny" });
-      expect(deny?.reason).toContain("ENOSPC");
+      expect(deny).toMatchObject({ item_id: null, decision: "deny", scope_from: ALICE });
+      expect(deny?.reason).toContain("took 1 store record that another handle changed");
+      expect(report.unfinished).toEqual(["1 store record not put back"]);
+      expect(report.not_reached.join("\n")).toContain("ENOSPC");
       expect(report.not_reached.join("\n")).toMatch(/could not be put back.*may no longer hold it/);
       expect((await receiptOf(env, report)).statement.predicate.results.kept_back).toBe(0);
     });
@@ -559,6 +728,29 @@ forEachBackend((backend) => {
       expect(logUnavailableWords(e, { ids: false })).not.toContain("person:alice");
     });
   });
+
+  for (const mode of ["redact", "shred"] as const)
+    test(`an unlisted scope's never-committed record, after the report: adopted under redaction only (${mode})`, async () => {
+      const env = await asked(backend.open(), mode);
+      await env.store.inner.write(
+        item(9, { scope: ALICE, owner: ALICE, content: "Never committed." }),
+      );
+      env.store.faults.list = async () => {
+        throw new Error("the store is unavailable");
+      };
+      await leave(env, 6);
+      env.store.faults.list = null;
+      const adopting = adoptStoreItems(env.deps, alice, ALICE, at(7));
+      if (mode === "redact") {
+        await adopting;
+        expect(itemById(env.db, id(9))?.content).toBe("Never committed.");
+      } else {
+        expect((await adopting).denials.map((d) => d.policy_id)).toEqual([
+          "engram/erasure/shredded",
+        ]);
+        expect(itemById(env.db, id(9))).toBeUndefined();
+      }
+    });
 
   test("a log that met no fault: the report's words and the receipt's fields are as before the card", async () => {
     const env = await asked(backend.open());

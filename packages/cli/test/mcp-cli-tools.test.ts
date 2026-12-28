@@ -343,6 +343,81 @@ describe("through the MCP client", () => {
     expect(existsSync(receipt)).toBe(false);
   });
 
+  // Not ok since card GV69: until then an item the store failed to delete, and so not erased, answered ok.
+  it("an erasure that leaves an item a store failure kept is not ok, and says to call again", async () => {
+    const { call, workspace } = await served();
+    const { adapter } = workspace.deps;
+    const { delete: remove, deleteIf } = adapter;
+    adapter.delete = async () => {
+      throw new Error("the store is unavailable");
+    };
+    adapter.deleteIf = async () => {
+      throw new Error("the store is unavailable");
+    };
+    const twice = async () => {
+      const plan = await call("memory_erase", { person: "person:dana" });
+      return call("memory_erase", { person: "person:dana", confirm: plan.structured.confirm });
+    };
+    const kept = await twice();
+    Object.assign(adapter, { delete: remove, deleteIf });
+    expect(kept.isError).toBe(true);
+    expect(kept.structured).toMatchObject({ decision: "allow", erased: 0 });
+    expect(kept.text).toContain("not finished: 1 item not erased");
+    const done = await twice();
+    expect(done.isError, done.text).toBe(false);
+    expect(done.structured).toMatchObject({ erased: 1 });
+  });
+
+  // The review of card GV69: a store that lists nothing fails for every scope
+  // of the log. The tool's answer is not ok, and names no one else's scope;
+  // the people of those scopes see what they saw.
+  it("an erasure whose store lists nothing is not ok, names no other's scope, and changes no other's timeline", async () => {
+    const { call, workspace, db, root, home, project, log } = await served();
+    const carol = ["--as", "person:carol", "--member", "person:carol"];
+    const dave = ["--as", "person:dave", "--member", "person:dave", "--member", "team:secret"];
+    for (const [who, scope] of [
+      [carol, "person:carol"],
+      [dave, "team:secret"],
+    ] as const) {
+      const w = await cli(
+        [
+          ...["write", "--root", root, "--owner", "dana", "--db", db, ...who],
+          ...["--scope", scope, "--content", `A note of ${scope}`],
+        ],
+        { home, cwd: project },
+      );
+      expect(w.code, w.out + w.err).toBe(0);
+    }
+    const seen = async () =>
+      Promise.all(
+        [carol, dave].map(async (who) => {
+          const e = await cli(["events", "--db", db, ...who], { home, cwd: project });
+          expect(e.code, e.err).toBe(0);
+          return e.out;
+        }),
+      );
+    const before = await seen();
+    const { adapter } = workspace.deps;
+    const list = adapter.list;
+    adapter.list = async (scope) => {
+      const e = new Error(`EACCES: permission denied, scandir '/srv/engram/${scope}'`);
+      throw Object.assign(e, { code: "EACCES" });
+    };
+    const plan = await call("memory_erase", { person: "person:dana" });
+    const done = await call("memory_erase", {
+      person: "person:dana",
+      confirm: plan.structured.confirm,
+    });
+    adapter.list = list;
+    expect(done.isError).toBe(true);
+    expect(done.structured).toMatchObject({ decision: "allow", erased: 1 });
+    expect(done.text).toContain("not finished: 4 scopes not swept");
+    expect(done.text + JSON.stringify(done.structured)).not.toMatch(/carol|dave|secret/);
+    expect(await seen()).toEqual(before);
+    const denied = allEvents(log()).filter((e) => e.policy_id === "engram/write/store-failure");
+    expect(denied).toHaveLength(1);
+  });
+
   // Card GV50's review, its blocking finding: the plane's plan is bound into
   // the token, so a person-scope write between the plan and the confirm
   // refuses the confirm, nothing erased; the act sends the plan it showed.

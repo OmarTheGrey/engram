@@ -528,7 +528,12 @@ export const ERASE: CliTool = {
     }
     if (called.response.status !== 200) claim?.release();
     const answer = result(called) as unknown as {
-      report: { decision: "allow" | "deny"; reason: string; erased?: { items: string[] } };
+      report: {
+        decision: "allow" | "deny";
+        reason: string;
+        erased?: { items: string[] };
+        unfinished?: string[];
+      };
       statement: ReceiptStatement | null;
       reclaimed?: { truncated: boolean };
       reclaim_error?: string;
@@ -554,8 +559,11 @@ export const ERASE: CliTool = {
       }
     const erased = report.erased?.items.length ?? 0;
     return {
-      ok: answer.reclaim_error === undefined && receiptError === undefined,
-      text: `${this.name}: ${report.reason}${target === undefined ? "" : receiptError === undefined ? `; receipt signed and written to ${target.file}` : `; the receipt was not written (${receiptError}): the erasure and its report stand, and the receipt of another ${this.name} of ${e.person} names this offboarding`}${answer.reclaim_error === undefined ? "" : `; the log was not reclaimed (${answer.reclaim_error}), so verify-receipt answers unchecked at its bytes until it is`}`,
+      ok:
+        report.unfinished === undefined &&
+        answer.reclaim_error === undefined &&
+        receiptError === undefined,
+      text: `${this.name}: ${report.reason}${report.unfinished === undefined ? "" : `; not finished: ${report.unfinished.join(", ")}; call ${this.name} again to finish it`}${target === undefined ? "" : receiptError === undefined ? `; receipt signed and written to ${target.file}` : `; the receipt was not written (${receiptError}): the erasure and its report stand, and the receipt of another ${this.name} of ${e.person} names this offboarding`}${answer.reclaim_error === undefined ? "" : `; the log was not reclaimed (${answer.reclaim_error}), so verify-receipt answers unchecked at its bytes until it is`}`,
       structured: {
         decision: "allow",
         erased,
