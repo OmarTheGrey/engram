@@ -35,4 +35,6 @@ Guards (`POST /guard`, `memory_guard`) have admission control, on by default: 64
 
 ## Sealing a large log
 
-`engram log seal` reads every event since the last seal into memory before it writes the segment. Seal often enough that this fits, and roll up reads first (`engram log rollup`), since reads are most of a busy log. It has been run on 20,000 events; a million is not yet measured.
+`engram log rollup` and `engram log seal` make as many files as a long log needs, at most 50,000 entries and 67 million characters of JSON each, so the memory they take is set by one file and not by the log's length. Roll up reads first, since reads are most of a busy log. A run can be stopped at any point: the log still verifies, the files already listed stand, and the next run goes on.
+
+Each run checks the whole log before its first file and again with its last, and holds the log's write lock while it does, so writers and guards wait: on a synthetic log of a million events (SQLite, one run on one machine) the rollup took about four minutes and the seal about two, and one check of the whole chain about half a minute. Run them when the server is quiet, and often enough that a run is short.

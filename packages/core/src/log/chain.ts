@@ -411,6 +411,27 @@ export function readAttestations(db: Db): Map<number, AttestationRecord> {
   return out;
 }
 
+/**
+ * The attestation rows of the seqs `from` to `through`, by seq, at most
+ * `limit` of them (card GV68: a walk of the log reads them a page at a time).
+ */
+export function attestationsBetween(
+  db: Db,
+  from: number,
+  through: number,
+  limit?: number,
+): Map<number, AttestationRecord> {
+  const out = new Map<number, AttestationRecord>();
+  if (through < from || !attestationTable(db)) return out;
+  for (const row of db
+    .prepare(
+      `${attestationSelect(db)} WHERE seq >= ? AND seq <= ? ORDER BY seq${limit === undefined ? "" : ` LIMIT ${limit}`}`,
+    )
+    .all(from, through))
+    out.set(Number(row.seq), attestationRecord(row));
+  return out;
+}
+
 /** An offboarding's manifest record. */
 export interface Manifest {
   kind: "manifest";
@@ -742,18 +763,29 @@ export interface RollupBoundary {
    * The digest of the projection snapshot saved with the cut (card GV19,
    * log/snapshot.ts snapshotDigest), so the chain commits to the snapshot's
    * bytes, which the cut saved only after comparing them with the events
-   * (log/rollup.ts projectionAtCut); absent from a boundary card GV18 wrote
+   * (log/run.ts projectionAtCut); absent from a boundary card GV18 wrote
    * before snapshots existed, and from a cut that saved none.
    */
   projection?: string;
 }
 
-/** A segment's boundary entry (chain version 3): it closes the entries its segment holds. */
+/**
+ * A segment's boundary entry (chain version 3): it closes the entries its
+ * segment holds. Card GV68: a seal of more entries than one file may hold is
+ * made in parts. Every part but the last ends before entries that are in the
+ * chain already, so its boundary names where it ends (`through`) and the root
+ * of what it holds (`leaves`); the last, and a seal of one file, is written as
+ * before the card, with neither.
+ */
 export interface SealBoundary {
   kind: "seal";
   n: number;
-  /** The first chain position the segment holds; the boundary is its last. */
+  /** The first chain position the segment holds; the boundary is its last, unless `through` names it. */
   from: number;
+  /** A part's last chain position held (card GV68). */
+  through?: number;
+  /** RFC 6962 root over the chain leaves of a part's entries, in chain order (card GV68). */
+  leaves?: string;
   /** How many event entries it holds. */
   events: number;
   /** The first and last event seq it holds; null when it holds none. */
@@ -771,14 +803,17 @@ export interface SealBoundary {
   projection?: string;
 }
 
+/** The last chain position the segment of a boundary at `pos` holds: the boundary's own, or where a part ends. */
+export const sealThrough = (b: SealBoundary, pos: number): number => b.through ?? pos;
+
 /** One segment a later segment's manifest names: its number, chain positions and checkpoint. */
 export interface ManifestEntry {
   n: number;
   /** Its first chain position. */
   from: number;
-  /** Its boundary's chain position, its last. */
+  /** The last chain position it holds: its boundary's, or where a part ends (card GV68). */
   through: number;
-  /** Its checkpoint's size (through + 1) and RFC 6962 root. */
+  /** Its checkpoint's size (its boundary's position + 1) and RFC 6962 root. */
   size: number;
   root: string;
 }

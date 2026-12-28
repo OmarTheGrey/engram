@@ -324,12 +324,12 @@ function writeReachEpoch(db: Db, seq: number): void {
  * rebuild()'s, a scan of the events' columns (op and decision are never
  * sealed), off the read path.
  */
-export function fillReachEpoch(db: Db): void {
+export function fillReachEpoch(db: Db, log: Db = db): void {
   const ops = Object.entries(REACH_CHANGING)
     .filter(([, changes]) => changes)
     .map(([op]) => `'${op}'`)
     .join(", ");
-  const row = db
+  const row = log
     .prepare(
       `SELECT (SELECT max(seq) FROM events) AS head,
          (SELECT coalesce(max(seq), -1) FROM events WHERE decision = 'allow' AND op IN (${ops})) AS seq`,
@@ -411,11 +411,12 @@ function reachMoved(db: Db, cause: ReachMoveCause): void {
 /**
  * The head as the log stands up to `upTo`, counted from the events and the
  * projection: for a head row left behind (rows written outside appendEvent,
- * a log cut back by hand). Read a batch at a time.
+ * a log cut back by hand). Read a batch at a time. The events are `log`'s,
+ * the projection `db`'s (projectInto; one handle everywhere else).
  */
-function countedHead(db: Db, upTo: number, key: string | null): ProjectionHead {
+function countedHead(db: Db, upTo: number, key: string | null, log: Db): ProjectionHead {
   let head: ProjectionHead = { ...EMPTY_HEAD, key };
-  const page = db.prepare(
+  const page = log.prepare(
     `SELECT seq, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ${BATCH}`,
   );
   for (let after = -1; ; ) {
@@ -616,11 +617,16 @@ function countReads(db: Db, ids: readonly string[]): void {
  * the event's item content as its writer gave it, or undefined when it does
  * not open on this handle.
  */
-function project(db: Db, stored: MemoryEvent, plain: MemoryItem["content"] | undefined): void {
+function project(
+  db: Db,
+  stored: MemoryEvent,
+  plain: MemoryItem["content"] | undefined,
+  log: Db = db,
+): void {
   let head = storedHead(db) ?? EMPTY_HEAD;
   // A head row left behind by rows written outside appendEvent is counted again.
   const behind = head.seq !== stored.seq - 1;
-  if (behind) head = countedHead(db, stored.seq - 1, head.key);
+  if (behind) head = countedHead(db, stored.seq - 1, head.key, log);
   // The reach epoch (card GV4) moves to an event that can change reach, and
   // to any event after rows written outside appendEvent, which may have; a
   // log's first event writes its row in any case (-1 when it changes none),
@@ -968,15 +974,33 @@ function headAgrees(db: Db): boolean {
             head.id);
 }
 
-/** Projects every event after `after`, as stored, a batch at a time; returns how many. */
-function replayInto(db: Db, after: number): number {
+/**
+ * Projects every event of `log` into `copy`, a migrated database that holds
+ * no event and no projection, keyed under `key` where the log's digests are:
+ * what rebuild() makes of the same events, without a copy of them (card GV68:
+ * log/projection-verify.ts compares a projection of a long log). `log` is only
+ * read, a batch at a time.
+ */
+export function projectInto(copy: Db, log: Db, key: string | null): void {
+  copy.transaction(() => {
+    copy.exec("DELETE FROM projection_head");
+    if (key !== null) writeHead(copy, { ...EMPTY_HEAD, key });
+    replayInto(copy, -1, log);
+    fillReachEpoch(copy, log);
+  });
+}
+
+/** Projects every event of `log` after `after`, as stored, a batch at a time; returns how many. */
+function replayInto(db: Db, after: number, log: Db = db): number {
   let n = 0;
-  const page = db.prepare(`SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${BATCH}`);
+  const page = log.prepare(
+    `SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${BATCH}`,
+  );
   for (let from = after; ; ) {
     const rows = page.all(from);
     for (const r of rows) {
       const stored = JSON.parse(String(r.body)) as MemoryEvent;
-      project(db, stored, stored.item ? plainContent(db, stored.item) : undefined);
+      project(db, stored, stored.item ? plainContent(db, stored.item) : undefined, log);
       n++;
     }
     if (rows.length < BATCH) break;
@@ -1009,5 +1033,5 @@ export function fillIndexedProjection(db: Db): void {
   }
   const last = db.prepare("SELECT coalesce(max(seq), -1) AS seq FROM events").get();
   const upTo = Number(last?.seq ?? -1);
-  if (upTo >= 0 || key !== null) writeHead(db, countedHead(db, upTo, key));
+  if (upTo >= 0 || key !== null) writeHead(db, countedHead(db, upTo, key, db));
 }

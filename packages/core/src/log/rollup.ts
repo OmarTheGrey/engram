@@ -33,416 +33,377 @@
 // signer's key pinned, as `log checkpoint` requires); a range holding a
 // moved event redaction would rewrite (one with an item or a lint's
 // evidence; a read event never does, checked against log/redact.ts's parts);
-// a handle that keeps no chain. Taken in one transaction, under the log's
-// lock, so a cut during a write never splits an event from its attestation;
-// the file is written inside it, so a write that fails leaves the log as it
-// was, and the chain is walked again before the commit.
-import { createHash } from "node:crypto";
-import type { Db } from "../db/db.ts";
+// a read too large for any file; a handle that keeps no chain. Taken in one
+// transaction, under the log's lock, so a cut during a write never splits an
+// event from its attestation; the file is written inside it, so a write that
+// fails leaves the log as it was, and the chain is walked again before the
+// commit.
+//
+// A long range (card GV68). One file holds at most CUT_LIMITS.events read
+// events and CUT_LIMITS.chars characters, so a range of more is rolled up in
+// as many files as it takes, each a rollup of its own in a transaction of its
+// own (log/run.ts, which says what each verifies). A part ends just before the
+// first read event it has no room for, and reads the log a page at a time, so
+// what a rollup holds in memory is one file's rows, not its range's.
+import type { Db, Row } from "../db/db.ts";
+import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { parseReadReason, readAskedOf, readByIdTarget, readValidAt } from "../plane/read-reason.ts";
 import { clauseIn } from "../policy/person-acts.ts";
 import type { MemoryEvent } from "../schema.ts";
 import {
-  appendCutEntry,
   chainCanonical,
   committedParts,
-  keepsChain,
   leafHash,
   type RollupBoundary,
   readHead,
+  skeletonHash,
   stubMark,
   stubOf,
 } from "./chain.ts";
 import {
   CUT_FILE_VERSION,
-  type CutCodec,
   encodeCutFile,
   explanationLeaf,
   fileCheckpoint,
   ROLLUP_FORMAT,
   type RollupFile,
 } from "./cut.ts";
-import { consistencyProof, frontierOf, merkleRoot } from "./merkle.ts";
-import { compareProjection } from "./projection-verify.ts";
+import { TreeBuilder } from "./merkle.ts";
 import {
-  captureProjection,
-  type ProjectionSnapshot,
-  SNAPSHOT_MAX_CHARS,
-  type SnapshotWritten,
-  snapshotChars,
-  snapshotDigest,
-  storeSnapshot,
-} from "./snapshot.ts";
-import {
-  type Checkpoint,
-  type CheckpointSigner,
-  type SignatureCheck,
-  type StoredCheckpoint,
-  storeCheckpoint,
-  verifyChainWalk,
-  walkChain,
-} from "./verify.ts";
+  CUT_FRAME_CHARS,
+  CUT_RULES,
+  type CutContext,
+  type CutLimits,
+  type CutOptions,
+  type CutPart,
+  CutRefused,
+  type CutResult,
+  type CutRun,
+  cutFileName,
+  cutRun,
+  lastCutEnd,
+  limitsOf,
+  projectionAtCut,
+  rangeChanged,
+  SAVED_WITH_LAST,
+  sealCut,
+  sha256Hex,
+} from "./run.ts";
+import { snapshotDigest, storeSnapshot } from "./snapshot.ts";
 
-/** A cut refused, with the rule that refused it; nothing was written. */
-export class CutRefused extends Error {
-  override readonly name = "CutRefused";
-  readonly rule: string;
-  constructor(rule: string, message: string) {
-    super(message);
-    this.rule = rule;
-  }
-}
+export {
+  CUT_LIMITS,
+  CUT_RULES,
+  type CutLimits,
+  type CutOptions,
+  CutRefused,
+  type CutResult,
+  type CutRun,
+  projectionAtCut,
+} from "./run.ts";
 
-/** The rules a cut refuses under. */
-export const CUT_RULES = {
-  chain: "engram/log/cut/chain",
-  broken: "engram/log/cut/broken",
-  range: "engram/log/rollup/range",
-  content: "engram/log/rollup/content",
-  redaction: "engram/log/seal/redaction",
-  unsealed: "engram/log/seal/unsealed",
-} as const;
+/** Read events a rollup reads at a time, with their explanation rows. */
+const PAGE = 200;
 
-/** What every cut is given. */
-export interface CutOptions {
-  /** The checkpoint's time, a UTC timestamp. */
-  at: string;
-  /** Signs the cut's checkpoint (the CLI's Ed25519 key); its key is pinned for the verification first. */
-  signer: CheckpointSigner;
-  /** Checks a signature, so earlier checkpoints are verified under the signer's key first. */
-  verify?: SignatureCheck;
-  /** Checkpoints kept outside the log that it must extend. */
-  held?: Checkpoint[];
-  /** Writes the cut's file, inside the cut's transaction: a throw rolls the cut back. */
-  write(name: string, bytes: Uint8Array): void;
-  /** The codec; zstd where Node offers it, else gzip. */
-  codec?: CutCodec;
-  /** The largest snapshot saved, in characters of JSON; SNAPSHOT_MAX_CHARS unless a test names less. */
-  maxSnapshotChars?: number;
-}
+/** Whether a read event holds a part an erasure would rewrite, which a rollup never moves. */
+const holdsContent = (body: MemoryEvent) =>
+  committedParts(body).size > 0 || body.item !== undefined;
 
-/** What a cut did. */
-export interface CutResult {
-  kind: "rollup" | "seal";
-  /** The cut's number; null when there was nothing to cut and nothing was written. */
-  n: number | null;
-  file: string | null;
-  sha256: string | null;
-  bytes: number;
-  /** The file's JSON before compression, so bytes / raw_bytes is the compression ratio (GV18's review). */
-  raw_bytes: number;
-  codec: CutCodec | null;
-  /** Read events moved (a rollup) or event entries held (a seal). */
-  events: number;
-  /** Explanation rows moved (a rollup). */
-  explanations: number;
-  /** Reads a rollup kept live, by why. */
-  kept: { asks: number; granted: number; named: number };
-  /** The seq range (a rollup) or chain positions (a seal) it covered. */
-  from: number;
-  through: number;
-  checkpoint: StoredCheckpoint | null;
-  /** The projection snapshot saved with the cut (card GV19); null when nothing was cut or none was saved. */
-  snapshot: SnapshotWritten | null;
-  /** Why a cut saved no snapshot (projectionAtCut); null when it saved one or nothing was cut. */
-  snapshot_skipped: string | null;
-}
+const contentRefusal = (seq: number) =>
+  new CutRefused(
+    CUT_RULES.content,
+    `read event ${seq} holds a part an erasure would rewrite (an item or a lint's evidence); a rollup moves only events that hold none, so nothing is rolled up`,
+  );
 
 /**
- * The projection a cut saves (card GV19), in the cut's transaction, or why it
- * saves none (the review of card GV19). The chain does not cover the
- * projection's tables, so they are first compared with a replay of every
- * event (compareProjection, log/projection-verify.ts): a projection edited by
- * hand is never saved, so no rebuild or open can restore the edit from a
- * snapshot. A payload above SNAPSHOT_MAX_CHARS is not saved either: it is
- * written as one JSON string. Work of the order of the log, as the cut's own
- * walk of the chain.
+ * Rolls up the read events of the next seq range (see the module comment), in
+ * as many files as it takes: the run's `cuts`. Returns a result with `n` null
+ * and no cut, having written nothing, when the range holds no read event to
+ * move.
  */
-export function projectionAtCut(
-  db: Db,
-  maxChars: number = SNAPSHOT_MAX_CHARS,
-): { payload: ProjectionSnapshot; skipped: null } | { payload: null; skipped: string } {
-  const check = compareProjection(db);
-  if (check.verdict !== "OK") {
-    const f = check.first;
-    return {
-      payload: null,
-      skipped: `the projection differs from the events (${f === null ? "unknown" : `${f.row}, ${f.column}`}), so it is not saved; engram log verify --projection names it and engram log rebuild --full repairs it`,
-    };
-  }
-  const payload = captureProjection(db);
-  const chars = snapshotChars(payload);
-  if (chars > maxChars)
-    return {
-      payload: null,
-      skipped: `the projection's snapshot would be ${chars} characters of JSON, above the ${maxChars} a snapshot holds, so it is not saved; an open or a rebuild of this log replays every event`,
-    };
-  return { payload, skipped: null };
+export function rollupReads(db: Db, options: CutOptions & { through?: number }): CutRun {
+  const limits = limitsOf(options);
+  // The head when the run began: what is appended meanwhile is the next run's.
+  let end: number | undefined = options.through;
+  let content: number | undefined;
+  return cutRun(
+    db,
+    options,
+    () => {
+      const from = (lastCutEnd(db, "rollup") ?? -1) + 1;
+      const through = options.through ?? Number.MAX_SAFE_INTEGER;
+      const big = db
+        .prepare(
+          `SELECT e.seq FROM events e WHERE e.op = 'read' AND e.seq >= ? AND e.seq <= ?
+             AND length(e.body) + coalesce((SELECT sum(length(x.body)) FROM explanations x
+               WHERE x.read_id = e.id), 0) > ? ORDER BY e.seq LIMIT 1`,
+        )
+        .get(from, through, limits.alone);
+      if (big !== undefined) {
+        const seq = Number(big.seq);
+        throw new CutRefused(
+          CUT_RULES.size,
+          `read event ${seq} and its explanation rows hold more than the ${limits.alone} characters one file can take of one read, so nothing is rolled up; ${seq > from ? `roll up to seq ${seq - 1} (--through ${seq - 1}), which leaves it live` : "it is the next read to roll up, so it and what follows stay live"}`,
+        );
+      }
+      return ({ seq, body }) => {
+        if (content !== undefined || body.op !== "read" || seq < from || seq > through) return;
+        if (stubMark(body) === null && holdsContent(body)) content = seq;
+      };
+    },
+    (context, made) => {
+      const from = context.walker.rollupFrom;
+      const last = readHead(db)?.seq ?? -1;
+      end ??= last;
+      // No event since the last rollup: nothing to do, and nothing refused.
+      const done = made > 0 || options.through === undefined;
+      if (done && end < from) return { cut: nothing(from, end), more: false };
+      if (!Number.isSafeInteger(end) || end < from || end > last)
+        throw new CutRefused(
+          CUT_RULES.range,
+          end > last
+            ? `seq ${end} is beyond the log's last chained event (${last}); nothing is rolled up`
+            : `the next rollup begins at seq ${from}, after the last one; ${end < from ? `seq ${end} is before it, so ` : ""}there is nothing to roll up`,
+        );
+      if (content !== undefined) throw contentRefusal(content);
+      return rollupPart(db, context, options, limits, from, end);
+    },
+  );
 }
 
-/** The previous cut's checkpoint and where the next rollup begins. */
-export function cutState(walk: ReturnType<typeof walkChain>) {
-  const rollups = walk.cuts.filter((c) => c.record.kind === "rollup");
-  const seals = walk.cuts.filter((c) => c.record.kind === "seal");
-  const lastRollup = rollups.at(-1)?.record as RollupBoundary | undefined;
-  return {
-    prev: walk.cuts.at(-1)?.point ?? null,
-    rollups: rollups.length,
-    seals,
-    rollupFrom: lastRollup === undefined ? (walk.genesis?.start ?? 0) : lastRollup.through + 1,
-    sealFrom: (seals.at(-1)?.pos ?? -1) + 1,
-  };
-}
+const nothing = (from: number, through: number): CutResult => ({
+  kind: "rollup",
+  n: null,
+  file: null,
+  sha256: null,
+  bytes: 0,
+  raw_bytes: 0,
+  codec: null,
+  events: 0,
+  explanations: 0,
+  kept: { asks: 0, granted: 0, named: 0 },
+  from,
+  through,
+  checkpoint: null,
+  snapshot: null,
+  snapshot_skipped: null,
+});
 
-/** The verification every cut runs first, under the signer's key pinned. */
-export function verifiedFirst(db: Db, options: CutOptions) {
-  if (!keepsChain(db))
-    throw new CutRefused(
-      CUT_RULES.chain,
-      "a cut is made only on a handle that keeps the log's chain (the shared opener's)",
-    );
-  const { report, walk } = verifyChainWalk(db, {
-    pin: options.signer.key,
-    ...(options.verify === undefined ? {} : { verify: options.verify }),
-    ...(options.held === undefined ? {} : { held: options.held }),
-  });
-  if (report.first_break !== null || report.log === null)
-    throw new CutRefused(
-      CUT_RULES.broken,
-      `the log does not verify (${report.first_break?.check}: ${report.first_break?.detail}); nothing is cut`,
-    );
-  return { log: report.log, walk };
-}
-
-/**
- * After the boundary is appended: the chain walked again (a cut that would
- * not verify is rolled back), and the checkpoint of the tree that ends with
- * the boundary stored and signed.
- */
-export function sealCut(db: Db, log: string, options: CutOptions, prevSize: number | null) {
-  const w = walkChain(db);
-  if (w.failure !== null)
-    throw new Error(
-      `the cut does not verify (${w.failure.check}: ${w.failure.detail}); it is rolled back`,
-    );
-  const pos = w.leaves.length - 1;
-  const point = {
-    size: pos + 1,
-    root: merkleRoot(w.leaves),
-    head: w.hashes[pos] as string,
-  };
-  const checkpoint = storeCheckpoint(db, log, point, options.at, options.signer);
-  return {
-    pos,
-    checkpoint,
-    frontier: (from: number) => frontierOf(w.leaves.slice(0, from)),
-    prevHash: (from: number) => (from === 0 ? null : (w.hashes[from - 1] as string)),
-    consistency: prevSize === null ? [] : consistencyProof(w.leaves, prevSize),
-    leaves: w.leaves,
-  };
-}
-
-/** A cut file's name: the log's id, the kind, the number and the codec. */
-export const cutFileName = (log: string, kind: "rollup" | "segment", n: number, codec: CutCodec) =>
-  `${log.slice(0, 16)}-${kind}-${String(n).padStart(6, "0")}.json.${codec === "zstd" ? "zst" : "gz"}`;
-
-export const sha256Hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-
-/**
- * Rolls up the read events of the next seq range (see the module comment).
- * Returns a result with `n` null, having written nothing, when the range
- * holds no read event to move.
- */
-export function rollupReads(db: Db, options: CutOptions & { through?: number }): CutResult {
-  return db.transaction(() => {
-    const { log, walk } = verifiedFirst(db, options);
-    const state = cutState(walk);
-    const head = readHead(db);
-    const from = state.rollupFrom;
-    const last = head?.seq ?? -1;
-    const through = options.through ?? last;
-    const nothing: CutResult = {
-      kind: "rollup",
-      n: null,
-      file: null,
-      sha256: null,
-      bytes: 0,
-      raw_bytes: 0,
-      codec: null,
-      events: 0,
-      explanations: 0,
-      kept: { asks: 0, granted: 0, named: 0 },
-      from,
-      through,
-      checkpoint: null,
-      snapshot: null,
-      snapshot_skipped: null,
-    };
-    // No event since the last rollup: nothing to do, and nothing refused.
-    if (options.through === undefined && last < from) return nothing;
-    if (!Number.isSafeInteger(through) || through < from || through > last)
-      throw new CutRefused(
-        CUT_RULES.range,
-        through > last
-          ? `seq ${through} is beyond the log's last chained event (${last}); nothing is rolled up`
-          : `the next rollup begins at seq ${from}, after the last one; ${through < from ? `seq ${through} is before it, so ` : ""}there is nothing to roll up`,
-      );
-    const rows = db
-      .prepare(
-        "SELECT seq, body FROM events WHERE op = 'read' AND seq >= ? AND seq <= ? ORDER BY seq",
-      )
-      .all(from, through);
-    const explain = db.prepare(
-      "SELECT read_id, rank, item_id, body FROM explanations WHERE read_id = ? ORDER BY rank",
-    );
-    const entry = db.prepare("SELECT pos, data FROM chain WHERE kind = 'event' AND seq = ?");
-    const kept = { asks: 0, granted: 0, named: 0 };
-    const moved: {
-      seq: number;
-      pos: number;
-      data: string;
-      text: string;
-      body: MemoryEvent;
-      rows: RollupFile["explanations"];
-    }[] = [];
-    for (const r of rows) {
+/** The live read events of a seq range with their explanation rows and chain entries, a page at a time. */
+function* readsOf(db: Db, from: number, through: number) {
+  const page = db.prepare(
+    `SELECT seq, id, body FROM events WHERE op = 'read' AND seq >= ? AND seq <= ? ORDER BY seq LIMIT ${PAGE}`,
+  );
+  const explain = db.prepare(
+    rowsByKeySql(db, "explanations", { column: "read_id", type: "text" }, [
+      "read_id",
+      "rank",
+      "item_id",
+      "body",
+    ]),
+  );
+  const chain = db.prepare(rowsBySeqSql(db, "chain", ["seq", "pos", "data"]));
+  for (let next = from; ; ) {
+    const reads = page.all(next, through);
+    const live = reads.flatMap((r) => {
       const text = String(r.body);
       const body = JSON.parse(text) as MemoryEvent;
-      const seq = Number(r.seq);
-      if (stubMark(body) !== null) continue;
-      // What redaction rewrites (log/redact.ts, the chain's committed parts):
-      // a moved event must hold none of it.
-      if (committedParts(body).size > 0 || body.item !== undefined)
-        throw new CutRefused(
-          CUT_RULES.content,
-          `read event ${seq} holds a part an erasure would rewrite (an item or a lint's evidence); a rollup moves only events that hold none, so nothing is rolled up`,
-        );
-      if (readAskedOf(body) !== null) {
-        kept.asks++;
-        continue;
-      }
-      if (namesMore(body)) {
-        kept.named++;
-        continue;
-      }
-      const ex = explain.all(String(body.id)).map((x) => ({
-        read_id: String(x.read_id),
+      return stubMark(body) === null ? [{ seq: Number(r.seq), text, body }] : [];
+    });
+    const rows = new Map<string, RollupFile["explanations"]>();
+    for (const x of explain.all(JSON.stringify(live.map((e) => String(e.body.id))))) {
+      const id = String(x.read_id);
+      const of = rows.get(id) ?? [];
+      of.push({
+        read_id: id,
         rank: Number(x.rank),
         item_id: String(x.item_id),
         body: String(x.body),
-      }));
-      if (
-        ex.some((x) => {
-          const g = (JSON.parse(x.body) as { grants_used?: unknown }).grants_used;
-          return Array.isArray(g) && g.length > 0;
-        })
-      ) {
-        kept.granted++;
-        continue;
-      }
-      const c = entry.get(seq);
-      if (!c) throw new Error(`read event ${seq} is not chained`);
-      moved.push({ seq, pos: Number(c.pos), data: String(c.data), text, body, rows: ex });
+      });
+      rows.set(id, of);
     }
-    nothing.kept = kept;
-    if (moved.length === 0) return nothing;
-    const n = state.rollups + 1;
-    const leaves: string[] = [];
-    const stubs: string[] = [];
-    const explanations: RollupFile["explanations"] = [];
-    const update = db.prepare("UPDATE events SET body = ? WHERE seq = ?");
-    const drop = db.prepare("DELETE FROM explanations WHERE read_id = ?");
-    for (const m of moved) {
-      const leaf = walk.leaves[m.pos] as string;
-      const stub = stubOf(m.body, n, leaf);
-      leaves.push(leaf);
-      stubs.push(leafHashOf(stub));
-      explanations.push(...m.rows);
-      update.run(JSON.stringify(stub), m.seq);
-      drop.run(String(m.body.id));
-    }
-    const saving = projectionAtCut(db, options.maxSnapshotChars);
-    const boundary: RollupBoundary = {
-      kind: "rollup",
-      n,
-      from,
-      through,
-      events: moved.length,
-      leaves: merkleRoot(leaves),
-      stubs: merkleRoot(stubs),
-      explanations: merkleRoot(explanations.map(explanationLeaf)),
-      prev: state.prev,
-      // Card GV19: the projection as it stands, which the stubs left as it
-      // was, saved with the cut when it equals the events; the boundary
-      // commits to its digest.
-      ...(saving.payload === null ? {} : { projection: snapshotDigest(saving.payload) }),
-    };
-    appendCutEntry(db, boundary);
-    const sealed = sealCut(db, log, options, state.prev?.size ?? null);
-    const snapshot =
-      saving.payload === null
-        ? null
-        : storeSnapshot(db, saving.payload, {
-            kind: "rollup",
-            n,
-            pos: sealed.pos,
-            size: sealed.pos + 1,
-            root: sealed.checkpoint.root,
-            head: sealed.checkpoint.head,
-            at: options.at,
-          });
-    const doc: RollupFile = {
-      format: ROLLUP_FORMAT,
-      version: CUT_FILE_VERSION,
-      log,
-      chain_version: 3,
-      n,
-      range: { from, through },
-      root: sealed.checkpoint.root,
-      prev: state.prev,
-      frontier: sealed.frontier(sealed.pos),
-      prev_hash: sealed.prevHash(sealed.pos) as string,
-      consistency: sealed.consistency,
-      pos: sealed.pos,
-      boundary: chainText(boundary),
-      events: moved.map((m) => ({ seq: m.seq, pos: m.pos, data: m.data, body: m.text })),
-      explanations,
-      checkpoint: fileCheckpoint(sealed.checkpoint),
-    };
-    const { bytes, codec, raw } = encodeCutFile(doc, options.codec);
-    const file = cutFileName(log, "rollup", n, codec);
-    const sha256 = sha256Hex(bytes);
-    db.prepare(
-      "INSERT INTO rollups (n, from_seq, through_seq, events, explanations, pos, size, root, file, sha256, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(
-      n,
-      from,
-      through,
-      moved.length,
-      explanations.length,
-      sealed.pos,
-      sealed.pos + 1,
-      sealed.checkpoint.root,
-      file,
-      sha256,
-      options.at,
+    const entries = new Map<number, Row>(
+      chain.all(JSON.stringify(live.map((e) => e.seq))).map((c) => [Number(c.seq), c]),
     );
-    options.write(file, bytes);
-    return {
-      ...nothing,
+    for (const e of live)
+      yield {
+        ...e,
+        entry: entries.get(e.seq),
+        rows: (rows.get(String(e.body.id)) ?? []).sort((a, b) => a.rank - b.rank),
+      };
+    if (reads.length < PAGE) return;
+    next = Number(reads.at(-1)?.seq) + 1;
+  }
+}
+
+/** Whether an explanation row shows a grant used. */
+const showsGrant = (row: { body: string }): boolean => {
+  const g = (JSON.parse(row.body) as { grants_used?: unknown }).grants_used;
+  return Array.isArray(g) && g.length > 0;
+};
+
+/** One rollup of the range from `from`: to `end`, or as far as one file goes. */
+function rollupPart(
+  db: Db,
+  context: CutContext,
+  options: CutOptions,
+  limits: CutLimits,
+  from: number,
+  end: number,
+): CutPart {
+  const { log, walker } = context;
+  const n = walker.counts.rollups + 1;
+  const kept = { asks: 0, granted: 0, named: 0 };
+  const events: RollupFile["events"] = [];
+  const explanations: RollupFile["explanations"] = [];
+  const leaves = new TreeBuilder();
+  const stubs = new TreeBuilder();
+  const rows = new TreeBuilder();
+  const update = db.prepare("UPDATE events SET body = ? WHERE seq = ?");
+  const drop = db.prepare("DELETE FROM explanations WHERE read_id = ?");
+  let chars = CUT_FRAME_CHARS;
+  let through = end;
+  let more = false;
+  for (const e of readsOf(db, from, end)) {
+    // What redaction rewrites (log/redact.ts, the chain's committed parts):
+    // a moved event must hold none of it.
+    if (holdsContent(e.body)) throw contentRefusal(e.seq);
+    if (readAskedOf(e.body) !== null) {
+      kept.asks++;
+      continue;
+    }
+    if (namesMore(e.body)) {
+      kept.named++;
+      continue;
+    }
+    if (e.rows.some(showsGrant)) {
+      kept.granted++;
+      continue;
+    }
+    if (e.entry === undefined) throw new Error(`read event ${e.seq} is not chained`);
+    const event = {
+      seq: e.seq,
+      pos: Number(e.entry.pos),
+      data: String(e.entry.data),
+      body: e.text,
+    };
+    const size = [event, ...e.rows].reduce((a, r) => a + JSON.stringify(r).length + 1, 0);
+    // No room for this one: the file ends before it, and the next begins with it.
+    if (events.length > 0 && (events.length >= limits.events || chars + size > limits.chars)) {
+      through = e.seq - 1;
+      more = true;
+      break;
+    }
+    chars += size;
+    const leaf = skeletonHash(e.body, JSON.parse(event.data) as Record<string, string>);
+    const stub = stubOf(e.body, n, leaf);
+    leaves.push(leaf);
+    stubs.push(leafHash(chainCanonical(stub)));
+    events.push(event);
+    for (const x of e.rows) {
+      rows.push(explanationLeaf(x));
+      explanations.push(x);
+    }
+    update.run(JSON.stringify(stub), e.seq);
+    drop.run(String(e.body.id));
+  }
+  if (events.length === 0) return { cut: { ...nothing(from, through), kept }, more: false };
+  const saving = more
+    ? { payload: null, skipped: SAVED_WITH_LAST }
+    : projectionAtCut(db, options.maxSnapshotChars);
+  // A part that others follow is read again as it now stands (log/run.ts); the
+  // run's last is checked by the walk of the whole log.
+  if (
+    more &&
+    walker.relink((events[0] as { pos: number }).pos, (events.at(-1) as { pos: number }).pos, {
+      rollup: n,
+    }) === null
+  )
+    throw rangeChanged(walker);
+  const prev = walker.cuts.at(-1)?.point ?? null;
+  const boundary: RollupBoundary = {
+    kind: "rollup",
+    n,
+    from,
+    through,
+    events: events.length,
+    leaves: leaves.root(),
+    stubs: stubs.root(),
+    explanations: rows.root(),
+    prev,
+    // Card GV19: the projection as it stands, which the stubs left as it
+    // was, saved with the cut when it equals the events; the boundary
+    // commits to its digest.
+    ...(saving.payload === null ? {} : { projection: snapshotDigest(saving.payload) }),
+  };
+  const { cut, checkpoint } = sealCut(db, context, options, boundary, !more);
+  const snapshot =
+    saving.payload === null
+      ? null
+      : storeSnapshot(db, saving.payload, {
+          kind: "rollup",
+          n,
+          pos: cut.pos,
+          size: cut.point.size,
+          root: checkpoint.root,
+          head: checkpoint.head,
+          at: options.at,
+        });
+  const doc: RollupFile = {
+    format: ROLLUP_FORMAT,
+    version: CUT_FILE_VERSION,
+    log,
+    chain_version: 3,
+    n,
+    range: { from, through },
+    root: checkpoint.root,
+    prev,
+    frontier: cut.before.frontier,
+    prev_hash: cut.before.hash,
+    consistency: cut.consistency,
+    pos: cut.pos,
+    boundary: chainCanonical(boundary),
+    events,
+    explanations,
+    checkpoint: fileCheckpoint(checkpoint),
+  };
+  const { bytes, codec, raw } = encodeCutFile(doc, options.codec);
+  const file = cutFileName(log, "rollup", n, codec);
+  const sha256 = sha256Hex(bytes);
+  db.prepare(
+    "INSERT INTO rollups (n, from_seq, through_seq, events, explanations, pos, size, root, file, sha256, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(
+    n,
+    from,
+    through,
+    events.length,
+    explanations.length,
+    cut.pos,
+    cut.point.size,
+    checkpoint.root,
+    file,
+    sha256,
+    options.at,
+  );
+  options.write(file, bytes);
+  return {
+    more,
+    cut: {
+      ...nothing(from, through),
+      kept,
       n,
       file,
       sha256,
       bytes: bytes.length,
       raw_bytes: raw,
       codec,
-      events: moved.length,
+      events: events.length,
       explanations: explanations.length,
-      checkpoint: sealed.checkpoint,
+      checkpoint,
       snapshot,
       snapshot_skipped: saving.skipped,
-    };
-  });
+    },
+  };
 }
 
 /** Where a rolled-up read went: its rollup's number, file and sha256. */
@@ -486,6 +447,3 @@ export function namesMore(body: MemoryEvent): boolean {
     clauseIn(body.reason) !== null
   );
 }
-
-const chainText = (v: unknown) => chainCanonical(v);
-const leafHashOf = (v: unknown) => leafHash(chainCanonical(v));

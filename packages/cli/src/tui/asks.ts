@@ -536,10 +536,10 @@ function ownConfirmation(
         lines:
           spec.name === "log rollup"
             ? [
-                `Moves the next range's read events of ${log} and their explanation rows into a new file in ${out}, sealed by a checkpoint signed with ${key}, once the whole log verifies; each read leaves a stub, so every count and decision reads as before.`,
+                `Moves the next range's read events of ${log} and their explanation rows into a new file in ${out}, or several for a long range, each sealed by a checkpoint signed with ${key}, once the whole log verifies; each read leaves a stub, so every count and decision reads as before.`,
               ]
             : [
-                `Copies the chain since the last segment of ${log} into a new file in ${out}, sealed by a checkpoint signed with ${key}, under erasure.mode shred only; the log keeps every event.`,
+                `Copies the chain since the last segment of ${log} into a new file in ${out}, or several for a long log, each sealed by a checkpoint signed with ${key}, under erasure.mode shred only; the log keeps every event.`,
               ],
       };
     }

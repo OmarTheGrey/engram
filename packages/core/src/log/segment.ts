@@ -37,6 +37,17 @@
 // The chain's leaf of an event commits to those parts by salted commitment,
 // not their value, so a part sealed in the file leaves the leaf unchanged;
 // the boundary's `bodies` root commits to the bodies as the file holds them.
+//
+// A long log (card GV68). One file holds at most CUT_LIMITS.events chain
+// entries and CUT_LIMITS.chars characters, so a seal of more is made in as
+// many segments as it takes, each in a transaction of its own (log/run.ts).
+// A boundary is appended at the head, so every part but the last closes
+// entries others already follow: its boundary names where it ends and the root
+// of its entries' leaves (log/chain.ts SealBoundary), and its file carries the
+// boundary and the tree before it, as a rollup's file does (log/cut.ts, file
+// version 2). The last part, and a seal of one file, is as before the card,
+// and holds the boundaries of the parts before it as entries. What may not be
+// sealed is looked for in the whole range before the first part is cut.
 
 import { openDataKey } from "../crypto/keys.ts";
 import { sealingProvider, sealText, shredding } from "../crypto/sealed.ts";
@@ -45,41 +56,51 @@ import { mayBeAsk } from "../plane/ask-mark.ts";
 import { type MemoryEvent, type MemoryItem, PersonScope, type Policy } from "../schema.ts";
 import {
   type AttestationRecord,
-  appendCutEntry,
-  CHAIN_SEED,
+  attestationsBetween,
   chainCanonical,
   committedParts,
   LABEL_PARTS,
   leafHash,
-  type ManifestEntry,
   manifestDigest,
-  readAttestations,
   type SealBoundary,
 } from "./chain.ts";
 import {
   CUT_FILE_VERSION,
   encodeCutFile,
   fileCheckpoint,
+  PART_FILE_VERSION,
   SEALED_LABEL,
   SEGMENT_FORMAT,
   type SegmentEntry,
   type SegmentFile,
 } from "./cut.ts";
-import { merkleRoot } from "./merkle.ts";
+import { TreeBuilder } from "./merkle.ts";
 import { lintHead, redacted, redactedLintReason } from "./redact.ts";
 import {
+  CUT_FRAME_CHARS,
   CUT_RULES,
+  type CutContext,
+  type CutLimits,
   type CutOptions,
+  type CutPart,
   CutRefused,
   type CutResult,
+  type CutRun,
   cutFileName,
-  cutState,
+  cutRun,
+  lastCutEnd,
+  limitsOf,
   projectionAtCut,
+  rangeChanged,
+  SAVED_WITH_LAST,
   sealCut,
   sha256Hex,
-  verifiedFirst,
-} from "./rollup.ts";
+} from "./run.ts";
 import { snapshotDigest, storeSnapshot } from "./snapshot.ts";
+import { manifestOf } from "./walk.ts";
+
+/** Chain entries a seal reads at a time, with their events and attestations. */
+const PAGE = 500;
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -119,11 +140,16 @@ export function padLabel(plain: string): string {
 
 const isPersonScope = (scope: unknown) => PersonScope.safeParse(scope).success;
 
-/** Why `body`'s erasable parts may not go into a file as they are, or how they go; null: as stored. */
+/**
+ * Why `body`'s erasable parts may not go into a file as they are, or how they
+ * go; null: as stored. `look` only asks whether they may: nothing is sealed
+ * (card GV68, the look at a seal's whole range before its first part).
+ */
 function sealedForFile(
   db: Db,
   body: MemoryEvent,
   personItems: () => readonly string[],
+  look = false,
 ): { body: MemoryEvent; sealed: string[] } | string | null {
   if (committedParts(body).size === 0) return null;
   if (body.op === "lint" && typeof body.reason === "string") {
@@ -158,11 +184,12 @@ function sealedForFile(
     return `event ${body.seq}'s provenance in ${scope} cannot be sealed: ${(e as Error).message}`;
   }
   if (key === undefined) return `${scope} holds no data key to seal event ${body.seq}'s provenance`;
+  const seal: typeof sealText = look ? () => "" : sealText;
   const provenance: Record<string, unknown> = { ...item.provenance };
   const sealed: string[] = [];
   for (const part of PROVENANCE_PARTS) {
     if (provenance[part] === undefined) continue;
-    provenance[part] = sealText(
+    provenance[part] = seal(
       key,
       JSON.stringify(provenance[part]),
       segmentAad(scope, String(body.id), `provenance.${part}`),
@@ -192,7 +219,7 @@ function sealedForFile(
       ...body,
       item: {
         ...rest,
-        [SEALED_LABEL]: sealText(key, padLabel(plain), segmentAad(scope, String(body.id), "label")),
+        [SEALED_LABEL]: seal(key, padLabel(plain), segmentAad(scope, String(body.id), "label")),
         provenance,
       } as unknown as MemoryItem,
     },
@@ -201,164 +228,250 @@ function sealedForFile(
 }
 
 /**
- * Seals a content segment from the previous segment to the head (see the
- * module comment). Returns a result with `n` null, having written nothing,
- * when no entry follows the last segment.
+ * Seals the chain from the previous segment to the head (see the module
+ * comment), in as many segments as it takes: the run's `cuts`. Returns a
+ * result with `n` null and no cut, having written nothing, when no entry
+ * follows the last segment.
  */
 export function sealSegment(
   db: Db,
   options: CutOptions & { policy: Pick<Policy, "erasure"> },
-): CutResult {
+): CutRun {
   if (!shredding(options.policy))
     throw new CutRefused(
       CUT_RULES.redaction,
       "the log is under erasure.mode redact: a content segment copied out of it would keep what an erasure later rewrites in the log, so only a log under shred seals content (ADR 0072 decision 13, ADR 0073 decision 11); roll up read events instead (engram log rollup)",
     );
-  return db.transaction(() => {
-    const { log, walk } = verifiedFirst(db, options);
-    const state = cutState(walk);
-    const from = state.sealFrom;
-    const size = walk.leaves.length;
-    const nothing: CutResult = {
-      kind: "seal",
-      n: null,
-      file: null,
-      sha256: null,
-      bytes: 0,
-      raw_bytes: 0,
-      codec: null,
-      events: 0,
-      explanations: 0,
-      kept: { asks: 0, granted: 0, named: 0 },
-      from,
-      through: size - 1,
-      checkpoint: null,
-      snapshot: null,
-      snapshot_skipped: null,
-    };
-    if (from >= size) return nothing;
-    let persons: string[] | undefined;
-    const personItems = () => {
-      persons ??= db
-        .prepare("SELECT id FROM items WHERE scope LIKE 'person:%' ORDER BY id")
-        .all()
-        .map((r) => String(r.id));
-      return persons;
-    };
-    const events = new Map<number, string>();
-    for (const r of db
-      .prepare(
-        "SELECT seq, body FROM events WHERE seq IN (SELECT seq FROM chain WHERE pos >= ? AND kind = 'event')",
-      )
-      .all(from))
-      events.set(Number(r.seq), String(r.body));
-    // The check of step 3, before anything is cut.
-    const files = new Map<number, { text: string; sealed: string[] }>();
-    for (const [seq, text] of events) {
-      const body = JSON.parse(text) as MemoryEvent;
-      const r = sealedForFile(db, body, personItems);
+  const limits = limitsOf(options);
+  let unsealed: string | undefined;
+  return cutRun(
+    db,
+    options,
+    () => {
+      const from = (lastCutEnd(db, "seal") ?? -1) + 1;
+      const big = db
+        .prepare(
+          `SELECT c.pos FROM chain c LEFT JOIN events e ON e.seq = c.seq WHERE c.pos >= ?
+             AND length(c.data) + coalesce(length(e.body), 0) > ? ORDER BY c.pos LIMIT 1`,
+        )
+        .get(from, limits.alone);
+      if (big !== undefined)
+        throw new CutRefused(
+          CUT_RULES.size,
+          `the entry at chain position ${Number(big.pos)} holds more than the ${limits.alone} characters one file can take of one entry, and a segment leaves no entry out, so nothing is sealed`,
+        );
+      const persons = personItems(db);
+      return ({ pos, body }) => {
+        if (unsealed !== undefined || pos < from) return;
+        const r = sealedForFile(db, body, persons, true);
+        if (typeof r === "string") unsealed = r;
+      };
+    },
+    (context) => {
+      if (unsealed !== undefined)
+        throw new CutRefused(CUT_RULES.unsealed, `${unsealed}; nothing is sealed`);
+      return sealPart(db, context, options, limits);
+    },
+  );
+}
+
+/** The ids of the items of every person scope, read when first asked. */
+function personItems(db: Db): () => readonly string[] {
+  let persons: string[] | undefined;
+  return () => {
+    persons ??= db
+      .prepare("SELECT id FROM items WHERE scope LIKE 'person:%' ORDER BY id")
+      .all()
+      .map((r) => String(r.id));
+    return persons;
+  };
+}
+
+/** The chain's entries from position `from` on, each with its event's body and attestation row, a page at a time. */
+function* entriesOf(db: Db, from: number) {
+  const page = db.prepare(
+    `SELECT pos, kind, seq, data FROM chain WHERE pos >= ? ORDER BY pos LIMIT ${PAGE}`,
+  );
+  const events = db.prepare("SELECT seq, body FROM events WHERE seq >= ? AND seq <= ?");
+  for (let next = from; ; ) {
+    const rows = page.all(next);
+    // The entries chain the events' seqs in order, without a gap (the walk).
+    const seqs = rows.flatMap((r) => (r.seq === null ? [] : [Number(r.seq)]));
+    const [first, last] = [seqs[0], seqs.at(-1)];
+    const bodies = new Map<number, string>();
+    let attestations: ReadonlyMap<number, AttestationRecord> = new Map();
+    if (first !== undefined && last !== undefined) {
+      for (const r of events.all(first, last)) bodies.set(Number(r.seq), String(r.body));
+      attestations = attestationsBetween(db, first, last);
+    }
+    for (const r of rows) {
+      const seq = r.seq === null ? null : Number(r.seq);
+      yield {
+        pos: Number(r.pos),
+        kind: String(r.kind),
+        seq,
+        data: String(r.data),
+        body: seq === null ? undefined : bodies.get(seq),
+        attestation: seq === null ? undefined : attestations.get(seq),
+      };
+    }
+    if (rows.length < PAGE) return;
+    next = Number(rows.at(-1)?.pos) + 1;
+  }
+}
+
+/** One segment of the entries since the last: to the head, or as far as one file goes. */
+function sealPart(db: Db, context: CutContext, options: CutOptions, limits: CutLimits): CutPart {
+  const { log, walker } = context;
+  const from = walker.sealFrom;
+  const size = walker.tree.size;
+  const nothing: CutResult = {
+    kind: "seal",
+    n: null,
+    file: null,
+    sha256: null,
+    bytes: 0,
+    raw_bytes: 0,
+    codec: null,
+    events: 0,
+    explanations: 0,
+    kept: { asks: 0, granted: 0, named: 0 },
+    from,
+    through: size - 1,
+    checkpoint: null,
+    snapshot: null,
+    snapshot_skipped: null,
+  };
+  if (from >= size) return { cut: nothing, more: false };
+  const persons = personItems(db);
+  const entries: SegmentEntry[] = [];
+  const attestations: AttestationRecord[] = [];
+  const bodies = new TreeBuilder();
+  let seqs = null as { from: number; through: number } | null;
+  const n = walker.counts.seals + 1;
+  const manifest = manifestOf(walker.cuts);
+  let chars = CUT_FRAME_CHARS + JSON.stringify(manifest).length;
+  let more = false;
+  for (const e of entriesOf(db, from)) {
+    const entry: SegmentEntry = { pos: e.pos, kind: e.kind, seq: e.seq, data: e.data };
+    if (e.seq !== null) {
+      if (e.body === undefined) throw new Error(`event ${e.seq} is chained but not in the log`);
+      // The check of step 3, before this part is cut.
+      const r = sealedForFile(db, JSON.parse(e.body) as MemoryEvent, persons);
       if (typeof r === "string")
         throw new CutRefused(CUT_RULES.unsealed, `${r}; nothing is sealed`);
-      files.set(
-        seq,
-        r === null ? { text, sealed: [] } : { text: JSON.stringify(r.body), sealed: r.sealed },
-      );
+      entry.body = r === null ? e.body : JSON.stringify(r.body);
+      if (r !== null && r.sealed.length > 0) entry.sealed = r.sealed;
     }
-    const seqs = [...files.keys()].sort((a, b) => a - b);
-    const saving = projectionAtCut(db, options.maxSnapshotChars);
-    const n = state.seals.length + 1;
-    const manifest: ManifestEntry[] = state.seals.map((c) => ({
-      n: c.record.n,
-      from: (c.record as SealBoundary).from,
-      through: c.pos,
-      size: c.point.size,
-      root: c.point.root,
-    }));
-    const boundary: SealBoundary = {
-      kind: "seal",
-      n,
-      from,
-      events: seqs.length,
-      seqs: seqs.length === 0 ? null : { from: seqs[0] as number, through: seqs.at(-1) as number },
-      manifest: manifestDigest(manifest),
-      bodies: merkleRoot(seqs.map((s) => leafHash((files.get(s) as { text: string }).text))),
-      prev: state.prev,
-      // Card GV19: the projection saved with the seal when it equals the
-      // events; the boundary commits to its digest.
-      ...(saving.payload === null ? {} : { projection: snapshotDigest(saving.payload) }),
-    };
-    appendCutEntry(db, boundary);
-    const sealed = sealCut(db, log, options, state.prev?.size ?? null);
-    const snapshot =
-      saving.payload === null
-        ? null
-        : storeSnapshot(db, saving.payload, {
-            kind: "seal",
-            n,
-            pos: sealed.pos,
-            size: sealed.pos + 1,
-            root: sealed.checkpoint.root,
-            head: sealed.checkpoint.head,
-            at: options.at,
-          });
-    const attestations = readAttestations(db);
-    const entries: SegmentEntry[] = db
-      .prepare("SELECT pos, kind, seq, data FROM chain WHERE pos >= ? ORDER BY pos")
-      .all(from)
-      .map((r) => {
-        const seq = r.seq === null ? null : Number(r.seq);
-        const f = seq === null ? undefined : files.get(seq);
-        return {
-          pos: Number(r.pos),
-          kind: String(r.kind),
-          seq,
-          data: String(r.data),
-          ...(f === undefined ? {} : { body: f.text }),
-          ...(f === undefined || f.sealed.length === 0 ? {} : { sealed: f.sealed }),
-        };
-      });
-    const doc: SegmentFile = {
-      format: SEGMENT_FORMAT,
-      version: CUT_FILE_VERSION,
-      log,
-      chain_version: 3,
-      n,
-      root: sealed.checkpoint.root,
-      prev: state.prev,
-      frontier: sealed.frontier(from),
-      prev_hash: sealed.prevHash(from) ?? CHAIN_SEED,
-      consistency: sealed.consistency,
-      from,
-      through: sealed.pos,
-      seqs: boundary.seqs,
-      entries,
-      attestations: seqs.flatMap((s) => {
-        const a = attestations.get(s);
-        return a === undefined ? [] : [a as AttestationRecord];
-      }),
-      manifest,
-      checkpoint: fileCheckpoint(sealed.checkpoint),
-    };
-    const { bytes, codec, raw } = encodeCutFile(doc, options.codec);
-    const file = cutFileName(log, "segment", n, codec);
-    const sha256 = sha256Hex(bytes);
-    db.prepare(
-      "INSERT INTO segments (n, from_pos, through_pos, events, first_seq, last_seq, size, root, file, sha256, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run(
-      n,
-      from,
-      sealed.pos,
-      seqs.length,
-      boundary.seqs?.from ?? null,
-      boundary.seqs?.through ?? null,
-      sealed.pos + 1,
-      sealed.checkpoint.root,
-      file,
-      sha256,
-      options.at,
-    );
-    options.write(file, bytes);
-    return {
+    const row = e.attestation;
+    const room =
+      JSON.stringify(entry).length + 1 + (row === undefined ? 0 : JSON.stringify(row).length + 1);
+    // No room for this one: the file ends before it, and the next begins with
+    // it. A part appends a boundary the next must hold, so each holds two
+    // entries at least, or a run of them would never reach the head.
+    if (entries.length > 1 && (entries.length >= limits.events || chars + room > limits.chars)) {
+      more = true;
+      break;
+    }
+    chars += room;
+    entries.push(entry);
+    if (row !== undefined) attestations.push(row);
+    if (e.seq !== null) {
+      bodies.push(leafHash(entry.body as string));
+      seqs = { from: seqs?.from ?? e.seq, through: e.seq };
+    }
+  }
+  const events = seqs === null ? 0 : seqs.through - seqs.from + 1;
+  const saving = more
+    ? { payload: null, skipped: SAVED_WITH_LAST }
+    : projectionAtCut(db, options.maxSnapshotChars);
+  const prev = walker.cuts.at(-1)?.point ?? null;
+  // A part that others follow names where it ends and what it holds, read
+  // again between two hashes the run verified (log/run.ts).
+  let part: { through: number; leaves: string } | undefined;
+  if (more) {
+    const through = (entries.at(-1) as SegmentEntry).pos;
+    const linked = walker.relink(from, through, { start: walker.nextSegment });
+    if (linked === null) throw rangeChanged(walker);
+    walker.part(linked.held, linked.end);
+    part = { through, leaves: linked.held.leaves as string };
+  }
+  const boundary: SealBoundary = {
+    kind: "seal",
+    n,
+    from,
+    ...(part === undefined ? {} : part),
+    events,
+    seqs,
+    manifest: manifestDigest(manifest),
+    bodies: bodies.root(),
+    prev,
+    // Card GV19: the projection saved with the seal when it equals the
+    // events; the boundary commits to its digest.
+    ...(saving.payload === null ? {} : { projection: snapshotDigest(saving.payload) }),
+  };
+  const { cut, checkpoint } = sealCut(db, context, options, boundary, !more);
+  const snapshot =
+    saving.payload === null
+      ? null
+      : storeSnapshot(db, saving.payload, {
+          kind: "seal",
+          n,
+          pos: cut.pos,
+          size: cut.point.size,
+          root: checkpoint.root,
+          head: checkpoint.head,
+          at: options.at,
+        });
+  // The last part ends with its own boundary, after the version entry a log's
+  // first cut appends.
+  if (part === undefined)
+    for (const e of entriesOf(db, size))
+      entries.push({ pos: e.pos, kind: e.kind, seq: e.seq, data: e.data });
+  const tree = part === undefined ? cut.start : cut.before;
+  const through = part?.through ?? cut.pos;
+  const doc: SegmentFile = {
+    format: SEGMENT_FORMAT,
+    version: part === undefined ? CUT_FILE_VERSION : PART_FILE_VERSION,
+    log,
+    chain_version: 3,
+    n,
+    root: checkpoint.root,
+    prev,
+    frontier: tree.frontier,
+    prev_hash: tree.hash,
+    consistency: cut.consistency,
+    from,
+    through,
+    ...(part === undefined ? {} : { pos: cut.pos, boundary: chainCanonical(boundary) }),
+    seqs,
+    entries,
+    attestations,
+    manifest,
+    checkpoint: fileCheckpoint(checkpoint),
+  };
+  const { bytes, codec, raw } = encodeCutFile(doc, options.codec);
+  const file = cutFileName(log, "segment", n, codec);
+  const sha256 = sha256Hex(bytes);
+  db.prepare(
+    "INSERT INTO segments (n, from_pos, through_pos, events, first_seq, last_seq, size, root, file, sha256, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  ).run(
+    n,
+    from,
+    through,
+    events,
+    seqs?.from ?? null,
+    seqs?.through ?? null,
+    cut.point.size,
+    checkpoint.root,
+    file,
+    sha256,
+    options.at,
+  );
+  options.write(file, bytes);
+  return {
+    more,
+    cut: {
       ...nothing,
       n,
       file,
@@ -366,11 +479,11 @@ export function sealSegment(
       bytes: bytes.length,
       raw_bytes: raw,
       codec,
-      events: seqs.length,
-      through: sealed.pos,
-      checkpoint: sealed.checkpoint,
+      events,
+      through,
+      checkpoint,
       snapshot,
       snapshot_skipped: saving.skipped,
-    };
-  });
+    },
+  };
 }

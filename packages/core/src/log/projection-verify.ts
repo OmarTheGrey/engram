@@ -14,12 +14,14 @@
 // the log: the log is only read, in one read-only snapshot that holds no
 // write lock, so an append by another handle or process lands meanwhile, is
 // not seen, and cannot be mistaken for a difference (card GV49 and its fix
-// pass: a writer never waits for the check). The copy holds the events'
-// bodies, plaintext where they are not sealed, and lives in this process's
-// memory alone: no
-// file of it is written, so none is left behind when the process dies (card
-// GV49; before, a temporary folder held it). It takes memory of the order of
-// the log's size.
+// pass: a writer never waits for the check). The copy holds the rebuilt
+// projection, its contents plaintext where they are not sealed, and lives in
+// this process's memory alone: no file of it is written, so none is left
+// behind when the process dies (card GV49; before, a temporary folder held
+// it). The events are read from the log a page at a time and never copied
+// (card GV68: a copy of a million took a gigabyte), so the check takes memory
+// of the order of the items the log projects and the words they hold, not of
+// the log's length.
 //
 // What it cannot judge: a content digest the stored row lacks (null: a handle
 // that could not open the key or a sealed content wrote it, which a handle
@@ -33,7 +35,7 @@ import { storedDigest } from "../crypto/digest-key.ts";
 import type { Db, Row } from "../db/db.ts";
 import { migrate } from "../db/migrate.ts";
 import { openSqlite } from "../db/sqlite.ts";
-import { rebuild } from "../events.ts";
+import { projectInto } from "../events.ts";
 import { isSealedContent, postingsOf } from "../plane/text-index.ts";
 import type { MemoryItem } from "../schema.ts";
 
@@ -295,7 +297,7 @@ function atOneSnapshot<T>(db: Db, fn: () => T): T {
 /**
  * The comparison itself, in the caller's transaction or snapshot: what
  * verifyProjection runs in its read-only snapshot, and what a cut runs in
- * its own transaction under the log's lock (log/rollup.ts projectionAtCut,
+ * its own transaction under the log's lock (log/run.ts projectionAtCut,
  * the review of card GV19), so the projection it saves is one this check
  * found equal to the events.
  */
@@ -321,41 +323,9 @@ export function compareProjection(db: Db): ProjectionReport {
   const copy = openSqlite(":memory:");
   try {
     migrate(copy);
-    copy.exec("DELETE FROM projection_head");
-    if (firstKey !== null)
-      copy
-        .prepare(
-          "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed) VALUES (0, -1, '', NULL, 0, 0, ?, 0)",
-        )
-        .run(firstKey);
-    const insert = copy.prepare(
-      "INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    );
-    const events = db.prepare(
-      `SELECT seq, id, op, item_id, actor, scope_from, scope_to, decision, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE}`,
-    );
-    copy.transaction(() => {
-      for (let after = -1; ; ) {
-        const rows = events.all(after);
-        for (const r of rows)
-          insert.run(
-            Number(r.seq),
-            String(r.id),
-            String(r.op),
-            text(r.item_id),
-            String(r.actor),
-            text(r.scope_from),
-            text(r.scope_to),
-            String(r.decision),
-            String(r.body),
-          );
-        if (rows.length < PAGE) break;
-        after = Number(rows[rows.length - 1]?.seq);
-      }
-    });
-    // The rebuild opens nothing (the copy holds no key): its digests are
-    // checked below on the log's own handle.
-    rebuild(copy);
+    // The copy opens nothing (it holds no key): its digests are checked below
+    // on the log's own handle.
+    projectInto(copy, db, firstKey);
 
     const counted: Record<string, number> = {};
     let first: ProjectionDifference | null = null;
