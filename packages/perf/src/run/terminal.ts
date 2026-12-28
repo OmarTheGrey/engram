@@ -188,8 +188,8 @@ const keysOf = (send: string): string[] => (send.startsWith("\u001b") ? [send] :
 /** A tenth of the presses, typing, moving and scrolling, are repeated in one session: each changes the screen again. */
 const REPEATED = new Set(["type", "down", "up", "wheel", "field-down", "field-up"]);
 
-/** Entries whose press ends the interface or hands the screen to another. */
-const ENDS = new Set(["quit", "quit-now", "leave"]);
+/** Entries whose press ends the interface. */
+const ENDS = new Set(["quit", "quit-now"]);
 
 /** Two pieces further apart than this are two drawings: the pseudoconsole sends a frame every 16 ms or so. */
 const FRAME_MS = 25;

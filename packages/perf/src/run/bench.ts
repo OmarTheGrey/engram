@@ -878,7 +878,8 @@ export function drivers(bench: Bench) {
         const read = pg ? visited(log) : 0;
         // One run is counted and profiled together when a second would cost a world or a minute.
         const together = slow(samples) || uses(entry);
-        const counted = probeFolder(join(bench.scratch, `count-${++looks}`));
+        const id = ++looks;
+        const counted = probeFolder(join(bench.scratch, `count-${id}`));
         const p = await once(
           probed({ dir: counted.dir, count: true, whole: true, profile: together && !pg }),
           false,
@@ -889,7 +890,7 @@ export function drivers(bench: Bench) {
         else if (together)
           taken.breakdown = ofProcesses(performance.timeOrigin + p.from, counted.profiles(), p.pid);
         else if (owed(cell, samples)) {
-          const folder = probeFolder(join(bench.scratch, `profile-${looks}`));
+          const folder = probeFolder(join(bench.scratch, `profile-${id}`));
           const q = await once(
             probed({ dir: folder.dir, profile: true, whole: true }),
             false,

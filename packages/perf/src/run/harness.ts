@@ -20,7 +20,7 @@ import { partitions } from "./partitions.ts";
 import { KEY_GROUPS, type Part, parts } from "./plan.ts";
 import { type KeptWorld, openWorlds, type Worlds, worldIdentity } from "./prepared.ts";
 import { openControl } from "./processes.ts";
-import type { CellRecord, Load, PartitionsRecord, RefusedRecord } from "./samples.ts";
+import type { CellRecord, Load, PartitionsRecord, RefusedRecord, SampleRecord } from "./samples.ts";
 import { openSamples } from "./samples.ts";
 import type { Scouted } from "./scout.ts";
 import { workload } from "./seeded.ts";
@@ -162,15 +162,39 @@ export async function openRig(
   };
 }
 
-/** Which of a group's screens to time: the one whose press took longest, or every one of what is done most. */
+/** A group's screens, the one whose press took the scout longest first; those it could not come to left out. */
+const ranked = (found: ReadonlyMap<string, Scouted>, of: readonly Entry[]) =>
+  of
+    .filter((e) => found.has(e.id) && found.get(e.id)?.error === undefined)
+    .sort((a, b) => (found.get(b.id)?.ms ?? 0) - (found.get(a.id)?.ms ?? 0));
+
+/** Which of a group's screens to time: the slowest, and three of what is done most. */
 export function worstOf(found: ReadonlyMap<string, Scouted>) {
   return (group: string, of: readonly Entry[]): readonly Entry[] => {
-    const known = of
-      .filter((e) => found.get(e.id)?.error === undefined && found.has(e.id))
-      .sort((a, b) => (found.get(b.id)?.ms ?? 0) - (found.get(a.id)?.ms ?? 0));
+    const known = ranked(found, of);
     const most = ["type", "down", "up", "wheel"].includes(group) ? 3 : 1;
     return known.length === 0 ? of.slice(0, 1) : known.slice(0, most);
   };
+}
+
+/** The next slowest screen of each group whose every screen tried so far has no time, so that each action has one. */
+export function nextScreens(
+  entries: readonly Entry[],
+  found: ReadonlyMap<string, Scouted>,
+  records: readonly SampleRecord[],
+): Entry[] {
+  const was = new Map(
+    records.flatMap((r) =>
+      r.record === "cell" || r.record === "refused" ? [[r.entry, r.record]] : [],
+    ),
+  );
+  return [...KEY_GROUPS(entries).values()].flatMap((of) => {
+    const tried = of.filter((e) => was.has(e.id));
+    if (tried.length === 0 || tried.some((e) => was.get(e.id) === "cell")) return [];
+    return ranked(found, of)
+      .filter((e) => !was.has(e.id))
+      .slice(0, 1);
+  });
 }
 
 /** Runs one part's cells. */

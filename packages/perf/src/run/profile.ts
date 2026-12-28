@@ -35,11 +35,15 @@ export interface Profile {
 /** Engram's own source, the harness aside. */
 const OURS = /\/packages\/(?!perf\/)[\w-]+\/src\//;
 
+/** What every call goes through on its way: the time beneath them is what they call's, and says nothing. */
+const THROUGH =
+  /\/(core\/src\/(db\/(unavailable|landed|lease|transaction|sqlite)|reason-context|policy-stamp|plane)|server\/src\/(attest|app|routes)|cli\/src\/run)\.ts$/;
+
 type Rule = readonly [cause: string, url: RegExp, name?: RegExp];
 
 const PHASES: readonly Rule[] = [
   ["migrations", /\/core\/src\/db\/migrate\.ts$/],
-  ["keys", /\/server\/src\/(keys|operator-key|auth)\.ts$|\/core\/src\/crypto\//],
+  ["keys", /\/server\/src\/(keys|operator-key|auth)\.ts$|\/core\/src\/crypto\/(?!sealed)/],
   ["keys", /\/server\/src\/workspace\.ts$/, /DigestKey|OperatorKey/],
   ["policy", /\/core\/src\/policy\/load\.ts$/],
   ["policy", /\/core\/src\/plane\/governance\.ts$/, /recordPolicyNow/],
@@ -57,6 +61,7 @@ const WORK: readonly Rule[] = [
     "module loading",
     /^node:internal\/(modules|deps\/(amaro|cjs-module-lexer|minimatch)|vm|process\/(execution|pre_execution)|source_map|bootstrap|main)/,
   ],
+  ["serialising", /\/core\/src\/(crypto\/sealed|events)\.ts$/, /^parse/],
   ["scoring", /\/core\/src\/plane\/(retrieve|text-index|read-hint)\.ts$/],
   ["policy decisions", /\/core\/src\/(policy\/|visible\.ts$)/],
   ["explanation", /\/core\/src\/plane\/(read-reason|explain-absent)\.ts$/],
@@ -132,7 +137,11 @@ export function breakdown(profile: Profile): Breakdown {
     const one = {
       cause: causeOf(stack),
       self: stack.length === 0 ? "(idle)" : place(stack.at(-1) as Frame),
-      under: new Set(stack.filter((f) => OURS.test(f.url) && f.functionName !== "").map(place)),
+      under: new Set(
+        stack
+          .filter((f) => OURS.test(f.url) && !THROUGH.test(f.url) && f.functionName !== "")
+          .map(place),
+      ),
     };
     stacks.set(id, one);
     return one;

@@ -127,12 +127,14 @@ def main_cause(breakdown: Mapping[str, Any] | None) -> dict[str, Any] | None:
         return None
     name = max(sorted(working), key=lambda k: working[k])
     under = breakdown.get("under") or []
+    # Callers come first and hold what they call: the last that still has most of it says more.
+    near = [u for u in under if float(u["ms"]) >= 0.6 * float(under[0]["ms"])]
     return {
         "cause": name,
         "ms": working[name],
         "share": working[name] / float(breakdown["wall_ms"]),
         "waiting_ms": causes.get("waiting", 0.0),
-        "at": under[0]["at"] if under else None,
+        "at": near[-1]["at"] if near else None,
     }
 
 
