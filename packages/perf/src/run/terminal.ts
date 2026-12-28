@@ -15,16 +15,8 @@ import xterm from "@xterm/headless";
 import type { StoreKind } from "../budgets.ts";
 import type { Entry } from "../entry.ts";
 import { fill } from "../world.ts";
-import {
-  type Bench,
-  type Cell,
-  enough,
-  logOf,
-  now,
-  type Outcome,
-  stored,
-  type Taken,
-} from "./bench.ts";
+import { type Bench, type Cell, logOf, now, type Outcome, stored, type Taken } from "./bench.ts";
+import { enough } from "./enough.ts";
 import type { Tracked, Usage } from "./meter.ts";
 import type { KeptWorld } from "./prepared.ts";
 import { countsOf, environment, killTree, MAIN, probed, probeFolder } from "./processes.ts";
@@ -61,6 +53,8 @@ export interface Terminal {
   /** What was drawn after `since`: when each piece with something to see in it came. */
   drawn(since: number): readonly number[];
   screen(): Promise<string>;
+  /** The same with every cell's colour and emphasis: a selection that moves changes no letter. */
+  state(): Promise<string>;
   raw(): string;
   /** Its exit code, once it has ended. */
   code(): number | undefined;
@@ -123,6 +117,20 @@ export async function openTerminal(
         { length: xt.rows },
         (_, i) => b.getLine(b.viewportY + i)?.translateToString(true) ?? "",
       ).join("\n");
+    },
+    state: async () => {
+      await new Promise<void>((r) => xt.write("", r));
+      const b = xt.buffer.active;
+      const cell = b.getNullCell();
+      let out = "";
+      for (let y = 0; y < xt.rows; y++) {
+        const line = b.getLine(b.viewportY + y);
+        for (let x = 0; line !== undefined && x < xt.cols; x++) {
+          line.getCell(x, cell);
+          out += `${cell.getChars()}${cell.getFgColor()},${cell.getBgColor()},${cell.isBold()}${cell.isInverse()}${cell.isUnderline()}${cell.isDim()};`;
+        }
+      }
+      return out;
     },
     raw: () => raw,
     code: () => code,
@@ -221,7 +229,7 @@ async function press(
   changes: boolean,
   tracked?: Tracked,
 ): Promise<Pressed> {
-  const was = await t.screen();
+  const was = await t.state();
   const from = now();
   if (step.size !== undefined) t.resize(...step.size);
   else t.send(step.send as string);
@@ -248,8 +256,8 @@ async function press(
   if (changes)
     while (!alike(await t.screen(), step.shows, 0.6) && now() < until && !over()) await sleep(5);
   await still(t, 80);
-  if (changes && (await t.screen()) === was && t.drawn(from).length < 2)
-    throw new Error(`nothing on the screen changed:\n${was}`);
+  if (changes && (await t.state()) === was)
+    throw new Error(`nothing on the screen changed:\n${await t.screen()}`);
   const settled = t.drawn(from).at(-1) ?? now();
   return { first_ms: (drawing() ?? settled) - from, settled_ms: settled - from };
 }
@@ -329,11 +337,11 @@ export async function keys(
       const from = await tracked.read();
       let n = 0;
       for (; n < each && presses.length < cell.want; n++) {
-        const before = await t.screen();
+        const before = await t.state();
         const step = n === 0 ? s.press : { ...s.press, shows: "" };
         const p = await press(t, step, group, changes && n === 0, tracked);
         // The end of a list, or of what can be scrolled: the rest would be presses that do nothing.
-        if (n > 0 && (await t.screen()) === before) break;
+        if (n > 0 && (await t.state()) === before) break;
         presses.push(p);
         await still(t, 60);
       }
