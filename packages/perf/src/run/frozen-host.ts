@@ -11,9 +11,9 @@ const [access, db, policy, root, keys, shredDb, shredPolicy, shredMem, log] = pr
 ) as [...[string, string, string, string, string, string, string, string, string]];
 const now = () => new Date().toISOString();
 const workspace = openWorkspace({
-  ...(log === "shred"
-    ? { db: shredDb, policy: shredPolicy, root: shredMem }
-    : { db, policy, root }),
+  ...(log === "shred" ? { db: shredDb, policy: shredPolicy } : { db, policy }),
+  // No store beside the log when it is given none.
+  ...(root === "" ? {} : { root: log === "shred" ? shredMem : root }),
   ...{ owner: "dana", cwd: process.cwd(), home: String(process.env.HOME), env: process.env },
   newId: () => uuidv7(),
   ...{ viewer: DANA, audienceKeys: keys, governance: { now } },

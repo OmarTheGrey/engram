@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import xterm from "@xterm/headless";
+import type { StoreKind } from "../budgets.ts";
 import type { Entry } from "../entry.ts";
 import { fill } from "../world.ts";
 import {
@@ -270,6 +271,7 @@ export async function floor(w: KeptWorld, n = 30): Promise<number[]> {
 export async function scouted(
   w: KeptWorld,
   entries: readonly Entry[],
+  store: StoreKind | null,
   heard: (s: Scouted) => void,
 ): Promise<void> {
   const child = spawn(process.execPath, [join(import.meta.dirname, "scout.ts")], {
@@ -278,7 +280,11 @@ export async function scouted(
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
   });
-  child.stdin.end(JSON.stringify({ world: w.world, entries, log: logOf(w, "main") }));
+  const place = { size: w.size, backend: w.backend, store };
+  const there = entries.map((e) =>
+    e.run.by === "keys" ? { ...e, run: { ...e.run, argv: stored(e.run.argv, place) } } : e,
+  );
+  child.stdin.end(JSON.stringify({ world: w.world, entries: there, log: logOf(w, "main") }));
   for await (const line of createInterface({ input: child.stdout }))
     if (line.startsWith("{")) heard(JSON.parse(line) as Scouted);
 }

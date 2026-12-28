@@ -205,7 +205,7 @@ describe("a plan", () => {
       const all = parts(cells);
       expect(all.flatMap((p) => p.cells)).toHaveLength(cells.length);
       for (const p of all) {
-        expect(p.cells.length).toBeLessThanOrEqual(12);
+        expect(p.cells.length).toBeLessThanOrEqual(20);
         if (p.kind === "one") expect(p.cells).toHaveLength(1);
         expect(new Set(p.cells.map((c) => c.entry.log)).size).toBe(1);
         expect(new Set(p.cells.map((c) => JSON.stringify(c.entry.server?.argv))).size).toBe(1);

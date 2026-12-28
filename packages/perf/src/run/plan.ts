@@ -31,7 +31,7 @@ const SHARES: Readonly<Record<BudgetClass, Share>> = {
 };
 
 /** What is asked again on Postgres, and what uses something up, is given fewer: each costs a world. */
-const FEWER: Share = { want: 5, least: 3, seconds: 15 };
+const FEWER: Share = { want: 3, least: 3, seconds: 0 };
 const fewer = (s: Share): Share => ({
   want: Math.min(s.want, 20),
   least: Math.min(s.least, 5),
@@ -40,7 +40,7 @@ const fewer = (s: Share): Share => ({
 
 function shareOf(e: Entry, place: Place, plan: PlanName): Share {
   if (e.frozen !== null && plan === "reduced") return { want: 1, least: 1, seconds: 0 };
-  if (uses(e)) return e.class === "whole" ? { want: 3, least: 3, seconds: 15 } : FEWER;
+  if (uses(e)) return FEWER;
   const share = SHARES[e.class];
   if (e.run.by === "request" && e.run.first === true) return FEWER;
   // The median and the worst of a guard on the second backend: its tail is the level's own harness's.
@@ -50,7 +50,8 @@ function shareOf(e: Entry, place: Place, plan: PlanName): Share {
 /** What the reduced plan says it leaves out. */
 export const LEFT = [
   "the small and the large size",
-  "SQLite in a workspace with no store beside its log, and Postgres in one with",
+  "SQLite with no store beside its log, and Postgres with one, for what is timed with the other",
+  "the store's files under a key of the terminal, a control of the console and a frozen product",
   "the terminal's keys but one an action, at the screen that took longest, with typing, moving and scrolling at every group's",
   "the console and the terminal on Postgres",
   "the frozen products' entries on Postgres, and more than one sample of each on SQLite",
@@ -58,9 +59,22 @@ export const LEFT = [
   "Linux",
 ] as const;
 
-/** The store an entry is timed with in the reduced plan: the files store, or none where it opens none. */
-const storeOf = (e: Entry): StoreKind | null =>
-  e.stores.includes("files") ? "files" : (e.stores[0] ?? null);
+/**
+ * The store an entry is timed with in the reduced plan: the files store, or
+ * none where it opens none. The files' own cost is every read's, seconds of
+ * it at the middle size, and is in every command, route, tool, call and page.
+ * It is left out of what is about something else: a key or a control, whose
+ * drawing is timed, the frozen products, and Postgres.
+ */
+export function storeOf(e: Entry, backend: Backend = "sqlite"): StoreKind | null {
+  const apart =
+    backend === "postgres" ||
+    e.frozen !== null ||
+    e.class === "tui-key" ||
+    e.class === "console-key";
+  if (apart && e.stores.includes("none")) return "none";
+  return e.stores.includes("files") ? "files" : (e.stores[0] ?? null);
+}
 
 /** The entries that are timed one a group: `worst` picks the screen. */
 export const KEY_GROUPS = (entries: readonly Entry[]) => {
@@ -99,7 +113,7 @@ const EXACT = new Set([
 export const placeOf = (e: Entry, size: Size, backend: Backend): Place => ({
   size: e.sizes.length === 0 ? null : size,
   backend: e.backends.length === 0 ? null : backend,
-  store: storeOf(e),
+  store: storeOf(e, backend),
 });
 
 /** The reduced baseline. `worst` answers a group of keys with the entries to time. */
@@ -121,10 +135,7 @@ export function reduced(
     if (!timed(e, "reduced") || !e.backends.includes("postgres")) continue;
     if (e.run.by === "keys" || e.run.by === "page") continue;
     if (e.run.by === "lifecycle" && e.name.startsWith("tui")) continue;
-    // The store's files cost what they cost beside SQLite: without them it is Postgres that is timed.
-    const place = placeOf(e, size, "postgres");
-    const store = e.stores.includes("none") ? ("none" as const) : place.store;
-    out.push(cellOf(e, { ...place, store }, "reduced"));
+    out.push(cellOf(e, placeOf(e, size, "postgres"), "reduced"));
   }
   return out;
 }
@@ -156,8 +167,8 @@ export interface Part {
   cells: Cell[];
 }
 
-/** At most this many cells answer together, so that a part ends in minutes and a stopped run loses little. */
-const TOGETHER = 12;
+/** At most this many cells answer together, so that a part ends in minutes and a stopped run loses little; more where each sample of the part costs a world. */
+const TOGETHER = { one: 1, warm: 12, spent: 20 } as const;
 
 /** Cells in the order they are run: world by world, host by host, each part resumable by itself. */
 export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[] {
@@ -173,13 +184,20 @@ export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[
       run.by === "mcp"
         ? JSON.stringify([c.entry.server?.argv, run.argv, run.transport, c.entry.env])
         : JSON.stringify(c.entry.server?.argv);
-    // One that rewrites everything leaves another world behind it, so it shares none.
-    const alone = kind === "one" || (kind === "spent" && c.entry.class === "whole");
-    const key = alone
-      ? c.key
-      : JSON.stringify([size, backend, c.store, kind, host, c.entry.log, c.entry.frozen !== null]);
+    const key =
+      kind === "one"
+        ? c.key
+        : JSON.stringify([
+            size,
+            backend,
+            c.store,
+            kind,
+            host,
+            c.entry.log,
+            c.entry.frozen !== null,
+          ]);
     let part = open.get(key);
-    if (part === undefined || part.cells.length >= TOGETHER) {
+    if (part === undefined || part.cells.length >= TOGETHER[kind]) {
       part = { name: `${c.entry.surface} on ${backend} ${size}`, size, backend, kind, cells: [] };
       open.set(key, part);
       out.push(part);
