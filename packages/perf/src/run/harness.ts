@@ -100,6 +100,8 @@ export async function openRig(
   };
   const drive = drivers(bench);
   const kept = join(worlds.dir, "scouted.json");
+  // What a screen shows and how it is come to: other code, another look.
+  const code = digest(["packages/cli/src", "packages/view/src", "packages/perf/src/spec"]);
   return {
     ...{ bench, worlds, drive },
     browser: () => {
@@ -120,7 +122,6 @@ export async function openRig(
       };
     },
     async scout(entries, w) {
-      const code = digest(["packages/cli/src", "packages/perf/src"]);
       const held = existsSync(kept)
         ? (JSON.parse(readFileSync(kept, "utf8")) as {
             code: string;

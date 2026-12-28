@@ -76,8 +76,11 @@ const timed = (e: Entry, plan: PlanName) =>
 
 /** The cells of one entry at one place, or everywhere it is measured. */
 export function cellOf(e: Entry, place: Place, plan: PlanName, detail = true): Cell {
-  const share = shareOf(e, place, plan);
-  const exact = (e.class === "guard" && share.want === 100) || EXACT.has(e.id);
+  const one = shareOf(e, place, plan);
+  const exact = (e.class === "guard" && one.want === 100) || EXACT.has(e.id);
+  // What is sent together gives a sample each: so many rounds of it, not so many samples.
+  const each = e.run.by === "request" ? (e.run.together ?? 1) : 1;
+  const share = { ...one, want: Math.ceil(one.want / each), least: Math.ceil(one.least / each) };
   return {
     ...place,
     ...{ key: cellKey(e.id, place), entry: e, detail: detail && e.frozen === null },
@@ -103,6 +106,7 @@ export const placeOf = (e: Entry, size: Size, backend: Backend): Place => ({
 export function reduced(
   entries: readonly Entry[],
   worst: (group: string, of: readonly Entry[]) => readonly Entry[],
+  size: Size = "middle",
 ): Cell[] {
   const out: Cell[] = [];
   const keys = new Set<Entry>();
@@ -111,19 +115,23 @@ export function reduced(
   for (const e of entries) {
     if (!timed(e, "reduced")) continue;
     if (e.run.by === "keys" && !keys.has(e)) continue;
-    out.push(cellOf(e, placeOf(e, "middle", "sqlite"), "reduced"));
+    out.push(cellOf(e, placeOf(e, size, "sqlite"), "reduced"));
   }
   for (const e of govern) {
     if (!timed(e, "reduced") || !e.backends.includes("postgres")) continue;
     if (e.run.by === "keys" || e.run.by === "page") continue;
     if (e.run.by === "lifecycle" && e.name.startsWith("tui")) continue;
     // The store's files cost what they cost beside SQLite: without them it is Postgres that is timed.
-    const place = placeOf(e, "middle", "postgres");
+    const place = placeOf(e, size, "postgres");
     const store = e.stores.includes("none") ? ("none" as const) : place.store;
     out.push(cellOf(e, { ...place, store }, "reduced"));
   }
   return out;
 }
+
+/** The same cells asked once each and looked at no further: whether every one of them can be timed. */
+export const quick = (cells: readonly Cell[]): Cell[] =>
+  cells.map((c) => ({ ...c, want: 1, least: 1, seconds: 0, detail: false, exact: true }));
 
 /** The full baseline: every entry at every size, on every backend, with and without a store. */
 export function full(entries: readonly Entry[]): Cell[] {

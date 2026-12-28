@@ -14,7 +14,7 @@ import { asJson, asText, budgetText, filtered } from "../src/list.ts";
 import type { Cell } from "../src/run/bench.ts";
 import { estimate, estimateText } from "../src/run/estimate.ts";
 import { openRig, run, WORK, worstOf } from "../src/run/harness.ts";
-import { cellOf, full, placeOf, reduced } from "../src/run/plan.ts";
+import { cellOf, full, placeOf, quick, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type SampleRecord } from "../src/run/samples.ts";
 import { recordText, timesText } from "../src/run/say.ts";
 import { REPO } from "../src/world.ts";
@@ -39,6 +39,8 @@ const parsed = () => {
         ...{ minutes: { type: "string" }, out: { type: "string" }, work: { type: "string" } },
         // The trials an estimate is made from: samples files of earlier runs.
         from: { type: "string", multiple: true },
+        // Every cell asked once, to see that it can be: at --size small, a rehearsal.
+        quick: { type: "boolean" },
         // The guard by partitions alone, at --size and --backend.
         partitions: { type: "boolean" },
       },
@@ -137,16 +139,16 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
   }
   const rig = await openRig(values.work ?? WORK, say);
   try {
-    const w = await rig.world("middle", "sqlite");
+    const w = await rig.world(size, "sqlite");
     const screens = entries.filter((e) => e.run.by === "keys" && e.frozen === null);
     const found = await rig.scout(screens, w);
-    const cells = name === "full" ? full(entries) : reduced(entries, worstOf(found));
+    const planned = name === "full" ? full(entries) : reduced(entries, worstOf(found), size);
+    const cells = values.quick === true ? quick(planned) : planned;
     const done = await run(rig, cells, entries, {
-      ...{ out, plan: name, say, again: values.again === true },
-      partitions: (name === "full"
-        ? (["middle", "large"] as const)
-        : (["middle"] as const)
-      ).flatMap((at) => BACKENDS.map((b) => ({ size: at, backend: b }))),
+      ...{ out, plan: name, say, size, again: values.again === true },
+      partitions: (name === "full" ? (["middle", "large"] as const) : ([size] as const)).flatMap(
+        (at) => BACKENDS.map((b) => ({ size: at, backend: b })),
+      ),
       ...(values.minutes === undefined ? {} : { minutes: Number(values.minutes) }),
     });
     say(`${done.done} cells timed, ${done.refused} refused, ${done.left} parts left, in ${out}`);

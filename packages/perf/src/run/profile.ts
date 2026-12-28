@@ -32,6 +32,9 @@ export interface Profile {
   timeDeltas?: readonly number[];
 }
 
+/** Engram's own source, the harness aside. */
+const OURS = /\/packages\/(?!perf\/)[\w-]+\/src\//;
+
 type Rule = readonly [cause: string, url: RegExp, name?: RegExp];
 
 const PHASES: readonly Rule[] = [
@@ -88,7 +91,7 @@ export function causeOf(stack: readonly Frame[]): string {
   // A module's top level is a function with no name on its first line.
   if (stack.some((f) => f.functionName === "" && f.lineNumber === 0 && f.url !== ""))
     return "modules' own top level";
-  if (stack.some((f) => /\/packages\/[\w-]+\/src\//.test(f.url))) return "Engram's other code";
+  if (stack.some((f) => OURS.test(f.url))) return "Engram's other code";
   // The engine itself: compiling, or native code no function is on the stack of.
   return leaf.functionName === "(program)" ? "the engine" : "other code";
 }
@@ -129,11 +132,7 @@ export function breakdown(profile: Profile): Breakdown {
     const one = {
       cause: causeOf(stack),
       self: stack.length === 0 ? "(idle)" : place(stack.at(-1) as Frame),
-      under: new Set(
-        stack
-          .filter((f) => /\/packages\/[\w-]+\/src\//.test(f.url) && f.functionName !== "")
-          .map(place),
-      ),
+      under: new Set(stack.filter((f) => OURS.test(f.url) && f.functionName !== "").map(place)),
     };
     stacks.set(id, one);
     return one;
