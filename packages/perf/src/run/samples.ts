@@ -89,6 +89,8 @@ export interface CellRecord extends Place {
   load: Load;
   took_s: number;
   note?: string;
+  /** The harness's own digest, when it was mended after the run began and is not the header's. */
+  harness?: string;
 }
 
 /** A cell with no time: its answer was wrong, or it could not be run. Said, and never a number. */
@@ -150,6 +152,8 @@ export const changed = (
 export interface Samples {
   /** The cells the file already holds, a refused one among them. */
   done: ReadonlySet<string>;
+  /** The identity the file began with. */
+  identity: Readonly<Record<string, unknown>>;
   add(record: Measured): void;
 }
 
@@ -169,7 +173,10 @@ export function openSamples(
   const first = held[0];
   if (first !== undefined) {
     if (first.record !== "header") throw new Error(`${path} has no header`);
-    const other = changed((first as HeaderRecord).identity, header.identity);
+    // A harness mended for a cell it refused goes on in the same file, and each cell it then takes says so.
+    const other = changed((first as HeaderRecord).identity, header.identity).filter(
+      (k) => k !== "harness",
+    );
     if (other.length > 0)
       throw new Error(`${path} was measured with another ${other.join(", ")}: name another file`);
   }
@@ -182,6 +189,7 @@ export function openSamples(
   const done = new Set(kept.map((r) => r.key));
   return {
     done,
+    identity: (first as HeaderRecord | undefined)?.identity ?? header.identity,
     add: (r) => {
       appendFileSync(path, `${JSON.stringify(r)}\n`);
       done.add(r.key);

@@ -8,10 +8,22 @@ import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright";
 import type { Act, Entry, Server } from "../entry.ts";
 import { fill } from "../world.ts";
-import { type Cell, type Drivers, logOf, now, type Outcome, type Taken } from "./bench.ts";
+import {
+  type Bench,
+  type Cell,
+  type Drivers,
+  logOf,
+  now,
+  type Outcome,
+  type Taken,
+  warmBreakdown,
+} from "./bench.ts";
 import { decided } from "./enough.ts";
 import { gained, last } from "./log.ts";
 import type { KeptWorld } from "./prepared.ts";
+import { countsOf } from "./processes.ts";
+import type { Profile } from "./profile.ts";
+import { percentile } from "./stats.ts";
 
 /** What the script keeps in the page. */
 interface Clock {
@@ -136,6 +148,7 @@ const FROM = { hash: "#/latency", says: "Served median" };
 
 /** One console entry, sampled: pages brought to its state a few at a time, then acted on one after another. */
 export async function page(
+  bench: Bench,
   drive: Drivers,
   browser: Browser,
   w: KeptWorld,
@@ -252,6 +265,50 @@ export async function page(
           ? "first_ms is the browser's first contentful paint"
           : "first_ms is the first change of the page",
     };
+    // What a person waits a second for is its server's: that is counted and profiled, over the same page once more.
+    if (cell.detail && build === "console" && percentile(samples, 0.5) > 1000) {
+      if (entry.fresh) await drive.fresh(w);
+      const { url, pid } = await drive.up.server(
+        w,
+        entry.server as Server,
+        cell,
+        w.world.values,
+        true,
+      );
+      const p = await watched(browser, width);
+      open.push(p);
+      if (kind !== "first") {
+        await p.page.goto(
+          `${url}/${kind === "act" ? hash : hash === FROM.hash ? "#/log" : FROM.hash}`,
+        );
+        await still(p);
+        for (const s of steps) {
+          await act(p.page, s);
+          await still(p);
+        }
+      }
+      await bench.control.ask(pid, "reset");
+      await bench.control.ask(pid, "profile");
+      const from = now();
+      if (kind === "first") await p.page.goto(`${url}/${hash}`);
+      else if (kind === "later") await p.page.evaluate(`location.hash = ${JSON.stringify(hash)}`);
+      else if (act_ !== undefined) await act(p.page, act_);
+      await still(p);
+      const ms = now() - from;
+      const { requests } = taken.counts ?? {};
+      taken.counts = {
+        ...countsOf([await bench.control.ask(pid, "report")], false),
+        ...(requests === undefined ? {} : { requests }),
+      };
+      taken.breakdown = warmBreakdown(
+        [(await bench.control.ask(pid, "profiled")) as Profile],
+        ms,
+        1,
+      );
+      taken.missing = { cost: taken.missing?.cost ?? "" };
+      taken.note +=
+        "; its causes are its server's, and waiting is the browser's part and the still tenth of a second after";
+    }
     if (kind === "act" && !entry.fresh) w.used = false;
     return { taken };
   } catch (e) {
