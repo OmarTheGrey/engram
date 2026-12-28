@@ -141,7 +141,7 @@ export async function openRig(
         // A few at a time, the world put back between: one that writes is not another's screen.
         for (let i = 0; i < missing.length; i += 25) {
           await scouted(w, missing.slice(i, i + 25), store, (s) => {
-            held.found[key(s.id)] = s;
+            held.found[key(s.id)] = { ...s, store };
           });
           writeFileSync(kept, JSON.stringify(held));
           await w.reset();
@@ -160,6 +160,22 @@ export async function openRig(
       await worlds.close();
     },
   };
+}
+
+/**
+ * Looks at the terminal's entries with no store beside the log, and once more
+ * with one at those it could not come to: what a store alone answers.
+ */
+export async function lookedAt(
+  rig: Rig,
+  screens: readonly Entry[],
+  w: KeptWorld,
+): Promise<Map<string, Scouted>> {
+  const found = await rig.scout(screens, w, "none");
+  const lacking = screens.filter((e) => found.get(e.id)?.error !== undefined);
+  for (const [id, s] of await rig.scout(lacking, w, "files"))
+    if (s.error === undefined) found.set(id, s);
+  return found;
 }
 
 /** A group's screens, the one whose press took the scout longest first; those it could not come to left out. */
@@ -248,6 +264,8 @@ export interface RunOptions {
   again?: boolean;
   /** The world of a cell that opens no log. */
   size?: Size;
+  /** What the terminal's entries were seen to need, when they were looked at already. */
+  found?: ReadonlyMap<string, Scouted>;
   plan: string;
   say(s: string): void;
 }
@@ -276,8 +294,8 @@ export async function run(
     options.size,
   );
   const screens = cells.filter((c) => c.entry.run.by === "keys" && !samples.done.has(c.key));
-  let found: ReadonlyMap<string, Scouted> = new Map();
-  if (screens.length > 0)
+  let found: ReadonlyMap<string, Scouted> = options.found ?? new Map();
+  if (options.found === undefined && screens.length > 0)
     found = await rig.scout(
       screens.map((c) => c.entry),
       await rig.world(screens[0]?.size ?? "middle", "sqlite"),
