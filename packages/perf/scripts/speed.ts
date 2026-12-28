@@ -13,7 +13,7 @@ import { inventory } from "../src/inventory.ts";
 import { asJson, asText, budgetText, filtered } from "../src/list.ts";
 import type { Cell } from "../src/run/bench.ts";
 import { estimate, estimateText } from "../src/run/estimate.ts";
-import { openRig, run, WORK, worstOf } from "../src/run/harness.ts";
+import { nextScreens, openRig, run, WORK, worstOf } from "../src/run/harness.ts";
 import { cellOf, full, placeOf, quick, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type SampleRecord } from "../src/run/samples.ts";
 import { recordText, timesText } from "../src/run/say.ts";
@@ -161,6 +161,17 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
       ),
       ...(values.minutes === undefined ? {} : { minutes: Number(values.minutes) }),
     });
+    // A screen no key can be timed on gives way to its group's next.
+    for (let tries = 0; tries < 4 && looks && done.left === 0; tries++) {
+      const next = nextScreens(screens, found, records([out]));
+      if (next.length === 0) break;
+      const more = next.map((e) => cellOf(e, placeOf(e, size, "sqlite"), "reduced"));
+      const again = await run(rig, values.quick === true ? quick(more) : more, entries, {
+        ...{ out, plan: name, say, size },
+      });
+      done.done += again.done;
+      done.refused += again.refused;
+    }
     say(`${done.done} cells timed, ${done.refused} refused, ${done.left} parts left, in ${out}`);
     return done.left > 0 ? 3 : done.refused > 0 ? 1 : 0;
   } finally {
