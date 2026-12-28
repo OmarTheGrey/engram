@@ -54,7 +54,7 @@ export const LEFT = [
   "SQLite with no store beside its log, and Postgres with one, for what is timed with the other",
   "the store's files under a key of the terminal, a control of the console, a frozen product, and a tool or a call that asks a route timed with them",
   "the terminal's keys but one an action, at the screen that took longest, with typing, moving and scrolling at every group's",
-  "the console and the terminal on Postgres",
+  "the console and the terminal on Postgres, and the tools and the commands that act there, whose routes are timed on it",
   "the frozen products' entries on Postgres, and more than one sample of each on SQLite",
   "the Makefile's targets",
   "Linux",
@@ -74,7 +74,8 @@ export function storeOf(e: Entry, backend: Backend = "sqlite"): StoreKind | null
     backend === "sqlite" &&
     e.frozen === null &&
     (["cli", "hook", "http", "store", "plane", "task", "process"].includes(e.surface)
-      ? !["jwt", "noninterference", "export", "store"].includes(e.server?.name ?? "")
+      ? !["jwt", "noninterference", "export", "store"].includes(e.server?.name ?? "") &&
+        !(e.run.by === "lifecycle" && e.run.phase === "stop")
       : WITH_FILES.test(e.id));
   if (!files && e.stores.includes("none")) return "none";
   return e.stores.includes("files") ? "files" : (e.stores[0] ?? null);
@@ -131,6 +132,10 @@ export const placeOf = (e: Entry, size: Size, backend: Backend): Place => ({
   store: storeOf(e, backend),
 });
 
+/** What says nothing of Postgres that a route timed on it does not: a tool that asks the route, and an act by a command. */
+const askedElsewhere = (e: Entry) =>
+  (e.surface === "mcp" && !WITH_FILES.test(e.id)) || (e.surface === "cli" && uses(e));
+
 /** The reduced baseline. `worst` answers a group of keys with the entries to time. */
 export function reduced(
   entries: readonly Entry[],
@@ -150,6 +155,7 @@ export function reduced(
     if (!timed(e, "reduced") || !e.backends.includes("postgres")) continue;
     if (e.run.by === "keys" || e.run.by === "page") continue;
     if (e.run.by === "lifecycle" && e.name.startsWith("tui")) continue;
+    if (askedElsewhere(e)) continue;
     out.push(cellOf(e, placeOf(e, size, "postgres"), "reduced"));
   }
   return out;
