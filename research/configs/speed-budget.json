@@ -1,0 +1,57 @@
+{
+  "name": "speed",
+  "card": "GV59",
+  "kind": "measurement",
+  "hypothesis": "none",
+  "status": "engineering result",
+  "description": "Card GV59b's baseline of everything Engram does, before any fix of card GV59: each entry of packages/perf's inventory timed through the surface a person or an agent uses, by packages/perf/src/run (make speed). research/scripts/speed_table.py computes the table from the committed samples. It serves no hypothesis.",
+  "samples": "research/results/gv-speed-samples.jsonl",
+  "document": "docs/speed.md",
+  "quiet_limits": {
+    "path": "research/configs/guard-quiet-limits.json",
+    "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
+  },
+  "limits_ms": {
+    "guard": { "p50": 10, "p99": 50 },
+    "hook": { "p95": 500 },
+    "command": { "p95": 500 },
+    "served": { "p95": 100 },
+    "start": { "p95": 500 },
+    "console-first": { "p95": 500 },
+    "console-page": { "p95": 200 },
+    "console-key": { "p95": 50 },
+    "tui-first": { "p95": 500 },
+    "tui-key": { "p95": 50 },
+    "gateway": {},
+    "whole": {},
+    "developer": {}
+  },
+  "support": { "p50": 3, "p95": 20, "p99": 100 },
+  "first_output_ms": 500,
+  "frequency": {
+    "what": "Runs a day by one team of ten people, each with an agent beside them, on a working day. Every figure is an assumption made to rank the work, not a measurement: nobody's use was counted. The first rule whose pattern an entry's id matches is its own.",
+    "rules": [
+      { "match": "^hook/(claude-code|codex)(#(powershell|read|edit|write|long|patch))?$", "per_day": 5000, "why": "before every tool call an agent makes: 500 a person" },
+      { "match": "^hook/", "per_day": 50, "why": "a call that is blocked or recorded late: a few a person" },
+      { "match": "/(middleware|before_agent_start|context|tool_call)", "per_day": 1000, "why": "once a prompt or a model call of an agent with Engram built in" },
+      { "match": "^http/POST /guard$|^mcp/agent/memory_guard$|^http/gateway post", "per_day": 5000, "why": "once a prompt and once a tool that asks: 500 a person" },
+      { "match": "^mcp/agent/(memory_read|memory_write|tools/list|initialize)$|^http/POST /(read|items)$", "per_day": 1000, "why": "an agent's own reads and writes: 100 a person" },
+      { "match": "^plane/(guard|read|write)$|^task/sync before a read$", "per_day": 1000, "why": "beneath each read, guard and write" },
+      { "match": "^task/background adoption$", "per_day": 1440, "why": "every 60 s of a server's day" },
+      { "match": "^process/mcp#start$", "per_day": 200, "why": "each session an agent opens: 20 a person" },
+      { "match": "^process/(serve|gateway|tui)#start$|^task/workspace opened$", "per_day": 20, "why": "a server or a terminal opened: twice a person" },
+      { "match": "^cli/(guard|read|write|events|explain)$|^cli/(--help|help)", "per_day": 100, "why": "a command typed or scripted: 10 a person" },
+      { "match": "^tui/", "per_day": 200, "why": "a key of the terminal interface: 20 of each a person who uses it" },
+      { "match": "^console/", "per_day": 50, "why": "a page or a control of the console: 5 a person" },
+      { "match": "^(http|mcp|kit|ai-sdk|pi|store|plane|task)/", "per_day": 50, "why": "any other route, tool or call: 5 a person" },
+      { "match": "", "per_day": 5, "why": "everything else: once every other day a person" }
+    ]
+  },
+  "limits": [
+    "One machine, a personal computer; a figure is that machine's and is never compared with another's.",
+    "Processor time, bytes and processes are the whole process tree's, read from a Windows job object; the console host Windows gives each console process is one of the processes.",
+    "Rows visited are Postgres' own count, for a command alone; node:sqlite gives none, so for SQLite the statements whose plan walks a table or an index from its start are counted instead.",
+    "A profile is one run, slower than the timed ones; it says where the time goes, not how long it takes.",
+    "A terminal's time is to its first whole drawing under a pseudoconsole, which draws in frames of about 16 ms; the same terminal answered by a program that only echoes is beside it."
+  ]
+}

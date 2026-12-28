@@ -46,7 +46,7 @@ import {
 import type { Entry, Json, Log } from "./entry.ts";
 import { STORE_OPERATIONS } from "./spec/library.ts";
 import { SAMPLES } from "./spec/routes.ts";
-import { DANA, DANA_AGENT, fill, LOGS, served, type World } from "./world.ts";
+import { DANA, DANA_AGENT, fill, placesOf, served, type World } from "./world.ts";
 
 /** A call made ready: what is timed, and what ends what it opened. */
 export interface Prepared {
@@ -64,7 +64,7 @@ type Method = (...args: unknown[]) => unknown;
 /** The world's workspace on one of its logs, opened as a surface opens it. */
 export function opened(w: World, log: Log = "main", more: Partial<WorkspaceOptions> = {}) {
   const workspace = openWorkspace({
-    ...fill(LOGS[log], w.values),
+    ...placesOf(w, log),
     ...{ owner: "dana", cwd: w.dir, home: String(w.values.home), env: w.env },
     newId: () => uuidv7(),
     governance: { now },
