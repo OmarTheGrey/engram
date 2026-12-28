@@ -22,6 +22,7 @@ import { asData, type Got, wrong } from "../judge.ts";
 import type { Upstream } from "../upstream.ts";
 import { fill, type Values } from "../world.ts";
 import type { CallOrder, CallResult } from "./call-host.ts";
+import { enough, slow } from "./enough.ts";
 import { gained, last, visited } from "./log.ts";
 import type { Meter, Tracked, Usage } from "./meter.ts";
 import type { KeptWorld } from "./prepared.ts";
@@ -100,35 +101,6 @@ export const stored = (argv: readonly string[], place: Place): string[] => {
   if (place.store === "none" && at >= 0) out.splice(at, 2);
   return out;
 };
-
-/** A sample this slow is taken three times and no more: a minute of one entry is another ten entries. */
-const SLOW_MS = 5000;
-/** Samples after which a median far past its limit has decided the row, whatever more would say. */
-const CERTAIN = 5;
-
-/**
- * The more samples until enough, `taken` being those there are: `want` of
- * them, or the time is up and `least` are there. Fewer when they are slow, or
- * when half of five lie past one and a half times the limit, which no more
- * samples would bring under it; a cell that is `exact` gets them all.
- */
-export function* enough(
-  cell: Pick<Cell, "want" | "least" | "seconds" | "entry" | "exact">,
-  taken: readonly number[],
-): Generator<number> {
-  const until = now() + cell.seconds * 1000;
-  const limits = BUDGETS[cell.entry.class].limits as Record<string, number>;
-  const limit = limits.p95_ms ?? limits.p50_ms;
-  for (let i = 0; i < cell.want && (i < cell.least || now() < until); i++) {
-    const middle = taken.length < 3 ? 0 : percentile(taken, 0.5);
-    if (middle > SLOW_MS) return;
-    if (!cell.exact && limit !== undefined && taken.length >= CERTAIN && middle > 1.5 * limit)
-      return;
-    yield i;
-  }
-}
-const slow = (samples: readonly number[]) =>
-  samples.length > 0 && percentile(samples, 0.5) > SLOW_MS;
 
 /** Whether an entry's further runs can be beside others': it leaves the world as it is, and asks no server. */
 const apart = (cell: Cell) =>
@@ -926,9 +898,9 @@ export function drivers(bench: Bench) {
         const order: CallOrder = {
           ...{ entry, log: logOf(w, entry.log), records, detail },
           world: { ...world, values: await valuesOf(bench, w, entry) },
-          ...{ want: cell.want, least: cell.least, seconds: detail ? 0 : cell.seconds },
+          ...{ want: detail ? 0 : cell.want, least: cell.least, seconds: cell.seconds },
+          ...(cell.exact === true ? { exact: true } : {}),
         };
-        if (detail) order.want = 0;
         if (cell.store === "none") order.world = { ...order.world, store: "none" };
         const child = spawn(process.execPath, [join(import.meta.dirname, "call-host.ts")], {
           cwd: world.dir,
@@ -976,7 +948,7 @@ export function drivers(bench: Bench) {
       } else {
         const { result, from, to } = await once(false);
         taken.samples_ms = result.samples_ms;
-        taken.cold_ms = [result.cold_ms];
+        if (!slow([result.cold_ms])) taken.cold_ms = [result.cold_ms];
         const n = Math.max(1, result.samples_ms.length);
         const { cpu_ms: _c, ...cost } = between(from, to, n, []);
         taken.cost = {

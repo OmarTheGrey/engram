@@ -9,6 +9,7 @@ import { prepareCall } from "../calls.ts";
 import type { Entry } from "../entry.ts";
 import { type Got, wrong } from "../judge.ts";
 import type { World } from "../world.ts";
+import { enough, slow } from "./enough.ts";
 import { gained, last } from "./log.ts";
 
 export interface CallOrder {
@@ -20,6 +21,7 @@ export interface CallOrder {
   want: number;
   least: number;
   seconds: number;
+  exact?: boolean;
   detail: boolean;
 }
 export interface CallResult {
@@ -78,20 +80,19 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
   };
   try {
     const cold = await once();
-    const samples: number[] = [];
+    // A slow first call is a sample too: one more would be another ten entries' time.
+    const samples: number[] = slow([cold]) ? [cold] : [];
     let cpu = 0;
+    let counted = 0;
     // One that uses something up was asked once, and that was its sample.
     if (!entry.fresh) {
       await go();
-      const until = performance.now() + order.seconds * 1000;
-      while (
-        samples.length < order.want &&
-        (samples.length < order.least || performance.now() < until)
-      ) {
+      for (const _ of enough(order, samples)) {
         const from = process.cpuUsage();
         samples.push(await once());
         const used = process.cpuUsage(from);
         cpu += (used.user + used.system) / 1000;
+        counted++;
       }
     }
     const probe = (globalThis as { engramPerf?: Record<string, () => unknown> }).engramPerf;
@@ -111,7 +112,7 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
       profile = probe.stop?.();
     }
     return {
-      ...{ cold_ms: cold, samples_ms: samples, cpu_ms: cpu / Math.max(1, samples.length) },
+      ...{ cold_ms: cold, samples_ms: samples, cpu_ms: cpu / Math.max(1, counted) },
       peak_bytes: process.resourceUsage().maxRSS * 1024,
       ...(counts === undefined ? {} : { counts }),
       ...(profile === undefined ? {} : { profile, profiled }),
