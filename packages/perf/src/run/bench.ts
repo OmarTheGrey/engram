@@ -22,7 +22,7 @@ import { asData, type Got, wrong } from "../judge.ts";
 import type { Upstream } from "../upstream.ts";
 import { fill, type Values } from "../world.ts";
 import type { CallOrder, CallResult } from "./call-host.ts";
-import { enough, slow } from "./enough.ts";
+import { decided, enough, slow } from "./enough.ts";
 import { gained, last, visited } from "./log.ts";
 import type { Meter, Tracked, Usage } from "./meter.ts";
 import type { KeptWorld } from "./prepared.ts";
@@ -684,8 +684,9 @@ export function drivers(bench: Bench) {
       taken.set(c, of);
     };
     const want = cells[0]?.want ?? 1;
-    for (let i = 0; i < want && left.length > 0; i++)
-      await pass(left, false, async (c, host) => {
+    const going = () => left.filter((c) => !decided(c, taken.get(c)?.asked.map((a) => a.ms) ?? []));
+    for (let i = 0; i < want && going().length > 0; i++)
+      await pass(going(), false, async (c, host) => {
         try {
           await sample(c, host);
         } catch (e) {
@@ -847,7 +848,8 @@ export function drivers(bench: Bench) {
       const look = async () => {
         const pg = cell.backend === "postgres";
         const beside = apart(cell);
-        const read = pg ? visited(log) : 0;
+        // A world put back begins its count again.
+        const read = pg && !uses(entry) ? visited(log) : 0;
         // One run is counted and profiled together when a second would cost a world or a minute.
         const together = slow(samples) || uses(entry);
         const id = ++looks;

@@ -9,6 +9,7 @@ import type { Browser, BrowserContext, Page } from "playwright";
 import type { Act, Entry, Server } from "../entry.ts";
 import { fill } from "../world.ts";
 import { type Cell, type Drivers, logOf, now, type Outcome, type Taken } from "./bench.ts";
+import { decided } from "./enough.ts";
 import { gained, last } from "./log.ts";
 import type { KeptWorld } from "./prepared.ts";
 
@@ -156,7 +157,8 @@ export async function page(
     const until = now() + cell.seconds * 1000;
     // Several pages wait at their state together; only one is acted on at a time.
     const together = entry.fresh ? 1 : Math.min(5, cell.want);
-    while (samples.length < cell.want && (samples.length < cell.least || now() < until)) {
+    const enough = () => samples.length >= cell.want || decided(cell, samples);
+    while (!enough() && (samples.length < cell.least || now() < until)) {
       if (entry.fresh && w.used) await drive.fresh(w);
       const server = build === "frozen" ? frozen(entry, cell) : (entry.server as Server);
       const main = build === "frozen" ? FROZEN_HOST : undefined;
@@ -182,7 +184,7 @@ export async function page(
           }),
         );
       for (const p of pages) {
-        if (samples.length >= cell.want) break;
+        if (enough()) break;
         const { requests } = p;
         if (kind === "first") {
           await p.context.addInitScript(`window.engramPerf.says = ${JSON.stringify(says ?? null)}`);
