@@ -19,7 +19,7 @@ const SLOW_MS = 5000;
 /** One this slow, and ten times past its limit, is taken once: a second would decide nothing. */
 const ONCE_MS = 8000;
 /** Samples after which a median far past its limit has decided the row, whatever more would say. */
-const CERTAIN = 5;
+const CERTAIN = 3;
 
 /** Whether samples are so slow that three of them are all. */
 export const slow = (samples: readonly number[]) =>
@@ -27,8 +27,8 @@ export const slow = (samples: readonly number[]) =>
 
 /**
  * Whether the samples there are will do, short of what the cell wants: when
- * they are slow, or when half of five lie past one and a half times the limit,
- * which no more samples would bring under it. A cell that is `exact` stops for
+ * they are slow, or when the middle one of three is one and a half times past
+ * the limit, which more samples would hardly bring under it. A cell that is `exact` stops for
  * slowness alone, at three.
  */
 export function decided(cell: Pick<Share, "entry" | "exact">, taken: readonly number[]): boolean {
@@ -45,7 +45,9 @@ export function decided(cell: Pick<Share, "entry" | "exact">, taken: readonly nu
 /** The more samples until enough, `taken` being those there are: `want` of them, or the time is up and `least` are there, or they are decided. */
 export function* enough(cell: Share, taken: readonly number[]): Generator<number> {
   const until = performance.now() + cell.seconds * 1000;
-  for (let i = 0; i < cell.want && (i < cell.least || performance.now() < until); i++) {
+  // A slow first call may be there already: it is one of them.
+  const had = taken.length > 0 ? 1 : 0;
+  for (let i = had; i < cell.want && (i < cell.least || performance.now() < until); i++) {
     if (decided(cell, taken)) return;
     yield i;
   }
