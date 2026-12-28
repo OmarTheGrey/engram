@@ -31,19 +31,71 @@
   "frequency": {
     "what": "Runs a day by one team of ten people, each with an agent beside them, on a working day. Every figure is an assumption made to rank the work, not a measurement: nobody's use was counted. The first rule whose pattern an entry's id matches is its own.",
     "rules": [
-      { "match": "^hook/(claude-code|codex)(#(powershell|read|edit|write|long|patch))?$", "per_day": 5000, "why": "before every tool call an agent makes: 500 a person" },
-      { "match": "^hook/", "per_day": 50, "why": "a call that is blocked or recorded late: a few a person" },
-      { "match": "/(middleware|before_agent_start|context|tool_call)", "per_day": 1000, "why": "once a prompt or a model call of an agent with Engram built in" },
-      { "match": "^http/POST /guard$|^mcp/agent/memory_guard$|^http/gateway post", "per_day": 5000, "why": "once a prompt and once a tool that asks: 500 a person" },
-      { "match": "^mcp/agent/(memory_read|memory_write|tools/list|initialize)$|^http/POST /(read|items)$", "per_day": 1000, "why": "an agent's own reads and writes: 100 a person" },
-      { "match": "^plane/(guard|read|write)$|^task/sync before a read$", "per_day": 1000, "why": "beneath each read, guard and write" },
-      { "match": "^task/background adoption$", "per_day": 1440, "why": "every 60 s of a server's day" },
-      { "match": "^process/mcp#start$", "per_day": 200, "why": "each session an agent opens: 20 a person" },
-      { "match": "^process/(serve|gateway|tui)#start$|^task/workspace opened$", "per_day": 20, "why": "a server or a terminal opened: twice a person" },
-      { "match": "^cli/(guard|read|write|events|explain)$|^cli/(--help|help)", "per_day": 100, "why": "a command typed or scripted: 10 a person" },
-      { "match": "^tui/", "per_day": 200, "why": "a key of the terminal interface: 20 of each a person who uses it" },
-      { "match": "^console/", "per_day": 50, "why": "a page or a control of the console: 5 a person" },
-      { "match": "^(http|mcp|kit|ai-sdk|pi|store|plane|task)/", "per_day": 50, "why": "any other route, tool or call: 5 a person" },
+      {
+        "match": "^hook/(claude-code|codex)(#(powershell|read|edit|write|long|patch))?$",
+        "per_day": 5000,
+        "why": "before every tool call an agent makes: 500 a person"
+      },
+      {
+        "match": "^hook/",
+        "per_day": 50,
+        "why": "a call that is blocked or recorded late: a few a person"
+      },
+      {
+        "match": "/(middleware|before_agent_start|context|tool_call)",
+        "per_day": 1000,
+        "why": "once a prompt or a model call of an agent with Engram built in"
+      },
+      {
+        "match": "^http/POST /guard$|^mcp/agent/memory_guard$|^http/gateway post",
+        "per_day": 5000,
+        "why": "once a prompt and once a tool that asks: 500 a person"
+      },
+      {
+        "match": "^mcp/agent/(memory_read|memory_write|tools/list|initialize)$|^http/POST /(read|items)$",
+        "per_day": 1000,
+        "why": "an agent's own reads and writes: 100 a person"
+      },
+      {
+        "match": "^plane/(guard|read|write)$|^task/sync before a read$",
+        "per_day": 1000,
+        "why": "beneath each read, guard and write"
+      },
+      {
+        "match": "^task/background adoption$",
+        "per_day": 1440,
+        "why": "every 60 s of a server's day"
+      },
+      {
+        "match": "^process/mcp#start$",
+        "per_day": 200,
+        "why": "each session an agent opens: 20 a person"
+      },
+      {
+        "match": "^process/(serve|gateway|tui)#start$|^task/workspace opened$",
+        "per_day": 20,
+        "why": "a server or a terminal opened: twice a person"
+      },
+      {
+        "match": "^cli/(guard|read|write|events|explain)$|^cli/(--help|help)",
+        "per_day": 100,
+        "why": "a command typed or scripted: 10 a person"
+      },
+      {
+        "match": "^tui/",
+        "per_day": 200,
+        "why": "a key of the terminal interface: 20 of each a person who uses it"
+      },
+      {
+        "match": "^console/",
+        "per_day": 50,
+        "why": "a page or a control of the console: 5 a person"
+      },
+      {
+        "match": "^(http|mcp|kit|ai-sdk|pi|store|plane|task)/",
+        "per_day": 50,
+        "why": "any other route, tool or call: 5 a person"
+      },
       { "match": "", "per_day": 5, "why": "everything else: once every other day a person" }
     ]
   },
