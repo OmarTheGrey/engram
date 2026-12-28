@@ -24,6 +24,10 @@ const parsed = () => {
     return undefined;
   }
 };
+// The listing is long and read through `head` or a pager: one that stops reading is no error.
+process.stdout.on("error", (e: NodeJS.ErrnoException) => {
+  if (e.code !== "EPIPE") throw e;
+});
 const values = parsed();
 if (values === undefined) process.exitCode = 2;
 else if (values.list !== true) {
