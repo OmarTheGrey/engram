@@ -14,6 +14,7 @@ import { asJson, asText, budgetText, filtered } from "../src/list.ts";
 import type { Cell } from "../src/run/bench.ts";
 import { estimate, estimateText } from "../src/run/estimate.ts";
 import { nextScreens, openRig, run, WORK, worstOf } from "../src/run/harness.ts";
+import { partitionedLog } from "../src/run/partitions.ts";
 import { cellOf, full, placeOf, quick, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type SampleRecord } from "../src/run/samples.ts";
 import { recordText, timesText } from "../src/run/say.ts";
@@ -24,6 +25,7 @@ const USAGE = [
   "usage: make speed LIST=1 [JSON=1] [SURFACE=<surface>] [CLASS=<class>] [ENTRY=<id>]",
   "       make speed ENTRY=<id> [SIZE=small|middle|large] [BACKEND=sqlite|postgres] [STORE=files|none]",
   "       make speed [FULL=1] [ESTIMATE=1] [SURFACE=<surface>] [BACKEND=<backend>] [MINUTES=<n>] [OUT=<samples.jsonl>] [AGAIN=1]",
+  "       make speed PREPARE=1 [SIZE=<size>]",
   "or speed.ts with the same as --list, --entry <id> and the rest",
 ].join("\n");
 const SPEED = join(REPO, ".engram/speed");
@@ -40,6 +42,8 @@ const parsed = () => {
         ...{ minutes: { type: "string" }, out: { type: "string" }, work: { type: "string" } },
         // The trials an estimate is made from: samples files of earlier runs.
         from: { type: "string", multiple: true },
+        // Makes what a run needs before it: worlds, screens and logs. Nothing is timed.
+        prepare: { type: "boolean" },
         // Every cell asked once, to see that it can be: at --size small, a rehearsal.
         quick: { type: "boolean" },
         // The guard by partitions alone, at --size and --backend.
@@ -149,6 +153,14 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
     const found = looks
       ? await rig.scout(screens, await rig.world(size, "sqlite"), "none")
       : new Map<string, Scouted>();
+    if (values.prepare === true) {
+      for (const b of BACKENDS) {
+        await rig.world(size, b);
+        await partitionedLog(rig.worlds, size, b, say);
+      }
+      say(`what the ${size} size needs is made`);
+      return 0;
+    }
     const planned = name === "full" ? full(entries) : reduced(entries, worstOf(found), size);
     const cells = (values.quick === true ? quick(planned) : planned).filter(mine);
     const done = await run(rig, cells, entries, {
