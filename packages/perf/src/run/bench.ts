@@ -490,7 +490,7 @@ async function detailOf(bench: Bench, w: KeptWorld, host: Host, cell: Cell, take
 }
 
 /** One call's part of the profiles of the processes that answered `n` of them in `ms`: what no process worked is waiting. */
-function warmBreakdown(profiles: readonly Profile[], ms: number, n: number): Breakdown {
+export function warmBreakdown(profiles: readonly Profile[], ms: number, n: number): Breakdown {
   const causes: Record<string, number> = {};
   const all = profiles.map((p) => breakdown(p));
   let busy = 0;
@@ -851,17 +851,17 @@ export function drivers(bench: Bench) {
         // A world put back begins its count again.
         const read = pg && !uses(entry) ? visited(log) : 0;
         // One run is counted and profiled together when a second would cost a world or a minute.
-        const together = slow(samples) || uses(entry);
+        const together = slow(samples) || uses(entry) || pg;
         const id = ++looks;
         const counted = probeFolder(join(bench.scratch, `count-${id}`));
         const p = await once(
-          probed({ dir: counted.dir, count: true, whole: true, profile: together && !pg }),
+          probed({ dir: counted.dir, count: true, whole: true, profile: together }),
           false,
           beside,
         );
         taken.counts = countsOf(counted.counts(), pg);
         if (pg) taken.counts.rows_visited = visited(log) - read;
-        else if (together)
+        if (together)
           taken.breakdown = ofProcesses(performance.timeOrigin + p.from, counted.profiles(), p.pid);
         else if (owed(cell, samples)) {
           const folder = probeFolder(join(bench.scratch, `profile-${id}`));
@@ -944,9 +944,7 @@ export function drivers(bench: Bench) {
         for (const _ of enough(cell, taken.samples_ms))
           taken.samples_ms.push((await once(false)).result.cold_ms);
         taken.note = "each sample is a fresh process's first call, on the world as it was made";
-        taken.missing = missingOf(bench, cell, {
-          counts: "it can be asked once a world, and its process is timed whole",
-        });
+        taken.missing = missingOf(bench, cell);
       } else {
         const { result, from, to } = await once(false);
         taken.samples_ms = result.samples_ms;
@@ -983,7 +981,7 @@ export function drivers(bench: Bench) {
       leave(w, entry, seq);
       if (records !== 1 && cell.size !== null)
         taken.note = [taken.note, `its store holds ${records} records`].filter(Boolean).join("; ");
-      if (!cell.detail || uses(entry)) return { taken };
+      if (!cell.detail) return { taken };
       if (apart(cell)) return { taken, look };
       await look();
       return { taken };

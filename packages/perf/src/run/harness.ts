@@ -8,6 +8,7 @@ import { cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import type { Browser } from "playwright";
 import { loadFigures, quietBy } from "../../../core/bench/guard.ts";
+import { headCommit } from "../../../core/bench/guard-surfaces.ts";
 import { OpenLoopClient } from "../../../core/bench/open-loop.ts";
 import type { Backend, Size, StoreKind } from "../budgets.ts";
 import type { Entry } from "../entry.ts";
@@ -237,7 +238,7 @@ export async function runPart(
     if (run.by === "process") return drive.command(w, cell);
     if (run.by === "call") return drive.call(w, cell);
     if (run.by === "request") return drive.firsts(w, cell);
-    if (run.by === "page") return page(drive, await rig.browser(), w, cell);
+    if (run.by === "page") return page(bench, drive, await rig.browser(), w, cell);
     if (run.by === "lifecycle") {
       await drive.up.stop();
       const stdio = run.argv[0] === "mcp" && !run.argv.includes("--http");
@@ -281,14 +282,16 @@ export async function run(
   options: RunOptions,
 ): Promise<{ done: number; refused: number; left: number }> {
   const { out, say } = options;
+  const is = identity();
   const samples = openSamples(
     out,
     {
       ...{ suite: "engram-speed", plan: options.plan, at: new Date().toISOString() },
-      identity: identity(),
+      ...{ commit: headCommit(), identity: is },
     },
     options.again,
   );
+  const mended = samples.identity.harness === is.harness ? {} : { harness: String(is.harness) };
   const wanted = parts(
     cells.filter((c) => !samples.done.has(c.key)),
     options.size,
@@ -342,7 +345,7 @@ export async function run(
       samples.add(
         rounded({
           ...{ record: "cell" as const, ...at, surface: entry.surface, class: entry.class },
-          ...{ frozen: entry.frozen, ...t.outcome.taken, load: t.load, took_s },
+          ...{ frozen: entry.frozen, ...t.outcome.taken, load: t.load, took_s, ...mended },
         }) as CellRecord,
       );
     }

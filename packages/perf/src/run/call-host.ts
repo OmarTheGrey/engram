@@ -83,7 +83,22 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
     if (why !== undefined) throw new Error(`${why}: ${got.text.slice(0, 400)}`);
     return ms;
   };
+  const probe = (globalThis as { engramPerf?: Record<string, () => unknown> }).engramPerf;
   try {
+    if (order.detail && entry.fresh) {
+      // It can be asked once: that call is counted and profiled together.
+      probe?.reset?.();
+      probe?.start?.();
+      const ms = await once(false);
+      const profile = probe?.stop?.();
+      const counts = probe?.report?.();
+      return {
+        ...{ cold_ms: ms, samples_ms: [], cpu_ms: cpu, peak_bytes: 0 },
+        counts,
+        profile,
+        profiled: 1,
+      };
+    }
     const cold = await once();
     // A slow first call is a sample too: one more would be another ten entries' time.
     const samples: number[] = slow([cold]) ? [cold] : [];
@@ -96,7 +111,6 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
         spent.push(cpu);
       }
     }
-    const probe = (globalThis as { engramPerf?: Record<string, () => unknown> }).engramPerf;
     let counts: unknown;
     let profile: unknown;
     let profiled = 0;
