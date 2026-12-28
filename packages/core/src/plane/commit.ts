@@ -272,8 +272,13 @@ function marks(db: Db, scope: string, marksOf?: MarksOf): MemoryEvent[] {
  * named one stays open until its own report.
  */
 export function erasureOpen(db: Db, scope: string, marksOf?: MarksOf): boolean {
-  if (scopeLevel(scope) !== "person") return false;
+  return openErasures(db, scope, marksOf).size > 0;
+}
+
+/** The ids of the begin marks of `scope` no report has closed (erasureOpen). */
+export function openErasures(db: Db, scope: string, marksOf?: MarksOf): ReadonlySet<string> {
   const open = new Set<string>();
+  if (scopeLevel(scope) !== "person") return open;
   const openAt = new Map<string, Set<string>>();
   for (const e of marks(db, scope, marksOf)) {
     if (e.policy_id === OFFBOARD_BEGIN_ID) {
@@ -284,7 +289,7 @@ export function erasureOpen(db: Db, scope: string, marksOf?: MarksOf): boolean {
       for (const [begin, then] of openAt)
         if (e.reason.includes(closesClause(begin))) for (const id of then) open.delete(id);
   }
-  return open.size > 0;
+  return open;
 }
 
 /** An offboarding of `scope` began after `head`. */

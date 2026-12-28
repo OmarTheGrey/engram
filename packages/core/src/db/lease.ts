@@ -82,6 +82,8 @@ export class LeaseLostError extends Error {
   override readonly name = "LeaseLostError";
   /** The events the call that met this loss had recorded before it (landed.ts): they stand. */
   recorded: readonly string[] = [];
+  /** What the call says of its own acts that stand, in the plane's words (an offboarding without its report, card GV69). */
+  stands?: string;
 }
 
 /** How the lease is taken. */

@@ -184,6 +184,7 @@ import {
   offboard,
   type Plane,
   type PlaneDeps,
+  UnreportedErasureError,
 } from "../../src/plane.ts";
 import { sameGrant } from "../../src/policy/evaluate.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
@@ -4058,10 +4059,11 @@ type Crash =
   | "commit"
   | "repair"
   | "offboard-list"
+  | "offboard-stop"
   | "offboard-erase"
   | "offboard-handover";
 /** Where an offboarding stops after its mark: at its sweep's listing, its erasure's commit, or a handover's store write. */
-type OffboardCrash = "none" | "list" | "erase" | "handover";
+type OffboardCrash = "none" | "list" | "stop" | "erase" | "handover";
 const arbCrash = fc.oneof(
   { arbitrary: fc.constant<Crash>("none"), weight: 3 },
   { arbitrary: fc.constantFrom<Crash>("commit", "repair"), weight: 1 },
@@ -4154,7 +4156,9 @@ const arbAnyWalk = fc
     fc.nat(6),
     fc.constantFrom<OffboardCrash>("none", "none", "list", "erase", "handover"),
   )
-  .map(([a, b, onA, at, crash]) => {
+  .map(([a, b, onA, at, drawn]) => {
+    // Both stops at a listing from the one draw, so every other draw stays.
+    const crash: OffboardCrash = drawn === "list" && at % 2 === 0 ? "stop" : drawn;
     const into = onA ? a : b;
     const ops = [...into];
     ops.splice(Math.min(at, ops.length), 0, { kind: "offboard", crash });
@@ -4337,10 +4341,18 @@ async function twoHandleWalk(
       },
       list: async (scope: string) => {
         await pass(`${name} list ${scope}`);
+        // Two stops at a listing (card GV69): the store fails it, which an
+        // offboarding that has erased reports and goes on from, or the writer
+        // stops, at its first step in the log after it.
         if (plan.crash === "offboard-list") {
           plan.crash = "none";
           crashes++;
           throw crashed();
+        }
+        if (plan.crash === "offboard-stop") {
+          plan.crash = "none";
+          plan.failTransaction = true;
+          return store.list(scope);
         }
         const listed = await store.list(scope);
         await pass(`${name} listed ${scope}`);
@@ -4500,7 +4512,9 @@ async function twoHandleWalk(
       try {
         await offboard(d, W_HR, request, W_AT);
       } catch (e) {
-        if (!(e instanceof Error && e.message === crashed().message)) throw e;
+        // One after the erasure is the cause of the error that says so (card GV69).
+        const met = e instanceof UnreportedErasureError ? e.cause : e;
+        if (!(met instanceof Error && met.message === crashed().message)) throw e;
         // Stopped after its mark: the person scope stays frozen until a rerun.
         seen.offboardCrashes++;
         const plan = plans.get(d) as Plan;

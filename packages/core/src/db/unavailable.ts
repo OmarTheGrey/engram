@@ -95,6 +95,10 @@ export function logUnavailableWords(e: LogUnavailable, w: UnavailableWords = {})
       : e.waiting
         ? "the log's database is still working on an earlier step whose outcome is not known, and did not finish in time. This call changes nothing: wait a minute, then ask again"
         : "the connection to the log's database was lost. This call changes nothing: ask again";
+  // Card GV69: a call that knows what of it stands says so itself, and what
+  // to do; it names a person, so not where ids are not to be told.
+  if (e.stands !== undefined && w.ids !== false)
+    return `${e instanceof LeaseLostError ? "this server no longer holds the log's writer lease: another server took it over" : "the connection to the log's database was lost"}. ${e.stands}`;
   const stands = recordedWords(e, w);
   if (e instanceof LeaseLostError)
     return stands === undefined

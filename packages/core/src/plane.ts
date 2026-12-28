@@ -309,6 +309,7 @@ export {
   type OffboardRequest,
   offboard,
   REDACTED,
+  UnreportedErasureError,
 } from "./plane/offboard.ts";
 export {
   actsAs,

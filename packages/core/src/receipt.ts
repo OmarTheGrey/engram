@@ -27,6 +27,12 @@
 //   adoption's purge of what an erasure left there is not one step) and, per
 //   target, what it cannot prove (ADR 0051's "What is not protected", stated
 //   per store).
+// - since card GV69, when the person was offboarded before: each earlier
+//   offboarding with its own results and manifest, and its report's seq or
+//   null when it made none, so what one erased before it stopped short of its
+//   report, or before its own receipt could be written, has a receipt still.
+//   A log where the person was never offboarded before gives none, and the
+//   receipt's bytes are as before the card.
 // Never content, an item id, an actor, a scope or a reason (AGENTS.md rule 12).
 //
 // Verification, in order; the first check that fails ends the walk, as
@@ -96,7 +102,8 @@ import { type DigestKey, type DigestKeyring, readDigestKeyring } from "./crypto/
 import type { KeyProvider } from "./crypto/keys.ts";
 import { sealsStore, shredding } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
-import { ERASURE_ID, LEFT_CONTENT_CLAUSE, NOT_FOUND_CLAUSE } from "./events.ts";
+import { LEFT_CONTENT_CLAUSE } from "./events.ts";
+import { itemsByStoreRef } from "./items.ts";
 import {
   type ChainHead,
   chainCanonical,
@@ -122,12 +129,30 @@ import {
   OFFBOARD_SWEPT_ID,
   scopeMarks,
 } from "./plane/commit.ts";
+import {
+  eventsOf,
+  isErase,
+  notSweptIn,
+  offboardingsBefore,
+  outcomeOf,
+  STORE_OUTCOMES,
+  type StoreOutcome,
+} from "./plane/erasures.ts";
 import { HANDOVER_ID, NOT_HANDED_OVER_ID } from "./plane/offboard.ts";
 import { CONSENT_DECLARE_ID } from "./policy/consent.ts";
 import { STORE_FAILURE_ID } from "./policy/evaluate.ts";
 import { type MemoryEvent, type Policy, Timestamp, UNLABELLED_VERSION } from "./schema.ts";
 
+export { STORE_OUTCOMES, type StoreOutcome };
+
 export const RECEIPT_FORMAT = "engram-erasure-receipt/1";
+/**
+ * The format of a receipt that names earlier offboardings or a scope not
+ * swept (card GV69), which a verifier from before the card cannot recompute;
+ * every other receipt keeps format 1, byte for byte.
+ */
+export const RECEIPT_FORMAT_2 = "engram-erasure-receipt/2";
+const FORMATS: readonly unknown[] = [RECEIPT_FORMAT, RECEIPT_FORMAT_2];
 export const RECEIPT_PREDICATE_TYPE = "urn:engram:erasure-receipt:v1";
 
 /** What a receipt names as a place the erased data was: the log, or a store. */
@@ -191,16 +216,6 @@ export interface ReceiptLimit {
   what: string;
 }
 
-/** What an erased item's store record came to (the erase event's words, offboard.ts). */
-export const STORE_OUTCOMES = [
-  "deleted",
-  "no_record",
-  "shared_ref",
-  "left_in_store",
-  "not_found",
-] as const;
-export type StoreOutcome = (typeof STORE_OUTCOMES)[number];
-
 export interface ReceiptResults {
   items_erased: number;
   /** Items a store failure kept back: not erased; a rerun erases them. */
@@ -209,12 +224,25 @@ export interface ReceiptResults {
   not_handed_over: number;
   store: Record<StoreOutcome, number>;
   swept: { deleted: number; refused: number };
+  /** Scopes the store could not list, so not swept (card GV69); absent when none. */
+  not_swept?: number;
   /** Erase events keeping content hashes so adoption refuses the content (ADR 0010, decision 38a). */
   content_hashes_kept: number;
 }
 
+/** An offboarding of the same person before this one (card GV69). */
+export interface ReceiptEarlier {
+  begin_seq: number;
+  /** Its own report, or null when it stopped before making one. */
+  report_seq: number | null;
+  at: string;
+  results: ReceiptResults;
+  /** Null when it erased nothing, or the log kept no chain then. */
+  manifest: ReceiptPredicate["manifest"] | null;
+}
+
 export interface ReceiptPredicate {
-  format: typeof RECEIPT_FORMAT;
+  format: typeof RECEIPT_FORMAT | typeof RECEIPT_FORMAT_2;
   /** The time it was issued at, injected. */
   issued_at: string;
   /** The erased person scope as `hmac-sha256:<digest key id>:<hex>`. */
@@ -225,6 +253,8 @@ export interface ReceiptPredicate {
   log: { id: string; head: ChainHead; begin_seq: number; report_seq: number; at: string };
   results: ReceiptResults;
   manifest: { redacted: number; erase: number; merkle_root: string };
+  /** The person's offboardings before this one, in log order (card GV69); absent when there was none. */
+  earlier?: ReceiptEarlier[];
   /** Under shred: the key's state at the report and the versions shredded; null under redaction. */
   shred: { state: "shredded" | "kept" | "earlier"; keys: ReceiptKey[] } | null;
   targets: ReceiptTarget[];
@@ -279,6 +309,21 @@ interface Offboarding {
   events: MemoryEvent[];
 }
 
+/** An offboarding's events and the seqs they lie between: a finished one's, or an earlier one's (card GV69). */
+interface Span {
+  person: string;
+  first: number;
+  last: number;
+  events: MemoryEvent[];
+}
+
+const spanOf = (ob: Offboarding): Span => ({
+  person: ob.person,
+  first: ob.begin.seq,
+  last: ob.report.seq,
+  events: ob.events,
+});
+
 /** The offboarding whose begin and report are at these seqs, or why there is none. */
 function offboardingAt(db: Db, beginSeq: number, reportSeq: number): Offboarding | string {
   if (!Number.isSafeInteger(beginSeq) || !Number.isSafeInteger(reportSeq) || beginSeq >= reportSeq)
@@ -307,31 +352,12 @@ function offboardingAt(db: Db, beginSeq: number, reportSeq: number): Offboarding
     .all(beginSeq, reportSeq)
     .map((r) => parse(r.body))
     .filter((e) => e.actor === begin.actor && e.ts === begin.ts);
-  return { person: begin.scope_from, begin, report, events };
-}
-
-const PREFIXES: readonly [StoreOutcome, string][] = [
-  ["no_record", "it had no store record"],
-  ["shared_ref", "kept in the store, whose record an item outside"],
-  ["left_in_store", "left in the store, which refuses the plane's delete"],
-  ["not_found", NOT_FOUND_CLAUSE],
-  ["deleted", "deleted from the store"],
-];
-
-/** What an erase event says happened to its item's store record. */
-function outcomeOf(event: MemoryEvent): StoreOutcome {
-  const marker = " at offboarding: ";
-  const at = event.reason.indexOf(marker);
-  // A question the person asked another (card TW16) says so before its outcome.
-  const rest =
-    at < 0
-      ? ""
-      : event.reason
-          .slice(at + marker.length)
-          .replace(/^a question \S+ asked \S+ \(card TW16\); /, "");
-  const found = PREFIXES.find(([, p]) => rest.startsWith(p));
-  if (!found) throw new Error(`erase event ${event.id} names no store outcome this plane writes`);
-  return found[0];
+  return {
+    person: begin.scope_from,
+    begin,
+    report,
+    events: eventsOf(db, begin.scope_from, begin, events),
+  };
 }
 
 interface Erased {
@@ -339,36 +365,74 @@ interface Erased {
   outcome: StoreOutcome;
   /** Every store ref the log's events gave the item, to the report. */
   refs: StoreRef[];
+  /**
+   * The offboarding found the record in the store after its erasure (a backup
+   * restored, say) and could not delete it, or could not look: the receipt
+   * says so (`swept.refused`, `not_swept`), so a record there now is what it
+   * states, never evidence against it (the review of card GV69).
+   */
+  left?: true;
 }
 
-/**
- * An erase event of `person`'s offboarding: of an item of the person scope,
- * or of a question the person asked another person (card TW16), which goes
- * with its asker from the asked person's scope, so its event names that scope
- * and says whose offboarding erased it (plane/offboard.ts).
- */
-const isErase = (e: MemoryEvent, person: string) =>
-  e.policy_id === ERASURE_ID &&
-  e.decision === "allow" &&
-  e.op === "retire" &&
-  (e.scope_from === person || e.reason.startsWith(`erased with ${person} at offboarding: `));
-
-function erasedOf(db: Db, ob: Offboarding): Erased[] {
+/** `unsaid`: what an erase event naming no outcome counts as (outcomeOf), for an earlier offboarding's. */
+function erasedOf(db: Db, ob: Span, unsaid?: StoreOutcome): Erased[] {
   return ob.events
     .filter((e) => isErase(e, ob.person) && e.item_id !== null)
     .map((e) => {
       const refs = new Map<string, StoreRef>();
       for (const row of db
         .prepare("SELECT body FROM events WHERE item_id = ? AND seq <= ? ORDER BY seq")
-        .all(e.item_id as string, ob.report.seq)) {
+        .all(e.item_id as string, ob.last)) {
         const ref = parse(row.body).item?.store_ref;
         if (ref) refs.set(`${ref.adapter}\u0000${ref.key}`, ref);
       }
-      return { id: e.item_id as string, outcome: outcomeOf(e), refs: [...refs.values()] };
+      return { id: e.item_id as string, outcome: outcomeOf(e, unsaid), refs: [...refs.values()] };
     });
 }
 
-function resultsOf(ob: Offboarding): ReceiptResults {
+/**
+ * What an offboarding erased and the ones before it had: each item once, by
+ * the latest erasure, so a record one left and the next deleted counts as
+ * deleted. An item an earlier one erased that the log has held again since
+ * and that no later one erased is no longer erased (adopted once its record
+ * changed, or kept back), and a ref a live item holds is that item's.
+ */
+function erasedThrough(db: Db, ob: Offboarding, before: readonly Span[]): Erased[] {
+  const all = new Map<string, Erased>();
+  for (const e of before.flatMap((b) => erasedOf(db, b, "not_found")))
+    all.set(e.id, {
+      ...e,
+      refs: e.refs.filter((ref) => itemsByStoreRef(db, ref).length === 0),
+    });
+  const own = erasedOf(db, spanOf(ob));
+  for (const e of own) all.delete(e.id);
+  // This offboarding's own sweep alone: each run sweeps again what it finds,
+  // so what an earlier one could not delete and this one did not find was gone.
+  const unlooked = resultsOf(ob).not_swept !== undefined;
+  const refused = new Set(
+    ob.events
+      .filter((e) => e.policy_id === OFFBOARD_SWEPT_ID && e.decision === "deny")
+      .map((e) => e.item_id),
+  );
+  return [
+    ...[...all.values()]
+      .filter((e) => !heldAfter(db, e.id, ob))
+      .map((e) => (unlooked ? { ...e, left: true as const } : e)),
+    ...own,
+  ].map((e) => (refused.has(e.id) ? { ...e, left: true as const } : e));
+}
+
+/** Whether the log held `item` again after it was erased, up to the report of `ob`. */
+function heldAfter(db: Db, item: string, ob: Offboarding): boolean {
+  const events = db
+    .prepare("SELECT body FROM events WHERE item_id = ? AND seq <= ? ORDER BY seq")
+    .all(item, ob.report.seq)
+    .map((r) => parse(r.body));
+  const erased = events.findLastIndex((e) => isErase(e, ob.person));
+  return events.slice(erased + 1).some((e) => e.decision === "allow" && e.item);
+}
+
+function resultsOf(ob: Pick<Span, "person" | "events">, unsaid?: StoreOutcome): ReceiptResults {
   const store = Object.fromEntries(STORE_OUTCOMES.map((o) => [o, 0])) as Record<
     StoreOutcome,
     number
@@ -385,15 +449,18 @@ function resultsOf(ob: Offboarding): ReceiptResults {
   for (const e of ob.events) {
     if (isErase(e, ob.person)) {
       r.items_erased++;
-      store[outcomeOf(e)]++;
+      store[outcomeOf(e, unsaid)]++;
       if (e.reason.includes(LEFT_CONTENT_CLAUSE)) r.content_hashes_kept++;
     } else if (
       e.policy_id === STORE_FAILURE_ID &&
       e.op === "retire" &&
       e.decision === "deny" &&
+      e.item_id !== null &&
       e.scope_from === ob.person
     )
       r.kept_back++;
+    // One event for every scope the store could not list, naming no item (card GV69).
+    else if (notSweptIn(e) > 0) r.not_swept = notSweptIn(e);
     else if (e.policy_id === HANDOVER_ID && e.decision === "allow") r.handed_over++;
     else if (e.policy_id === NOT_HANDED_OVER_ID) r.not_handed_over++;
     else if (e.policy_id === OFFBOARD_SWEPT_ID) {
@@ -422,9 +489,9 @@ interface ChainedManifest {
 }
 
 /** The offboarding's chained manifest (ADR 0038): the record naming its erase events; throws when there is none. */
-function chainedManifest(db: Db, ob: Offboarding): ChainedManifest {
-  const from = posOf(db, ob.begin.seq);
-  const to = posOf(db, ob.report.seq);
+function chainedManifest(db: Db, ob: Span): ChainedManifest {
+  const from = posOf(db, ob.first);
+  const to = posOf(db, ob.last);
   if (from === undefined || to === undefined)
     throw new Error("the offboarding's begin or report is not in the chain");
   const erase = ob.events
@@ -445,7 +512,7 @@ function chainedManifest(db: Db, ob: Offboarding): ChainedManifest {
 }
 
 /** The offboarding's chained manifest and the Merkle root over what it names; throws when there is none. */
-function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
+function manifestOf(db: Db, ob: Span): ReceiptPredicate["manifest"] {
   const m = chainedManifest(db, ob);
   const leaf = (kind: string, seq: number) =>
     leafHash(chainCanonical({ kind, link: linkOf(db, seq), seq }));
@@ -455,6 +522,33 @@ function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
     leafHash(chainCanonical({ kind: "manifest", link: m.hash })),
   ];
   return { redacted: m.redacted.length, erase: m.erase.length, merkle_root: merkleRoot(leaves) };
+}
+
+/** Whether `span` erased something under a chain, so a chained manifest names it (card GV69). */
+const hasManifest = (db: Db, span: Span): boolean =>
+  posOf(db, span.first) !== undefined && span.events.some((e) => isErase(e, span.person));
+
+/** The offboardings of `ob`'s person before it, as spans and as a receipt names them (card GV69). */
+function earlierOf(db: Db, ob: Offboarding): { spans: Span[]; named: ReceiptEarlier[] } {
+  const spans: Span[] = [];
+  const named: ReceiptEarlier[] = [];
+  for (const o of offboardingsBefore(db, ob.person, ob.begin.seq, ob.report.seq)) {
+    const span: Span = {
+      person: ob.person,
+      first: o.begin.seq,
+      last: o.report?.seq ?? ob.report.seq,
+      events: o.events,
+    };
+    spans.push(span);
+    named.push({
+      begin_seq: o.begin.seq,
+      report_seq: o.report?.seq ?? null,
+      at: o.begin.ts,
+      results: resultsOf(span, "not_found"),
+      manifest: hasManifest(db, span) ? manifestOf(db, span) : null,
+    });
+  }
+  return { spans, named };
 }
 
 /**
@@ -475,7 +569,7 @@ function manifestOf(db: Db, ob: Offboarding): ReceiptPredicate["manifest"] {
  * A log whose chain began before every labelled write gives the same answer
  * as before, so an unlabelled log's limits keep their bytes.
  */
-function labelledErased(db: Db, ob: Offboarding): boolean {
+function labelledErased(db: Db, ob: Span): boolean {
   const entry = db.prepare("SELECT data FROM chain WHERE kind = 'event' AND seq = ?");
   const body = db.prepare("SELECT body FROM events WHERE seq = ?");
   for (const seq of chainedManifest(db, ob).redacted) {
@@ -748,6 +842,12 @@ interface PredicateInput {
   subject: string;
   targets: ReceiptTarget[];
   wrapped: ReadonlyMap<number, WrappedKeyDigest>;
+  /**
+   * Whether the statement names the person's earlier offboardings: always at
+   * issue; at verification, when the receipt does (one issued before card
+   * GV69 names none, and is recomputed as it was).
+   */
+  earlier: boolean;
 }
 
 /** Whether the person declared a consent opt-out before this offboarding's report (card TW40's review, F4). */
@@ -758,7 +858,7 @@ function declaredBefore(db: Db, ob: Offboarding): boolean {
 }
 
 /** Whether this offboarding's erase events keep facet commitments (log/facet-commit.ts). */
-function committedIn(ob: Offboarding): boolean {
+function committedIn(ob: Span): boolean {
   return ob.events.some(
     (e) => isErase(e, ob.person) && e.reason.includes(`; ${FACET_COMMIT_CLAUSE} `),
   );
@@ -791,8 +891,11 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
   const { ob, policy } = input;
   const mode = shredding(policy) ? "shred" : "redact";
   const shred = shredOf(db, policy, ob, input.wrapped);
+  const own = spanOf(ob);
+  const { spans, named } = input.earlier ? earlierOf(db, ob) : { spans: [], named: [] };
+  const results = resultsOf(ob);
   return {
-    format: RECEIPT_FORMAT,
+    format: named.length > 0 || results.not_swept !== undefined ? RECEIPT_FORMAT_2 : RECEIPT_FORMAT,
     issued_at: input.at,
     subject: input.subject,
     erasure_mode: mode,
@@ -805,8 +908,9 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
       report_seq: ob.report.seq,
       at: ob.begin.ts,
     },
-    results: resultsOf(ob),
-    manifest: manifestOf(db, ob),
+    results,
+    manifest: manifestOf(db, own),
+    ...(named.length > 0 ? { earlier: named } : {}),
     shred,
     targets: input.targets,
     cannot_prove: receiptLimits(
@@ -814,8 +918,8 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
       mode,
       shred,
       declaredBefore(db, ob),
-      labelledErased(db, ob),
-      committedIn(ob),
+      labelledErased(db, own) || spans.some((s) => hasManifest(db, s) && labelledErased(db, s)),
+      committedIn(own) || spans.some(committedIn),
       rollupsBefore(db, ob),
     ),
     notes: [...NOTES],
@@ -919,7 +1023,7 @@ export function erasureReceipt(db: Db, options: ReceiptOptions): ReceiptStatemen
       ),
       ...(options.outside ?? []),
     ];
-    const unnamed = unnamedStores(erasedOf(db, ob), targets);
+    const unnamed = unnamedStores(erasedOf(db, spanOf(ob)), targets);
     if (unnamed.length > 0)
       throw new Error(
         `erasure receipt: erased items had records in ${unnamed.join(", ")}, which is not the store given (${options.adapter.name})`,
@@ -934,6 +1038,7 @@ export function erasureReceipt(db: Db, options: ReceiptOptions): ReceiptStatemen
         subject: receiptHash(options.digest.current, "subject", ob.person),
         targets,
         wrapped: new Map((options.wrapped ?? []).map((w) => [w.version, w])),
+        earlier: true,
       }),
     );
   });
@@ -1057,7 +1162,7 @@ function parseStatement(bytes: Buffer): ReceiptStatement | string {
   const log = isRecord(p) ? p.log : undefined;
   if (
     !isRecord(p) ||
-    p.format !== RECEIPT_FORMAT ||
+    !FORMATS.includes(p.format) ||
     typeof p.issued_at !== "string" ||
     typeof p.subject !== "string" ||
     !isRecord(log) ||
@@ -1070,9 +1175,10 @@ function parseStatement(bytes: Buffer): ReceiptStatement | string {
     !Array.isArray(p.targets) ||
     !p.targets.every((t) => isRecord(t) && typeof t.name === "string") ||
     !Array.isArray(p.cannot_prove) ||
-    !(p.shred === null || (isRecord(p.shred) && Array.isArray(p.shred.keys)))
+    !(p.shred === null || (isRecord(p.shred) && Array.isArray(p.shred.keys))) ||
+    !(p.earlier === undefined || (Array.isArray(p.earlier) && p.earlier.length > 0))
   )
-    return `the predicate is not an ${RECEIPT_FORMAT}`;
+    return `the predicate is not an ${RECEIPT_FORMAT} or ${RECEIPT_FORMAT_2}`;
   let canonical: string;
   try {
     canonical = chainCanonical(value);
@@ -1222,6 +1328,7 @@ async function storeCheck(
   let shared = 0;
   let left = 0;
   let notFound = 0;
+  let again = 0;
   let inHistory = 0;
   let refs = 0;
   let unaccounted = 0;
@@ -1242,6 +1349,7 @@ async function storeCheck(
           if (e.outcome === "shared_ref") shared++;
           else if (e.outcome === "left_in_store") left++;
           else if (e.outcome === "not_found") notFound++;
+          else if (e.left) again++;
           else back++;
         } else if (e.outcome === "not_found") notFound++;
         if (adapter.history && (await adapter.history(ref)).length > 0) inHistory++;
@@ -1281,6 +1389,9 @@ async function storeCheck(
         : "",
     left > 0
       ? `${plural(left, "record")} left in the store, which refuses the plane's delete: the person deletes ${left === 1 ? "it" : "them"} there`
+      : "",
+    again > 0
+      ? `${plural(again, "record")} left in the store: ${again === 1 ? "it was" : "they were"} there again after the erasure that deleted ${again === 1 ? "it" : "them"}, and the sweep this receipt states could not delete ${again === 1 ? "it" : "them"}`
       : "",
     notFound > 0
       ? `${plural(notFound, "ref")} the erasure found empty ${notFound === 1 ? "is" : "are"} not proven deleted (the store may have moved)`
@@ -1510,6 +1621,7 @@ export async function verifyErasureReceipt(
           subject: p.subject,
           targets: p.targets,
           wrapped,
+          earlier: p.earlier !== undefined,
         }),
       );
     } catch (err) {
@@ -1523,12 +1635,21 @@ export async function verifyErasureReceipt(
       );
     push({ name: "record", status: "ok" });
 
-    const erased = erasedOf(db, ob);
+    // Card GV69: what the earlier offboardings it names erased is checked
+    // with its own; a receipt that names none, over a log that holds some, is
+    // checked for its own and says so.
+    const own = erasedOf(db, spanOf(ob));
+    const erased = erasedThrough(db, ob, p.earlier === undefined ? [] : earlierOf(db, ob).spans);
+    const past = offboardingsBefore(db, ob.person, ob.begin.seq, ob.report.seq).length;
+    if (p.earlier === undefined && past > 0)
+      notes.push(
+        `the log holds ${plural(past, "earlier offboarding")} of this subject, which this receipt does not name (none did before card GV69): it is a receipt of its own offboarding alone, and one of a run made now names them`,
+      );
     const logs = p.targets.filter((t) => t.kind === "log");
     const stores = p.targets.filter(
       (t): t is Extract<ReceiptTarget, { kind: "store" }> => t.kind === "store",
     );
-    const unnamed = unnamedStores(erased, p.targets);
+    const unnamed = unnamedStores(own, p.targets);
     if (unnamed.length > 0)
       return fail(
         "targets",
@@ -1549,10 +1670,18 @@ export async function verifyErasureReceipt(
           `the store ${t.name} is ${sealsStore(given) ? "" : "not "}sealed by Engram, which the receipt states otherwise`,
         );
     }
-    push({ name: "targets", status: "ok" });
+    const others = unnamedStores(erased, p.targets);
+    if (others.length > 0)
+      push({
+        name: "targets",
+        status: "unchecked",
+        detail: `items an earlier offboarding erased had records in ${others.join(", ")}, which this receipt does not name, so they are not reread`,
+      });
+    else push({ name: "targets", status: "ok" });
 
     const r = p.results;
-    if (r.kept_back > 0 || r.not_handed_over > 0)
+    const unswept = r.not_swept ?? 0;
+    if (r.kept_back > 0 || r.not_handed_over > 0 || unswept > 0)
       push({
         name: "complete",
         status: "unchecked",
@@ -1561,6 +1690,9 @@ export async function verifyErasureReceipt(
             ? `${plural(r.kept_back, "item")} kept back by a store failure, not erased`
             : "",
           r.not_handed_over > 0 ? `${plural(r.not_handed_over, "item")} not handed over` : "",
+          unswept > 0
+            ? `${plural(unswept, "scope")} not swept, which the store could not list`
+            : "",
         ]
           .filter((x) => x !== "")
           .join("; ")
@@ -1605,6 +1737,15 @@ export async function verifyErasureReceipt(
     const backend = (logs[0] as { backend: string }).backend;
     if (p.erasure_mode === "redact") push(slackCheck(backend, options.bytes));
     else if (p.shred?.state === "shredded") push(bytesCheck(p.shred, options.bytes));
+    // Card GV69: a receipt that answers for an earlier erasure, whose key was
+    // shredded before the issuer could read its wrapped form's digest.
+    else if (p.shred?.state === "earlier" && p.earlier !== undefined)
+      push({
+        name: "bytes",
+        status: "unchecked",
+        detail:
+          "the data key was shredded at an earlier offboarding, and this receipt holds no digest of its wrapped form, so its copies cannot be looked for",
+      });
   } catch (err) {
     return fail(
       "record",

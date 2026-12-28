@@ -5647,6 +5647,8 @@ export interface components {
                 truncated: boolean;
             };
             reclaim_error?: string;
+            /** @description Why the receipt asked for was not made (card GV69): the erasure and its report stand, and the receipt of a later run names this offboarding. */
+            receipt_error?: string;
         };
         AuditExportRequest: {
             actor: components["schemas"]["Actor"];

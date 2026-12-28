@@ -2978,6 +2978,10 @@ export const EraseResponse = z
       }),
     reclaimed: z.strictObject({ truncated: z.boolean() }).optional(),
     reclaim_error: z.string().optional(),
+    receipt_error: z.string().optional().meta({
+      description:
+        "Why the receipt asked for was not made (card GV69): the erasure and its report stand, and the receipt of a later run names this offboarding.",
+    }),
   })
   .meta({
     description:

@@ -30198,6 +30198,10 @@
           },
           "reclaim_error": {
             "type": "string"
+          },
+          "receipt_error": {
+            "description": "Why the receipt asked for was not made (card GV69): the erasure and its report stand, and the receipt of a later run names this offboarding.",
+            "type": "string"
           }
         },
         "required": [

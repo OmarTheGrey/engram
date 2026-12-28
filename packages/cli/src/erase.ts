@@ -32,7 +32,14 @@
 // identity (finding E9.14-10). With no key named such a log answers unchecked
 // there, as before.
 //
-// Exit codes: erase 0 erased, 1 denied or an error; verify-receipt 0 valid,
+// Once something is erased the report is printed, whatever fails after it
+// (card GV69): a receipt that could not be made or put in place is said, exit
+// 1, and a later run's receipt names the offboardings before it. When the log
+// itself keeps the report from being made, the error says what is erased and
+// that running erase again completes it.
+//
+// Exit codes: erase 0 erased, 1 denied, something left for another run
+// (items a store failure kept, scopes not swept, records not put back), or an error; verify-receipt 0 valid,
 // 1 invalid or an error, 3 unchecked (what it could not check is named);
 // 2 is usage, for both.
 import {
@@ -57,6 +64,8 @@ import {
   envelopeText,
   holdsWrappedKeys,
   type KeyProvider,
+  logUnavailable,
+  logUnavailableWords,
   openSqlite,
   PersonScope,
   Principal,
@@ -196,7 +205,7 @@ export function placeReceipt(target: { file: string; temp: string }, text: strin
     renameSync(target.temp, target.file);
   } catch (e) {
     throw new Error(
-      `the signed receipt is in ${target.temp}: it could not be renamed to ${target.file} (${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "an error"}); the erasure is done, so move that file into place`,
+      `the signed receipt is in ${target.temp}: it could not be renamed to ${target.file} (${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "an error"}); the erasure is done, so keep that file and move it into place: under shred it holds the digest of the data key, which no later receipt can`,
     );
   }
 }
@@ -216,6 +225,14 @@ export function receiptSummary(s: ReceiptStatement): string[] {
       )}; swept ${r.swept.deleted} deleted, ${r.swept.refused} refused; content hashes kept ${r.content_hashes_kept}`,
     `manifest: ${p.manifest.redacted} redacted, ${p.manifest.erase} erase events, root ${p.manifest.merkle_root}`,
   ];
+  for (const b of p.earlier ?? [])
+    lines.push(
+      `earlier offboarding at ${b.at}, seqs ${b.begin_seq} to ${b.report_seq ?? "no report of its own"}: erased ${b.results.items_erased}; store: ${Object.entries(
+        b.results.store,
+      )
+        .map(([k, n]) => `${k.replaceAll("_", " ")} ${n}`)
+        .join(", ")}`,
+    );
   if (p.shred !== null)
     lines.push(
       `shred: ${p.shred.state}${p.shred.keys.length > 0 ? `, ${p.shred.keys.map((k) => `version ${k.version} under operator key ${k.kek}`).join(", ")}` : ""}`,
@@ -253,8 +270,15 @@ function erasedText(
   lines.push(
     `  erased ${e.items.length} items: ${e.store_refs.length} store records deleted, ${e.left_in_store.length} left in the store, ${e.not_found_in_store.length} not found, ${e.store_failures.length} store failures; ${e.events_redacted} events redacted, ${e.explanation_rows} explanation rows removed`,
   );
+  // By name: the person deletes these in the store (card GV69).
+  for (const l of e.left_in_store)
+    lines.push(`    left in the store: ${l.ref.key} (item ${l.items.join(", ")}): ${l.error}`);
+  for (const l of e.not_found_in_store)
+    lines.push(`    not found in the store: ${l.ref.key} (item ${l.items.join(", ")})`);
   if (report.shredded !== undefined)
     lines.push(`  data key versions shredded: ${report.shredded.versions.join(", ") || "none"}`);
+  if (report.unfinished !== undefined)
+    lines.push(`  not finished: ${report.unfinished.join(", ")}; run engram erase again (exit 1)`);
   for (const n of report.not_reached) lines.push(`  not reached: ${n}`);
   // Card TW21: the person's stores outside the log.
   if (outside !== undefined)
@@ -342,15 +366,18 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
       now: io.now,
       verify: signatureCheck,
       place: (s) => {
-        statement = s;
         // Written whole or not at all: a temporary file renamed into place.
         placeReceipt(
           target as { file: string; temp: string },
           envelopeText(signErasureReceipt(s, signer as ReturnType<typeof checkpointSigner>)),
         );
+        statement = s;
       },
+    }).catch((e: unknown) => {
+      // The driver's words name the database; core's say what stands.
+      throw logUnavailable(e) ? new Error(logUnavailableWords(e)) : e;
     });
-    const { report, reclaimed, reclaimError, outside_log } = erasure;
+    const { report, reclaimed, reclaimError, receiptError, outside_log } = erasure;
     if (report.decision === "deny") {
       io.out(
         values.json
@@ -362,11 +389,15 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
     if (values.json) {
       // The events by seq, rule and decision: their bodies stay in the log.
       io.out(
-        `${JSON.stringify({ ...shownReport(report, outside_log), receipt: values.receipt ?? null, ...(outside_log === undefined ? {} : { outside_log }), ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
+        `${JSON.stringify({ ...shownReport(report, outside_log), receipt: receiptError === undefined ? (values.receipt ?? null) : null, ...(receiptError === undefined ? {} : { receipt_error: receiptError }), ...(outside_log === undefined ? {} : { outside_log }), ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
       );
     } else
       io.out(
         `${erasedText(report, values.receipt, statement, outside_log)}${
+          receiptError === undefined
+            ? ""
+            : `receipt: not written (${receiptError}); the erasure and this report stand, and the receipt of another engram erase of ${person} names this offboarding\n`
+        }${
           reclaimError !== undefined
             ? `the log was not reclaimed (${reclaimError}): the erasure${statement === undefined ? "" : " and its receipt"} stand, and verify-receipt answers unchecked at the log's bytes until it is; reclaim it when no other connection holds it\n`
             : reclaimed === undefined
@@ -377,7 +408,13 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         }`,
       );
     // Card TW21's review: a person's cache the erasure could not delete fails the command.
-    return reclaimError === undefined && outside_log?.ingest_cache_error === undefined ? 0 : 1;
+    // Card GV69: and so does what the store failed to erase, sweep or put back.
+    return report.unfinished === undefined &&
+      reclaimError === undefined &&
+      receiptError === undefined &&
+      outside_log?.ingest_cache_error === undefined
+      ? 0
+      : 1;
   } finally {
     ws.close();
   }

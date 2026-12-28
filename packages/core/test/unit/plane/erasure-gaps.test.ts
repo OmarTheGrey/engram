@@ -251,10 +251,16 @@ forEachBackend((backend) => {
       const third = await offboard(env.depsTheirs, hr, { person: PERSON, roles: [] }, AT);
       // The third erasure finds no record at b's ref: the sweep deleted it.
       expect(third.erased.not_found_in_store.flatMap((r) => r.items)).toEqual([id(2)]);
-      // The put-back writes b back; its next round's delete fails and throws.
+      // The put-back writes b back; its next round's delete fails. The
+      // offboarding ends with its report all the same, which says so (card
+      // GV69; before it the error ended the call and no report was made).
       env.a.failNextDelete();
       putBack.release();
-      await expect(first).rejects.toThrow(/the store is unavailable/);
+      const report = await first;
+      expect(report.reason).toContain("1 store record not put back");
+      expect(report.not_reached.join("\n")).toMatch(
+        /item \S+2 in person:dana.*the store is unavailable.*may still hold it, and adoption refuses and deletes it/,
+      );
       expect((await env.store.read(ref(env, 2)))?.content).toBe(SECRET);
       // Adoption refuses it (engram/adopt/erased), never projects or serves
       // it, and deletes it from the store (card ERASE-RES; until then E18-F7's

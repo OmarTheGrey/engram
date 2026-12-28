@@ -48,6 +48,7 @@ import {
   NotImplementedYet,
   UnknownFindingError,
   UnknownReadError,
+  UnreportedErasureError,
   withReasonTail,
 } from "@engram/core";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
@@ -212,6 +213,9 @@ function mapError(
       undefined,
       words.ids === false || words.changesNothing === true ? [] : e.recorded,
     );
+  // Card GV69: an erasure that stands without its report. What is erased and
+  // what to do is told in the plane's words, never what stopped it (onError).
+  if (e instanceof UnreportedErasureError) return failure(500, "internal", e.account);
   return failure(500, "internal", "internal error");
 }
 
