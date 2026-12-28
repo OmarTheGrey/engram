@@ -12,6 +12,9 @@
 // log still verifies; every rollup file verifies alone and against the log;
 // and each tampering of a rollup file is detected and named.
 //
+// Card GV68: some rollups are bounded to a few read events a file, so a run
+// makes several, each held to the same checks.
+//
 // Guards require runs that rolled up reads, kept an ask or a granted read
 // live, and detected every tamper, so the property cannot pass vacuously.
 // ENGRAM_ROLLUP_RUNS sets the run count on SQLite (Postgres runs
@@ -104,7 +107,14 @@ const arbOp = fc.oneof(
   { weight: 1, arbitrary: fc.record({ op: fc.constant("scopes" as const), lee: fc.boolean() }) },
   {
     weight: 2,
-    arbitrary: fc.record({ op: fc.constant("rollup" as const), back: fc.nat({ max: 3 }) }),
+    arbitrary: fc.record({
+      op: fc.constant("rollup" as const),
+      back: fc.nat({ max: 3 }),
+      // Card GV68: a bound on a file's read events, and reads just before the
+      // cut, so some ranges take several files.
+      events: fc.option(fc.integer({ min: 2, max: 3 }), { nil: undefined }),
+      reads: fc.nat({ max: 5 }),
+    }),
   },
 );
 
@@ -118,6 +128,8 @@ type Case = typeof arbCase extends fc.Arbitrary<infer T> ? T : never;
 interface Seen {
   runs: number;
   rolled: number;
+  /** Runs of more than one file (card GV68). */
+  parts: number;
   keptGranted: number;
   /** Reads kept live for what their reason names (a validity time, a by-id target, an export, a listing). */
   keptNamed: number;
@@ -264,6 +276,12 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
         "lint",
       );
     } else {
+      for (let i = 0; i < op.reads; i++)
+        same(
+          await settled(A.plane.read(DANA, { at: AT, text: "alpha" })),
+          await settled(B.plane.read(DANA, { at: AT, text: "alpha" })),
+          "a read before the cut",
+        );
       // A rollup, of the range to the head or a few seqs short of it.
       const head = Number(dbA.prepare("SELECT max(seq) AS s FROM events").get()?.s ?? -1);
       const r = await settled(
@@ -273,6 +291,7 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
             signer,
             verify: ed25519Check,
             through: Math.max(head - op.back, 0),
+            ...(op.events === undefined ? {} : { limits: { events: op.events } }),
             write: (name, bytes) => files.push({ name, bytes }),
           }),
         ),
@@ -284,6 +303,7 @@ async function runPair(dbA: Db, dbB: Db, c: Case, seen: Seen) {
       seen.keptGranted += r.kept.granted;
       seen.keptNamed += r.kept.named;
       if (r.n !== null) seen.rolled += r.events;
+      if (r.cuts.length > 1) seen.parts++;
     }
     // After every operation: the counters and the projection agree.
     for (const t of [
@@ -499,6 +519,7 @@ forEachBackend((backend) => {
       const seen: Seen = {
         runs: 0,
         rolled: 0,
+        parts: 0,
         keptGranted: 0,
         keptNamed: 0,
         pastReturned: 0,
@@ -520,6 +541,7 @@ forEachBackend((backend) => {
       );
       expect(seen.runs).toBeGreaterThan(0);
       expect(seen.rolled, "some runs rolled reads up").toBeGreaterThan(0);
+      expect(seen.parts, "some runs rolled up into several files").toBeGreaterThan(0);
       expect(seen.keptGranted, "some runs kept a granted read live").toBeGreaterThan(0);
       expect(
         seen.keptNamed,

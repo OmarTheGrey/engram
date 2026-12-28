@@ -1,0 +1,175 @@
+// Card GV68: what a cut holds in memory is bounded by its files, not by the
+// log, shown by a process whose heap is smaller than the range it cuts
+// (test/helpers/cut-heap.ts); and a process killed inside a part, or between
+// two, leaves a log that verifies and that the next run goes on from.
+//
+// The log is the scale test's (bench/seed-loader.ts), at 24,000 events: about
+// 64 million characters of JSON over its rollup and seal, against a heap of 54
+// MB. The control is the same process and heap with one file for the range,
+// which ends out of memory, as every cut of a long log did before the card.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createFakeAdapter } from "@engram/adapters";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { seedItems, seedReads } from "../../../bench/seed-loader.ts";
+import {
+  GUARD_SEED_EVENT_RANGE,
+  guardAskers,
+  guardHistory,
+  guardPopulation,
+  guardWorkloadOf,
+  itemId,
+  topicWord,
+} from "../../../bench/workload.ts";
+import type { Actor } from "../../../src/actor.ts";
+import { migrate } from "../../../src/db/migrate.ts";
+import { openSqlite } from "../../../src/db/sqlite.ts";
+import { keepChain } from "../../../src/log/chain.ts";
+import { verifyCutFiles } from "../../../src/log/cut.ts";
+import { rollupReads } from "../../../src/log/rollup.ts";
+import { verifyChain, walkChain } from "../../../src/log/verify.ts";
+import { loadPreset } from "../../../src/policy/load.ts";
+import type { Policy } from "../../../src/schema.ts";
+import { ed25519Check, fixedSigner, seededKeeper } from "../../helpers/chain.ts";
+
+const EVENTS = 24_000;
+const ITEMS = 1200;
+const WORKLOAD = new URL("../../../../../research/configs/guard-workload.json", import.meta.url);
+const HELPER = fileURLToPath(new URL("../../helpers/cut-heap.ts", import.meta.url));
+
+const dir = mkdtempSync(join(tmpdir(), "engram-gv68-"));
+const built = join(dir, "log.sqlite");
+
+beforeAll(async () => {
+  const workload = guardWorkloadOf(JSON.parse(readFileSync(WORKLOAD, "utf8")));
+  const policy = { ...loadPreset(workload.policy), erasure: { mode: "shred" } } as Policy;
+  const db = openSqlite(built);
+  try {
+    migrate(db);
+    keepChain(db, seededKeeper(68));
+    let ids = 0;
+    const options = {
+      at: workload.at,
+      newId: () => itemId(GUARD_SEED_EVENT_RANGE, ++ids),
+      batch: 1000,
+    };
+    const deps = { db, adapter: createFakeAdapter({ search: false }), policy };
+    await seedItems(deps, guardPopulation(workload, ITEMS), options);
+    const askers = guardAskers(workload);
+    const reads = guardHistory(workload, EVENTS - ITEMS).map((a) => ({
+      actor: askers[a.asker] as Actor,
+      question: topicWord(workload, a.topic),
+      k: 3,
+    }));
+    await seedReads(deps, reads, options);
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  } finally {
+    db.close();
+  }
+}, 120_000);
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const SMALL_HEAP = ["--max-old-space-size=48", "--max-semi-space-size=2"];
+
+/** The helper on a copy of the log, with files of `events` entries. */
+function run(name: string, node: string[], events: number, ...rest: string[]) {
+  const folder = mkdtempSync(join(dir, `${name}-`));
+  const path = join(folder, "log.sqlite");
+  copyFileSync(built, path);
+  const r = spawnSync(
+    process.execPath,
+    [...node, "--no-warnings", HELPER, path, String(events), ...rest],
+    { encoding: "utf8", timeout: 110_000 },
+  );
+  return { ...r, path, cuts: join(folder, "cuts") };
+}
+
+describe("a cut in a small heap (card GV68)", () => {
+  test("a range larger than the heap is rolled up, sealed, verified and rebuilt from", () => {
+    const r = run("parts", SMALL_HEAP, 1000);
+    expect(r.status, r.stderr).toBe(0);
+    const did = JSON.parse(r.stdout);
+    expect(did).toMatchObject({
+      rollups: Math.ceil((EVENTS - ITEMS) / 1000),
+      moved: EVENTS - ITEMS,
+      held: EVENTS,
+      first_break: null,
+      files_ok: true,
+      projection: "OK",
+      from: "snapshot",
+      replayed: EVENTS,
+    });
+    expect(did.segments).toBeGreaterThan(EVENTS / 1000);
+    expect(did.heap_limit).toBeLessThan(60 * 2 ** 20);
+    expect(did.raw_bytes, "the range's JSON against the heap").toBeGreaterThan(did.heap_limit);
+  }, 120_000);
+
+  test("the control: the same range as one file ends the same process out of memory", () => {
+    const r = run("whole", SMALL_HEAP, 50_000);
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("heap out of memory");
+    // Nothing was written: the cut is one transaction.
+    const db = openSqlite(r.path);
+    try {
+      expect(verifyChain(db).counts.rollups).toBe(0);
+      expect(verifyChain(db).first_break).toBeNull();
+    } finally {
+      db.close();
+    }
+  }, 120_000);
+});
+
+describe("a run killed (card GV68)", () => {
+  for (const [where, standing] of [
+    ["write:3", 2],
+    ["committed:2", 2],
+  ] as const)
+    test(`at ${where} leaves ${standing} files' cuts in a log that verifies, and the next run goes on`, () => {
+      const r = run(where.replace(":", "-"), [], 5000, where);
+      expect(r.stdout).toBe("");
+      expect(r.status === 0, "the process was killed").toBe(false);
+      const db = openSqlite(r.path);
+      try {
+        keepChain(db, seededKeeper(1));
+        const signer = fixedSigner();
+        const pinned = { verify: ed25519Check, pin: signer.key };
+        const before = verifyChain(db, pinned);
+        expect(before.first_break).toBeNull();
+        expect(before.counts).toMatchObject({ rollups: standing, rolled_up: standing * 5000 });
+        const files = readdirSync(r.cuts)
+          .sort()
+          .map((name) => ({ name, bytes: readFileSync(join(r.cuts, name)) as Uint8Array }));
+        // A file whose transaction never committed is no cut of the log: the
+        // CLI writes it under a temporary name (cutWriter), and here, under
+        // its own, the check against the log names it.
+        const held = files.slice(0, standing);
+        expect(files.length).toBe(where.startsWith("write") ? standing + 1 : standing);
+        const stray = files[standing];
+        if (stray !== undefined)
+          expect(
+            verifyCutFiles([stray], { ...pinned, walk: walkChain(db) }).first_break?.check,
+          ).toBe("log");
+        const rest = rollupReads(db, {
+          at: "2026-10-25T12:00:00Z",
+          signer,
+          verify: ed25519Check,
+          limits: { events: 5000 },
+          write: (name, bytes) => held.push({ name, bytes }),
+        });
+        expect(rest.cuts[0]?.n).toBe(standing + 1);
+        const done = verifyCutFiles(held, { ...pinned, walk: walkChain(db) });
+        expect(done.first_break).toBeNull();
+        expect(verifyChain(db, pinned).counts).toMatchObject({
+          rollups: held.length,
+          rolled_up: EVENTS - ITEMS,
+        });
+      } finally {
+        db.close();
+      }
+    }, 120_000);
+});

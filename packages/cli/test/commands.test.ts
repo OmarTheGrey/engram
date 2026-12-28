@@ -66,8 +66,8 @@ commands:
   ingest scan       count a person's own prompts in sessions and exports; ingest stage stages them
   log verify        verify the event log's hash chain: the first broken link, or OK or UNSIGNED
   log checkpoint    record a checkpoint of the chain's head, signed with --key when given
-  log rollup        move the next range's read events and their explanations into a signed, compressed file
-  log seal          copy the chain since the last segment into a signed, compressed segment file (shred only)
+  log rollup        move the next range's read events and their explanations into signed, compressed files
+  log seal          copy the chain since the last segment into signed, compressed segment files (shred only)
   log rebuild       rebuild the projection in place from its latest vouched snapshot and the events after
   audit export      a signed, content-free report of a window of the log: counts, head, checkpoint
   audit verify      check a signed audit report against the log: OK, FAILED or UNSIGNED
@@ -810,7 +810,13 @@ log rollup options (card GV18; under any erasure mode; on this machine only):
   --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder
   --through <seq>             roll up to this seq (default the head); it begins where the last
                               rollup ended
+  --max-events <n>            read events one file holds at most (default 50000, the most)
   --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  a file holds at most 50000 of them and 67108864 characters of JSON, and a longer range
+  makes as many files as it takes (card GV68): each a cut of its own, with its own number,
+  checkpoint and transaction, so a run stopped between two leaves a log that verifies and the
+  next run goes on; the projection's snapshot is saved with the last; one entry of more than
+  67108864 characters is refused (engram/log/cut/size) before anything is read
   each read event's body leaves a stub (seq, id, actor, time, rule, returned ids), so every
   decision, budget and retention sweep reads as before; a read whose reason names more than
   its counts (an ask, an export, a scope listing, a by-id read, a validity time, an agent's
@@ -822,7 +828,13 @@ log seal options (card GV18; under erasure.mode shred only; on this machine only
   --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder
   --policy <preset|path>      the policy; under redact the seal is refused
                               (engram/log/seal/redaction)
+  --max-events <n>            chain entries one file holds at most (default 50000, the most)
   --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  a file holds at most 50000 of them and 67108864 characters of JSON, and a longer range
+  makes as many files as it takes (card GV68): each a cut of its own, with its own number,
+  checkpoint and transaction, so a run stopped between two leaves a log that verifies and the
+  next run goes on; the projection's snapshot is saved with the last; one entry of more than
+  67108864 characters is refused (engram/log/cut/size) before anything is read
   the live log keeps every event; what an erasure would rewrite must be sealed under its
   person scope's data key (provenance is sealed in the file), or the seal is refused
   (engram/log/seal/unsealed); ENGRAM_OPERATOR_KEY names the operator key

@@ -27,6 +27,7 @@ import {
   type CutFile,
   decompressCut,
   encodeCutFile,
+  PART_FILE_VERSION,
   type SegmentFile,
   verifyCutFiles,
   verifyWithCuts,
@@ -79,7 +80,14 @@ const arbOp = fc.oneof(
   { weight: 2, arbitrary: fc.record({ op: fc.constant("read" as const), lee: fc.boolean() }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("lint" as const), lee: fc.boolean() }) },
   { weight: 1, arbitrary: fc.constant({ op: "rollup" as const }) },
-  { weight: 2, arbitrary: fc.constant({ op: "seal" as const }) },
+  // Card GV68: some seals are bounded to a few entries a file, so they are made in parts.
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant("seal" as const),
+      events: fc.option(fc.integer({ min: 2, max: 4 }), { nil: undefined }),
+    }),
+  },
 );
 type Op = typeof arbOp extends fc.Arbitrary<infer T> ? T : never;
 
@@ -98,6 +106,8 @@ const shred = (): Policy =>
 interface Seen {
   runs: number;
   multi: number;
+  /** Segments that are a part others follow (card GV68). */
+  parts: number;
   sealedParts: number;
   detected: Record<string, number>;
 }
@@ -155,7 +165,15 @@ async function play(db: Db, c: Case, ops: readonly Op[] = c.ops) {
     else if (op.op === "rollup") {
       const head = Number(db.prepare("SELECT max(seq) AS s FROM events").get()?.s ?? -1);
       if (head >= 0) rollupReads(db, { at: AT, signer, verify: ed25519Check, write });
-    } else sealSegment(db, { at: AT, signer, verify: ed25519Check, policy: deps.policy, write });
+    } else
+      sealSegment(db, {
+        at: AT,
+        signer,
+        verify: ed25519Check,
+        policy: deps.policy,
+        write,
+        ...(op.events === undefined ? {} : { limits: { events: op.events } }),
+      });
   }
   return { deps, plane, files };
 }
@@ -187,6 +205,7 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
 
   // What an erasure rewrites is sealed in every segment: content in the log, provenance in the file.
   const docs = segments.map((s) => JSON.parse(decompressCut(s.bytes).text) as SegmentFile);
+  seen.parts += docs.filter((d) => d.version === PART_FILE_VERSION).length;
   const sealedRefs: { scope: string; event: string; part: string; text: string }[] = [];
   for (const d of docs)
     for (const e of d.entries) {
@@ -239,6 +258,10 @@ async function run(db: Db, twin: Db, c: Case, seen: Seen) {
   );
 
   tampers(segments, docs, walk, seen);
+  // The same of the last part others follow (card GV68), its boundary beside its entries.
+  const part = docs.findLastIndex((d) => d.version === PART_FILE_VERSION);
+  if (part >= 0)
+    tampers(segments.slice(0, part + 1), docs.slice(0, part + 1), walk, seen, "a part: ");
 
   // After Dana's offboarding shreds her key, no sealed copy of hers in a segment opens.
   await offboard(
@@ -259,6 +282,7 @@ function tampers(
   docs: SegmentFile[],
   walk: ReturnType<typeof walkChain>,
   seen: Seen,
+  of = "",
 ) {
   const opts = { verify: ed25519Check, pin: signer.publicKey, walk };
   const last = segments.length - 1;
@@ -402,15 +426,19 @@ function tampers(
     if (files === null) continue;
     const r = verifyCutFiles(files, opts);
     expect(r.ok, what).toBe(false);
-    expect(checks, `${what}: ${JSON.stringify(r.first_break)}`).toContain(r.first_break?.check);
-    seen.detected[what] = (seen.detected[what] ?? 0) + 1;
+    // A part's last entry is not its boundary, so one gone there is a part that ends early.
+    expect(
+      of === "" ? checks : [...checks, "boundary"],
+      `${of}${what}: ${JSON.stringify(r.first_break)}`,
+    ).toContain(r.first_break?.check);
+    seen.detected[of + what] = (seen.detected[of + what] ?? 0) + 1;
   }
 }
 
 forEachBackend((backend) => {
   describe("content segments", () => {
     test("every segment verifies, alone and in order, against the log; each tamper is named; bytes are deterministic; a shred makes the copies unopenable", async () => {
-      const seen: Seen = { runs: 0, multi: 0, sealedParts: 0, detected: {} };
+      const seen: Seen = { runs: 0, multi: 0, parts: 0, sealedParts: 0, detected: {} };
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
           const db = backend.open();
@@ -430,6 +458,7 @@ forEachBackend((backend) => {
       );
       expect(seen.runs).toBeGreaterThan(0);
       expect(seen.multi, "runs with two segments or more").toBeGreaterThan(0);
+      expect(seen.parts, "segments that are a part others follow").toBeGreaterThan(0);
       expect(seen.sealedParts, "provenance sealed in a segment").toBeGreaterThan(0);
       for (const what of [
         "an event edited",
@@ -445,6 +474,11 @@ forEachBackend((backend) => {
         "truncated",
         "segments swapped",
         "replaced by an earlier one",
+        "a part: an event edited",
+        "a part: an event deleted",
+        "a part: an event added",
+        "a part: a manifest edited",
+        "a part: re-signed under another key",
       ])
         expect(seen.detected[what] ?? 0, what).toBeGreaterThan(0);
     }, 600_000);

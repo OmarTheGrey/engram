@@ -7,9 +7,12 @@
 // - appending stays constant in the log's length (proposed): the mean time
 //   to append a thousand read events over the last tenth of the history is
 //   within APPEND_RATIO of the first tenth's;
-// - a read rollup and a content seal compress (each file smaller than its
-//   JSON) and the chain verifies after both, within a stated time
-//   (VERIFY_MS_PER_MILLION, proposed);
+// - a read rollup and a content seal, each in as many files as their bounds
+//   ask for (card GV68, log/run.ts CUT_LIMITS), compress (each file smaller
+//   than its JSON), hold every read event and every chain entry between them
+//   without a gap, and verify, each file alone and against the log; and the
+//   chain verifies after both, within a stated time (VERIFY_MS_PER_MILLION,
+//   proposed);
 // - opening from the latest snapshot replays only the events after it,
 //   against a full replay of every event (counted, and both timed), and the
 //   snapshot's size is stated beside the cap it must stay under (card GV19's
@@ -49,10 +52,11 @@ import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { lastSeq, rebuild } from "../../src/events.ts";
 import { keepChain } from "../../src/log/chain.ts";
-import { rollupReads } from "../../src/log/rollup.ts";
+import { verifyCutFiles } from "../../src/log/cut.ts";
+import { CUT_LIMITS, rollupReads } from "../../src/log/rollup.ts";
 import { sealSegment } from "../../src/log/segment.ts";
 import { SNAPSHOT_MAX_CHARS, snapshotRows } from "../../src/log/snapshot.ts";
-import { verifyChain } from "../../src/log/verify.ts";
+import { verifyChain, walkChain } from "../../src/log/verify.ts";
 import { loadPreset } from "../../src/policy/load.ts";
 import type { Policy } from "../../src/schema.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../helpers/chain.ts";
@@ -151,10 +155,27 @@ describe.runIf(process.env.ENGRAM_SCALE === "1")("card GV22: a log of one millio
       const sealMs = time(() => {
         seal = sealSegment(db, { ...options, policy });
       });
-      expect(rollup.n).toBe(1);
       expect(rollup.bytes).toBeLessThan(rollup.raw_bytes);
-      expect(seal.n).toBe(1);
       expect(seal.bytes).toBeLessThan(seal.raw_bytes);
+      // Each file (card GV68): numbered from 1, within its bounds, compressed,
+      // beginning where the one before it ended, and all of them the whole.
+      for (const run of [rollup, seal]) {
+        expect(run.n).toBe(run.cuts.length);
+        expect(run.cuts.map((c) => c.n)).toEqual(run.cuts.map((_, i) => i + 1));
+        let next = 0;
+        for (const c of run.cuts) {
+          expect(c.from, `${run.kind} ${c.n} begins`).toBe(next);
+          expect(c.bytes, `${run.kind} ${c.n} compresses`).toBeLessThan(c.raw_bytes);
+          expect(c.events).toBeLessThanOrEqual(CUT_LIMITS.events);
+          expect(c.raw_bytes).toBeLessThanOrEqual(CUT_LIMITS.chars);
+          next = c.through + 1;
+        }
+      }
+      expect(rollup.events).toBe(READS);
+      expect(rollup.through).toBe(EVENTS - 1);
+      expect(seal.events).toBe(EVENTS);
+      expect(rollup.cuts.length).toBeGreaterThanOrEqual(Math.ceil(READS / CUT_LIMITS.events));
+      expect(files.map((f) => f.name)).toEqual([...rollup.cuts, ...seal.cuts].map((c) => c.file));
 
       // The whole chain verifies, within the stated time.
       let report!: ReturnType<typeof verifyChain>;
@@ -162,6 +183,28 @@ describe.runIf(process.env.ENGRAM_SCALE === "1")("card GV22: a log of one millio
         report = verifyChain(db, { verify: ed25519Check, pin: signer.key });
       });
       expect(report.first_break).toBeNull();
+      expect(report.counts).toMatchObject({
+        events: EVENTS,
+        rolled_up: READS,
+        rollups: rollup.cuts.length,
+        seals: seal.cuts.length,
+      });
+      // Every file, read one at a time: alone, in order, and as the cut the log chains.
+      let checked!: ReturnType<typeof verifyCutFiles>;
+      const filesMs = time(() => {
+        checked = verifyCutFiles(
+          files.map((f) => ({
+            name: f.name,
+            get bytes() {
+              return readFileSync(join(cuts, f.name));
+            },
+          })),
+          { verify: ed25519Check, pin: signer.key, walk: walkChain(db) },
+        );
+      });
+      expect(checked.first_break).toBeNull();
+      expect(checked.files.every((f) => f.ok && f.signed)).toBe(true);
+      expect(checked.files).toHaveLength(rollup.cuts.length + seal.cuts.length);
       const verifyBudget = (VERIFY_MS_PER_MILLION * EVENTS) / 1_000_000 + VERIFY_FLOOR_MS;
 
       // Open from the snapshot against a full replay.
@@ -198,6 +241,7 @@ describe.runIf(process.env.ENGRAM_SCALE === "1")("card GV22: a log of one millio
         append_ratio_limit: APPEND_RATIO,
         rollup: {
           ms: rollupMs,
+          files: rollup.cuts.length,
           events: rollup.events,
           explanations: rollup.explanations,
           bytes: rollup.bytes,
@@ -206,12 +250,15 @@ describe.runIf(process.env.ENGRAM_SCALE === "1")("card GV22: a log of one millio
         },
         seal: {
           ms: sealMs,
+          files: seal.cuts.length,
           events: seal.events,
           bytes: seal.bytes,
           raw_bytes: seal.raw_bytes,
           codec: seal.codec,
         },
         verify: { ms: verifyMs, budget_ms: verifyBudget, verdict: report.verdict },
+        verify_files: { ms: filesMs, files: checked.files.length, ok: checked.ok },
+        max_rss_bytes: process.resourceUsage().maxRSS * 1024,
         open: {
           snapshot_ms: snapshotMs,
           snapshot_replayed: fromSnapshot.replayed,

@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
+  CompactRange,
+  consistencyFrom,
   consistencyProof,
   EMPTY_ROOT,
   extendFrontier,
@@ -57,6 +59,32 @@ describe("the tree helpers (card GV18)", () => {
         ).toBe(true);
       }),
       { seed: seedFor("merkle helpers"), numRuns: 60 },
+    );
+  });
+
+  test("a walk's frontier and compact range give frontierOf and consistencyProof, holding a few hashes (card GV68)", () => {
+    const all = leaves(140);
+    const tree = new TreeBuilder();
+    for (let m = 0; m <= all.length; m++) {
+      if (m > 0) tree.push(all[m - 1] as string);
+      const first = tree.frontier();
+      expect(first).toEqual(frontierOf(all.slice(0, m)));
+      const grown = TreeBuilder.from(first);
+      const since = new CompactRange(m);
+      for (let n = m; n <= all.length; n++) {
+        if (n > m) {
+          grown.push(all[n - 1] as string);
+          since.push(all[n - 1] as string);
+        }
+        expect(consistencyFrom(first, since), `${m} to ${n}`).toEqual(
+          consistencyProof(all.slice(0, n), m),
+        );
+        expect(since.nodes.length).toBeLessThanOrEqual(2 * Math.ceil(Math.log2(n - m + 2)));
+      }
+      expect(grown.root()).toBe(merkleRoot(all));
+    }
+    expect(() => consistencyFrom({ size: 2, nodes: [leafOf(0)] }, new CompactRange(3))).toThrow(
+      RangeError,
     );
   });
 });
