@@ -7,7 +7,12 @@
     "engram": "./src/main.ts"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./registry": "./src/registry.ts",
+    "./mcp-tools": "./src/mcp-tools.ts",
+    "./mcp-install": "./src/mcp-install.ts",
+    "./tui/keys": "./src/tui/keys.ts",
+    "./tui/asks": "./src/tui/asks.ts"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests"

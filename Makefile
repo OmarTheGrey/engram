@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui ui-frozen console-screens tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations gateway-ttft redteam rls-baseline team-memory-bench team-memory-audit pattern-steps
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui ui-frozen console-screens tui-screens tui-video skill bench run interim interim-configs spend fetch-cassettes h1-table h1-thesis-table h2-table h4-table residual-leaks guard-baselines judge-check instruction-arm f2-figure analysis-hash analysis-freeze h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget guard-surfaces guard-load ablations gateway-ttft redteam rls-baseline team-memory-bench team-memory-audit pattern-steps speed
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -298,6 +298,9 @@ PARITY_SMOKE := --backends sqlite --sizes 1000 --hidden 100,1000 --probe-calls 4
 DEADLINES ?= 5,10,20
 DEADLINE_CELLS = ENGRAM_OFFLINE=1 node packages/core/bench/guard.ts --config research/configs/perf-budget.json --deadlines $(DEADLINES)
 DEADLINE_SMOKE := --backends sqlite --sizes 1000 --probe-calls 40 --warmup-calls 5 --allow-loaded
+
+speed: ## card GV59: the speed card's list and its timings (packages/perf). LIST=1 prints the inventory of everything Engram does (GV59a), built from the sources that define each surface: counts per surface and budget class, then every entry with its class, what its cost grows with and how it is run; JSON=1 the same as data; SURFACE=, CLASS=, ENTRY=<id> narrow it; exits 1 naming each thing that has no entry and each entry that names nothing. No timing: the timed run is card GV59b's, so without LIST=1 it refuses, exit 2
+	@NODE_NO_WARNINGS=1 node packages/perf/scripts/speed.ts $(if $(filter 1,$(LIST)),--list) $(if $(filter 1,$(JSON)),--json) $(if $(SURFACE),--surface "$(SURFACE)") $(if $(CLASS),--class "$(CLASS)") $(if $(ENTRY),--entry "$(ENTRY)")
 
 guard-surfaces: ## card GV23: one fixed question guarded through each surface (in process, engram serve on loopback with and without an API key, engram mcp over stdio), cold and warm, in fresh processes over a fixture log, under card GV2's quiet-machine protocol (packages/core/bench/guard-surfaces.ts); research/scripts/guard_surfaces.py writes research/results/gv-guard-surfaces.json and its samples only from a run quiet throughout, else its table to .engram/guard-surfaces marked not a result; ALLOW_LOADED=1 runs without waiting for quiet and is never a result
 	ENGRAM_OFFLINE=1 $(UV) run python research/scripts/guard_surfaces.py --config research/configs/guard-surfaces.json --measure $(if $(ALLOW_LOADED),--allow-loaded)

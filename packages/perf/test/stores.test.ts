@@ -1,0 +1,61 @@
+// Card GV59a: which commands and routes are refused in a workspace with no
+// store is as the inventory says (../src/spec/stores.ts), each run with none:
+// what is not refused is measured with no store too.
+import { uuidv7 } from "@engram/cli";
+import { createApp, openWorkspace } from "@engram/server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Entry } from "../src/entry.ts";
+import { build } from "../src/inventory.ts";
+import { readSources } from "../src/sources.ts";
+import { fill, LOGS } from "../src/world.ts";
+import { clock, command, removeWorlds, worlds } from "./world.ts";
+
+const { entries } = build(await readSources());
+const of = (surface: Entry["surface"], by: Entry["run"]["by"]) =>
+  entries.filter((e) => e.surface === surface && e.run.by === by).map((e) => [e.id, e] as const);
+const { on, start } = worlds();
+beforeAll(start, 120_000);
+afterAll(removeWorlds);
+
+describe("which commands and routes are refused with no store is as the inventory says", () => {
+  const over = (e: Entry) =>
+    e.stores.includes("files") && !JSON.stringify(e.run).includes("$server");
+  it.each(of("cli", "process").filter(([, e]) => over(e)))("%s", async (_id, entry) => {
+    if (entry.run.by !== "process") return;
+    const w = await on(entry);
+    const argv = [...entry.run.argv];
+    argv.splice(argv.indexOf("--root"), 2);
+    const r = await command(w, { ...entry, run: { ...entry.run, argv } });
+    expect(r.code === (entry.run.exit ?? 0), r.err).toBe(entry.stores.includes("none"));
+    if (!entry.stores.includes("none")) expect(r.err).toMatch(/needs --root|no store is open/);
+  });
+  it.each(of("http", "request").filter(([, e]) => over(e) && e.name.includes(" /")))(
+    "%s",
+    async (_id, entry) => {
+      if (entry.run.by !== "request" || entry.run.server !== "serve") return;
+      const w = await on(entry);
+      const { root: _root, ...log } = fill(LOGS[entry.log], w.values);
+      const workspace = openWorkspace({
+        ...{ ...log, cwd: w.dir, home: String(w.values.home), env: w.env },
+        ...{
+          newId: () => uuidv7(),
+          audienceKeys: String(w.values.keys),
+          governance: { now: clock },
+        },
+      });
+      workspace.open();
+      const app = createApp(workspace, { port: 7313, now: clock });
+      const { method, path, body, status } = fill(entry.run, w.values);
+      const r = await app.fetch(
+        new Request(`http://127.0.0.1:7313${path}`, {
+          method,
+          headers: { host: "127.0.0.1:7313", "content-type": "application/json" },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+      const said = (await r.text()).slice(0, 500);
+      expect(r.status, said).toBe(entry.stores.includes("none") ? (status ?? 200) : 503);
+      workspace.close();
+    },
+  );
+});
