@@ -220,7 +220,7 @@ describe("engram doctor's text index check (card GV5)", () => {
     const [status, detail] = checkTextIndex(target(db));
     expect(status, detail).toBe("ok");
     expect(detail).toMatch(
-      /^4 rows, one per projected item; engram guard, serve, mcp and gateway find by it/,
+      /^4 rows, one per projected item; guards find by it, unless --retrieval store is given$/,
     );
     // A row taken out behind the plane's back: the check warns and names a rebuild.
     let n = 0;

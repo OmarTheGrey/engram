@@ -359,6 +359,28 @@ describe("Promote and the reviewer handoff (8.8)", () => {
   });
 });
 
+describe("a read that finds nothing (card GV67)", () => {
+  it("says of a sentence that every word was asked for and names the guard, and nothing of one word", async () => {
+    const { h } = await start(await withItem());
+    await h.press("r");
+    await h.type("what does a zebra cost?");
+    await h.press(CTRL_S, "y");
+    const text = await flat(h);
+    expect(text).toContain("No items returned.");
+    expect(text).toContain("every word of the query as written");
+    expect(text).toContain("G asks the guard the question.");
+    await h.quit();
+    const { h: one } = await start(await withItem());
+    await one.press("r");
+    await one.type("zebra");
+    await one.press(CTRL_S, "y");
+    const word = await flat(one);
+    expect(word).toContain("No items returned.");
+    expect(word).not.toContain("every word of the query");
+    await one.quit();
+  });
+});
+
 describe("Grants with undo (8.19, 9.6)", () => {
   it("adds a grant, then u undoes it as a new governed change", async () => {
     const w = await withItem();

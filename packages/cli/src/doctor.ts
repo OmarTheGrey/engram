@@ -263,7 +263,7 @@ export function checkTextIndex(target: DbTarget): CheckResult {
   if (state.agrees)
     return [
       "ok",
-      `${plural(state.rows, "row")}, one per projected item${sealed}; engram guard, serve, mcp and gateway find by it (guard, serve and mcp ask the store instead with --retrieval store)`,
+      `${plural(state.rows, "row")}, one per projected item${sealed}; guards find by it, unless --retrieval store is given`,
     ];
   return [
     "warn",
