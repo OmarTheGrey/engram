@@ -3,9 +3,10 @@
   "card": "GV59",
   "kind": "measurement",
   "hypothesis": "none",
-  "status": "engineering result",
-  "description": "Card GV59b's baseline of everything Engram does, before any fix of card GV59: each entry of packages/perf's inventory timed through the surface a person or an agent uses, by packages/perf/src/run (make speed). research/scripts/speed_table.py computes the table from the committed samples. It serves no hypothesis.",
-  "samples": "research/results/gv-speed-samples.jsonl",
+  "status": "engineering baseline, no registered result",
+  "description": "Card GV59b's baseline of everything Engram does, before any fix of card GV59: each entry of packages/perf's inventory timed through the surface a person or an agent uses, by packages/perf/src/run (make speed). packages/perf/baseline/speed_table.py computes the table from the committed samples. It serves no hypothesis.",
+  "samples": "packages/perf/baseline/samples.jsonl",
+  "result": "packages/perf/baseline/speed.json",
   "document": "docs/speed.md",
   "quiet_limits": {
     "path": "research/configs/guard-quiet-limits.json",

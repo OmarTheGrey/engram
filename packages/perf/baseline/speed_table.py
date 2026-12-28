@@ -1,17 +1,21 @@
 """Card GV59b: how long everything Engram does takes, from a run's samples.
 
 Usage:
-    uv run python research/scripts/speed_table.py \\
-        --config research/configs/speed-budget.json --out research/results/gv-speed.json
-    uv run python research/scripts/speed_table.py \\
-        --config research/configs/speed-budget.json --adopt .engram/speed/reduced.jsonl
+    uv run python packages/perf/baseline/speed_table.py            # the table and docs/speed.md
+    uv run python packages/perf/baseline/speed_table.py --check    # fails when either is stale
+    uv run python packages/perf/baseline/speed_table.py --adopt .engram/speed/reduced.jsonl
+
+It is an engineering baseline and no result: it is beside the harness and not under
+research/results, and no MANIFEST row names it, since a `gv-` row that serves no hypothesis
+is let in only when the pre-registration or a proposal names its file. Once one does,
+`--out research/results/gv-speed.json` writes it there.
 
 Timings are not byte-stable, so the work is split in two (AGENTS.md rule 9). `make
 speed` (packages/perf/src/run) times the entries of the inventory and writes one record
 a cell; `--adopt` copies a finished run's file to the config's `samples`, which is
-committed. This script computes the table from the committed samples and nothing else, so
-`make test-repro` regenerates it byte for byte, and with it docs/speed.md's tables,
-written between that file's markers (`--check-doc` only compares them).
+committed. This script computes the table from the committed samples and nothing else, byte
+for byte (research/tests/test_speed_table.py), and with it docs/speed.md's tables, written
+between that file's markers.
 
 What a row says:
 
@@ -45,6 +49,7 @@ from typing import Any
 from scripts.perf_budget import percentile
 from scripts.results_io import REPO, dumps_result, load_config, sha256_file, write_result
 
+CONFIG = Path(__file__).with_name("speed-budget.json")
 PERCENTILES = {"p50": 50.0, "p95": 95.0, "p99": 99.0}
 
 
@@ -162,6 +167,7 @@ def row(
         "past_limit_ms": past,
         "runs_a_day": rule["per_day"],
         "time_lost_s": None if past is None else past * float(rule["per_day"]) / 1000,
+        "mended_harness": "harness" in r,
         "quiet": is_quiet(quiet, r["load"]),
         "load": r["load"],
         "cost": r.get("cost", {}),
@@ -196,7 +202,16 @@ def ranked(rows: Sequence[Mapping[str, Any]], frozen: bool) -> list[dict[str, An
         if held is None or r["time_lost_s"] > held["time_lost_s"]:
             worst[r["entry"]] = r
     order = sorted(worst.values(), key=lambda r: (-r["time_lost_s"], r["entry"]))
-    keep = ("entry", "class", *PLACE, "past_limit_ms", "runs_a_day", "time_lost_s", "main_cause")
+    keep = (
+        "entry",
+        "class",
+        *PLACE,
+        "time",
+        "past_limit_ms",
+        "runs_a_day",
+        "time_lost_s",
+        "main_cause",
+    )
     return [{"rank": i + 1, **{k: r[k] for k in keep}} for i, r in enumerate(order)]
 
 
@@ -272,6 +287,13 @@ def _table(head: Sequence[str], lines: Sequence[Sequence[str]]) -> str:
     )
 
 
+def middle(time: Mapping[str, Any]) -> str:
+    """The median, or, of fewer than three samples, the slowest with how many there were."""
+    if "p50_ms" in time:
+        return ms(time["p50_ms"])
+    return f"{ms(time['worst_ms'])} ({'one sample' if time['n'] == 1 else 'two samples'})"
+
+
 def _where(r: Mapping[str, Any]) -> str:
     return ", ".join(str(r[k]) for k in ("backend", "store") if r[k] is not None)
 
@@ -283,7 +305,7 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
     state = (
         "Every cell was taken on a quiet machine."
         if q["run_is_quiet"]
-        else f"Taken on a personal computer in use, not a quiet one: {q['quiet_cells']} of "
+        else f"A baseline taken on a PC in use, never a quiet run: {q['quiet_cells']} of "
         f"{q['cells']} cells were within the quiet limits. Other processes used "
         f"{q['other_mean_cores']:.1f} of its {identity['cores']} cores on average "
         f"over the cells and {q['other_worst_cores']:.1f} in the worst second."
@@ -303,6 +325,7 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
                     str(r["rank"]),
                     f"`{r['entry']}`",
                     _where(r),
+                    middle(r["time"]),
                     ms(r["past_limit_ms"]),
                     f"{r['runs_a_day']:,}",
                     f"{r['time_lost_s']:,.1f}",
@@ -310,7 +333,17 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
                     "" if cause is None or cause["at"] is None else f"`{cause['at']}`",
                 ]
             )
-        head = ["", "entry", "where", "ms over", "runs a day", "s lost a day", "main cause", "at"]
+        head = [
+            "",
+            "entry",
+            "where",
+            "ms",
+            "ms over",
+            "runs a day",
+            "s lost a day",
+            "main cause",
+            "at",
+        ]
         return _table(head, lines) if lines else "None is over its budget."
 
     def rows(frozen: bool) -> str:
@@ -325,11 +358,23 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
                     _where(r),
                     r["class"],
                     *(ms(t.get(k)) for k in ("p50_ms", "p95_ms", "p99_ms", "worst_ms")),
-                    str(t["n"]),
+                    str(t["n"]) + ("*" if r["mended_harness"] else ""),
+                    f"{r['load']['other_mean']:.1f}",
                     r["verdict"],
                 ]
             )
-        head = ["entry", "where", "class", "median", "p95", "p99", "worst", "samples", "verdict"]
+        head = [
+            "entry",
+            "where",
+            "class",
+            "median",
+            "p95",
+            "p99",
+            "worst",
+            "samples",
+            "others' cores",
+            "verdict",
+        ]
         return _table(head, lines)
 
     parts = _table(
@@ -405,31 +450,35 @@ def adopt(config: Mapping[str, Any], run: Path) -> None:
     shutil.copyfile(run, target)
 
 
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--out", type=Path)
+    parser.add_argument("--config", type=Path, default=CONFIG)
+    parser.add_argument("--out", type=Path, help="another place for the table than the config's")
     parser.add_argument("--samples", type=Path, help="a samples file instead of the config's")
     parser.add_argument("--adopt", type=Path, help="copy a finished run's samples into place first")
-    parser.add_argument("--doc", action="store_true", help="write docs/speed.md's tables")
-    parser.add_argument("--check-doc", action="store_true", help="fail when they are stale")
+    parser.add_argument("--check", action="store_true", help="fail when a file is stale")
     args = parser.parse_args(argv)
     config = load_config(args.config)
     if args.adopt is not None:
         adopt(config, args.adopt)
     result = build(config, args.samples or REPO / config["samples"])
-    if args.out is not None:
-        write_result(args.out, result)
-    if args.doc or args.check_doc:
-        path = REPO / config["document"]
-        held = path.read_text(encoding="utf-8")
-        # From the result's own bytes, so that the page and the file round alike.
-        filled = fill_document(held, document(json.loads(dumps_result(result))))
-        if args.check_doc and filled != held:
-            print("docs/speed.md is stale: run speed_table.py --doc", file=sys.stderr)
-            return 1
-        if args.doc:
-            path.write_text(filled, encoding="utf-8", newline="\n")
+    out = args.out or REPO / config["result"]
+    text = dumps_result(result)
+    page = REPO / config["document"]
+    held = page.read_text(encoding="utf-8")
+    # From the table's own bytes, so that the page and the file round alike.
+    filled = fill_document(held, document(json.loads(text)))
+    if args.check:
+        stale = [p for p, a, b in ((out, read(out), text), (page, held, filled)) if a != b]
+        for p in stale:
+            print(f"{p} is stale: run packages/perf/baseline/speed_table.py", file=sys.stderr)
+        return 1 if stale else 0
+    write_result(out, result)
+    page.write_text(filled, encoding="utf-8", newline="\n")
     return 0
 
 
