@@ -51,11 +51,13 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
   const ops = entry.answer.appends !== undefined;
   const prepared = await prepareCall(entry, world, order.records);
   /** One call, judged: throws when its answer is not the entry's. */
+  let cpu = 0;
   const once = async (judge = true): Promise<number> => {
     await prepared.ready?.();
     const before = judge && ops ? last(log) : 0;
     let answer: unknown;
     let thrown = false;
+    const used = process.cpuUsage();
     const from = performance.now();
     try {
       answer = await prepared.call();
@@ -64,6 +66,9 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
       thrown = true;
     }
     const ms = performance.now() - from;
+    // The call's own: looking at the log to judge it opens another handle.
+    const { user, system } = process.cpuUsage(used);
+    cpu = (user + system) / 1000;
     if (!judge) return ms;
     const data = prepared.after === undefined ? answer : prepared.after();
     const got: Got = {
@@ -82,17 +87,13 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
     const cold = await once();
     // A slow first call is a sample too: one more would be another ten entries' time.
     const samples: number[] = slow([cold]) ? [cold] : [];
-    let cpu = 0;
-    let counted = 0;
+    const spent = samples.map(() => cpu);
     // One that uses something up was asked once, and that was its sample.
     if (!entry.fresh) {
       await go();
       for (const _ of enough(order, samples)) {
-        const from = process.cpuUsage();
         samples.push(await once());
-        const used = process.cpuUsage(from);
-        cpu += (used.user + used.system) / 1000;
-        counted++;
+        spent.push(cpu);
       }
     }
     const probe = (globalThis as { engramPerf?: Record<string, () => unknown> }).engramPerf;
@@ -112,7 +113,11 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
       profile = probe.stop?.();
     }
     return {
-      ...{ cold_ms: cold, samples_ms: samples, cpu_ms: cpu / Math.max(1, counted) },
+      ...{
+        cold_ms: cold,
+        samples_ms: samples,
+        cpu_ms: spent.reduce((a, b) => a + b, 0) / Math.max(1, spent.length),
+      },
       peak_bytes: process.resourceUsage().maxRSS * 1024,
       ...(counts === undefined ? {} : { counts }),
       ...(profile === undefined ? {} : { profile, profiled }),
