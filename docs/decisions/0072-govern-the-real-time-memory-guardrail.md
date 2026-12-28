@@ -95,6 +95,18 @@ What Govern is today, from the repository: the read filter by scope and grant, w
 - `docs/decisions/consistency.md` gains the pairs this record forms with earlier ones (rows G49, R17 to R19, E12, E13, L9 to L11, P11, W6, O9, O10, C9, Q6, S25 to S27, N21, V5, V6, D9 and M10).
 - Changing a decision here needs a new ADR that supersedes this one and a `decision` log entry.
 
+## Amendment (2026-12-28, card GV67): the text index is the product's default
+
+Decision 11's guard returns the ranked context "with `Plane.read`'s semantics", and card GV5 left the text index of its fetch stage opt-in. A walk through the merged product and a run of card GV2's table showed what that cost: over a files store a question in a sentence found nothing, since the store asks for every word of it, and without a store the match read everything the asker reaches. It is decided:
+
+- **The shared opener builds every product surface's plane on the text index**: `engram guard`, `engram serve`, `engram mcp`'s agent profile, the in-process CLI and terminal interface, the gateway (already so, ADR 0074 decision 9) and the pi package. `--retrieval store` asks the store as before; `--retrieval index` still names the default.
+- **The default is the opener's and not the plane's.** `createPlane` and `workspaceOf` are unset as before, so the runner, the benchmarks, conditions C2 to C6 and every registered config, which build their own planes, move by no byte. Condition C7's tools (`--tools c7`), which hold no guard, name the store.
+- **`Plane.read` keeps its match**, since the registered conditions and two benchmarks over `POST /read` call it. A surface says of an empty read of several words that a store wants every word, from the query's text alone, so it says the same to someone who may not read the memory. A read that finds by the index is a later card's: it needs an option of its own, a stated cut and a count of what was filtered.
+- **View as matches as the guard it describes**, since it answers what that guard would be given.
+- **A log needs nothing of its user.** One from before the index has it made by its migrations, and one whose first or last item it lacks has it made again, once, when a surface opens it, which says so.
+
+What it costs: a part of a word no longer matches a guard's question ("renew" does not find "renewal"), nor does a common word alone, and Mem0's search by meaning, which no surface opens, would not be asked.
+
 ## Sources
 
 - `docs/tasks/govern-plan.md`

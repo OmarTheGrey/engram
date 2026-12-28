@@ -28,6 +28,7 @@ import { reachWork } from "../../../src/items.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import {
+  catchUpTextIndex,
   fetchIndexed,
   MAX_TERM_LENGTH,
   partitionOf,
@@ -582,6 +583,22 @@ forEachBackend((backend: Backend) => {
       expect(textIndexState(env.db)).toMatchObject({ exists: false, agrees: false });
       expect(migrate(env.db, MIGRATIONS)).toEqual([16]);
       expect(snapshot(env.db)).toEqual(incremental);
+    });
+
+    test("card GV67: an index behind the log is made again whole, once, equal to the incremental one; one that is not is left alone", async () => {
+      const env = envOn(backend.open(), { index: true });
+      expect(catchUpTextIndex(env.db)).toBe(false);
+      await seed(env, corpus(67, 12));
+      const incremental = snapshot(env.db);
+      expect(catchUpTextIndex(env.db)).toBe(false);
+      for (const end of ["min", "max"]) {
+        const row = env.db.prepare(`SELECT ${end}(id) AS id FROM items`).get();
+        // Its row gone, its words left behind.
+        env.db.prepare("DELETE FROM item_text_rows WHERE item_id = ?").run(String(row?.id));
+        expect(catchUpTextIndex(env.db), end).toBe(true);
+        expect(snapshot(env.db), end).toEqual(incremental);
+        expect(catchUpTextIndex(env.db), end).toBe(false);
+      }
     });
 
     test("an offboarding leaves no row and no word of the erased content in the index or its shadow tables", async () => {

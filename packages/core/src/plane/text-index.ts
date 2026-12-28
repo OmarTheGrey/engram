@@ -574,10 +574,42 @@ export function fillTextIndex(db: Db): void {
   const page = db.prepare(`SELECT id, body FROM items WHERE id > ? ORDER BY id LIMIT ${BATCH}`);
   for (let after = ""; ; ) {
     const rows = page.all(after);
-    for (const r of rows) indexVersion(db, undefined, JSON.parse(String(r.body)) as MemoryItem);
+    const items = rows.map((r) => JSON.parse(String(r.body)) as MemoryItem);
+    if (db.dialect === "postgres") insertBatch(db, items);
+    else for (const i of items) indexVersion(db, undefined, i);
     if (rows.length < BATCH) break;
     after = String(rows[rows.length - 1]?.id);
   }
+}
+
+/**
+ * The rows and postings indexVersion writes for new items, a batch in two
+ * statements (card GV67): on Postgres each statement is an exchange with the
+ * server, and a log's first build made two of them an item.
+ */
+function insertBatch(db: Db, items: readonly MemoryItem[]): void {
+  if (items.length === 0) return;
+  const batch = JSON.stringify(
+    items.map((i) => {
+      const sealed = isSealedContent(i.content);
+      return {
+        id: i.id,
+        scope: i.scope,
+        sealed: sealed ? 1 : 0,
+        postings: sealed ? [] : postingsOf(i, i.content),
+      };
+    }),
+  );
+  db.prepare(
+    `INSERT INTO item_text_rows (item_id, scope, sealed)
+     SELECT t.r ->> 'id', t.r ->> 'scope', CAST(t.r ->> 'sealed' AS integer)
+     FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(r)`,
+  ).run(batch);
+  db.prepare(
+    `INSERT INTO item_text (posting, item_id)
+     SELECT p.value, t.r ->> 'id' FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(r)
+     CROSS JOIN LATERAL jsonb_array_elements_text(t.r -> 'postings') AS p(value)`,
+  ).run(batch);
 }
 
 /**

@@ -6,10 +6,13 @@
 // appended in the named actor's name. The answer is the same whether items
 // the viewer may not read exist or not. The route's refusal under
 // --insecure-loopback is the server's (packages/server/test/view-as.test.ts).
+import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import type { Adapter } from "../../../src/adapter.ts";
+import { currentItems } from "../../../src/events.ts";
 import { readCounts, readViewedAs } from "../../../src/plane/read-reason.ts";
 import { viewAsRows } from "../../../src/plane/view-as.ts";
-import type { Actor } from "../../../src/plane.ts";
+import { type Actor, createPlane } from "../../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
@@ -107,6 +110,40 @@ describe("card GV24: view as", () => {
     // The event the viewer is shown keeps the clause (the viewer's own input).
     expect(r.event.reason.endsWith(clause)).toBe(true);
     expect(f.plane.events().some((e) => e.actor === SAM.id)).toBe(false);
+  });
+
+  test("card GV67: on the text index a sentence is matched as that guard would match it, over a store that asks for every word", async () => {
+    const question = "When is the deploy freeze?";
+    let ids = 800_000;
+    const rows = async (index: boolean) => {
+      const f = await seeded(testPolicy(), [HIDDEN]);
+      const everyWord: Adapter = {
+        ...createFakeAdapter(),
+        search: async (query, scopes) =>
+          currentItems(f.db).filter(
+            (i) =>
+              scopes.includes(i.scope) &&
+              query.split(" ").every((w) => String(i.content).includes(w)),
+          ),
+      };
+      const plane = createPlane({
+        db: f.db,
+        adapter: everyWord,
+        policy: testPolicy(),
+        newId: () => id(++ids),
+        ...(index ? { retrieval: { pipeline: "index" as const } } : {}),
+      });
+      const r = await plane.viewAs(VIEWER, { actor: SAM, question, at: AT });
+      const guard = await plane.guard(SAM, { question, at: AT });
+      expect(JSON.stringify(r)).not.toContain("secret");
+      return [r.rows.map((x) => x.item.id), guard.items.map((i) => i.id)];
+    };
+    // Sam's guard is also given the hidden item, which the viewer is told nothing of.
+    expect(await rows(true)).toEqual([
+      [id(2), id(1)],
+      [id(2), id(1), id(4)],
+    ]);
+    expect(await rows(false)).toEqual([[], []]);
   });
 
   test("the answer is the same whether items the viewer may not read exist or not", async () => {

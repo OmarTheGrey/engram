@@ -117,6 +117,8 @@ interface Case {
   question: string[];
   k: number;
   search: boolean;
+  /** The plane built on the text index (card GV67). */
+  index: boolean;
 }
 const words = fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 3 });
 const arbCase: fc.Arbitrary<Case> = fc.record({
@@ -136,6 +138,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
   question: fc.uniqueArray(fc.constantFrom(...WORDS), { minLength: 1, maxLength: 2 }),
   k: fc.constantFrom(1, 2, 10),
   search: fc.boolean(),
+  index: fc.boolean(),
 });
 
 async function log(backend: Backend, c: Case, differs: boolean) {
@@ -147,6 +150,7 @@ async function log(backend: Backend, c: Case, differs: boolean) {
     db: counter.db,
     adapter: createFakeAdapter({ search: c.search }),
     policy: POLICY,
+    ...(c.index ? { retrieval: { pipeline: "index" as const } } : {}),
     newId: () => ID(++ids.n),
   });
   const put = async (owner: Actor, i: MemoryItem) => {
