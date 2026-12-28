@@ -118,8 +118,8 @@ export interface CutLimits {
  * must get ahead of them: two of `alone` characters, doubled at most by the
  * JSON's escapes, are half of that longest string. Measured (docs/log, card
  * GV68): on the scale test's log a rollup's file reaches `chars` at about
- * 30,000 read events, and a cut's process stays under a gigabyte whatever the
- * log's length.
+ * 30,000 read events. Beside one file, a cut's memory is the projection's: its
+ * check rebuilds every item in memory (log/projection-verify.ts).
  */
 export const CUT_LIMITS: Readonly<CutLimits> = {
   events: 50_000,
