@@ -1987,3 +1987,5 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-26 | decision | GV65 | A shell check spends one budget of counted steps, charged before each is taken, and refuses what would pass it, as unread. | docs/log/2026-12-26-gv65-decision-one-budget.md |
 | 2026-12-26 | decision | GV65 | The hook refuses a call at two thirds of its installed timeout, from a process of its own. | docs/log/2026-12-26-gv65-decision-watch-process.md |
 | 2026-12-28 | decision | GV67 | The index is the default of the shared opener, not of the plane; `Plane.read` keeps its match. | docs/log/2026-12-28-gv67-decision-default-in-the-opener.md |
+| 2026-12-28 | decision | GV68 | A file holds at most 50,000 entries and 2^26 characters of JSON. A run walks the whole log before its first part and before its last commits, and carries its first walk on. | docs/log/2026-12-28-gv68-decision-bounds-and-one-walk.md |
+| 2026-12-28 | decision | GV68 | Every part of a seal but the last names in its boundary where it ends and the root of its entries. Its file is version 2. | docs/log/2026-12-28-gv68-decision-seal-part-names-its-end.md |
