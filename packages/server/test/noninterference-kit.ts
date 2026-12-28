@@ -359,9 +359,10 @@ export type HiddenOp =
  * `minted`, one whose key an agent made for A on a plan (card TW62: every
  * allowed act ends with the clause naming that plan). The files setup also
  * keeps an ingest source cache folder (card TW21), which an offboarding
- * empties. `index` (card GV5), in process with the plane built on the text
- * index (`retrieval: { pipeline: "index" }`, engram serve --retrieval index),
- * so every guard finds its candidates by it. `batch` (card GV6), in process
+ * empties. Every setup's plane is built on the text index, as every served
+ * workspace is since card GV67, so every guard finds its candidates by it,
+ * but `store`'s: in process on the store's own search (engram serve
+ * --retrieval store). `batch` (card GV6), in process
  * with guards decided on one read snapshot and committed in a batch
  * (`commit: { batch }`, engram serve --guard-batch). `governed` (card GV32b),
  * in process with the plane option `governance: { record: true }` (every
@@ -372,7 +373,7 @@ export type HiddenOp =
  * memberships that A may not see (the review of card GV32b). Card GV34: the key
  * file also holds a key of each of a guard's audience (bob, kim and cat), so
  * the setups with credentials resolve an audience from it, and `waiver`,
- * `index`, `batch` and `governed` are given it as engram serve
+ * `store`, `batch` and `governed` are given it as engram serve
  * --audience-keys; in the others every audience is refused.
  */
 export type Setup =
@@ -385,7 +386,7 @@ export type Setup =
   | "delegated"
   | "delegate"
   | "minted"
-  | "index"
+  | "store"
   | "batch"
   | "governed";
 export const SETUPS: readonly Setup[] = [
@@ -398,7 +399,7 @@ export const SETUPS: readonly Setup[] = [
   "delegated",
   "delegate",
   "minted",
-  "index",
+  "store",
   "batch",
   "governed",
 ];
@@ -410,7 +411,7 @@ const mintPlan = (a: Actor) => `make a key for ${a.id}, which outranks the agent
 type KeySetup = "keys" | "delegate" | "minted";
 const isKeySetup = (s: Setup): s is KeySetup => s === "keys" || s === "delegate" || s === "minted";
 /** The setups whose workspace is given the key file as its audience directory (card GV34). */
-const AUDIENCE_KEYS: readonly Setup[] = ["waiver", "index", "batch", "governed"];
+const AUDIENCE_KEYS: readonly Setup[] = ["waiver", "store", "batch", "governed"];
 /** Whether a guard's audience resolves under `setup` (card GV34): the kit's vacuity guard asks it. */
 export const resolvesAudience = (setup: Setup): boolean =>
   isKeySetup(setup) || AUDIENCE_KEYS.includes(setup);
@@ -716,8 +717,8 @@ async function servedLog(
     timer: () => performance.now(),
     ...(digest === undefined ? {} : { digest }),
     ...(provider === undefined ? {} : { keyProvider: provider }),
-    // Card GV5: the guard on the plane's text index.
-    ...(setup === "index" ? { retrieval: { pipeline: "index" as const } } : {}),
+    // Card GV67: the guard on the plane's text index, as the opener builds every served plane.
+    ...(setup === "store" ? {} : { retrieval: { pipeline: "index" as const } }),
     // Card GV6: guards decided on one read snapshot and committed in a batch.
     ...(setup === "batch" ? { commit: { batch: { max_wait_ms: 0 } } } : {}),
     // Card GV32b: every event names the policy's sha256.

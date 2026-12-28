@@ -6,7 +6,7 @@
 
   [38;2;0;166;122m✓[0m ok    log             sqlite ~/demo/engram.db: opens; up to date
   [38;2;0;166;122m✓[0m ok    digest key      keyed: key 5cd570cc, held in the log unwrapped; 0 keyed notes; no plain sha256 notes
-  [38;2;0;166;122m✓[0m ok    text index      11 rows, one per projected item; engram serve, mcp and guard use it with --retrieval index
+  [38;2;0;166;122m✓[0m ok    text index      11 rows, one per projected item; guards find by it, unless --retrieval store is given
   [38;2;0;166;122m✓[0m ok    writer lease    SQLite 3.51.2; epoch 0: no server has served this log; local handles share it under the log's
                           lock
   [38;2;0;166;122m✓[0m ok    durability      full (synchronous=FULL, journal_mode=WAL): a committed decision survives an application crash

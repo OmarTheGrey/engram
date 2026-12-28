@@ -1,10 +1,12 @@
 // `engram guard <question>` (card GV1, over POST /guard): one client call,
 // the first k of what `engram read` returns for the same words through the
 // same pipeline at the same time, each explained, and the id of the one read
-// event recorded; no sweep and no adoption run first. The guard ranks as a
-// read over the same workspace does: by the store's search with a store
-// named, by the plane's own match without one, so a guard with no store may
-// order differently from `engram read --store` (card GV1's follow-up). A
+// event recorded; no sweep and no adoption run first. Under --retrieval store
+// (card GV67; the text index is the default, default-retrieval.test.ts) the
+// guard ranks as a read over the same workspace does: by the store's search
+// with a store named, by the plane's own match without one, so a guard with
+// no store may order differently from `engram read --store` (card GV1's
+// follow-up), and the tests that compare the two ask it so. A
 // deadline is refused, exit 2, naming the card that builds it; a purpose
 // the policy does not list is refused, exit 1 (card GV10).
 import { readFileSync, writeFileSync } from "node:fs";
@@ -59,8 +61,8 @@ const guardArgs = (db: string, ...more: string[]) => [
 type Explained = { item_id: string; score: { total: number; components: Record<string, number> } };
 
 /**
- * The adopted log served with no store, its clock fixed at `at` (card GV1's
- * follow-up): `engram read` and `engram guard` over --server then run the one
+ * The adopted log served with no store under --retrieval store, its clock
+ * fixed at `at` (card GV1's follow-up): `engram read` and `engram guard` over --server then run the one
  * pipeline, the plane's own match, at one time. `engram read` in process
  * needs a store folder (--root), whose search would rank instead.
  */
@@ -71,6 +73,7 @@ async function servedWithoutStore(db: string, at: string) {
     cwd: dirname(db),
     home: dirname(db),
     env: {},
+    retrieval: "store",
     newId: () => testId(900_000 + ++n),
   });
   workspace.open();
@@ -164,7 +167,7 @@ describe("engram guard", () => {
     // each has relevance 1, whatever the store's search says, and ties fall
     // to the item id; the ids are random, so this order is not the store's
     // except by chance. Never compare the two orders.
-    const bare = await cli(guardArgs(db, "the", "--k", "100", "--json"));
+    const bare = await cli(guardArgs(db, "the", "--k", "100", "--json", "--retrieval", "store"));
     expect(bare.code, bare.err).toBe(0);
     const guarded = (JSON.parse(bare.out) as { explanations: Explained[] }).explanations;
     expect(new Set(ids(guarded))).toEqual(new Set(ids(viaStore)));
@@ -179,7 +182,7 @@ describe("engram guard", () => {
     // the store's search (still adopting nothing on its way).
     const before = logEvents(db).length;
     const withStore = await cli([
-      ...guardArgs(db, "the", "--k", "100", "--json"),
+      ...guardArgs(db, "the", "--k", "100", "--json", "--retrieval", "store"),
       ...["--store", "files", "--root", FIXTURE, "--import-valid-from", VALID_FROM],
     ]);
     expect(withStore.code, withStore.err).toBe(0);
@@ -195,7 +198,7 @@ describe("engram guard", () => {
 
   it("card GV40: --candidate passes a retriever's ids in its order; the guard returns those the actor may read, in that order", async () => {
     const { db } = await adopted();
-    const all = await cli(guardArgs(db, "the", "--k", "100", "--json"));
+    const all = await cli(guardArgs(db, "the", "--k", "100", "--json", "--retrieval", "store"));
     expect(all.code, all.err).toBe(0);
     const ids = (JSON.parse(all.out) as { items: { id: string }[] }).items.map((i) => i.id);
     expect(ids.length).toBeGreaterThan(2);

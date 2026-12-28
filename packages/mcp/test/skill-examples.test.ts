@@ -29,11 +29,9 @@ const DANA_USER = { ...DANA_X, source: "user" as const };
 async function runLoop(loop: SkillLoop) {
   const answers: { tool: string; text: string; structured: Record<string, unknown> }[] = [];
   const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
-  // Card GV5: a loop on the plane's text index.
   // Card GV7: a timer, as engram mcp's opener injects one, so a deadline is answered.
   const ws = await agentWorkspace(policy, {
     timer: () => 0,
-    ...(loop.retrieval === undefined ? {} : { retrieval: loop.retrieval }),
     // Card GV34: the actors the loop's workspace holds credentials for.
     ...(loop.audience === undefined
       ? {}
@@ -148,7 +146,7 @@ describe("the skill's examples", () => {
 
   // Card GV5: the text index's example names each item's matched words.
   it("the text index example's guard names each item's matched words", async () => {
-    const loop = loops.find((l) => l.retrieval === "index" && l.audience === undefined);
+    const loop = loops.find((l) => l.name === "Guard on the text index");
     if (loop === undefined) throw new Error("loops.md lost its text index example");
     const { answers } = await runLoop(loop);
     const items = answers[0]?.structured.items as { matched?: string[] }[];
@@ -165,7 +163,7 @@ describe("the skill's examples", () => {
     expect(items.length).toBeGreaterThan(0);
     for (const i of items) expect(i.scope).toBe("team:x");
     // Without the audience, dana is also given her own note on the freeze.
-    const ws = await agentWorkspace(loadPreset("medium") as Policy, { retrieval: "index" });
+    const ws = await agentWorkspace(loadPreset("medium") as Policy);
     const { call } = await agentClient(ws);
     const alone = await call("memory_guard", {
       question: "Is the release freeze before the team ships?",

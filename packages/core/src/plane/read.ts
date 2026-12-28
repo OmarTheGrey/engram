@@ -294,6 +294,9 @@ function fetchLimit(deps: PlaneDeps): number {
   return r?.pipeline === "index" ? (r.fetch ?? TEXT_INDEX_FETCH_DEFAULT) : TEXT_INDEX_FETCH_DEFAULT;
 }
 
+/** More items than a log can hold, and small enough for either backend's LIMIT. */
+const NO_FETCH_LIMIT = 2 ** 31 - 2;
+
 /**
  * Card GV7: the fetch's limit M under a deadline, from the time left when
  * the fetch starts: DEADLINE_FETCH_PER_MS candidates for each millisecond
@@ -540,7 +543,9 @@ export interface ReadHooks {
   /**
    * Card GV24: the read is a viewer's for view as (plane/view-as.ts); its
    * reason names the actor viewed (formatReadReason's `viewing`). A read
-   * passes it with no cap, so it stays a plain read in every other respect.
+   * passes it with no cap, so it stays a plain read in every other respect
+   * but its match on a plane built with the text index, which is a guard's
+   * without the guard's fetch limit (card GV67).
    */
   viewing?: Viewing;
   /**
@@ -902,8 +907,13 @@ function prepareReadSync(
   // Card GV5: a guard (a read with a cap) on a plane built with the text
   // index finds its candidates by it, under the lock below; a plain read,
   // with or without the option, is the read it always was, and a guard over
-  // a retriever's candidates (card GV40) reads those ids alone.
-  const indexed = !byIds && hooks?.cap !== undefined && deps.retrieval?.pipeline === "index";
+  // a retriever's candidates (card GV40) reads those ids alone. Card GV67: so
+  // does a viewer's read for view as, which asks what a guard would be given
+  // for the question, so it is matched as that guard is.
+  const indexed =
+    !byIds &&
+    (hooks?.cap !== undefined || hooks?.viewing !== undefined) &&
+    deps.retrieval?.pipeline === "index";
   const terms = queryTerms(query.text);
   const words = indexed ? wordTerms(query.text ?? "") : [];
   // The store's search, when the read makes one, is prepareRead's.
@@ -1103,7 +1113,10 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // lookup, so no list of the reach is built under the lock.
   // Card GV7: under a deadline the fetch's limit is the time left's
   // (deadlineFetchLimit), never more than the plane's own.
-  const planeLimit = fetchLimit(deps);
+  // Card GV67's review: a viewer's read for view as has no limit. It is made
+  // before the items the described actor cannot read are set aside, so a
+  // limit filled by those would leave out, unsaid, the one its guard is given.
+  const planeLimit = hooks?.viewing === undefined ? fetchLimit(deps) : NO_FETCH_LIMIT;
   const left = hooks?.left;
   const limit = indexed && left !== undefined ? deadlineFetchLimit(planeLimit, left()) : planeLimit;
   // Card GV10: under clearance, a partition is asked for only when its items

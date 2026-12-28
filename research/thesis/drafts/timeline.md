@@ -1986,3 +1986,4 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-26 | decision | GV61 | Card GV11 stops choosing one category for an item. The item records every label demand its words must satisfy, and a reader must be cleared for each. The field goes first, as card GV61. | docs/log/2026-12-26-gv61-decision-an-item-records-its-demands.md |
 | 2026-12-26 | decision | GV65 | A shell check spends one budget of counted steps, charged before each is taken, and refuses what would pass it, as unread. | docs/log/2026-12-26-gv65-decision-one-budget.md |
 | 2026-12-26 | decision | GV65 | The hook refuses a call at two thirds of its installed timeout, from a process of its own. | docs/log/2026-12-26-gv65-decision-watch-process.md |
+| 2026-12-28 | decision | GV67 | The index is the default of the shared opener, not of the plane; `Plane.read` keeps its match. | docs/log/2026-12-28-gv67-decision-default-in-the-opener.md |

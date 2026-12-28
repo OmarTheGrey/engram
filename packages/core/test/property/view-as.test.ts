@@ -65,6 +65,8 @@ interface Case {
   purpose: "support" | undefined;
   k: number;
   search: boolean;
+  /** The plane built on the text index (card GV67), so dana's own match is a guard's. */
+  index: boolean;
 }
 
 const arbSeed: fc.Arbitrary<Seed> = fc.record({
@@ -92,6 +94,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
   purpose: fc.constantFrom(undefined, undefined, "support" as const),
   k: fc.constantFrom(1, 1, 2, 3, 12),
   search: fc.boolean(),
+  index: fc.boolean(),
 });
 
 /** Who writes for everyone: a member of every scope. */
@@ -138,7 +141,7 @@ forEachBackend((backend: Backend) => {
       "stays inside the viewer's read, tells nothing of a hidden item or another's grant";
     test(title, async () => {
       const seen = { rows: 0, cut: 0, keptForGrant: 0, hiddenToDana: 0 };
-      const build = async (items: readonly MemoryItem[], search: boolean) => {
+      const build = async (items: readonly MemoryItem[], { search, index }: Case) => {
         const db = backend.open();
         migrate(db);
         let n = 0;
@@ -146,6 +149,7 @@ forEachBackend((backend: Backend) => {
           db,
           adapter: createFakeAdapter({ search }),
           policy: POLICY,
+          ...(index ? { retrieval: { pipeline: "index" as const } } : {}),
           newId: () => ID(900_000 + ++n),
         });
         for (const i of items) {
@@ -170,12 +174,17 @@ forEachBackend((backend: Backend) => {
           };
           const items = c.seeds.map((s, n) => itemOf(s, n, s.granted));
           const byId = new Map(items.map((i) => [i.id, i]));
-          const { plane, close } = await build(items, c.search);
+          const { plane, close } = await build(items, c);
           const text = c.question.join(" ");
           const purpose = c.purpose === undefined ? {} : { purpose: c.purpose };
           const ask = (k: number) => ({ actor: SAM, question: text, k, at: AT, ...purpose });
 
-          const own = (await plane.read(DANA, { text, at: AT })).items.map((i) => i.id);
+          // What dana finds for the question as view as looks for it: as a guard
+          // on this plane does, which without the index is as a read does.
+          const found = c.index
+            ? await plane.guard(DANA, { question: text, k: 100, at: AT })
+            : await plane.read(DANA, { text, at: AT });
+          const own = found.items.map((i) => i.id);
           const samReads = new Map<string, boolean>();
           for (const i of items) {
             const r = await plane.readById(SAM, i.id, { at: AT, ...purpose });
@@ -221,7 +230,7 @@ forEachBackend((backend: Backend) => {
             items
               .filter((i) => readable.has(i.id))
               .map((i) => (i.owner === DANA.id ? i : { ...i, grants: [] })),
-            c.search,
+            c,
           );
           const told = (r: Awaited<ReturnType<typeof plane.viewAs>>) =>
             r.rows.map((x) => [x.item.id, x.rank, x.admitted_by, x.level, x.category]);

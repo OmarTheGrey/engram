@@ -832,6 +832,22 @@ describe("the harness, run tiny", () => {
     });
   }, 300_000);
 
+  test("--retrieval index (card GV67) serves the table's own cells on the text index and is named an override; without it they are as the protocol states them", async () => {
+    const one = { histories: [0], samples: 10 };
+    const fetched = async (over: object) => {
+      const rs = await records("sqlite", { ...one, ...over });
+      const probe = rs.find((r) => r.record === "guard-probe") as GuardRecord;
+      const rows = (probe.guards as { rows: number[] }).rows;
+      return { header: rs[0]?.overrides, rows: rows.reduce((a, b) => a + b, 0) };
+    };
+    const index = await fetched({ retrieval: "index" });
+    const plane = await fetched({});
+    expect(index.header).toMatchObject({ retrieval: "index" });
+    expect(plane.header).not.toHaveProperty("retrieval");
+    // The same guards read what matches, not everything in reach.
+    expect(index.rows).toBeLessThan(plane.rows);
+  }, 300_000);
+
   test("a run whose queue grows past the overload rule stops; the queued requests come back abandoned, none errored", async () => {
     const tight = JSON.parse(readFileSync(quick, "utf8"));
     tight.guard.protocol = {

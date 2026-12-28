@@ -113,13 +113,17 @@ read --item options:
                               item above it is out of your reach, never counted
 
 guard options:
-  --k <1..100>                the most admitted items returned (default 10): the first k of
-                              what engram read returns for the same words, each explained,
+  <question>                  as you would ask it; to ask the one word stats, which is the
+                              command after this one: engram guard -- stats
+  --k <1..100>                the most admitted items returned (default 10), each explained,
                               with the id of the one read event recorded (card GV1); no sweep
-                              or adoption runs first; ranked as a read over the same
-                              workspace: by the store's own search with --root, by the
-                              plane's own match without, so a guard with no store can order
-                              items differently from engram read --store
+                              or adoption runs first
+  --retrieval <index|store>   in process only: how the items are found (cards GV5, GV67).
+                              index, the default: by the plane's text index, the question's
+                              words one by one, common words aside, the most words held
+                              first. store: by the store's own search, which wants every
+                              word of the question, or without a store the plane's match of
+                              any word or part of one, ranked as engram read ranks
   --candidate <id>            repeatable, at most 200: the item ids your own retriever (a
                               vector database the plane never sees) found, in its order; the
                               guard matches nothing itself and returns only those the actor
@@ -129,8 +133,8 @@ guard options:
   --timings                 in process only: each stage's time on this machine; no served
                               answer carries them, since they grow with the whole log
   --deadline-ms <0..60000>    the time the whole call may take, from its start (card GV7):
-                              it bounds the wait for the log's lock, the fetch's size with
-                              --retrieval index, and the rank, never the filter; a lock not
+                              it bounds the wait for the log's lock, the fetch's size on
+                              the text index, and the rank, never the filter; a lock not
                               taken in time prints that nothing was decided or recorded, and
                               a call cut short says where, with how many it ranked of those
                               it fetched
@@ -296,8 +300,8 @@ explain --absent options:
                               No sweep, no event; exit 1 when refused. engram mcp --why-not
                               lists the same answer as the memory_why_not tool
   --guard [--k <1..100>]      explain engram guard's answer to the query instead (card GV7):
-                              its own match (by whole words with --retrieval index, so a word
-                              inside a longer word is no match), the fetch's cut (fetch-cut),
+                              its own match (by whole words, so a word inside a longer word is
+                              no match, unless --retrieval store), the fetch's cut (fetch-cut),
                               the cap's (cap-cut) and, on the core pipeline, its read limit's
                               (rank-cut), from the guard's own decision, recorded nowhere; the
                               guard explained has no deadline and no audience: an item only an

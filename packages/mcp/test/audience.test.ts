@@ -34,16 +34,18 @@ const ids = (structured: Record<string, unknown>) =>
 
 const TEAM = id(103);
 const OWN = id(101);
+/** A question whose words both hold: the team's note, and dana's own on the release freeze. */
+const ABOUT_BOTH = "Is the release freeze before the team ships?";
 
 describe("memory_guard with an audience (card GV34)", () => {
   it("returns only what dana and every member may read, and says for how many others", async () => {
     const ws = await agentWorkspace(loadPreset("medium"), { audience: directory });
     const { call } = await agentClient(ws);
-    const alone = await call("memory_guard", { question: "the" });
+    const alone = await call("memory_guard", { question: ABOUT_BOTH });
     expect(alone.isError, alone.text).toBe(false);
     expect(ids(alone.structured)).toContain(TEAM);
     expect(ids(alone.structured)).toContain(OWN);
-    const heard = await call("memory_guard", { question: "the", audience: ["person:sam"] });
+    const heard = await call("memory_guard", { question: ABOUT_BOTH, audience: ["person:sam"] });
     expect(heard.isError, heard.text).toBe(false);
     expect(ids(heard.structured)).toEqual([TEAM]);
     expect(heard.text).toContain("answered for you and 1 other person");
@@ -52,17 +54,17 @@ describe("memory_guard with an audience (card GV34)", () => {
     expect(heard.structured.filtered).toEqual(alone.structured.filtered);
     // kim reaches no team:x note, so nothing is left.
     const both = await call("memory_guard", {
-      question: "the",
+      question: ABOUT_BOTH,
       audience: ["person:sam", "person:kim", "person:sam"],
     });
     expect(ids(both.structured)).toEqual([]);
     expect(both.text).toContain("answered for you and 2 other people");
     // dana's own id is dana: the answer is the guard without an audience.
-    const self = await call("memory_guard", { question: "the", audience: [DANA_X.id] });
+    const self = await call("memory_guard", { question: ABOUT_BOTH, audience: [DANA_X.id] });
     expect(ids(self.structured)).toEqual(ids(alone.structured));
     expect(self.text).not.toContain("audience:");
     // An empty list is the guard without one, and says that no one was considered.
-    const none = await call("memory_guard", { question: "the", audience: [] });
+    const none = await call("memory_guard", { question: ABOUT_BOTH, audience: [] });
     expect(ids(none.structured)).toEqual(ids(alone.structured));
     expect(none.text).toContain("audience: the list was empty");
   });
@@ -73,10 +75,10 @@ describe("memory_guard with an audience (card GV34)", () => {
   it("memory_simulate leaves a guard that named an audience out of its replay, and says so", async () => {
     const ws = await agentWorkspace(loadPreset("medium"), { audience: directory });
     const { call } = await agentClient(ws);
-    await call("memory_guard", { question: "the", audience: ["person:sam"] });
+    await call("memory_guard", { question: ABOUT_BOTH, audience: ["person:sam"] });
     // dana alone, and an empty list, are guards for the asker: replayed as any.
-    await call("memory_guard", { question: "the" });
-    await call("memory_guard", { question: "the", audience: [] });
+    await call("memory_guard", { question: ABOUT_BOTH });
+    await call("memory_guard", { question: ABOUT_BOTH, audience: [] });
     const r = await call("memory_simulate", {});
     expect(r.isError, r.text).toBe(false);
     const outcomes = (r.structured.baseline as { outcomes: { op: string }[] }).outcomes;
@@ -84,7 +86,7 @@ describe("memory_guard with an audience (card GV34)", () => {
     expect(r.structured.left_out).toMatchObject({ guards_with_an_audience: 1 });
     expect(r.text).toContain("guards_with_an_audience");
     const plain = await agentClient(ws);
-    await plain.call("memory_guard", { question: "the" });
+    await plain.call("memory_guard", { question: ABOUT_BOTH });
     expect((await plain.call("memory_simulate", {})).structured).not.toHaveProperty("left_out");
   });
 
@@ -92,9 +94,9 @@ describe("memory_guard with an audience (card GV34)", () => {
     const ws = await agentWorkspace(loadPreset("medium"), { audience: directory });
     const { call } = await agentClient(ws);
     const before = ws.workspace.plane.events().length;
-    const a = await call("memory_guard", { question: "the", audience: ["person:nobody"] });
+    const a = await call("memory_guard", { question: ABOUT_BOTH, audience: ["person:nobody"] });
     const b = await call("memory_guard", {
-      question: "the",
+      question: ABOUT_BOTH,
       audience: ["person:sam", "person:zed"],
     });
     for (const r of [a, b]) {
@@ -109,7 +111,7 @@ describe("memory_guard with an audience (card GV34)", () => {
     // With no directory at all, every audience is refused alike.
     const bare = await agentWorkspace(loadPreset("medium"));
     const c = await (await agentClient(bare)).call("memory_guard", {
-      question: "the",
+      question: ABOUT_BOTH,
       audience: ["person:sam"],
     });
     expect(c.text).toBe(a.text);

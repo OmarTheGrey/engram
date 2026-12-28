@@ -301,15 +301,15 @@ const STATS_READER = flag({
   card: "GV23",
 });
 
-/** Card GV5: a guard's candidates by the plane's text index; absent, as before. */
+/** Cards GV5 and GV67: how a guard finds its candidates; absent, by the plane's text index. */
 const RETRIEVAL = (help: string) =>
   flag({
     type: "string",
     label: "Guard retrieval",
     help,
     control: "choice" as const,
-    choices: ["index"],
-    defaultText: "the store's own search",
+    choices: ["index", "store"],
+    defaultText: "index",
     advanced: true,
     card: "GV5",
   });
@@ -718,7 +718,7 @@ export const OPTIONS = {
       card: "GV1",
     }),
     retrieval: RETRIEVAL(
-      "in process only: index finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation (term:<word>, or for an item whose content may be sealed term#<n>, the word's place in the question, printed with the word beside it); with --server give it to engram serve",
+      "in process only: index (the default) finds the candidates by the plane's text index, a stated word match over the scopes you read, each item's matched words in its explanation (term:<word>, or for an item whose content may be sealed term#<n>, the word's place in the question, printed with the word beside it); store asks the store's own search, which wants every word of the question; with --server give it to engram serve",
     ),
     durability: DURABILITY(
       "in process only: how the log commits; full survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on), normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) an application crash only; with --server give it to engram serve",
@@ -1102,7 +1102,7 @@ export const OPTIONS = {
     guard: flag({
       type: "boolean",
       label: "Explain the guard",
-      help: "with --absent: explain engram guard's answer to the query instead: its own match (whole words with --retrieval index), the fetch's cut and the cap's; your own guard, so not what an --audience kept out",
+      help: "with --absent: explain engram guard's answer to the query instead: its own match (whole words, unless --retrieval store), the fetch's cut and the cap's; your own guard, so not what an --audience kept out",
       control: "toggle",
       advanced: true,
       card: "GV7",
@@ -1116,7 +1116,7 @@ export const OPTIONS = {
       card: "GV7",
     }),
     retrieval: RETRIEVAL(
-      "with --guard, in process only: index explains a guard on the plane's text index; with --server give it to engram serve",
+      "with --guard, in process only: index (the default) explains a guard on the plane's text index, store one on the store's own search; with --server give it to engram serve",
     ),
     // Card GV10's review: the read explained is made for a purpose, as memory_why_not's.
     purpose: flag({
@@ -1722,7 +1722,7 @@ export const OPTIONS = {
       card: "GV31",
     }),
     retrieval: RETRIEVAL(
-      "index: every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation (term:<word>, or term#<n>, the word's place in the question, for an item whose content may be sealed); reads are unchanged",
+      "index (the default): every guard (POST /guard) finds its candidates by the plane's text index, a stated word match over the asker's scopes, each item's matched words in its explanation (term:<word>, or term#<n>, the word's place in the question, for an item whose content may be sealed); store: by the store's own search, which wants every word of the question; reads are the same under both",
     ),
     durability: DURABILITY(
       "how the log commits: full (the default) survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on); normal (SQLite synchronous NORMAL, Postgres synchronous_commit off) survives an application crash, not a power loss; engram doctor states the mode",
@@ -1846,7 +1846,7 @@ export const OPTIONS = {
       card: "GV31",
     }),
     retrieval: RETRIEVAL(
-      "index: memory_guard finds its candidates by the plane's text index, a stated word match over the actor's scopes, each item's matched words in its explanation; other tools are unchanged; with --server give it to engram serve",
+      "index (the default): memory_guard finds its candidates by the plane's text index, a stated word match over the actor's scopes, each item's matched words in its explanation; store: by the store's own search, which wants every word of the question; other tools are the same under both; with --server give it to engram serve",
     ),
     durability: DURABILITY(
       "how the log this process opens commits: full survives a power loss, on Postgres only if the server syncs (fsync and full_page_writes on), normal an application crash only; with --server give it to engram serve",
@@ -1890,7 +1890,7 @@ export const OPTIONS = {
     }),
     // Card GV5: carried into the harness's entry, as engram mcp takes it.
     retrieval: RETRIEVAL(
-      "the entry launches engram mcp --retrieval index: memory_guard finds its candidates by the plane's text index",
+      "the entry launches engram mcp --retrieval with this value; without it memory_guard finds its candidates by the plane's text index all the same",
     ),
     // Card GV6: carried into the harness's entry, as engram mcp takes them.
     durability: DURABILITY("the entry launches engram mcp --durability with this mode"),
@@ -2782,13 +2782,17 @@ export const REGISTRY: readonly CommandSpec[] = [
     allowPositionals: true,
     helpSection: [
       "guard options:",
-      "  --k <1..100>                the most admitted items returned (default 10): the first k of",
-      "                              what engram read returns for the same words, each explained,",
+      "  <question>                  as you would ask it; to ask the one word stats, which is the",
+      "                              command after this one: engram guard -- stats",
+      "  --k <1..100>                the most admitted items returned (default 10), each explained,",
       "                              with the id of the one read event recorded (card GV1); no sweep",
-      "                              or adoption runs first; ranked as a read over the same",
-      "                              workspace: by the store's own search with --root, by the",
-      "                              plane's own match without, so a guard with no store can order",
-      "                              items differently from engram read --store",
+      "                              or adoption runs first",
+      "  --retrieval <index|store>   in process only: how the items are found (cards GV5, GV67).",
+      "                              index, the default: by the plane's text index, the question's",
+      "                              words one by one, common words aside, the most words held",
+      "                              first. store: by the store's own search, which wants every",
+      "                              word of the question, or without a store the plane's match of",
+      "                              any word or part of one, ranked as engram read ranks",
       `  --candidate <id>            repeatable, at most ${GUARD_CANDIDATES_MAX}: the item ids your own retriever (a`,
       "                              vector database the plane never sees) found, in its order; the",
       "                              guard matches nothing itself and returns only those the actor",
@@ -2798,8 +2802,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --timings                 in process only: each stage's time on this machine; no served",
       "                              answer carries them, since they grow with the whole log",
       "  --deadline-ms <0..60000>    the time the whole call may take, from its start (card GV7):",
-      "                              it bounds the wait for the log's lock, the fetch's size with",
-      "                              --retrieval index, and the rank, never the filter; a lock not",
+      "                              it bounds the wait for the log's lock, the fetch's size on",
+      "                              the text index, and the rank, never the filter; a lock not",
       "                              taken in time prints that nothing was decided or recorded, and",
       "                              a call cut short says where, with how many it ranked of those",
       "                              it fetched",
@@ -3257,8 +3261,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              No sweep, no event; exit 1 when refused. engram mcp --why-not",
       "                              lists the same answer as the memory_why_not tool",
       "  --guard [--k <1..100>]      explain engram guard's answer to the query instead (card GV7):",
-      "                              its own match (by whole words with --retrieval index, so a word",
-      "                              inside a longer word is no match), the fetch's cut (fetch-cut),",
+      "                              its own match (by whole words, so a word inside a longer word is",
+      "                              no match, unless --retrieval store), the fetch's cut (fetch-cut),",
       "                              the cap's (cap-cut) and, on the core pipeline, its read limit's",
       "                              (rank-cut), from the guard's own decision, recorded nowhere; the",
       "                              guard explained has no deadline and no audience: an item only an",
@@ -5752,6 +5756,102 @@ export function helpText(
   ];
   for (const b of blocks) lines.push("", ...b);
   return `${lines.join("\n")}\n`;
+}
+
+/** A flag's place in a help line: `--k <value>`, `--guard`, or its choices. */
+const flagUsage = (name: string, o: OptionSpec): string =>
+  o.type === "boolean"
+    ? `--${name}`
+    : `--${name} <${o.choices !== undefined && o.choices.length <= 4 ? o.choices.join("|") : "value"}>`;
+
+/** `words` wrapped into the help's right column, the first line beside `left`. */
+function helpEntry(left: string, words: string): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const w of words.split(" "))
+    if (line !== "" && line.length + 1 + w.length > 64) {
+      lines.push(line);
+      line = w;
+    } else line = line === "" ? w : `${line} ${w}`;
+  lines.push(line);
+  const head = `  ${left.padEnd(26)}  `;
+  const beside = head.length <= 30;
+  return [
+    ...(beside ? [] : [`  ${left}`]),
+    ...lines.map((l, i) => (i === 0 && beside ? head : " ".repeat(30)) + l),
+  ];
+}
+
+/**
+ * One command's own part of the help (card GV67): its usage and summary, its
+ * section, the shared blocks of the flags it takes, and every other flag of
+ * its entry with the entry's own words, so no flag it takes is left out.
+ */
+function commandHelp(s: CommandSpec): string[] {
+  const takes = (flag: string) => Object.hasOwn(s.options, flag);
+  const shared: (readonly string[])[] = [];
+  const block = (name: string) => {
+    const [head, ...rest] = (SHARED[name] as (x: readonly CommandSpec[]) => string[])([s]);
+    // The heading names every command that takes the block; here it is this one.
+    shared.push([(head ?? "").replace(/ \(.*\):$/, ":"), ...rest]);
+  };
+  if (takes("root") && takes("store")) block("store");
+  if (takes("as") && takes("member") && takes("level")) block("actor");
+  if (takes("otlp") && takes("export-jsonl")) block("export");
+  const said = [s.usage, ...s.helpSection, ...shared.flat()].join("\n");
+  const left = Object.entries(s.options).filter(
+    ([name]) => name !== "json" && !new RegExp(`--${name}(?![\\w-])`).test(said),
+  );
+  const own =
+    left.length === 0
+      ? []
+      : [
+          [
+            s.helpSection.length === 0 ? "options:" : "other options:",
+            ...left.flatMap(([name, o]) =>
+              helpEntry(
+                flagUsage(name, o),
+                `${o.help}${o.defaultText === undefined || o.help.includes("default") ? "" : ` (default ${o.defaultText})`}`,
+              ),
+            ),
+          ],
+        ];
+  const blocks = [
+    ...(s.helpSection.length === 0 ? [] : [s.helpSection]),
+    ...own,
+    ...shared,
+    ...(takes("json")
+      ? [["output:", "  --json                      machine-readable output"]]
+      : []),
+  ];
+  return [`usage: engram ${s.usage}`, `  ${s.summary}`, ...blocks.flatMap((b) => ["", ...b])];
+}
+
+/**
+ * What `engram <words> --help` prints (card GV67): the help of the command
+ * the words name, the longest name first (guard stats before guard), with the
+ * other commands under that word named after it; a word that is no command by
+ * itself (key) prints each of its commands'. Undefined for a word no command
+ * begins with.
+ */
+export function helpFor(words: readonly string[]): string | undefined {
+  const family = REGISTRY.filter((s) => word(s) === words[0]);
+  if (family.length === 0) return undefined;
+  const named = [...family]
+    .sort((a, b) => b.name.split(" ").length - a.name.split(" ").length)
+    .find((s) => s.name.split(" ").every((w, i) => w === words[i]));
+  const more = (s: CommandSpec) => `  engram ${s.name} --help  ${s.summary}`;
+  const others = family.filter((s) => s !== named);
+  const lines =
+    named === undefined
+      ? family.flatMap((s, i) => [...(i === 0 ? [] : [""]), ...commandHelp(s)])
+      : [
+          ...commandHelp(named),
+          ...(others.length === 0 || named.name.includes(" ")
+            ? []
+            : ["", "see also:", ...others.map(more)]),
+        ];
+  return `${[...lines, "", "engram --help lists every command"].join("\n")}\n`;
 }
 
 /** The first word of each command, the one `run` dispatches on. */

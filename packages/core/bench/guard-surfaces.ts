@@ -289,7 +289,8 @@ async function served(db: string, work: string, extra: string[], config: Surface
   const t0 = now();
   // One actor sends every guard as fast as it is answered, which admission
   // control would pace (card GV22): off, so each time is a guard's.
-  const flags = ["--port", "0", "--guard-admission", "off", ...extra];
+  // Measured as before card GV67: the guard's match without the text index.
+  const flags = ["--port", "0", "--guard-admission", "off", "--retrieval", "store", ...extra];
   const child = spawn(process.execPath, [CLI, "serve", "--db", db, ...flags], {
     cwd: work,
     env: envOf(work),
@@ -337,7 +338,8 @@ async function runHttpKey(db: string, work: string, config: SurfacesConfig): Pro
 /** `engram mcp` over stdio: initialize, then memory_guard as tool calls, then memory_guard_stats. */
 async function runMcp(db: string, work: string, config: SurfacesConfig): Promise<SurfaceRun> {
   const t0 = now();
-  const child = spawn(process.execPath, [CLI, "mcp", ...DANA_ARGS, "--db", db], {
+  const args = [CLI, "mcp", ...DANA_ARGS, "--db", db, "--retrieval", "store"];
+  const child = spawn(process.execPath, args, {
     cwd: work,
     env: envOf(work),
     stdio: ["pipe", "pipe", "pipe"],
@@ -447,6 +449,7 @@ async function child(values: { db: string; question: string; k: string; calls: s
     cwd: process.cwd(),
     home: process.cwd(),
     env: {},
+    retrieval: "store",
     newId: () => `0193ffff-0000-7000-8000-${String(++n).padStart(12, "0")}`,
   });
   ws.open();

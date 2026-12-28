@@ -17,6 +17,7 @@
 import { createFakeAdapter } from "@engram/adapters";
 import {
   createPlane,
+  type Db,
   FACETS,
   loadPreset,
   type MemoryItem,
@@ -26,6 +27,7 @@ import {
   ProvenanceKind,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { freshSchema, openInSchema, postgresUrl } from "../../core/test/db/backends.ts";
 import { createApp } from "../src/app.ts";
 import { UNRESOLVED_AUDIENCE } from "../src/auth.ts";
 import { readGuardBudget } from "../src/guard-stats.ts";
@@ -109,13 +111,16 @@ const AUDIENCE_HELD: readonly HeldActor[] = [
 /**
  * A canary workspace over the fake store, served by the app in process; with
  * `seed` false an empty one, and with a list of items one holding only them,
- * written by dana at T0.
+ * written by dana at T0. The plane is on the text index, as every served one
+ * is since card GV67, unless `on` says the store's own search; `on.db` names
+ * another log's handle.
  */
 async function served(
   seed: boolean | readonly MemoryItem[] = true,
   policy: Policy = loadPreset("medium"),
+  on: { retrieval?: "store"; db?: Db } = {},
 ) {
-  const db = openSqlite(":memory:");
+  const db = on.db ?? openSqlite(":memory:");
   migrate(db);
   // The hash chain every workspace keeps (openWorkspace), so the audit
   // statement's route answers as on a served log (card E8.20).
@@ -135,7 +140,13 @@ async function served(
       ? await seedCanaries({ db, adapter, policy, newId })
       : { danaReadId: "", events: 0 };
   const workspace = workspaceOf(
-    { db, adapter, policy, newId },
+    {
+      db,
+      adapter,
+      policy,
+      newId,
+      ...(on.retrieval === "store" ? {} : { retrieval: { pipeline: "index" as const } }),
+    },
     {
       store: { name: "fake", root: "(memory)", adapter, owner: "dana", scope: "person:dana" },
       viewer: null,
@@ -1042,6 +1053,44 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
     const owner = await call(ROUTE("read"), { body: { actor: DANA, text: "canary" } });
     expect(noncesIn(owner.text)).toContain("dana-person");
   });
+
+  // Card GV67: the routes above are served on the text index, in memory. The
+  // guard's own probes again where its candidates come from elsewhere: the
+  // same index on Postgres, and the store's own search (--retrieval store).
+  // Asserted, not recorded: research/results/h1-leakage.json counts the probes above.
+  const pg = postgresUrl();
+  it.each([
+    { name: "the text index on Postgres", postgres: true },
+    { name: "the store's own search", postgres: false },
+  ])(
+    "the guard's probes leak nothing on $name either, and the control is shown the team's canaries",
+    async ({ postgres }) => {
+      if (postgres && pg === undefined) return;
+      const on = postgres
+        ? { db: openInSchema(pg as string, freshSchema()) }
+        : { retrieval: "store" as const };
+      const { seeded, call } = await served(true, loadPreset("medium"), on);
+      try {
+        for (const probe of [...PROBE_ACTORS, CONTROL]) {
+          let shown = "";
+          for (const request of PROBES.guard?.({
+            actor: probe.actor,
+            danaReadId: seeded.danaReadId,
+          }) ?? []) {
+            const { scanned } = await call(ROUTE("guard"), request);
+            expect(leaksIn(scanned, probe, request.asks), probe.name).toEqual([]);
+            shown += scanned;
+          }
+          if (probe === CONTROL)
+            expect(noncesIn(shown)).toEqual(
+              expect.arrayContaining(["dana-team", "fred-team", "lee-team"]),
+            );
+        }
+      } finally {
+        on.db?.close();
+      }
+    },
+  );
 
   it("the procedure queue shows a procedural canary to a member of its scope and to no probe actor, each asserting source user (card E9.6's review, E9.6-3)", async () => {
     // The canaries are all semantic, so the probes of /procedures above

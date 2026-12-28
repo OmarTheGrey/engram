@@ -34,6 +34,7 @@ import {
   parse,
   retrievalOf,
 } from "./commands.ts";
+import { sayTextIndexBuilt } from "./connect.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
@@ -160,7 +161,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
   // Card GV32b: who is shown every recorded policy and membership change.
   const auditScope = auditScopeOf(values["audit-scope"], undefined);
   const exporting = exportConfig(values, io.env, io.cwd);
-  // Card GV5: every guard on the plane's text index, when asked.
+  // Cards GV5 and GV67: every guard on the plane's text index, unless the store is asked for.
   const retrieval = retrievalOf(values.retrieval, undefined);
   // Card GV6: the log's durability mode and the guards' batch, when asked.
   const durability = durabilityFlagOf(values.durability, undefined);
@@ -254,6 +255,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
   };
   try {
     workspace.open();
+    sayTextIndexBuilt("engram serve", io, workspace);
     // Card GV32b: what the open recorded of the policy, and the first reread.
     const changed = workspace.governance?.policy()?.event;
     if (changed !== null && changed !== undefined)
@@ -289,7 +291,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
         ? "insecure loopback: actors are self-asserted"
         : `authenticated, resource ${server.resource}`;
     io.out(
-      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "index" ? ", guards on the text index" : ""}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${admissionWords(admission)}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
+      `engram serve: listening on ${server.url} (log ${workspace.target.label}, ${workspace.policyLabel}, ${store}, viewer ${viewer?.id ?? "none"}, ${access}${values.noninterference === true ? ", noninterference: the declared fields removed (engram doctor --disclosure)" : ""}${retrieval === "store" ? ", guards by the store's own search" : ", guards on the text index"}${guardBatch === undefined ? "" : ", guards batched on a read snapshot"}${admissionWords(admission)}${durability === "normal" ? ", durability normal: a commit survives an application crash, not a power loss" : ""})\n`,
     );
     // Card GV21: the lease this server writes the log under.
     const lease = workspace.writerLease();

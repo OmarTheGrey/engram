@@ -548,7 +548,7 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       under: "removed",
       reason: `card GV7 counts here every candidate the guard's read filter judged, refused ones among them; reach includes ${READ_COUNTS}`,
       unexercised:
-        "the kit's guards are never cut: no server of the kit is built with the text index, and its one deadline is a minute",
+        "the kit's guards are never cut: its logs hold far fewer matches than the text index's fetch limit, and its one deadline is a minute",
     },
     {
       field: "cut.ranked",
@@ -556,7 +556,7 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
       reason:
         "card GV7 counts here the admitted candidates a cut guard ranked: under a deadline that number depends on time, which grows with what the log holds; removed with the count beside it",
       unexercised:
-        "the kit's guards are never cut: no server of the kit is built with the text index, and its one deadline is a minute",
+        "the kit's guards are never cut: its logs hold far fewer matches than the text index's fetch limit, and its one deadline is a minute",
     },
     // Card GV40: the request field `candidates` adds no declared field. Each
     // proposed id names one item at most (its exact spelling, else lower

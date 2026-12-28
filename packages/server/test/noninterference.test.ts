@@ -244,10 +244,11 @@ const WITNESSES: Case[] = [
   },
   // Card GV10's fix pass: items above A's clearance (a labelled item in team:x,
   // one granted to A, one in an undeclared category) as the first hidden ids
-  // A's requests name, and again spread through A's calls, at both levels and
-  // on the text index, where a guard reads only its cleared partitions.
+  // A's requests name, and again spread through A's calls, at both levels, on
+  // the text index, where a guard reads only its cleared partitions, and on
+  // the store's own search.
   ...(["person", "team"] as const).flatMap((level): Case[] =>
-    (["plain", "index"] as const).map((setup) => ({
+    (["plain", "store"] as const).map((setup) => ({
       policy: "clearance",
       level,
       setup,
@@ -363,7 +364,7 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   keyRecord: ["keys", "delegate", "minted"],
   // Card GV34: where a guard's audience ids resolve: the credentials of a
   // server with them, else the workspace's --audience-keys.
-  audience: ["keys", "delegate", "minted", "waiver", "index", "batch", "governed"],
+  audience: ["keys", "delegate", "minted", "waiver", "store", "batch", "governed"],
   viaKey: ["minted"],
   selfAsserted: ["waiver"],
   delegated: ["delegated", "delegate", "minted"],
@@ -392,7 +393,7 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   durability:
     "the mode the server's connection commits under (card GV6), stated on GET /viewer: a setting of the server and its database, the same for every asker and for both logs of a pair, which no log's content sets; no setup opens a log under normal, since what a crash keeps is not an answer",
   // Card GV34: engram serve --audience-keys, where the workspace holds no credentials.
-  audienceDirectory: ["waiver", "index", "batch", "governed"],
+  audienceDirectory: ["waiver", "store", "batch", "governed"],
   // What the plane's deps hold, as the server reads them.
   db: ["plain", "keys", "waiver"],
   adapter: ["plain", "files"],
@@ -402,8 +403,8 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   timer: ["plain"],
   planSeqs: ["option"],
   redactRetention: ["option"],
-  // Card GV5: engram serve --retrieval index builds the plane on the text index.
-  retrieval: ["index"],
+  // Card GV67: every setup's plane is on the text index but engram serve --retrieval store's.
+  retrieval: ["store"],
   // Card GV6: engram serve --guard-batch builds the plane with the batch option.
   commit: ["batch"],
   // Card GV32b: a governed workspace (the plane option, and the workspace's

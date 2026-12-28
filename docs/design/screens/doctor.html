@@ -15,7 +15,7 @@ font-variant-ligatures:none}
                                                                                                                         
   <span style="color:#00a67a">✓</span> ok    log             sqlite ~/demo/engram.db: opens; up to date                                                    
   <span style="color:#00a67a">✓</span> ok    digest key      keyed: key 5cd570cc, held in the log unwrapped; 0 keyed notes; no plain sha256 notes          
-  <span style="color:#00a67a">✓</span> ok    text index      11 rows, one per projected item; engram serve, mcp and guard use it with --retrieval index    
+  <span style="color:#00a67a">✓</span> ok    text index      11 rows, one per projected item; guards find by it, unless --retrieval store is given         
   <span style="color:#00a67a">✓</span> ok    writer lease    SQLite 3.51.2; epoch 0: no server has served this log; local handles share it under the log's 
                           lock                                                                                          
   <span style="color:#00a67a">✓</span> ok    durability      full (synchronous=FULL, journal_mode=WAL): a committed decision survives an application crash 

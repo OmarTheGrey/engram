@@ -16,6 +16,7 @@ import {
   openSinks,
   openWorkspace,
   startExport,
+  textIndexBuiltWords,
   type WorkspaceOptions,
 } from "@engram/server";
 import type { Io } from "./run.ts";
@@ -61,6 +62,19 @@ export async function drainExports(): Promise<void> {
 /** Reports a failed decision export on stderr: the call it followed is unaffected. */
 const exportFailure = (io: Pick<Io, "err">) => (e: unknown) =>
   io.err(`engram: decision export failed: ${e instanceof Error ? e.message : String(e)}\n`);
+
+/**
+ * Card GV67: says on stderr that opening the log built its text index, once;
+ * nothing otherwise. On stderr, so no answer and no --json changes.
+ */
+export function sayTextIndexBuilt(
+  label: string,
+  io: Pick<Io, "err">,
+  ws: Pick<LocalWorkspace, "textIndexBuilt">,
+): void {
+  const built = ws.textIndexBuilt();
+  if (built !== undefined) io.err(`${label}: ${textIndexBuiltWords(built)}\n`);
+}
 
 export interface Connection {
   client: EngramClient;
@@ -142,6 +156,7 @@ export function connect(
   });
   try {
     open?.(ws);
+    sayTextIndexBuilt("engram", io, ws);
   } catch (e) {
     ws.close();
     throw e;

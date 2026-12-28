@@ -362,7 +362,7 @@ export const GuardResponse = z.strictObject({
   items: z.array(MemoryItem),
   explanations: z.array(Explanation).meta({
     description:
-      "Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server built with the text index (engram serve --retrieval index) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content.",
+      "Each returned item's explanation, in rank order. Its score's components are a read's (relevance, confidence, recency); with candidates the relevance alone, the item's rank among the admitted ids; on a server whose guards search the text index (every one but engram serve --retrieval store) one term:<word> component per question word the item holds, or, for an item whose content may be stored sealed, term#<n>, the place of that word among the question's words from 1 (stopwords left out), so no row of the log keeps a word of sealed content.",
   }),
   filtered: z.int().nonnegative().meta({
     description:

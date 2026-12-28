@@ -263,11 +263,11 @@ export function checkTextIndex(target: DbTarget): CheckResult {
   if (state.agrees)
     return [
       "ok",
-      `${plural(state.rows, "row")}, one per projected item${sealed}; engram serve, mcp and guard use it with --retrieval index`,
+      `${plural(state.rows, "row")}, one per projected item${sealed}; guards find by it, unless --retrieval store is given`,
     ];
   return [
     "warn",
-    `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; engram log verify --projection names the first item whose row or postings differ from the events`,
+    `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; engram log verify --projection names the first item whose row or postings differ from the events, and engram log rebuild repairs it`,
   ];
 }
 

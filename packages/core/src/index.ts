@@ -117,6 +117,7 @@ export * from "./plane/knowledge.ts";
 export * from "./plane/notices.ts";
 export * from "./plane/person-acts.ts";
 export * from "./plane/procedures.ts";
+export * from "./plane/read-hint.ts";
 export {
   matchesQuery,
   queryTerms,
@@ -136,6 +137,7 @@ export {
 // Card GV5: the text index's stated tokeniser, what engram doctor reports of it,
 // and its fill, for a copy of a log made table by table (bench's fault set).
 export {
+  catchUpTextIndex,
   fillTextIndex,
   MAX_TERM_LENGTH,
   TERM_POSITION,

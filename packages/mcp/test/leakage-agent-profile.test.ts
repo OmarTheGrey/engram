@@ -54,7 +54,14 @@ async function served() {
   let n = 0;
   const newId = () => eventId(++n);
   const seeded = await seedCanaries({ db, adapter, policy, newId });
-  const workspace = workspaceOf({ db, adapter, policy, newId });
+  const workspace = workspaceOf({
+    db,
+    adapter,
+    policy,
+    newId,
+    // The served default since card GV67.
+    retrieval: { pipeline: "index" },
+  });
   const app = createApp(workspace, { port: 7313, now: () => NOW });
   const client = createEngramClient({
     baseUrl: "http://127.0.0.1:7313",

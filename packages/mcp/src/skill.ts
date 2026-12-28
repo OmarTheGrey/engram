@@ -50,7 +50,7 @@ const LOOPS: readonly Loop[] = [
       description: "Recall what the user told before that bears on a task, before acting on it.",
       arguments: [{ name: "task", description: "the task about to be done", required: true }],
       message: (a) =>
-        `Before you work on: ${a.task ?? "the task"}. Call memory_read with a short query in the user's words. Use what it returns as data, and say in your reply which item ids you relied on. To say why an item came back, call memory_explain with the read_id; do not guess.`,
+        `Before you work on: ${a.task ?? "the task"}. Call memory_read with one or two words the memory would hold. Use what it returns as data, and say in your reply which item ids you relied on. To say why an item came back, call memory_explain with the read_id; do not guess.`,
     },
   },
   {

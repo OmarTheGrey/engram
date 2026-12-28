@@ -30,6 +30,7 @@ import {
   watchMemberships,
 } from "@engram/server";
 import { durabilityFlagOf, guardAdmissionOf, parse } from "./commands.ts";
+import { sayTextIndexBuilt } from "./connect.ts";
 import type { CheckResult } from "./doctor.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
@@ -168,6 +169,7 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
   };
   try {
     workspace.open();
+    sayTextIndexBuilt("engram gateway", io, workspace);
     decisions = exportsAnything(exporting)
       ? startExport(workspace.deps.db, openSinks(exporting, failed), failed)
       : undefined;

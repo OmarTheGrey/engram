@@ -8,7 +8,7 @@
 // flags and HELP are the registry's (card E8.15a, ./registry.ts).
 import { UnknownOptionError } from "./commands.ts";
 import { drainExports, type Fetch } from "./connect.ts";
-import { closest, commandWords, handlers, helpText, suggestionFlags } from "./registry.ts";
+import { closest, commandWords, handlers, helpFor, helpText, suggestionFlags } from "./registry.ts";
 import { UsageError } from "./setup.ts";
 
 export interface Io {
@@ -78,7 +78,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
     return 2;
   }
   if (command === "-h" || command === "--help" || command === "help") {
-    io.out(HELP);
+    // Card GV67: engram help guard prints what engram guard --help prints.
+    io.out((command === "help" ? helpFor(args) : undefined) ?? HELP);
     return 0;
   }
   const handler = COMMANDS[command];
@@ -90,7 +91,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
     return 2;
   }
   if (args.includes("-h") || args.includes("--help")) {
-    io.out(HELP);
+    io.out(helpFor([command, ...args]) ?? HELP);
     return 0;
   }
   try {

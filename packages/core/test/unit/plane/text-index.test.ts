@@ -28,7 +28,11 @@ import { reachWork } from "../../../src/items.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
 import { readCounts, readGuard } from "../../../src/plane/read-reason.ts";
 import {
+  catchUpTextIndex,
+  clearTextIndex,
+  FILL_BYTES,
   fetchIndexed,
+  fillTextIndex,
   MAX_TERM_LENGTH,
   partitionOf,
   postingOf,
@@ -583,6 +587,87 @@ forEachBackend((backend: Backend) => {
       expect(migrate(env.db, MIGRATIONS)).toEqual([16]);
       expect(snapshot(env.db)).toEqual(incremental);
     });
+
+    test("card GV67: an index behind the log is made again whole, once, equal to the incremental one; one that is not is left alone", async () => {
+      const env = envOn(backend.open(), { index: true });
+      expect(catchUpTextIndex(env.db)).toBe(false);
+      await seed(env, corpus(67, 12));
+      const incremental = snapshot(env.db);
+      expect(catchUpTextIndex(env.db)).toBe(false);
+      for (const end of ["min", "max"]) {
+        const row = env.db.prepare(`SELECT ${end}(id) AS id FROM items`).get();
+        // Its row gone, its words left behind.
+        env.db.prepare("DELETE FROM item_text_rows WHERE item_id = ?").run(String(row?.id));
+        expect(catchUpTextIndex(env.db), end).toBe(true);
+        expect(snapshot(env.db), end).toEqual(incremental);
+        expect(catchUpTextIndex(env.db), end).toBe(false);
+      }
+    });
+
+    test("card GV67's review: a fill of very wordy items, small ones between them, equals the incremental index, no statement past the fill's bytes but an item's own", async () => {
+      const inner = backend.open();
+      const env = envOn(inner, { index: true });
+      const words = (from: number, n: number) =>
+        Array.from({ length: n }, (_, i) => `w${(from + i).toString(36)}`).join(" ");
+      // One posting is about 40 bytes: 40,000 words are 1.6 MB, so two fit a
+      // statement and three do not; 120,000 are over the limit alone.
+      const sizes = [3, 40_000, 5, 40_000, 40_000, 2, 120_000, 4, 40_000];
+      await seed(
+        env,
+        sizes.map((n, k) => ({
+          by: WRITER,
+          item: item(k + 1, { scope: "team:a", content: words(k * 7, n) }),
+        })),
+      );
+      const incremental = snapshot(inner);
+      const sent: { sql: string; bytes: number }[] = [];
+      let unsettled = 0;
+      let cleared = 0;
+      const db: Db = {
+        dialect: inner.dialect,
+        exec: (sql) => {
+          if (/^DELETE FROM item_text /.test(sql)) cleared++;
+          inner.exec(sql);
+        },
+        transaction: (fn) => inner.transaction(fn),
+        ...forwardSnapshot(inner),
+        close: () => inner.close(),
+        prepare: (sql) => {
+          const s = inner.prepare(sql);
+          return {
+            run: (...p) => {
+              const bytes = p.reduce<number>((n, x) => n + Buffer.byteLength(String(x)), 0);
+              if (/INSERT INTO item_text \(/.test(sql)) {
+                sent.push({ sql, bytes });
+                expect(++unsettled, "one batch an exchange").toBe(1);
+              }
+              return s.run(...p);
+            },
+            // What needs an answer sends every write held before it.
+            get: (...p) => {
+              unsettled = 0;
+              return s.get(...p);
+            },
+            all: (...p) => {
+              unsettled = 0;
+              return s.all(...p);
+            },
+          };
+        },
+      };
+      clearTextIndex(db);
+      expect(snapshot(inner)).toEqual({ rows: [], postings: [] });
+      // On Postgres in parts, none of which can pass a statement's time.
+      if (backend.name === "postgres") expect(cleared).toBeGreaterThan(1);
+      fillTextIndex(db);
+      expect(snapshot(inner)).toEqual(incremental);
+      if (backend.name === "postgres") {
+        // Two pairs of wordy items with the small ones, and the oversized one by itself.
+        expect(sent).toHaveLength(3);
+        // An id beside each item's postings is all a batch adds.
+        expect(sent.filter((x) => x.bytes > FILL_BYTES + 100 * sizes.length)).toHaveLength(1);
+      }
+    }, 120_000);
 
     test("an offboarding leaves no row and no word of the erased content in the index or its shadow tables", async () => {
       const env = envOn(backend.open(), { index: true, policy: TWIN });
