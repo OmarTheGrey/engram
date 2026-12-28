@@ -158,7 +158,7 @@ export async function page(
     const together = entry.fresh ? 1 : Math.min(5, cell.want);
     while (samples.length < cell.want && (samples.length < cell.least || now() < until)) {
       if (entry.fresh && w.used) await drive.fresh(w);
-      const server = build === "frozen" ? frozen(entry) : (entry.server as Server);
+      const server = build === "frozen" ? frozen(entry, cell) : (entry.server as Server);
       const main = build === "frozen" ? FROZEN_HOST : undefined;
       const { url } = await drive.up.server(w, server, cell, w.world.values, false, main);
       const pages = await Promise.all(
@@ -267,17 +267,17 @@ const painted = (p: Page) =>
   ) as Promise<number>;
 
 /** The frozen products' console, which no command serves: ./frozen-host.ts hands its folder to the server itself. */
-const frozen = (entry: Entry): Server => ({
+const frozen = (entry: Entry, cell: Cell): Server => ({
   name: "frozen",
   argv: [
     String(entry.server?.name),
     "$db",
     "$policy",
-    "$mem",
+    cell.store === "none" ? "" : "$mem",
     "$keys",
     "$shredDb",
     "$shredPolicy",
-    "$shredMem",
+    cell.store === "none" ? "" : "$shredMem",
     entry.log,
   ],
   ready: "frozen console on http",

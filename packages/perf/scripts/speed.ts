@@ -17,12 +17,13 @@ import { openRig, run, WORK, worstOf } from "../src/run/harness.ts";
 import { cellOf, full, placeOf, quick, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type SampleRecord } from "../src/run/samples.ts";
 import { recordText, timesText } from "../src/run/say.ts";
+import type { Scouted } from "../src/run/scout.ts";
 import { REPO } from "../src/world.ts";
 
 const USAGE = [
   "usage: make speed LIST=1 [JSON=1] [SURFACE=<surface>] [CLASS=<class>] [ENTRY=<id>]",
   "       make speed ENTRY=<id> [SIZE=small|middle|large] [BACKEND=sqlite|postgres] [STORE=files|none]",
-  "       make speed [FULL=1] [ESTIMATE=1] [MINUTES=<n>] [OUT=<samples.jsonl>] [AGAIN=1]",
+  "       make speed [FULL=1] [ESTIMATE=1] [SURFACE=<surface>] [BACKEND=<backend>] [MINUTES=<n>] [OUT=<samples.jsonl>] [AGAIN=1]",
   "or speed.ts with the same as --list, --entry <id> and the rest",
 ].join("\n");
 const SPEED = join(REPO, ".engram/speed");
@@ -137,17 +138,26 @@ async function main(values: NonNullable<ReturnType<typeof parsed>>): Promise<num
     process.stdout.write(values.json === true ? `${JSON.stringify(e)}\n` : estimateText(name, e));
     return 0;
   }
+  // A part of the plan by itself: one surface, one backend.
+  const mine = (c: Cell) =>
+    (values.surface === undefined || c.entry.surface === values.surface) &&
+    (values.backend === undefined || (c.backend ?? "sqlite") === values.backend);
   const rig = await openRig(values.work ?? WORK, say);
   try {
-    const w = await rig.world(size, "sqlite");
     const screens = entries.filter((e) => e.run.by === "keys" && e.frozen === null);
-    const found = await rig.scout(screens, w);
+    const looks = (values.surface ?? "tui") === "tui" && backend === "sqlite";
+    const found = looks
+      ? await rig.scout(screens, await rig.world(size, "sqlite"), "none")
+      : new Map<string, Scouted>();
     const planned = name === "full" ? full(entries) : reduced(entries, worstOf(found), size);
-    const cells = values.quick === true ? quick(planned) : planned;
+    const cells = (values.quick === true ? quick(planned) : planned).filter(mine);
     const done = await run(rig, cells, entries, {
       ...{ out, plan: name, say, size, again: values.again === true },
       partitions: (name === "full" ? (["middle", "large"] as const) : ([size] as const)).flatMap(
-        (at) => BACKENDS.map((b) => ({ size: at, backend: b })),
+        (at) =>
+          BACKENDS.filter((b) => (values.backend ?? b) === b && values.surface === undefined).map(
+            (b) => ({ size: at, backend: b }),
+          ),
       ),
       ...(values.minutes === undefined ? {} : { minutes: Number(values.minutes) }),
     });

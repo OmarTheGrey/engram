@@ -652,7 +652,11 @@ export function drivers(bench: Bench) {
     const out = new Map<Cell, Outcome>();
     const taken = new Map<Cell, { asked: Asked[]; usage: Cost[] }>();
     const alone: Cell[] = [];
-    let left = [...cells];
+    // What rewrites the log or takes from it comes last, so that the others meet the world as it was made.
+    const heavy = (c: Cell) =>
+      (c.entry.class === "whole" ? 1 : 0) +
+      (/erase|seal|rollup|rebuild|rotate/.test(c.entry.id) ? 2 : 0);
+    let left = [...cells].sort((a, b) => heavy(a) - heavy(b));
     const pass = async (
       all: readonly Cell[],
       detail: boolean,
@@ -819,7 +823,7 @@ export function drivers(bench: Bench) {
         return { r, usage, from, pid: child.pid as number };
       };
       // The first run of a program's files after others were read is the disk's time: it is not counted, and said.
-      const first = await once();
+      const first = uses(entry) ? undefined : await once();
       const all: Awaited<ReturnType<typeof once>>[] = [];
       const samples: number[] = [];
       for (const _ of enough(cell, samples)) {
@@ -830,14 +834,17 @@ export function drivers(bench: Bench) {
       const taken: Taken = {
         until: "the process's end, its output closed",
         samples_ms: samples,
-        cold_ms: [first.r.ms],
+        ...(first === undefined ? {} : { cold_ms: [first.r.ms] }),
         first_ms: all.map((a) => a.r.first_ms ?? a.r.ms),
         cost: costOf(
           all.map((a) => a.usage),
           all.map((a) => Buffer.byteLength(a.r.out) + Buffer.byteLength(a.r.err)),
         ),
         missing: missingOf(bench, cell),
-        note: "every sample is a fresh process; cold_ms is the run before them, whose files the system may not have had in memory",
+        note:
+          first === undefined
+            ? "every sample is a fresh process, on the world as it was made"
+            : "every sample is a fresh process; cold_ms is the run before them, whose files the system may not have had in memory",
       };
       if (cell.detail) {
         const counted = probeFolder(join(bench.scratch, "count"));

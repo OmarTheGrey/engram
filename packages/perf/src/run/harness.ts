@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Browser } from "playwright";
 import { loadFigures, quietBy } from "../../../core/bench/guard.ts";
 import { OpenLoopClient } from "../../../core/bench/open-loop.ts";
-import type { Backend, Size } from "../budgets.ts";
+import type { Backend, Size, StoreKind } from "../budgets.ts";
 import type { Entry } from "../entry.ts";
 import { startUpstream, type Upstream } from "../upstream.ts";
 import { REPO } from "../world.ts";
@@ -73,7 +73,11 @@ export interface Rig {
   world(size: Size, backend: Backend): Promise<KeptWorld>;
   /** Others' processor use between two times on this process's clock. */
   load(from: number, to: number): Promise<Load>;
-  scout(entries: readonly Entry[], w: KeptWorld): Promise<Map<string, Scouted>>;
+  scout(
+    entries: readonly Entry[],
+    w: KeptWorld,
+    store: StoreKind | null,
+  ): Promise<Map<string, Scouted>>;
   close(): Promise<void>;
 }
 
@@ -121,7 +125,7 @@ export async function openRig(
         quiet: quietBy(quiet, f),
       };
     },
-    async scout(entries, w) {
+    async scout(entries, w, store) {
       const held = existsSync(kept)
         ? (JSON.parse(readFileSync(kept, "utf8")) as {
             code: string;
@@ -129,14 +133,14 @@ export async function openRig(
           })
         : { code, found: {} };
       if (held.code !== code) Object.assign(held, { code, found: {} });
-      const key = (id: string) => `${w.backend} ${w.size} ${id}`;
+      const key = (id: string) => `${w.backend} ${w.size} ${store} ${id}`;
       const missing = entries.filter((e) => held.found[key(e.id)] === undefined);
       if (missing.length > 0) {
         say(`looking at ${missing.length} of the terminal's entries`);
         await drive.fresh(w);
         // A few at a time, the world put back between: one that writes is not another's screen.
         for (let i = 0; i < missing.length; i += 25) {
-          await scouted(w, missing.slice(i, i + 25), (s) => {
+          await scouted(w, missing.slice(i, i + 25), store, (s) => {
             held.found[key(s.id)] = s;
           });
           writeFileSync(kept, JSON.stringify(held));
@@ -250,6 +254,7 @@ export async function run(
     found = await rig.scout(
       screens.map((c) => c.entry),
       await rig.world(screens[0]?.size ?? "middle", "sqlite"),
+      screens[0]?.store ?? null,
     );
   let echoes: Promise<readonly number[]> | undefined;
   const echo = (w: KeptWorld) => {
