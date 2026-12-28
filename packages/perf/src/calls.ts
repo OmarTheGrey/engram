@@ -4,7 +4,7 @@
 // call. `prepareCall` opens what the call needs, as a surface opens it, and
 // hands back the call alone, so card GV59b's harness times the call and not
 // its set-up; the tests make each one and look at the answer.
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createFakeAdapter,
@@ -16,12 +16,14 @@ import {
 } from "@engram/adapters";
 import { engramMemory } from "@engram/ai-sdk";
 import { uuidv7 } from "@engram/cli";
+import { checkLogInChild } from "@engram/cli/tui/log-check";
 import {
   type Adapter,
   catchUpTextIndex,
   type MemoryItem,
   MIGRATIONS,
   migrate,
+  openPostgres,
   openSqlite,
   recordDigest,
   recordPolicyNow,
@@ -48,7 +50,11 @@ import { DANA, DANA_AGENT, fill, LOGS, served, type World } from "./world.ts";
 
 /** A call made ready: what is timed, and what ends what it opened. */
 export interface Prepared {
+  /** Done before each call, untimed: what one round of it uses up. */
+  ready?(): Promise<void>;
   call(): Promise<unknown>;
+  /** What the call left, looked at untimed, for one that answers nothing. */
+  after?(): unknown;
   close(): void | Promise<void>;
 }
 
@@ -91,6 +97,19 @@ async function store(name: string, w: World): Promise<[Adapter, () => void]> {
   return [ws.store.adapter, () => ws.close()];
 }
 
+/** The opening of a workspace alone; what the last one opened is closed before the next. */
+function openedOnce(w: World, log: Log): Prepared {
+  let last: ReturnType<typeof opened> | undefined;
+  return {
+    ready: async () => last?.close(),
+    call: async () => {
+      last = opened(w, log);
+      return { opened: true };
+    },
+    close: () => last?.close(),
+  };
+}
+
 /** The work beside a call, by its entry's name: each opens what it needs and hands back one round of it. */
 const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>> = {
   "sync before a read": (w) => {
@@ -117,12 +136,20 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     const ws = opened(w);
     const adoption = backgroundAdoption(ws, { now });
     await adoption?.tick();
-    return { call: async () => adoption?.tick(), close: () => ws.close() };
+    return {
+      call: async () => adoption?.tick(),
+      after: () => adoption?.stats(),
+      close: () => ws.close(),
+    };
   },
   "background adoption#first": (w) => {
-    const ws = opened(w, "main", { db: join(w.dir, "out", "unseen.db") });
+    const ws = opened(w, "main", { db: String(w.values.unseenDb) });
     const adoption = backgroundAdoption(ws, { now });
-    return { call: async () => adoption?.tick(), close: () => ws.close() };
+    return {
+      call: async () => adoption?.tick(),
+      after: () => ({ ...adoption?.stats(), adopted: ws.plane.events().length }),
+      close: () => ws.close(),
+    };
   },
   "retention sweep": (w) => {
     const ws = opened(w);
@@ -130,13 +157,15 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
   },
   "decision export": (w) => {
     const ws = opened(w);
-    const sinks = openSinks({ jsonl: join(w.dir, "out", "decisions.jsonl") });
+    const file = join(w.dir, "out", "decisions.jsonl");
+    const sinks = openSinks({ jsonl: file });
     const decisions = startExport(ws.deps.db, sinks);
     return {
-      call: async () => {
+      ready: async () => {
         await ws.plane.guard(DANA, { question: "When does the release freeze start?", at: now() });
-        decisions.flush();
       },
+      call: async () => decisions.flush(),
+      after: () => ({ lines: readFileSync(file, "utf8").trim().split("\n").length }),
       close: async () => {
         await decisions.close();
         ws.close();
@@ -159,14 +188,30 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     return { call: async () => catchUpTextIndex(db), close: () => ws.close() };
   },
   "migrations at open": (w) => {
-    const db = openSqlite(join(w.dir, "out", "older.db"));
-    migrate(db, MIGRATIONS.slice(0, -1));
+    // The world's log with its last migration undone: what that made is dropped, and its record.
+    const at = String(w.values.db);
+    const db = at.startsWith("postgres") ? openPostgres(at) : openSqlite(at);
+    const last = MIGRATIONS.at(-1) as (typeof MIGRATIONS)[number];
+    const made = [...JSON.stringify(last.up).matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]);
+    if (/ALTER|DROP|UPDATE/.test(JSON.stringify(last.up)))
+      throw new Error(`migration ${last.id} changes what was there: say here how it is undone`);
+    for (const table of new Set(made)) db.exec(`DROP TABLE ${table}`);
+    db.exec(`DELETE FROM schema_migrations WHERE id = ${last.id}`);
     return { call: async () => migrate(db), close: () => db.close() };
   },
   "migrations at open#current": (w) => {
     const ws = opened(w);
     return { call: async () => migrate(ws.deps.db), close: () => ws.close() };
   },
+  "workspace opened": (w) => openedOnce(w, "main"),
+  "workspace opened#shred": (w) => openedOnce(w, "shred"),
+  "terminal log check": (w) => ({
+    call: () =>
+      checkLogInChild({
+        ...{ db: String(w.values.db), cwd: w.dir, home: String(w.values.home), env: w.env },
+      }),
+    close: () => undefined,
+  }),
   "policy recorded at open": (w) => {
     const ws = opened(w);
     const recorder = DANA.id;
@@ -184,14 +229,21 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
 };
 
 /** What the pi extension and the pi package register, on a stand-in for pi over the world. */
-async function pi(name: string, input: Json | undefined, w: World): Promise<Prepared> {
+async function pi(
+  name: string,
+  input: Json | undefined,
+  w: World,
+  first: readonly { name: string; arguments: Json }[] = [],
+): Promise<Prepared & { registered: number }> {
   if (name === "load") {
     // A session's start: the package opens the workspace and registers everything, and nothing else.
-    const loaded: Prepared[] = [];
+    const loaded: Awaited<ReturnType<typeof pi>>[] = [];
     return {
+      registered: 0,
       call: async () => {
         loaded.push(await pi("context", { messages: [] }, w));
       },
+      after: () => ({ registered: loaded.at(-1)?.registered }),
       close: async () => {
         for (const one of loaded) await one.close();
       },
@@ -234,20 +286,42 @@ async function pi(name: string, input: Json | undefined, w: World): Promise<Prep
     sessionManager: { getBranch: () => typed },
   };
   const close = () => ws.close();
+  for (const [i, one] of first.entries())
+    await tools
+      .get(one.name)
+      ?.execute(`first-${i}`, fill(one.arguments, w.values), undefined, undefined, ctx);
+  const registered = tools.size + handlers.size + commands.size;
   const tool = tools.get(name);
   if (tool !== undefined)
-    return { call: async () => tool.execute("t1", input, undefined, undefined, ctx), close };
+    return {
+      registered,
+      call: async () => tool.execute("t1", input, undefined, undefined, ctx),
+      close,
+    };
   const command = commands.get(name);
-  if (command !== undefined) return { call: async () => command.handler(input, ctx), close };
+  if (command !== undefined)
+    return { registered, call: async () => command.handler(input, ctx), close };
   // The package's own handler of this one is the workspace's close.
-  if (name === "session_shutdown") return { call: async () => ws.close(), close: () => undefined };
+  if (name === "session_shutdown")
+    return { registered, call: async () => ws.close(), close: () => undefined };
   const handler = handlers.get(name);
   if (handler === undefined) throw new Error(`pi: nothing is registered as ${name}`);
-  return { call: async () => handler(input, ctx), close };
+  return {
+    registered,
+    call: async () => handler(input, ctx),
+    // These two change what they are handed and answer nothing.
+    ...(name.startsWith("session_before") ? { after: () => input } : {}),
+    close,
+  };
 }
 
 /** Opens what an entry's call needs on a world and hands back the call; throws for one that is not called in process. */
-export async function prepareCall(entry: Entry, w: World): Promise<Prepared> {
+export async function prepareCall(
+  entry: Entry,
+  w: World,
+  /** For a store's operation: how many records its store holds, the one it is asked about among them. */
+  records = 1,
+): Promise<Prepared> {
   const { run, surface, name } = entry;
   if (run.by !== "call") throw new Error(`${entry.id} is not called in process`);
   if (surface === "task") {
@@ -258,8 +332,13 @@ export async function prepareCall(entry: Entry, w: World): Promise<Prepared> {
   if (surface === "store") {
     const [from = "", operation = ""] = name.split("/");
     const [adapter, close] = await store(from, w);
-    // The record the operation is asked about, written first.
+    // The record the operation is asked about, written after the others.
     const write = STORE_OPERATIONS.write?.args[0] as Json;
+    for (let i = 1; i < records; i++)
+      await adapter.write({
+        ...(fill(write, w.values) as unknown as MemoryItem),
+        content: `Seeded record ${i}.`,
+      } as MemoryItem);
     const ref = await adapter.write(fill(write, w.values) as unknown as MemoryItem);
     const stored = (await adapter.read(ref)) as MemoryItem;
     const values = {
@@ -276,7 +355,7 @@ export async function prepareCall(entry: Entry, w: World): Promise<Prepared> {
     };
   }
   const args = () => fill(run.args, w.values) as readonly Json[];
-  if (surface === "pi") return pi(name, args()[0], w);
+  if (surface === "pi") return pi(name.split("#")[0] as string, args()[0], w, run.first);
   if (surface === "plane") {
     const ws = opened(w, entry.log);
     const plane = ws.plane as unknown as Record<string, Method>;

@@ -6,6 +6,7 @@
 // any: nothing is left out in silence, and nothing listed is not there.
 import type { CommandSpec, OptionSpec } from "@engram/cli/registry";
 import { specOfWords } from "@engram/cli/tui/asks";
+import { printable } from "@engram/cli/tui/keys";
 import {
   BACKENDS,
   BUDGETS,
@@ -15,16 +16,30 @@ import {
   type Size,
   STORES,
 } from "./budgets.ts";
-import type { Entry, Frozen, Json, Log, Problem, Run, Spec, Surface, Variant } from "./entry.ts";
+import type {
+  Answer,
+  Entry,
+  Frozen,
+  Json,
+  Log,
+  Problem,
+  Run,
+  Spec,
+  Surface,
+  Variant,
+} from "./entry.ts";
 import { readSources, routeTools, type Sources } from "./sources.ts";
+import { ANSWERS } from "./spec/answers.ts";
 import { ALIASES, COMMANDS, HELP } from "./spec/commands.ts";
 import * as library from "./spec/library.ts";
+import { OPTIONS, WORKSPACE_OPTIONS } from "./spec/options.ts";
 import * as processes from "./spec/processes.ts";
 import { APPS, ROUTES } from "./spec/routes.ts";
 import * as screens from "./spec/screens.ts";
+import { BEARER, type ServerName, serverOn, sessionOn } from "./spec/servers.ts";
 import { NEEDS_STORE } from "./spec/stores.ts";
 import * as tools from "./spec/tools.ts";
-import { DANA_MEMBER, LOGS } from "./world.ts";
+import { DANA_MEMBER, LOGS, namesIn } from "./world.ts";
 
 export interface Inventory {
   entries: readonly Entry[];
@@ -94,6 +109,8 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
   const routes = tables.routes ?? ROUTES;
   const entries: Entry[] = [];
   const problems: Problem[] = [];
+  /** The answers no entry has asked for yet. */
+  const answers = new Set(Object.keys(ANSWERS));
 
   const add = (
     surface: Surface,
@@ -105,8 +122,16 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     like?: string,
   ) => {
     const s = { ...more, ...spec } as Spec;
+    const id = `${surface}/${name}`;
+    const answer = s.answer ?? ANSWERS[id];
+    answers.delete(id);
+    if (answer === undefined && s.run.by !== "none")
+      problems.push({ surface, name, what: "no answer" });
+    // A command that names the server's address is asked of the plain one unless it says which.
+    const asks =
+      s.server ?? (namesIn(s.run).includes("server") && s.run.by === "process" ? "waiver" : null);
     entries.push({
-      id: `${surface}/${name}`,
+      id,
       surface,
       name,
       class: s.class,
@@ -121,6 +146,9 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       }),
       log: s.log ?? "main",
       refused: s.refused === true,
+      answer: answer ?? {},
+      server: asks === null ? null : serverOn(asks, s.log ?? "main"),
+      env: s.env ?? {},
       source,
       ...(s.note === undefined ? {} : { note: s.note }),
     });
@@ -131,7 +159,7 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     name: string,
     source: string,
     spec: Spec,
-    fix: (run: Run) => Run = (r) => r,
+    fix: (run: Run, of: Pick<Spec, "server" | "log">) => Run = (r) => r,
     frozen: Frozen | null = null,
   ) => {
     const { variants = {}, ...own } = spec;
@@ -140,11 +168,14 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       inputs: own.inputs,
       ...(own.fresh === undefined ? {} : { fresh: own.fresh }),
       ...(own.log === undefined ? {} : { log: own.log }),
+      ...(own.server === undefined ? {} : { server: own.server }),
       ...(frozen === null ? {} : { frozen }),
     };
-    add(surface, name, source, { ...own, run: fix(own.run) }, base);
-    for (const [v, variant] of Object.entries(variants))
-      add(surface, `${name}#${v}`, source, { ...variant, run: fix(variant.run) }, base);
+    add(surface, name, source, { ...own, run: fix(own.run, own) }, base);
+    for (const [v, variant] of Object.entries(variants)) {
+      const run = fix(variant.run, { ...base, ...variant });
+      add(surface, `${name}#${v}`, source, { ...variant, run }, base);
+    }
   };
   /** Every found thing with its annotation, and what either side lacks. */
   const join = <F extends { name: string }, S>(
@@ -172,7 +203,7 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       c.name,
       registry,
       spec,
-      (r) => (r.by === "process" ? { ...r, argv: withWorkspace(c, r.argv, spec.log) } : r),
+      (r, { log }) => (r.by === "process" ? { ...r, argv: withWorkspace(c, r.argv, log) } : r),
       sources.frozen.get(c.name) ?? null,
     ),
   );
@@ -212,27 +243,36 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
 
   // The HTTP API, and what else the servers' apps answer.
   const named = (path: string) => (path === "/items" ? undefined : sources.frozen.get(path));
-  join("http", sources.routes, routes, (r, spec) =>
+  join("http", sources.routes, routes, (r, spec) => {
+    // A route that refuses an actor who only says who they are is asked with that actor's key.
+    const server: ServerName = spec.server ?? (r.unverified === undefined ? "waiver" : "keys");
     addAll(
       "http",
       r.name,
       r.source,
-      spec,
-      (run) =>
-        run.by === "request"
-          ? { ...run, method: r.method, path: `/api/v1${run.path === "" ? r.path : run.path}` }
-          : run,
+      { ...spec, server },
+      (run, { server: asked }) => {
+        if (run.by !== "request") return run;
+        const asker = (run.body as { actor?: Json } | undefined)?.actor;
+        const authorization = BEARER[asker === "$sam" ? "person:sam" : "person:dana"];
+        return {
+          ...run,
+          method: r.method,
+          path: `/api/v1${run.path === "" ? r.path : run.path}`,
+          ...(asked === "keys" && run.headers === undefined ? { headers: { authorization } } : {}),
+        };
+      },
       named(r.path) ?? null,
-    ),
-  );
+    );
+  });
   join("http", sources.apps, APPS, (a, spec) => {
-    if (spec !== null) addAll("http", a.name, a.source, spec);
+    if (typeof spec !== "string") addAll("http", a.name, a.source, spec);
   });
 
   // MCP: a tool costs what its route or its command costs, warm.
   const like = (name: string): { class: BudgetClass; inputs: readonly Input[] } | undefined => {
-    const spec = routes[name] ?? commands[name] ?? APPS[name] ?? undefined;
-    if (spec === undefined || spec === null) return undefined;
+    const spec = routes[name] ?? commands[name] ?? APPS[name];
+    if (spec === undefined || typeof spec === "string") return undefined;
     return { class: spec.class === "command" ? "served" : spec.class, inputs: spec.inputs };
   };
   for (const [profile, specs] of [
@@ -266,11 +306,15 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
             run: {
               by: "mcp",
               profile,
-              ...(t.flags.length === 0 ? {} : { flags: t.flags }),
+              transport: "stdio",
+              argv: sessionOn(profile, [...t.flags, ...(spec.flags ?? [])], spec.log ?? "main"),
               method: "tools/call",
               params: { name: t.tool, arguments: spec.args },
               ...(t.confirm ? { confirm: true as const } : {}),
+              ...(spec.first === undefined ? {} : { first: spec.first }),
             },
+            ...(spec.server === undefined ? {} : { server: spec.server }),
+            ...(spec.env === undefined ? {} : { env: spec.env }),
             ...(spec.fresh === undefined ? {} : { fresh: spec.fresh }),
             ...(spec.before === undefined ? {} : { before: spec.before }),
             ...(spec.log === undefined ? {} : { log: spec.log }),
@@ -284,24 +328,43 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       },
     );
   }
-  // What a session is asked before its first tool, and what lists the rest.
-  for (const [name, method, inputs] of [
-    ["agent/initialize", "initialize", ["tools"]],
-    ["agent/tools/list", "tools/list", ["tools"]],
-    ["agent/resources/list", "resources/list", []],
-    ["agent/resources/templates/list", "resources/templates/list", []],
-    ["agent/prompts/list", "prompts/list", []],
-    ["c7/initialize", "initialize", []],
-    ["c7/tools/list", "tools/list", []],
-  ] as const)
-    add("mcp", name, "packages/mcp/src/server.ts", {
+  // Every other request the server has a handler for: a tool, a resource and a prompt have their own entries.
+  const named_ = new Set(["tools/call", "resources/read", "prompts/get"]);
+  for (const m of sources.methods.filter((x) => !named_.has(x.name)))
+    add("mcp", `${m.profile}/${m.name}`, m.source, {
       class: "served",
-      inputs,
-      run: { by: "mcp", profile: name.startsWith("c7") ? "c7" : "agent", method },
-      note: name.endsWith("tools/list")
-        ? "its size is what an agent pays for in tokens at every session"
-        : undefined,
-    } as Spec);
+      inputs: /initialize|tools/.test(m.name) ? ["tools"] : [],
+      run: {
+        by: "mcp",
+        profile: m.profile,
+        transport: "stdio",
+        argv: sessionOn(m.profile, [], "main"),
+        method: m.name,
+      },
+      ...(m.name === "tools/list"
+        ? { note: "its size is what an agent pays for in tokens at every session" }
+        : {}),
+    });
+  // The other ways a session is held, by a few requests that stand for the rest.
+  for (const [way, held] of Object.entries(tools.WAYS))
+    for (const id of held.asks) {
+      const of = entries.find((e) => e.id === `mcp/agent/${id}`);
+      if (of?.run.by !== "mcp") {
+        problems.push({ surface: "mcp", name: `${way}/${id}`, what: "names nothing" });
+        continue;
+      }
+      add("mcp", `${way}/${id}`, of.source, {
+        class: of.class,
+        inputs: of.inputs,
+        run: {
+          ...of.run,
+          transport: held.transport,
+          argv: held.transport === "http" ? [] : sessionOn("agent", held.flags, "main"),
+        },
+        ...(held.server === undefined ? {} : { server: held.server }),
+        note: held.note,
+      });
+    }
   for (const r of sources.resources) {
     const extra = tools.RESOURCE_ARGS[r.name];
     const params: Json =
@@ -315,7 +378,14 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     add("mcp", `agent/${r.name}`, r.source, {
       class: "served",
       inputs: r.name === "resource item" ? ["items", "grants"] : [],
-      run: { by: "mcp", profile: "agent", method: r.method, params },
+      run: {
+        by: "mcp",
+        profile: "agent",
+        transport: "stdio",
+        argv: sessionOn("agent", [], "main"),
+        method: r.method,
+        params,
+      },
       ...(/twin/.test(r.name) ? { frozen: "twin" as const } : {}),
     });
   }
@@ -332,40 +402,121 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     add("tui", `screen ${s.name}`, s.source, {
       class: "tui-key",
       inputs: spec?.inputs ?? [],
-      run: { by: "keys", press: [";", "$title", "\r"], open: s.name },
-      note: "the palette, the command's title, enter: the screen is drawn; what it then runs is the command's entry",
+      run: keysOn({ before: [";", `type ${s.title}`] }, "\r", "open a screen"),
+      answer: DRAWN,
+      note: "enter in the palette, the command's title typed: the screen is drawn; what it then runs is the command's entry",
       ...(frozen === undefined ? {} : { frozen }),
     });
   }
+  const offered = new Set([
+    "home",
+    "first-run",
+    "workspace",
+    ...sources.screens.map((s) => s.name),
+  ]);
+  /** The screen a way starts on, checked to be one that is offered. */
+  const way = (name: string, w: screens.Way): screens.Way => {
+    if (w.screen !== undefined && !offered.has(w.screen))
+      problems.push({ surface: "tui", name: `${name} opens ${w.screen}`, what: "names nothing" });
+    return w;
+  };
+  const unusedWays = new Set([...Object.keys(screens.WAYS), ...Object.keys(screens.NOTHING)]);
+  /** What a key or a button does on its screen: its own way there, and whether it is one that does nothing. */
+  const acting = (name: string, otherwise: screens.Way) => {
+    unusedWays.delete(name);
+    const nothing = name.endsWith("/redraw") ? REDRAWN : screens.NOTHING[name];
+    return {
+      on: way(name, screens.WAYS[name] ?? otherwise),
+      answer: nothing === undefined ? DRAWN : { empty: nothing },
+    };
+  };
   join("tui", sources.views, screens.VIEWS, (v, spec) => {
-    if (spec.open !== undefined && !sources.screens.some((s) => s.name === spec.open))
-      problems.push({
-        surface: "tui",
-        name: `${v.name} opens ${spec.open}`,
-        what: "names nothing",
-      });
+    const on = way(v.name, spec);
+    const said = { class: "tui-key" as const, inputs: spec.inputs, ...frozenView(v.name) };
     add("tui", `view ${v.name}`, v.source, {
-      class: "tui-key",
-      inputs: spec.inputs,
-      run: { by: "keys", ...opened(spec), press: [screens.bytesOf("ctrl+l")] },
+      ...said,
+      run: keysOn(on, screens.bytesOf("ctrl+l"), "redraw"),
+      answer: { empty: REDRAWN },
       note: [spec.note, "a full redraw of it, its content already there"]
         .filter(Boolean)
         .join("; "),
-      ...frozenView(v.name),
     });
+    // A terminal sends no key for these three, so the key table has none of them.
+    add("tui", `resize ${v.name}`, v.source, {
+      ...said,
+      run: keysOn(on, v.name === "too-small" ? "size 120x36" : "size 100x30", "resize"),
+      answer: DRAWN,
+    });
+    const field = screens.TYPED[v.name];
+    if (field !== undefined)
+      add("tui", `type ${v.name}`, v.source, {
+        ...said,
+        run: keysOn({ ...on, before: [...(on.before ?? []), `focus ${field}`] }, "a", "type"),
+        answer: DRAWN,
+        note: "one character typed into its field",
+      });
+    if (screens.WHEELED.includes(v.name))
+      add("tui", `wheel ${v.name}`, v.source, {
+        ...said,
+        // From the top, so that there is somewhere to go.
+        run: keysOn(
+          {
+            ...on,
+            before: [
+              ...(on.before ?? []),
+              ...(spec.list === undefined
+                ? []
+                : spec.list === ""
+                  ? ["home"]
+                  : [`focus ${spec.list}`, "home"]),
+            ],
+          },
+          screens.mouse(65, 12),
+          "wheel",
+        ),
+        ...(screens.NOTHING[`${v.name}/down`] === undefined
+          ? { answer: DRAWN }
+          : { answer: { empty: screens.NOTHING[`${v.name}/down`] as string } }),
+      });
+  });
+  for (const name of [...Object.keys(screens.TYPED), ...screens.WHEELED])
+    if (!sources.views.some((v) => v.name === name))
+      problems.push({ surface: "tui", name, what: "names nothing" });
+  add("tui", "click home", "packages/cli/src/tui/screens/home.ts", {
+    class: "tui-key",
+    inputs: ["commands"],
+    run: keysOn({ before: [screens.mouse(0, 8)] }, screens.mouse(0, 8, true), "click"),
+    answer: DRAWN,
+    note: "the button let go on a row, which selects it; a click elsewhere is pi-tui's text selection",
   });
   for (const k of sources.keys) {
     const view = screens.VIEWS[k.where];
     if (view === undefined) continue;
     const on = k.where === "surface" ? screens.SURFACE_ACTIONS[k.action.action] : undefined;
+    const acted = acting(k.name, on === undefined ? view : { screen: on });
+    const own = screens.WAYS[k.name] !== undefined || on !== undefined;
+    const key = k.action.keys[0] as string;
+    const { action } = k.action;
+    const typed = printable(key) || INERT.has(action);
+    // Where a key that moves in a list, chooses, or types a letter must be to act, and that a move has room.
+    const at = own
+      ? []
+      : MOVES[action] !== undefined && view.list !== undefined
+        ? [...(view.list === "" ? [] : [`focus ${view.list}`]), MOVES[action]]
+        : CHOOSES.has(action) && view.choice !== undefined
+          ? [`focus ${view.choice}`, ...(action === "choose-prev" ? ["right"] : [])]
+          : typed && view.outside !== undefined
+            ? [`focus ${view.outside}`]
+            : [];
     add("tui", `key ${k.name}`, k.source, {
       class: "tui-key",
       inputs: view.inputs,
-      run: {
-        by: "keys",
-        ...opened(on === undefined ? view : { ...view, open: on, before: [] }),
-        press: [screens.bytesOf(k.action.keys[0] as string)],
-      },
+      run: keysOn(
+        { ...acted.on, before: [...(acted.on.before ?? []), ...at] },
+        screens.bytesOf(key),
+        k.action.action,
+      ),
+      answer: acted.answer,
       ...(/^(accept|submit|rerun|run-step|choose|yes|approve|reject)$/.test(k.action.action)
         ? {
             note: "when it runs a command, the time to show that it is running; the answer is the command's entry",
@@ -374,8 +525,6 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       ...frozenView(k.where),
     });
   }
-  // A key that acts twice on one screen under one name is one entry a binding.
-  dedupe(entries, "tui/key ");
   const buttonFiles = new Set(sources.buttons.map((b) => b.file));
   for (const file of Object.keys(screens.BUTTON_FILES))
     if (!buttonFiles.has(file))
@@ -389,19 +538,25 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       continue;
     }
     const view = /^view (.+)$/.exec(open)?.[1];
-    const frozen = screens.FROZEN_BUTTONS.has(b.name) ? "twin" : sources.frozen.get(open);
+    const frozen =
+      screens.FROZEN_BUTTONS.has(b.name) || screens.FROZEN_VIEWS.has(view ?? "")
+        ? "twin"
+        : sources.frozen.get(open);
+    // The screen as its keys are pressed on it, when it is one of theirs: what it shows is there.
+    const shown = Object.entries(screens.VIEWS).find(
+      ([name, v]) => name !== "confirm" && v.screen === open,
+    )?.[1];
+    const acted = acting(b.name, screens.VIEWS[view ?? ""] ?? shown ?? { screen: open });
+    const before = [...(acted.on.before ?? []), `focus ${id}`];
     add("tui", `button ${b.name}`, b.source, {
       class: "tui-key",
       inputs: (view === undefined ? commands[open] : screens.VIEWS[view])?.inputs ?? [],
-      run: {
-        by: "keys",
-        ...(view === undefined ? { open } : { start: screens.VIEWS[view]?.start ?? [] }),
-        before: [`focus ${id}`],
-        press: ["\r"],
-      },
+      run: keysOn({ ...acted.on, before }, "\r", id),
+      answer: acted.answer,
       ...(frozen === undefined ? {} : { frozen }),
     });
   }
+  for (const name of unusedWays) problems.push({ surface: "tui", name, what: "names nothing" });
   for (const name of screens.FROZEN_BUTTONS)
     if (!sources.buttons.some((b) => b.name === name))
       problems.push({ surface: "tui", name, what: "names nothing" });
@@ -429,6 +584,9 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     }
     const buildOf = p.frozen ? "frozen" : "console";
     const frozen = p.frozen ? { frozen: product(p.name) } : {};
+    const server = p.spec.server ?? "waiver";
+    const signed = server === "keys" ? { steps: screens.SIGN_IN } : {};
+    const answer: Answer = { says: p.spec.says };
     const hashes: (readonly [string, string])[] = [["", p.hash]];
     if (p.parameter && p.spec.parameter !== undefined)
       hashes.push(["#one", `${p.hash}${p.spec.parameter}`]);
@@ -439,14 +597,18 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
         class: "console-first",
         inputs: p.spec.inputs,
         run: { by: "page", build: buildOf, hash },
-        note: "the browser opened on this address, nothing cached",
+        server,
+        answer: server === "keys" ? { says: "needs a credential" } : answer,
+        note: `the browser opened on this address, nothing cached${server === "keys" ? ": to the page that asks for a key" : ""}`,
         ...frozen,
       });
       add("console", `page ${p.name}${suffix}`, p.source, {
         class: "console-page",
         inputs: p.spec.inputs,
-        run: { by: "page", build: buildOf, hash },
-        note: "from another page of the console",
+        run: { by: "page", build: buildOf, hash, ...signed },
+        server,
+        answer,
+        note: "from another page of the console, signed in where it asks for a key",
         ...frozen,
       });
     }
@@ -454,26 +616,45 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
   const files = new Set(sources.controls.map((c) => c.file));
   for (const file of Object.keys(screens.CONTROL_FILES))
     if (!files.has(file)) problems.push({ surface: "console", name: file, what: "names nothing" });
-  const unused = new Set(Object.keys(screens.SELECTORS));
+  const unused = new Set([...Object.keys(screens.SELECTORS), ...Object.keys(screens.CONTROLS)]);
   for (const c of sources.controls) {
     unused.delete(c.name);
+    const own = screens.CONTROLS[c.name] ?? {};
     const id = screens.CONTROL_FILES[c.file];
     const page = pages.find((p) => p.name === id);
-    const selector = c.control.selector ?? screens.SELECTORS[c.name];
-    if (id === undefined || page?.spec === undefined || selector === undefined) {
+    const selector = screens.SELECTORS[c.name] ?? c.control.selector;
+    if (id === undefined || page?.spec === undefined || selector === null) {
       problems.push({ surface: "console", name: c.name, what: "no entry" });
       continue;
     }
     const inFrozen = page.frozen || screens.FROZEN_FILES.has(c.file);
+    const server = own.server ?? page.spec.server ?? "waiver";
+    const steps = [
+      ...(server === "keys" && own.server === undefined ? screens.SIGN_IN : []),
+      ...(own.steps ?? []),
+    ];
     add("console", `control ${c.name}`, c.source, {
       class: "console-key",
       inputs: page.spec.inputs,
-      run: {
-        by: "page",
-        build: inFrozen ? "frozen" : "console",
-        hash: `${page.hash}${page.spec.parameter ?? ""}`,
-        act: { selector, event: c.control.event },
-      },
+      run:
+        own.cannot === undefined
+          ? {
+              by: "page",
+              build: inFrozen ? "frozen" : "console",
+              hash: `${page.hash}${page.spec.parameter ?? ""}`,
+              ...(steps.length === 0 ? {} : { steps }),
+              act: {
+                selector,
+                event: own.event ?? c.control.event,
+                ...(own.text === undefined ? {} : { text: own.text }),
+              },
+              ...(own.width === undefined ? {} : { width: own.width }),
+            }
+          : { by: "none", why: own.cannot, standsIn: null },
+      server,
+      ...(own.log === undefined ? {} : { log: own.log }),
+      ...(own.fresh === undefined ? {} : { fresh: own.fresh }),
+      answer: own.nothing === undefined ? DRAWN : { empty: own.nothing },
       ...(inFrozen ? { frozen: product(page.name) } : {}),
     });
   }
@@ -501,9 +682,16 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
         f.source,
         {
           ...cost,
-          run: { by: "call", module, call: `${prefix}${f.name}`, args: spec.args },
+          run: {
+            by: "call",
+            module,
+            call: `${prefix}${f.name}`,
+            args: spec.args,
+            ...(spec.first === undefined ? {} : { first: spec.first }),
+          },
           ...(spec.fresh === undefined ? {} : { fresh: spec.fresh }),
           ...(spec.before === undefined ? {} : { before: spec.before }),
+          ...(spec.log === undefined ? {} : { log: spec.log }),
           ...(spec.refused === undefined ? {} : { refused: spec.refused }),
           ...(spec.note === undefined ? {} : { note: spec.note }),
           ...(frozen === undefined ? {} : { frozen }),
@@ -511,14 +699,21 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
         {},
         spec.like,
       );
+      // The same call on something built another way.
       for (const [v, other] of Object.entries(spec.variants ?? {}))
         add(
           surface,
           `${f.name}#${v}`,
           f.source,
           {
-            ...(like(other.like) ?? cost),
-            run: { by: "call", module, call: `${prefix}${f.name}`, args: spec.args },
+            ...(library.PI_LIKE[other.like] ?? like(other.like) ?? cost),
+            ...(other.refused === undefined ? {} : { refused: other.refused }),
+            run: {
+              by: "call",
+              module,
+              call: `${prefix}${f.name}`,
+              args: other.args ?? spec.args,
+            },
             note: other.note,
           },
           {},
@@ -579,17 +774,24 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     if (!all.has(name)) problems.push({ surface: "store", name, what: "names nothing" });
 
   // What runs beside a call.
-  const timers = new Map(
-    Object.entries(processes.TASKS).flatMap(([name, t]) =>
-      t.timer === undefined ? [] : [[t.timer, name] as const],
-    ),
+  const known = (found: readonly { name: string }[], names: readonly string[]) => {
+    const left = new Set(names);
+    for (const f of found)
+      if (!names.includes(f.name))
+        problems.push({ surface: "task", name: f.name, what: "no entry" });
+      else left.delete(f.name);
+    for (const name of left) problems.push({ surface: "task", name, what: "names nothing" });
+  };
+  known(
+    sources.repeats,
+    Object.values(processes.TASKS).flatMap((t) => t.timers ?? []),
   );
-  for (const r of sources.repeats)
-    if (!timers.delete(r.name)) problems.push({ surface: "task", name: r.name, what: "no entry" });
-  for (const timer of timers.keys())
-    problems.push({ surface: "task", name: timer, what: "names nothing" });
+  known(sources.opening, Object.keys(processes.OPENING));
   for (const [name, spec] of Object.entries(processes.TASKS))
     addAll("task", name, spec.at.source, spec);
+  for (const [step, task] of Object.entries(processes.OPENING))
+    if (!task.startsWith("(") && !entries.some((e) => e.id === `task/${task}`))
+      problems.push({ surface: "task", name: `${step}: ${task}`, what: "names nothing" });
 
   // The processes: each command that runs until it is stopped.
   join(
@@ -627,9 +829,29 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
         cannot === undefined
           ? { by: "make", target: m.name, ...(vars === undefined ? {} : { vars }) }
           : { by: "none", ...cannot },
+      ...(cannot === undefined ? { answer: { judged: "it exits 0" } } : {}),
       ...(frozen === undefined ? {} : { frozen }),
     });
   }
+
+  // Each command's own options are listed, so that a new one is looked at: whether it is another path.
+  for (const c of sources.commands) {
+    const own = Object.keys({ ...c.options, ...c.parse }).filter((f) => !WORKSPACE_OPTIONS.has(f));
+    const listed = (OPTIONS[c.name] ?? "").split(" ").filter((f) => f !== "");
+    if (OPTIONS[c.name] === undefined && commands[c.name] === undefined) continue;
+    for (const f of own)
+      if (!listed.includes(f))
+        problems.push({ surface: "cli", name: `${c.name} --${f}`, what: "no entry" });
+    for (const f of listed)
+      if (!own.includes(f))
+        problems.push({ surface: "cli", name: `${c.name} --${f}`, what: "names nothing" });
+  }
+  for (const id of answers)
+    problems.push({
+      surface: id.split("/")[0] as Surface,
+      name: `${id}'s answer`,
+      what: "names nothing",
+    });
 
   // Every id once, and every stand-in an entry that runs.
   const ids = new Map<string, Entry>();
@@ -646,27 +868,29 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
   return { entries, problems };
 }
 
-/** What opens a view: its command, what is pressed first. */
-const opened = (
-  view: screens.ViewSpec,
-): { open?: string; start?: readonly string[]; before?: readonly string[] } => ({
-  ...(view.open === undefined ? {} : { open: view.open }),
-  ...(view.start === undefined ? {} : { start: view.start }),
-  ...(view.before === undefined
-    ? {}
-    : { before: view.before.map((k) => (k.startsWith("focus ") ? k : screens.bytesOf(k))) }),
-});
+/** The actions whose keys move the cursor or type in a text field, printable or not (packages/cli/src/tui/keys.ts). */
+const INERT = new Set(["toggle", "choose-prev", "choose-next", "first", "last"]);
+const CHOOSES = new Set(["toggle", "choose-prev", "choose-next"]);
+/** The keys that move in a list, each with the one that goes to the end it moves from. */
+const MOVES: Readonly<Record<string, string>> = {
+  ...{ down: "home", "page-down": "home", last: "home" },
+  ...{ up: "down", "page-up": "pageDown", first: "end" },
+};
 
-/** Gives the second and later entries of one name under `prefix` a count, so each binding is its own. */
-function dedupe(entries: Entry[], prefix: string): void {
-  const seen = new Map<string, number>();
-  for (const [i, e] of entries.entries()) {
-    if (!e.id.startsWith(prefix)) continue;
-    const n = (seen.get(e.id) ?? 0) + 1;
-    seen.set(e.id, n);
-    if (n > 1) entries[i] = { ...e, id: `${e.id}~${n}`, name: `${e.name}~${n}` };
-  }
-}
+/** What every key does that does something: another screen than before it. */
+const DRAWN: Answer = { changes: true };
+const REDRAWN = "the same screen is drawn again, whole: what it shows does not change";
+
+/** One press on a screen, come to as `on` says. */
+const keysOn = (on: screens.Way, press: string, group: string): Run => ({
+  by: "keys",
+  argv: screens.tuiOn(on.screen),
+  before: (on.before ?? []).map((k) =>
+    /^(type|focus|size|see) /.test(k) || k.startsWith("\u001b") ? k : screens.bytesOf(k),
+  ),
+  press,
+  group,
+});
 
 /** The routes no agent tool asks, by id: the mcp surface's own test names why each is left out. */
 export const toolOf = routeTools;
@@ -679,6 +903,8 @@ export const problemText = (p: Problem): string => {
   if (p.what === "names nothing")
     return `${where} is in packages/perf/src/spec/ and names nothing that exists now: remove it`;
   if (p.what === "two entries") return `${where} is there twice`;
+  if (p.what === "no answer")
+    return `${where} says nothing of what a right answer is: add it to packages/perf/src/spec/answers.ts`;
   return `${where} names a stand-in that is no entry, or that cannot be run either`;
 };
 

@@ -4,6 +4,7 @@
 // into the inventory. TypeScript 5.9's compiler API parses; nothing is
 // type-checked and nothing is run.
 import ts from "typescript";
+import type { Act } from "./entry.ts";
 
 function parse(path: string, text: string): ts.SourceFile {
   const kind = path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
@@ -57,16 +58,19 @@ export interface Registration {
   path: string;
 }
 
-/** Every `app.get(...)`, `app.post(...)`, `app.on(...)`, `app.all(...)` and `app.notFound(...)` of a file, in order. */
+/** Every handler and every piece of middleware a file gives its `app`, in order. */
 export function registrations(path: string, text: string): Registration[] {
-  const verbs = new Set(["get", "post", "put", "delete", "patch", "on", "all", "notFound"]);
+  const verbs = new Set(["get", "post", "put", "delete", "patch", "on", "all", "notFound", "use"]);
   const out: Registration[] = [];
   walk(parse(path, text), (n) => {
     if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return;
     const { expression, name } = n.expression;
     if (expression.getText() !== "app" || !verbs.has(name.text)) return;
-    const args = n.arguments.filter((a) => !ts.isFunctionLike(a));
-    out.push({ verb: name.text, path: args.map((a) => a.getText()).join(" ") });
+    // Middleware is named by what makes it; an inline one by its path alone.
+    const args = n.arguments
+      .filter((a) => !ts.isFunctionLike(a))
+      .map((a) => (ts.isCallExpression(a) ? a.expression.getText() : a.getText()));
+    out.push({ verb: name.text, path: args.join(" ") });
   });
   return out;
 }
@@ -110,13 +114,75 @@ function within(node: ts.Node): string {
   return "(module)";
 }
 
-/** Every `setInterval` of a file, by the function it is started in: work that repeats beside the calls. */
-export function repeats(path: string, text: string): string[] {
+/** The enclosing functions of a node by name, nearest first. */
+function enclosing(node: ts.Node): string[] {
   const out: string[] = [];
-  walk(parse(path, text), (n) => {
-    if (ts.isCallExpression(n) && n.expression.getText() === "setInterval") out.push(within(n));
+  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
+    if ((ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n)) && n.name !== undefined)
+      out.push(n.name.getText());
+    if (
+      ts.isVariableDeclaration(n) &&
+      ts.isIdentifier(n.name) &&
+      n.initializer !== undefined &&
+      ts.isFunctionLike(n.initializer)
+    )
+      out.push(n.name.text);
+  }
+  return out;
+}
+
+/**
+ * Where a file starts work that repeats beside the calls, by the function it
+ * is started in: `setInterval` under any object, a clock's `every(<ms>, run)`,
+ * `watch` and `watchFile` of node:fs, and a `setTimeout` that calls again the
+ * function it stands in. A timer handed on under another name is not seen.
+ */
+export function repeats(path: string, text: string): string[] {
+  const file = parse(path, text);
+  const watched = new Set<string>();
+  walk(file, (n) => {
+    if (
+      ts.isImportSpecifier(n) &&
+      /^watch(File)?$/.test((n.propertyName ?? n.name).text) &&
+      /fs/.test(n.parent.parent.parent.getText())
+    )
+      watched.add(n.name.text);
+  });
+  const out: string[] = [];
+  walk(file, (n) => {
+    if (!ts.isCallExpression(n)) return;
+    const callee = n.expression;
+    const name = ts.isPropertyAccessExpression(callee)
+      ? callee.name.text
+      : ts.isIdentifier(callee)
+        ? callee.text
+        : "";
+    const [first, second] = n.arguments;
+    const every =
+      name === "every" && second !== undefined && first !== undefined && !ts.isFunctionLike(first);
+    const watches =
+      watched.has(callee.getText()) || /^(fs|promises)\.watch(File)?$/.test(callee.getText());
+    const again =
+      name === "setTimeout" &&
+      first !== undefined &&
+      enclosing(n).some((f) => new RegExp(`\\b${f}\\b`).test(first.getText()));
+    if (name === "setInterval" || every || watches || again) out.push(within(n));
   });
   return out;
+}
+
+/** The functions a function of a file calls by their plain names, each once: the steps of a long one. */
+export function steps(path: string, text: string, name: string): string[] {
+  const out = new Set<string>();
+  walk(parse(path, text), (n) => {
+    if (!ts.isVariableDeclaration(n) || n.name.getText() !== name) return;
+    if (n.initializer === undefined || !ts.isFunctionLike(n.initializer)) return;
+    walk(n.initializer, (c) => {
+      if (ts.isCallExpression(c) && ts.isIdentifier(c.expression)) out.add(c.expression.text);
+    });
+  });
+  if (out.size === 0) throw new Error(`${path}: no function ${name} that calls anything`);
+  return [...out];
 }
 
 /**
@@ -142,12 +208,16 @@ export function buttons(path: string, text: string): string[] {
 
 /** A control of the console: an element with a handler of its own. */
 export interface Control {
-  /** Stable: the test id, or the element's tag and event with a count among those with none. */
+  /**
+   * Its test id; with none, its tag and event with what tells it apart: the
+   * first test id inside it, its id, its class, or the component it is in. A
+   * count comes only after all that, so a control put before it moves no name.
+   */
   name: string;
   /** How a browser finds it, or null when nothing in the source tells it apart. */
   selector: string | null;
   /** The event a person makes: click, change, submit, keydown. */
-  event: string;
+  event: Act["event"];
 }
 
 /** The event that stands for an element's handlers: what a person does to it, never a hover or a focus. */
@@ -179,13 +249,9 @@ function testId(element: ts.JsxOpeningLikeElement): { name: string; selector: st
 
 /** Every host element of a console file with a handler, in order, and every key listener on the window. */
 export function controls(path: string, text: string): Control[] {
-  const found: Control[] = [];
-  const counts = new Map<string, number>();
-  const add = (name: string, selector: string | null, event: string) => {
-    const n = (counts.get(name) ?? 0) + 1;
-    counts.set(name, n);
-    found.push({ name: n === 1 ? name : `${name}~${n}`, selector, event });
-  };
+  const found: (Control & { tag: string })[] = [];
+  const add = (name: string, selector: string | null, event: Act["event"], tag = "") =>
+    found.push({ name, selector, event, tag });
   walk(parse(path, text), (n) => {
     if (
       ts.isCallExpression(n) &&
@@ -207,18 +273,37 @@ export function controls(path: string, text: string): Control[] {
     const event = EVENTS.find((e) => on.has(e));
     if (event === undefined) return;
     const own = testId(n);
-    if (own !== null) return add(own.name, own.selector, event);
+    if (own !== null) return void add(own.name, own.selector, event, tag);
     // With no test id of its own, by the first one inside it: a form by its field.
-    let inner: string | null = null;
+    let inner: ReturnType<typeof testId> = null;
     if (ts.isJsxOpeningElement(n))
       walk(n.parent, (c) => {
         if (inner !== null || c === n) return;
-        if (ts.isJsxOpeningElement(c) || ts.isJsxSelfClosingElement(c))
-          inner = testId(c)?.selector ?? null;
+        if (ts.isJsxOpeningElement(c) || ts.isJsxSelfClosingElement(c)) inner = testId(c);
       });
-    add(`${tag}.${event}`, inner === null ? null : `${tag}:has(${inner})`, event);
+    const by = inner as ReturnType<typeof testId>;
+    const attribute = (name: string) => {
+      const value = n.attributes.properties
+        .filter(ts.isJsxAttribute)
+        .find((a) => a.name.getText() === name)?.initializer;
+      return value !== undefined && ts.isStringLiteral(value) ? value.text : undefined;
+    };
+    const told = by?.name ?? attribute("id") ?? attribute("className") ?? enclosing(n)[0] ?? "";
+    add(`${tag}.${event}(${told})`, by === null ? null : `${tag}:has(${by.selector})`, event, tag);
   });
-  return found;
+  // One name on two elements: each with its tag, and a count only when that is the same too.
+  const twice = (all: readonly { name: string }[], name: string) =>
+    all.filter((c) => c.name === name).length > 1;
+  const tagged = found.map((c) => ({
+    ...c,
+    name: twice(found, c.name) ? `${c.name}(${c.tag})` : c.name,
+  }));
+  const seen = new Map<string, number>();
+  return tagged.map(({ name, selector, event }) => {
+    const n = (seen.get(name) ?? 0) + 1;
+    seen.set(name, n);
+    return { name: n === 1 ? name : `${name}~${n}`, selector, event };
+  });
 }
 
 /** A Makefile's targets, in order, each with its `##` line when it has one. */

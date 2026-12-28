@@ -6,16 +6,27 @@ import { parseArgs } from "node:util";
 import { inventory } from "../src/inventory.ts";
 import { asJson, asText, filtered } from "../src/list.ts";
 
-const { values } = parseArgs({
-  options: {
-    list: { type: "boolean" },
-    json: { type: "boolean" },
-    surface: { type: "string" },
-    class: { type: "string" },
-    entry: { type: "string" },
-  },
-});
-if (values.list !== true) {
+const USAGE =
+  "usage: make speed LIST=1 [JSON=1] [SURFACE=<surface>] [CLASS=<class>] [ENTRY=<id>], or speed.ts --list [--json] [--surface <surface>] [--class <class>] [--entry <id>]";
+const parsed = () => {
+  try {
+    return parseArgs({
+      options: {
+        list: { type: "boolean" },
+        json: { type: "boolean" },
+        surface: { type: "string" },
+        class: { type: "string" },
+        entry: { type: "string" },
+      },
+    }).values;
+  } catch (e) {
+    process.stderr.write(`make speed: ${(e as Error).message}\n${USAGE}\n`);
+    return undefined;
+  }
+};
+const values = parsed();
+if (values === undefined) process.exitCode = 2;
+else if (values.list !== true) {
   process.stderr.write(
     "make speed: the timed run is card GV59b's and is not built yet; make speed LIST=1 lists what it will time\n",
   );

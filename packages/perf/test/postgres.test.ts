@@ -2,7 +2,8 @@
 // already, as card GV59b's harness will ask of it: each of its logs in a
 // database of its own, seventy items and their reads there first. Then every
 // command that uses nothing up is answered on it as on SQLite.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { uuidv7 } from "@engram/cli";
@@ -11,15 +12,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freshDatabase, postgresTarget } from "../../cli/test/postgres.ts";
 import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
+import { wrong } from "../src/judge.ts";
 import { readSources } from "../src/sources.ts";
 import { DANA, itemOf, prepareWorld, type World } from "../src/world.ts";
-import { clock, command } from "./world.ts";
+import { asker, clock } from "./world.ts";
 
 const target = postgresTarget();
 const url = "url" in target ? target.url : undefined;
 
-/** Commands that need more than the logs: a running server, or a store that is not a folder of files. */
-const elsewhere = (e: Entry) => /#(server|letta|mcp-memory)$|^cli\/guard stats/.test(e.id);
+/** Commands with a store that is not a folder of files, which their own `before` fills. */
+const elsewhere = (e: Entry) => /#(letta|mcp-memory)$/.test(e.id);
 const { entries } = build(await readSources());
 const commands = entries.filter(
   (e) =>
@@ -35,9 +37,13 @@ describe.skipIf(url === undefined)(
   () => {
     let w: World;
     const dir = mkdtempSync(join(tmpdir(), "engram-perf-"));
+    const a = asker();
     beforeAll(async () => {
       const places = Object.fromEntries(
-        ["main", "plain", "shred", "erased"].map((log) => [log, freshDatabase(url as string, log)]),
+        ["main", "plain", "shred", "erased", "unseen"].map((log) => [
+          log,
+          freshDatabase(url as string, log),
+        ]),
       );
       // What a harness's loader leaves: items of dana's, and reads of them.
       const seed = openWorkspace({
@@ -52,15 +58,23 @@ describe.skipIf(url === undefined)(
       seed.close();
       w = await prepareWorld(dir, (log) => places[log]);
     }, 180_000);
-    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+    afterAll(async () => {
+      await a.close();
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    });
 
     it("has commands to run", () => expect(commands.length).toBeGreaterThan(40));
 
     it.each(commands.map((e) => [e.id, e] as const))("%s", async (_id, entry) => {
-      const r = await command(w, entry);
-      expect(r.code, `${r.err}\n${r.out.slice(0, 1500)}`).toBe(
-        entry.run.by === "process" ? (entry.run.exit ?? 0) : 0,
-      );
+      const got = await a.ask(w, entry);
+      const said = got.text.slice(0, 1500);
+      if (entry.id === "cli/verify-receipt") {
+        // A Postgres log's pages cannot be read for what was erased: said, and exit 3.
+        expect([got.code, /verify-receipt: unchecked/.test(got.text)], said).toEqual([3, true]);
+        return;
+      }
+      expect(got.code, said).toBe(entry.run.by === "process" ? (entry.run.exit ?? 0) : 0);
+      expect(wrong(entry, got), said).toBeUndefined();
     });
   },
 );

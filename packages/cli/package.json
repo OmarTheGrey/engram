@@ -12,7 +12,8 @@
     "./mcp-tools": "./src/mcp-tools.ts",
     "./mcp-install": "./src/mcp-install.ts",
     "./tui/keys": "./src/tui/keys.ts",
-    "./tui/asks": "./src/tui/asks.ts"
+    "./tui/asks": "./src/tui/asks.ts",
+    "./tui/log-check": "./src/tui/log-check.ts"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests"

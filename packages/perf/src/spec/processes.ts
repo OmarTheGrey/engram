@@ -1,24 +1,47 @@
 // What the inventory says of the hooks, of each long-running process's start
 // and stop, of the work that runs beside a call, and of the Makefile.
 import type { Frozen, Json, Spec } from "../entry.ts";
-import { QUESTION } from "./routes.ts";
+import { type ServerName, serverOn, sessionOn, workspaceFlags } from "./servers.ts";
 
-/** A Claude Code call of a tool, as its PreToolUse hook is given it. */
-const call = (tool_name: string, tool_input: Json): Json => ({
+/** A call of a tool, as a harness gives it to its PreToolUse hook. */
+const call = (tool_name: string, tool_input: Json, more: Record<string, Json> = {}): Json => ({
   hook_event_name: "PreToolUse",
   session_id: "s1",
   cwd: "$dir",
   tool_name,
   tool_input,
-});
-const hook = (harness: string, stdin: Json, more: Partial<Spec> = {}): Spec => ({
-  class: "hook",
-  inputs: ["text"],
-  run: { by: "process", argv: ["hook", harness, "--root", "$mem"], stdin },
   ...more,
 });
+/** The hook of a harness on one call; `log` when the call is blocked, so recorded. */
+const on = (harness: string, stdin: Json, log = false): Spec["run"] => ({
+  by: "process",
+  argv: ["hook", harness, "--root", "$mem", ...(log ? ["--db", "$db"] : [])],
+  stdin,
+});
+const claude = (tool: string, input: Json, log = false) =>
+  on("claude-code", call(tool, input), log);
+/** Codex names its turn and its model beside the call. */
+const codex = (tool: string, input: Json, log = false) =>
+  on(
+    "codex",
+    call(tool, input, {
+      turn_id: "turn-1",
+      model: "scripted",
+      transcript_path: null,
+      permission_mode: "default",
+    }),
+    log,
+  );
+const recorded = {
+  inputs: ["text", "events"] as const,
+  note: "a third process records it in the log",
+};
 /** A command line about as long as an agent writes: a script passed inline. */
 const LONG = `python - <<'EOF'\n${"print('row', 1, 2, 3)\n".repeat(200)}EOF`;
+/** A file of a few hundred lines, as an agent writes one whole. */
+const FILE = "export const row = [1, 2, 3];\n".repeat(400);
+const patch = (path: string) =>
+  `*** Begin Patch\n*** Add File: ${path}\n+one line\n+another line\n*** End Patch\n`;
 
 /**
  * The two hooks as a harness runs them: a process that watches and one that
@@ -26,53 +49,41 @@ const LONG = `python - <<'EOF'\n${"print('row', 1, 2, 3)\n".repeat(200)}EOF`;
  * another path; and the hook's own processes, by the words its handler takes.
  */
 export const HOOKS: Readonly<Record<string, Spec>> = {
-  "claude-code": hook("claude-code", call("Bash", { command: "ls" }), {
+  "claude-code": {
+    class: "hook",
+    inputs: ["text"],
+    run: claude("Bash", { command: "ls" }),
     note: "a harmless command, the common case: two processes",
     variants: {
-      long: {
-        run: {
-          by: "process",
-          argv: ["hook", "claude-code", "--root", "$mem"],
-          stdin: call("Bash", { command: LONG }),
-        },
+      long: { run: claude("Bash", { command: LONG }) },
+      powershell: { run: claude("PowerShell", { command: "Get-ChildItem | Select-Object Name" }) },
+      read: { run: claude("Read", { file_path: "$dir/draft.txt" }) },
+      edit: {
+        run: claude("Edit", { file_path: "$dir/draft.txt", old_string: "Hi", new_string: "Hello" }),
       },
-      file: {
-        run: {
-          by: "process",
-          argv: ["hook", "claude-code", "--root", "$mem"],
-          stdin: call("Read", { file_path: "$dir/draft.txt" }),
-        },
-      },
-      "own-tool": {
-        run: {
-          by: "process",
-          argv: ["hook", "claude-code", "--root", "$mem"],
-          stdin: call("mcp__engram__memory_read", { query: "freeze" }),
-        },
-      },
-      blocked: {
-        inputs: ["text", "events"],
-        note: "a third process records it in the log",
-        run: {
-          by: "process",
-          argv: ["hook", "claude-code", "--root", "$mem", "--db", "$db"],
-          stdin: call("Bash", { command: "cat $mem/note_0.md" }),
-        },
+      write: { run: claude("Write", { file_path: "$dir/new.ts", content: FILE }) },
+      "own-tool": { run: claude("mcp__engram__memory_read", { query: "freeze" }) },
+      blocked: { ...recorded, run: claude("Bash", { command: "cat $mem/note_0.md" }, true) },
+      "blocked-write": {
+        ...recorded,
+        run: claude("Write", { file_path: "$mem/note_9.md", content: "a note" }, true),
       },
     },
-  }),
-  codex: hook("codex", call("Bash", { command: "ls" }), {
+  },
+  codex: {
+    class: "hook",
+    inputs: ["text"],
+    run: codex("Bash", { command: "ls" }),
     variants: {
-      blocked: {
-        inputs: ["text", "events"],
-        run: {
-          by: "process",
-          argv: ["hook", "codex", "--root", "$mem", "--db", "$db"],
-          stdin: call("Bash", { command: "cat $mem/note_0.md" }),
-        },
+      powershell: { run: codex("Bash", { command: "Get-ChildItem | Select-Object Name" }) },
+      patch: { run: codex("apply_patch", { command: patch("new.ts") }) },
+      blocked: { ...recorded, run: codex("Bash", { command: "cat $mem/note_0.md" }, true) },
+      "blocked-patch": {
+        ...recorded,
+        run: codex("apply_patch", { command: patch("$mem/note_9.md") }, true),
       },
     },
-  }),
+  },
   decide: {
     class: "hook",
     inputs: ["text"],
@@ -108,107 +119,100 @@ export const HOOKS: Readonly<Record<string, Spec>> = {
   },
 };
 
-const lifecycle = (
+/** Where each lifecycle's line comes from: a server of ./servers.ts, or a session. */
+const of = (name: ServerName) => serverOn(name, "main").argv;
+const STDIO = sessionOn("agent", [], "main");
+const TUI = ["tui", "--no-saved", ...workspaceFlags("main")];
+const start = (
   argv: readonly string[],
-  phase: "start" | "stop",
   probe: string,
-): Spec["run"] => ({ by: "lifecycle", argv, phase, probe });
-const PROBE = `POST /api/v1/guard as dana: ${QUESTION}`;
-const WORLD_FLAGS = ["--db", "$db", "--policy", "$policy", "--root", "$mem", "--owner", "dana"];
-const SERVE = ["serve", "--insecure-loopback", "--port", "0", ...WORLD_FLAGS];
-const GATEWAY = [
-  ...["gateway", "--insecure-loopback", "--port", "0", "--upstream", "http://127.0.0.1:9/v1"],
-  ...WORLD_FLAGS,
-];
-const MCP = ["mcp", ...WORLD_FLAGS, "--member", "person:dana"];
-const TUI = ["tui", "--no-saved", ...WORLD_FLAGS];
-const TOOLS = "initialize, tools/list, then tools/call memory_guard";
-const stop = "an interrupt, to the process's end";
+  inputs: Spec["inputs"] = ["events", "records", "items"],
+  more: Partial<Spec> = {},
+): Spec => ({
+  class: "start",
+  inputs,
+  run: { by: "lifecycle", argv, phase: "start", probe },
+  answer: { judged: `the answer of ${probe} is right` },
+  ...more,
+});
+/** Every process that is told to stop ends by itself, and as one that did what it was asked. */
+const ENDS = { judged: "it exits 0" };
+const stop = (
+  argv: readonly string[],
+  probe = "an interrupt, to the process's end",
+  flight?: { entry: string; requests: number },
+): Spec => ({
+  class: "start",
+  inputs: ["records"],
+  answer:
+    flight === undefined
+      ? ENDS
+      : {
+          judged:
+            "it exits 0, and each request in flight is answered rightly or refused as a stopping server does",
+        },
+  run: {
+    by: "lifecycle",
+    argv,
+    phase: "stop",
+    probe,
+    ...(flight === undefined ? {} : { flight }),
+  },
+});
+const GUARD = "http/POST /guard";
+const terminal = (argv: readonly string[], phase: "start" | "stop", probe: string): Spec => ({
+  class: "tui-first",
+  inputs: phase === "start" ? ["commands", "events", "records"] : [],
+  answer: phase === "start" ? { judged: `${probe}, whole` } : ENDS,
+  run: { by: "lifecycle", argv, phase, probe },
+});
 
 /**
  * Each command that runs until it is stopped (the registry's `writes` says
- * process), from its launch to the first right answer, and from the signal to
- * its end. Card GV59's table gives a start half a second; a stop is held to
- * the same.
+ * process), from its launch to the first right answer of the entry its probe
+ * names, and from the signal to its end. Card GV59's table gives a start half
+ * a second; a stop is held to the same.
  */
 export const PROCESSES: Readonly<Record<string, Readonly<Record<string, Spec>>>> = {
   serve: {
-    start: {
-      class: "start",
-      inputs: ["events", "records", "items"],
-      run: lifecycle(SERVE, "start", PROBE),
-    },
-    "start-with-keys": {
-      class: "start",
-      inputs: ["events", "records", "items", "keys"],
-      run: lifecycle(
-        ["serve", "--keys", "$keys", "--port", "0", ...WORLD_FLAGS],
-        "start",
-        `${PROBE}, with a key`,
-      ),
-    },
-    stop: { class: "start", inputs: ["records"], run: lifecycle(SERVE, "stop", stop) },
+    start: start(of("waiver"), GUARD),
+    "start-with-keys": start(of("keys"), `${GUARD}#key-first`, [
+      ...["events", "records", "items", "keys"],
+    ] as Spec["inputs"]),
+    stop: stop(of("waiver")),
+    "stop-busy": stop(of("waiver"), undefined, { entry: GUARD, requests: 8 }),
   },
   gateway: {
-    start: {
-      class: "start",
-      inputs: ["events", "records", "items"],
-      run: lifecycle(GATEWAY, "start", "GET /health"),
-    },
-    stop: { class: "start", inputs: ["records"], run: lifecycle(GATEWAY, "stop", stop) },
+    start: start(of("gateway"), "http/gateway post CHAT_PATH#whole"),
+    stop: stop(of("gateway")),
+    "stop-busy": stop(of("gateway"), undefined, {
+      entry: "http/gateway post CHAT_PATH",
+      requests: 8,
+    }),
   },
   mcp: {
-    start: {
-      class: "start",
-      inputs: ["events", "records", "items", "tools"],
-      run: lifecycle(MCP, "start", TOOLS),
+    start: start(STDIO, "mcp/agent/memory_guard", ["events", "records", "items", "tools"], {
       note: "over stdio, as a harness launches it",
-    },
-    "start-c7": {
-      class: "start",
-      inputs: ["events", "records", "items"],
-      run: lifecycle(
-        [...MCP, "--tools", "c7"],
-        "start",
-        "initialize, tools/list, then tools/call memory_read",
-      ),
-    },
-    "start-http": {
-      class: "start",
-      inputs: ["events", "records", "items", "tools"],
-      run: lifecycle([...MCP, "--http", "0", "--insecure-loopback"], "start", TOOLS),
-    },
-    stop: {
-      class: "start",
-      inputs: ["records"],
-      run: lifecycle(MCP, "stop", "its standard input closed, to the process's end"),
-    },
+    }),
+    "start-c7": start(sessionOn("c7", [], "main"), "mcp/c7/memory_read"),
+    "start-http": start(of("mcp"), "mcp/http/memory_guard", [
+      ...["events", "records", "items", "tools"],
+    ] as Spec["inputs"]),
+    stop: stop(STDIO, "its standard input closed, to the process's end"),
+    "stop-busy": stop(STDIO, "its standard input closed, to the process's end", {
+      entry: "mcp/agent/memory_guard",
+      requests: 8,
+    }),
   },
   tui: {
-    start: {
-      class: "tui-first",
-      inputs: ["commands", "events", "records"],
-      run: lifecycle(TUI, "start", "Home drawn"),
-    },
-    "start-line": {
-      class: "tui-first",
-      inputs: ["commands"],
-      run: lifecycle([...TUI, "--line"], "start", "the first prompt of line mode"),
-    },
-    "start-first-run": {
-      class: "tui-first",
-      inputs: [],
-      run: lifecycle(
-        ["tui", "--no-saved", "--screen", "first-run"],
-        "start",
-        "the first run screen drawn",
-      ),
-    },
-    stop: {
-      class: "tui-first",
-      inputs: [],
-      run: lifecycle(TUI, "stop", "q, to the session's summary and the process's end"),
-    },
+    start: terminal(TUI, "start", "Home drawn"),
+    "start-line": terminal([...TUI, "--line"], "start", "the first prompt of line mode"),
+    "start-first-run": terminal(
+      ["tui", "--no-saved", "--screen", "first-run"],
+      "start",
+      "the first run screen drawn",
+    ),
+    stop: terminal(TUI, "stop", "q, to the session's summary and the process's end"),
   },
 };
 
@@ -216,8 +220,8 @@ export const PROCESSES: Readonly<Record<string, Readonly<Record<string, Spec>>>>
 export interface TaskSpec extends Spec {
   /** The file and a name in it, checked against the source. */
   at: { source: string; name: string };
-  /** The `setInterval` that runs it, as ./scan.ts names it. */
-  timer?: string;
+  /** What runs it again and again, as ./scan.ts names each (`repeats`). */
+  timers?: readonly string[];
 }
 
 const task = (
@@ -266,7 +270,7 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "whole",
     "one pass over an unchanged folder",
     {
-      timer: "server/src/workspace.ts REAL_CLOCK",
+      timers: ["server/src/workspace.ts REAL_CLOCK", "server/src/workspace.ts backgroundAdoption"],
       note: "every 60 s in a server with a store; no call waits for it, but its lock and its processor time are the guards'",
       variants: {
         first: {
@@ -295,7 +299,7 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     ["events"],
     "guard",
     "guards that arrive together, one commit",
-    { run: none("it is a guard's own commit under --guard-batch", "http/POST /guard") },
+    { run: none("it is a guard's own commit under --guard-batch", "http/POST /guard#batch") },
   ),
   "decision export": task(
     "packages/server/src/export.ts",
@@ -311,10 +315,12 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     ["keys", "events"],
     "served",
     "one look at an unchanged key file",
-    { timer: "server/src/governance.ts REAL_EVERY" },
+    {
+      timers: ["server/src/governance.ts REAL_EVERY", "server/src/governance.ts watchMemberships"],
+    },
   ),
   "writer lease look": task(WORKSPACE, "LEASE_CHECK_MS", [], "served", "one look at the lease", {
-    timer: "server/src/workspace.ts watch",
+    timers: ["server/src/workspace.ts watch"],
     note: "on Postgres alone, every 10 s",
     run: none(
       "it is a timer inside an opened Postgres workspace and nothing calls it from outside",
@@ -328,7 +334,7 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "served",
     "a minute with no refusal",
     {
-      timer: "cli/src/serve.ts everyMinute",
+      timers: ["cli/src/serve.ts everyMinute"],
       run: none(
         "it prints a count this process already holds, and nothing when there is none",
         null,
@@ -348,10 +354,10 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "migrate",
     ["events", "items"],
     "whole",
-    "an empty log one version behind",
+    "the world's log one version behind, its rows in it",
     {
       fresh: true,
-      note: "every open asks which are missing; a current log has none. With rows in it an older log is the harness's own to load, before the last migration",
+      note: "every open asks which are missing; a current log has none. An older version of the log than the last is a harness's own to load",
       variants: {
         current: {
           class: "served",
@@ -387,6 +393,37 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "served",
     "the policy the log already records",
   ),
+  "workspace opened": task(
+    WORKSPACE,
+    "openWorkspace",
+    ["events", "items", "scopes"],
+    "start",
+    "the world's log and store, opened as every surface opens them",
+    {
+      note: "every step of ./processes.ts OPENING in one: what each command, server and session pays before it answers",
+      variants: {
+        shred: {
+          log: "shred",
+          run: {
+            by: "call",
+            module: WORKSPACE,
+            call: "openWorkspace",
+            args: "a log under erasure.mode shred: its keys unwrapped with the operator key",
+          },
+        },
+      },
+    },
+  ),
+  "terminal log check": task(
+    "packages/cli/src/tui/log-check.ts",
+    "checkLogInChild",
+    ["events"],
+    "command",
+    "the log of the workspace, by a child process",
+    {
+      note: "the terminal starts it for a Postgres log alone, after Home is drawn; it takes a process's start",
+    },
+  ),
   "terminal events follow": task(
     "packages/cli/src/tui/screens/events.ts",
     "FOLLOW_MS",
@@ -394,7 +431,7 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "served",
     "one poll with nothing new",
     {
-      timer: "cli/src/tui/screens/events.ts onKey",
+      timers: ["cli/src/tui/screens/events.ts onKey"],
       note: "every 2 s while the events screen follows",
       run: none(
         "each poll is `engram events --after` in the terminal's own process",
@@ -409,7 +446,7 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "served",
     "one look at the server it runs",
     {
-      timer: "cli/src/tui/screens/serve.ts start",
+      timers: ["cli/src/tui/screens/serve.ts start"],
       run: none("it asks the server its health", "http/GET /health"),
     },
   ),
@@ -420,10 +457,42 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "tui-key",
     "one redraw of the busy line",
     {
-      timer: "cli/src/tui/app.ts REAL_TIMERS",
+      timers: ["cli/src/tui/app.ts REAL_TIMERS"],
       run: none("it redraws one line while a command runs", "tui/key home/redraw"),
     },
   ),
+};
+
+/**
+ * What opening a workspace calls (./scan.ts reads it from the source), each
+ * with the task its time is in; in brackets, why it is in none.
+ */
+export const OPENING: Readonly<Record<string, string>> = {
+  openDb: "workspace opened",
+  openLog: "workspace opened",
+  attestingDb: "workspace opened",
+  durabilityReport: "workspace opened",
+  keepLogChain: "workspace opened",
+  keepLogDigestKey: "workspace opened",
+  holdsItems: "workspace opened",
+  stampHandle: "workspace opened",
+  outsideRequest: "workspace opened",
+  policySha256: "workspace opened",
+  randomUUID: "workspace opened",
+  letGo: "(it is called when the log cannot be opened)",
+  takeWriterLease: "workspace opened",
+  leaseRow: "writer lease look",
+  watch: "writer lease look",
+  take: "writer lease look",
+  holdsWrappedKeys: "workspace opened#shred",
+  keyHint: "workspace opened#shred",
+  liveOperatorKeys: "workspace opened#shred",
+  loadOperatorKey: "workspace opened#shred",
+  checkLiveOperatorKey: "workspace opened#shred",
+  useSealing: "workspace opened#shred",
+  openProjection: "projection from its snapshot at open",
+  catchUpTextIndex: "text index built at open",
+  recordPolicyNow: "policy recorded at open",
 };
 
 /**
@@ -449,9 +518,15 @@ export const MAKE_VARS: Readonly<Record<string, Readonly<Record<string, string>>
 
 const LIVE = "it reads a live run's rows, and no live run is made for a timing";
 const NETWORK = "it needs the network, or weights not on this disk";
+export const NEEDS_WEIGHTS =
+  "it hashes an installed model's weights, and none may be fetched for a timing: with one installed, make local-model's file, it is the plain doctor and the hash of 2.5 GB";
 const MEASURES = "it is itself a measurement: its time is what it was asked to run";
 export const MAKE_CANNOT: Readonly<Record<string, { why: string; standsIn: string | null }>> = {
   "fetch-cassettes": { why: NETWORK, standsIn: null },
+  fixtures: {
+    why: "it refuses without a message and with one rewrites the committed fixtures, so it is never run in place; card GV59b may run it in a clone",
+    standsIn: null,
+  },
   interim: { why: "it calls a model over the network", standsIn: "make/run" },
   "h1-table": { why: LIVE, standsIn: "make/analysis-hash" },
   "h1-thesis-table": { why: LIVE, standsIn: "make/analysis-hash" },

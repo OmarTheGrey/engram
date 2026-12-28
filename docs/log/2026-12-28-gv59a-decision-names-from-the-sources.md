@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** A list built wholly by code can never miss a thing, but can say nothing of it; one written by hand goes stale.
 
-**Result.** The two are joined by name, and either side alone is a failure. No product source changed: `packages/cli` exports five of its modules so the list can import them. The registry holds no aliases, so the test runs every word that begins a command's name; five answer (`consent`, `withhold`, `notices`, `twin hold`, `twin held`). Help is listed once a form and not once a command. `make speed` keeps the card's name: LIST=1 prints, and without it the target refuses until part b.
+**Result.** The two are joined by name, and either side alone is a failure. No product source changed: `packages/cli` exports six of its modules so the list can import them. The registry holds no aliases, so the test runs every word that begins a command's name; five answer (`consent`, `withhold`, `notices`, `twin hold`, `twin held`). Help is listed once a form and not once a command. `make speed` keeps the card's name: LIST=1 prints, and without it the target refuses until part b.
 
 **Consequence.** Part b adds the timed run to the same target.

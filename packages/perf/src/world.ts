@@ -8,7 +8,7 @@
 //
 // Nothing here is timed and nothing is a benchmark: the content is invented,
 // every id is fresh, and every file is made inside the folder given.
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +25,7 @@ import { createEngramClient } from "@engram/sdk";
 import { createApp, openWorkspace } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { generateIdentity, identityToRecipient } from "age-encryption";
 import type { Json, Log } from "./entry.ts";
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -45,17 +46,20 @@ export const WORLD = {
   item: "an active item of dana's, the release freeze",
   shared: "an active item of dana's, granted to sam",
   candidate: "an imported candidate in dana's person scope",
-  old: "the older of two versions of a fact",
+  versioned: "an item of dana's written twice, so it has two versions",
+  old: "the older of two items about one fact",
   new: "the newer, whose lineage names $old",
   decision: "a decision dana stated, granted to sam, on which $held rests",
   guess: "a profile fact dana's agent wrote, not yet confirmed",
+  voice: "dana's voice profile",
   procedure: "a procedural candidate of dana's agent",
   replay: "a replay of $procedure on held-out tasks that passes",
+  replayFile: "the same, as a file",
   // Items of the team's.
   queued: "a team item of sam's waiting for a reviewer",
   source: "the provenance ref two team items cite",
   // Reads and events.
-  read: "the read id of a read dana made",
+  read: "the read id of a read dana made of everything she may read",
   askRead: "the read id of sam's ask of dana's twin",
   finding: "an open lint finding dana may resolve",
   conflict: "an open contradiction between two team items",
@@ -80,7 +84,7 @@ export const WORLD = {
   policy: "its policy file: medium, with approval routes and one purpose",
   mem: "the store's folder of memory files",
   keys: "an API key file: dana's, her agent's and sam's",
-  keyId: "the id of an active key in $keys",
+  keyId: "the id of an active key in $keys: dana's own",
   passphrase: "a file holding a passphrase",
   signingKey: "an Ed25519 private key",
   publicKey: "its public key",
@@ -91,7 +95,11 @@ export const WORLD = {
   shredPolicy: "that log's policy",
   shredMem: "its store's folder",
   erasedDb: "a log one person was erased from",
+  erasedMem: "its store's folder",
   receipt: "the signed receipt of that erasure",
+  unseenDb: "where a log is made that has not seen $mem",
+  olderDb: "where a log of the version before this one is made",
+  recipient: "an age recipient, whose identity is kept nowhere",
   bundle: "an exported bundle",
   claudeMemory: "a pasted Claude memory list",
   report: "a signed audit report of $db",
@@ -100,27 +108,39 @@ export const WORLD = {
   workloadBody: "the same workload, whole",
   suite: "a policy suite, as a file",
   strict: "the strict preset, whole",
-  sessions: "a folder of harness sessions and exports",
+  sessions: "a folder of harness sessions and exports, staged already as $batch",
+  unstaged: "another, of which nothing is staged",
   voiceFile: "a voice profile, as a file",
   draft: "a draft mail, as a file",
   // Of the store at hand, which the harness writes a record to first.
   ref: "the ref of a record in the store",
   digest: "that record's digest, as a conditional delete compares it",
   stored: "that record, as the store's list returns it",
-  // Of the screen at hand.
-  title: "the title of the command whose screen is opened, as the palette lists it",
-  // Reached over a socket.
-  server: "the address of an engram serve over this world, started by the harness",
+  // Credentials, made for this world alone: never printed, never committed.
+  danaKey: "dana's API key itself, whose hash is in $keys",
+  samKey: "sam's",
+  issuer: "the issuer of $danaToken, a name and no address",
+  jwks: "its public keys, as a JWKS file",
+  subjects: "which of its subjects is which actor, as a file",
+  danaToken: "a signed token of dana's, good for 30 days",
+  // Reached over a socket: a harness starts them.
+  server: "the address of the entry's own server (Entry.server)",
+  upstream:
+    "the base URL of a scripted model behind the gateway (./upstream.ts), which also takes spans",
 } as const;
 export type WorldName = keyof typeof WORLD;
 
 export type Values = Readonly<Partial<Record<WorldName, Json>>>;
 
-/** The world's three logs, as a command's flags name them (Entry.log). */
+/** Every log the world has a place for: its own, and two a task makes. */
+export type Place = Log | "unseen" | "older";
+
+/** The world's four logs, as a command's flags name them (Entry.log). */
 export const LOGS = {
   main: { db: "$db", policy: "$policy", root: "$mem" },
   plain: { db: "$plainDb", policy: "$policy", root: "$plainMem" },
   shred: { db: "$shredDb", policy: "$shredPolicy", root: "$shredMem" },
+  erased: { db: "$erasedDb", policy: "$policy", root: "$erasedMem" },
 } as const satisfies Readonly<Record<Log, Record<string, string>>>;
 
 /** Dana's flags when a command takes memberships: her person scope is not enough for the team's. */
@@ -291,6 +311,24 @@ export async function session(client: ReturnType<typeof served>["client"], now: 
   return { mcp, act, close: () => mcp.close() };
 }
 
+/** An ES256 token of `subject` until `expires`, and the public key it is checked with; the private one is dropped here. */
+function tokenOf(issuer: string, subject: string, expires: Date) {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const seconds = (ms: number) => Math.floor(ms / 1000);
+  const claims = {
+    ...{ iss: issuer, sub: subject, aud: "engram" },
+    ...{ iat: seconds(Date.now()), exp: seconds(expires.getTime()) },
+  };
+  const body = `${part({ alg: "ES256", typ: "JWT", kid: "perf" })}.${part(claims)}`;
+  const signature = sign("sha256", Buffer.from(body), {
+    key: privateKey,
+    dsaEncoding: "ieee-p1363",
+  });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "perf", alg: "ES256", use: "sig" };
+  return { token: `${body}.${signature.toString("base64url")}`, jwk };
+}
+
 const fixture = (...path: string[]) => join(REPO, "fixtures", ...path);
 
 /** An item as a caller assembles it, for `actor`; the plane sets what it does not trust. */
@@ -328,15 +366,14 @@ export function itemOf(actor: Actor, content: Json, more: Record<string, unknown
  */
 export async function prepareWorld(
   dir: string,
-  /** Where each log is, by its name (main, plain, shred, erased): a `postgres://` address; a SQLite file in `dir` when absent. */
-  place: (log: Log | "erased") => string | undefined = () => undefined,
+  /** Where each log is, by its name: a `postgres://` address; a SQLite file in `dir` when absent. */
+  place: (log: Place) => string | undefined = () => undefined,
 ): Promise<World> {
   const at = (...path: string[]) => join(dir, ...path);
-  const logAt = (log: Log | "erased") =>
-    place(log) ?? at(log === "main" ? "log" : log, "engram.db");
+  const logAt = (log: Place) => place(log) ?? at(log === "main" ? "log" : log, "engram.db");
   // Each log in a folder of its own: a key kept in a log's folder is refused.
-  for (const d of ["home", "out", "mem", "sessions", "log", "plain", "shred", "erased"])
-    mkdirSync(at(d), { recursive: true });
+  const folders = ["home", "out", "mem", "sessions", "unstaged", "log", "unseen", "older"];
+  for (const d of [...folders, "plain", "shred", "erased"]) mkdirSync(at(d), { recursive: true });
   const env = { ENGRAM_OFFLINE: "1", ENGRAM_OPERATOR_KEY: at("home", "operator.key") };
   const now = new Date();
   const later = new Date(now.getTime() + 30 * 86_400_000).toISOString();
@@ -357,11 +394,17 @@ export async function prepareWorld(
     shredDb: logAt("shred"),
     shredMem: at("mem-shred"),
     erasedDb: logAt("erased"),
+    erasedMem: at("mem-erased"),
+    unseenDb: logAt("unseen"),
+    olderDb: logAt("older"),
     policy: at("policy.json"),
     mem: at("mem"),
     keys: at("keys.json"),
     operatorKey: at("home", "operator.key"),
     sessions: at("sessions"),
+    unstaged: at("unstaged"),
+    issuer: "https://issuer.invalid/engram-perf",
+    recipient: await identityToRecipient(await generateIdentity()),
   };
   const world = { dir, env, values: values as Values };
   const put = (name: WorldName, file: string, text: string) => {
@@ -399,6 +442,15 @@ export async function prepareWorld(
   values.strict = loadPreset("strict") as unknown as Json;
   for (const d of readdirSync(fixture("ingest", "sessions")).filter((x) => x !== "unknown"))
     cpSync(fixture("ingest", "sessions", d), at("sessions", d), { recursive: true });
+  // The same exports in other words, so that nothing of them is staged already.
+  for (const d of ["chatgpt-export", "claude-export"]) {
+    mkdirSync(at("unstaged", d));
+    const text = readFileSync(fixture("ingest", "sessions", d, "conversations.json"), "utf8");
+    writeFileSync(at("unstaged", d, "conversations.json"), text.replaceAll(/\bthe\b/g, "that"));
+  }
+  // What a person's harnesses keep, for discover to find.
+  for (const d of [".claude", ".codex"])
+    cpSync(fixture("harness", "home", d), at("home", d), { recursive: true });
   put("draft", "draft.txt", "Hi Sam, the numbers come on Thursday.\n");
   put(
     "voiceFile",
@@ -424,16 +476,37 @@ export async function prepareWorld(
     ["person:dana", "user", DANA_MEMBER],
     ["person:dana", "model", DANA_MEMBER],
     ["person:sam", "user", SAM.memberships],
-  ] as const)
-    await cli(
-      ...["key", "create", "--keys", at("keys.json"), "--as", as, "--source", source],
-      ...["--expires", later],
-      ...member.flatMap((m) => ["--member", m]),
-    );
-  const keyFile = JSON.parse(readFileSync(at("keys.json"), "utf8")) as { keys: { id: string }[] };
-  values.keyId = keyFile.keys[0]?.id as string;
+  ] as const) {
+    const made = JSON.parse(
+      await cli(
+        ...["key", "create", "--keys", at("keys.json"), "--as", as, "--source", source],
+        ...["--expires", later, "--json"],
+        ...member.flatMap((m) => ["--member", m]),
+      ),
+    ) as { key: string; id: string };
+    if (source !== "user") continue;
+    values[as === "person:dana" ? "danaKey" : "samKey"] = made.key;
+    if (as === "person:dana") values.keyId = made.id;
+  }
+  const token = tokenOf(values.issuer as string, "dana", new Date(later));
+  values.danaToken = token.token;
+  put("jwks", "jwks.json", JSON.stringify({ keys: [token.jwk] }));
+  put(
+    "subjects",
+    "subjects.json",
+    JSON.stringify({
+      version: 1,
+      subjects: [{ issuer: values.issuer, subject: "dana", actor: DANA }],
+    }),
+  );
   if (!existsSync(at("home", "operator.key")))
     await cli("operator-key", "create", "--out", at("home", "operator.key"));
+
+  // The log is opened under another policy first, so its history holds a change.
+  await cli(
+    ...["write", "--content", "The first note, under the medium preset."],
+    ...["--db", logAt("main"), "--policy", "medium", "--root", at("mem"), "--owner", "dana"],
+  );
 
   // Everything of the log's, through the served app and an agent's session.
   const { workspace, client, app, close } = served(world, clock);
@@ -468,6 +541,8 @@ export async function prepareWorld(
       owner: "person:dana",
       status: "candidate",
     });
+    values.versioned = await write(DANA, "The retro is on Wednesdays.");
+    await write(DANA, "The retro is on Thursdays.", { id: values.versioned, version: 2 });
     values.old = await write(DANA, "The stand-up is at nine.");
     values.new = await write(DANA, "The stand-up is at ten.", {
       valid_from: "2026-06-01T00:00:00.000Z",
@@ -499,10 +574,15 @@ export async function prepareWorld(
         [1, 2, 3].map((seed) => ({ task: `t${t}`, seed, without: 0, with: 1 })),
       ),
     };
+    put("replayFile", "replay.json", JSON.stringify(values.replay));
     // A decision of hers sam may read, whose answers she holds.
     const decided = { facet: "decisions", key: "versions", value: "versions go out on Tuesdays" };
     values.decision = await write(DANA, decided, {
       grants: [{ to: "person:sam", class: "semantic", mode: "read", expires: later }],
+    });
+    // Something sam shares with her, so that his twin has an answer for her.
+    await write(SAM, "Sam runs the stand-up on Tuesdays.", {
+      grants: [{ to: "person:dana", class: "semantic", mode: "read", expires: later }],
     });
     const team = { scope: "team:x" };
     values.queued = await write(SAM, "The team ships on Thursdays.", team);
@@ -547,10 +627,12 @@ export async function prepareWorld(
     values.finding = findings.find((f) => f.lint_id === "duplicate")?.id as string;
 
     // Reads, asks and what waits on them.
-    const read = (await post("/read", { actor: DANA, text: "release freeze" })) as {
+    const read = (await post("/read", { actor: DANA })) as {
       event: { id: string };
     };
     values.read = read.event.id;
+    // A read of sam's through her grants, for her record of who was told.
+    await post("/read", { actor: SAM, text: "pager duty" });
     const ask = async (question: string) =>
       (
         (await post("/twin/ask", { actor: SAM, person: "person:dana", question })) as {
@@ -562,18 +644,21 @@ export async function prepareWorld(
       mark: { id: string };
     };
     values.mark = marked.mark.id;
-    const heldRead = await ask("When do versions go out?");
     const reply = { answer: `Dana's twin: versions go out on Tuesdays [${values.decision}].` };
-    await post("/twin/answer", {
-      actor: DANA_AGENT,
-      read_id: heldRead,
-      reply,
-      model: "scripted/model",
-    });
-    const held = (await post("/twin/held", { actor: DANA })) as {
-      held: { item_id: string }[];
-    };
-    values.held = held.held[0]?.item_id as string;
+    // Two are held: the first she releases, so sam has one delivered; the other waits.
+    for (const released of [true, false]) {
+      await post("/twin/answer", {
+        actor: DANA_AGENT,
+        read_id: await ask("When do versions go out?"),
+        reply,
+        model: "scripted/model",
+      });
+      const { held } = (await post("/twin/held", { actor: DANA })) as {
+        held: { item_id: string }[];
+      };
+      values.held = held.at(-1)?.item_id as string;
+      if (released) await post("/twin/held/release", { actor: DANA, item_id: values.held });
+    }
     const asked = (await post("/twin/ask-person", {
       actor: SAM,
       person: "person:dana",
@@ -604,12 +689,15 @@ export async function prepareWorld(
     })) as { opt_out: { id: string } };
     await agent.act("memory_consent_withdraw", { id: extra.opt_out.id });
     // Her voice, from her own mails, as she states it.
+    writeFileSync(at("voice-first.json"), JSON.stringify({ habits: ["Signs off with Thanks."] }));
     await cli(
-      ...["twin", "voice", "write", "--file", at("voice.json")],
+      ...["twin", "voice", "write", "--file", at("voice-first.json")],
       ...[0, 1, 2, 3, 4].flatMap((i) => ["--sample", at(`mail_${i}.txt`)]),
       ...Object.entries(fill(LOGS.main, world.values)).flatMap(([k, v]) => [`--${k}`, v]),
       ...["--owner", "dana", ...DANA_MEMBER.flatMap((m) => ["--member", m])],
     );
+    const voice = (await post("/twin/voice", { actor: DANA })) as { voice: { item_id: string } };
+    values.voice = voice.voice.item_id;
     const { notices } = (await post("/notices", { actor: DANA })) as { notices: { id: string }[] };
     values.notice = notices.at(-1)?.id as string;
   } finally {
@@ -673,6 +761,20 @@ export async function prepareWorld(
   for (const name of ["plain", "shred", "erased"] as const)
     for (const content of ["The night shift ends at six.", "The freeze lasts two weeks."])
       await cli("write", "--content", content, ...other(name));
+  // The last keeps a team's item: a receipt is checked against a store that still holds something.
+  await cli(
+    ...["write", "--scope", "team:x", "--content", "The team meets on Mondays."],
+    ...["--member", "person:dana", "--member", "team:x", ...other("erased")],
+  );
+  // On the second her agent locks her voice, which she has not seen.
+  const locking = served(world, clock, "shred");
+  const there = await session(locking.client, clock);
+  try {
+    await there.act("twin_voice_lock", { locked: true });
+  } finally {
+    await there.close();
+    locking.close();
+  }
   values.bundle = at("bundle.jsonl");
   const { db, policy } = fill(LOGS.plain, world.values);
   await cli(

@@ -65,7 +65,8 @@ export interface Page extends Found {
 
 export interface Sources {
   commands: readonly CommandSpec[];
-  routes: readonly (Found & { method: string; path: string })[];
+  /** Each route, and why it refuses a self-asserted actor when it does (its `unverified`). */
+  routes: readonly (Found & { method: string; path: string; unverified: string | undefined })[];
   /** What the three servers' apps answer beside the route table. */
   apps: readonly (Found & { server: "serve" | "gateway" | "mcp" })[];
   tools: readonly McpTool[];
@@ -74,7 +75,7 @@ export interface Sources {
   /** The hook's own processes: the subcommands its handler takes itself. */
   hooks: readonly Found[];
   /** The commands the terminal interface offers a screen for, and the screens and overlays with no command. */
-  screens: readonly Found[];
+  screens: readonly (Found & { title: string })[];
   views: readonly Found[];
   buttons: readonly (Found & { file: string })[];
   keys: readonly (Found & { where: string; action: KeyAction })[];
@@ -85,8 +86,12 @@ export interface Sources {
   aiSdk: readonly Found[];
   stores: readonly (Found & { store: string; operation: string })[];
   plane: readonly Found[];
-  /** Each `setInterval` of a product package, by its file and function. */
+  /** Where a product package starts work that repeats, by its file and function. */
   repeats: readonly Found[];
+  /** What opening a workspace's log calls, by name. */
+  opening: readonly Found[];
+  /** What the MCP server answers in each profile, as its own table of request handlers holds it. */
+  methods: readonly (Found & { profile: "agent" | "c7" })[];
   make: readonly (Found & { help: string })[];
   /** The names of the frozen products' own register, and which product each is of. */
   frozen: ReadonlyMap<string, Frozen>;
@@ -95,7 +100,7 @@ export interface Sources {
 /** The packages whose repeating work is a user's: not the benchmarks', the runner's or the tests'. */
 const PRODUCT = [
   ...["adapters", "ai-sdk", "cli", "core", "gateway", "ingest", "kit", "mcp"],
-  ...["pi-extension", "pi-package", "server", "tag", "ui", "view"],
+  ...["pi-extension", "pi-package", "server", "tag", "twin-agpl", "ui", "view"],
 ];
 
 /** A client no listing calls; one that is called says so. */
@@ -107,16 +112,21 @@ const NO_CLIENT = new Proxy({} as EngramClient, {
 const NOW = () => "2026-01-01T00:00:00.000Z";
 const ID = () => "01950000-0000-7000-8000-000000000000";
 
+/**
+ * The requests a server answers, ping among them. The SDK keeps its handlers
+ * in a private map: read as it is, and refused if it is gone.
+ */
+function answered(server: ReturnType<typeof createMcpServer>): string[] {
+  const held = (server as unknown as { _requestHandlers?: Map<string, unknown> })._requestHandlers;
+  if (held === undefined) throw new Error("the MCP SDK's server no longer keeps _requestHandlers");
+  return [...held.keys()];
+}
+
 /** What the MCP server answers to its listings, asked through a client as a harness asks. */
 async function mcpListings(extraTools: readonly AgentTool[]) {
-  const server = createMcpServer({
-    client: NO_CLIENT,
-    actor: DANA_AGENT,
-    now: NOW,
-    newId: ID,
-    tools: "agent",
-    extraTools,
-  });
+  const options = { client: NO_CLIENT, actor: DANA_AGENT, now: NOW, newId: ID };
+  const server = createMcpServer({ ...options, tools: "agent", extraTools });
+  const methods = { agent: answered(server), c7: answered(createMcpServer(options)) };
   const [there, here] = InMemoryTransport.createLinkedPair();
   await server.connect(there);
   const client = new Client({ name: "engram-perf", version: "0" });
@@ -126,7 +136,7 @@ async function mcpListings(extraTools: readonly AgentTool[]) {
     const { resources } = await client.listResources();
     const { resourceTemplates } = await client.listResourceTemplates();
     const { prompts } = await client.listPrompts();
-    return { tools, resources, resourceTemplates, prompts };
+    return { tools, resources, resourceTemplates, prompts, methods };
   } finally {
     await client.close();
   }
@@ -219,6 +229,7 @@ export async function readSources(files: Disk = disk): Promise<Sources> {
     namespace: "person:dana",
   });
   const planeFile = "packages/core/src/plane.ts";
+  const workspaceFile = "packages/server/src/workspace.ts";
   const uiFiles = files
     .list("packages/ui/src")
     .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("packages/ui/src/api/"));
@@ -239,6 +250,7 @@ export async function readSources(files: Disk = disk): Promise<Sources> {
       name: `${r.method.toUpperCase()} ${r.path}`,
       method: r.method.toUpperCase(),
       path: r.path,
+      unverified: r.unverified,
       source: "packages/server/src/routes.ts",
     })),
     apps: (
@@ -307,7 +319,11 @@ export async function readSources(files: Disk = disk): Promise<Sources> {
       .firstWords("packages/cli/src/hook.ts", files.read("packages/cli/src/hook.ts"))
       .filter((w) => w !== "install")
       .map((name) => ({ name, source: "packages/cli/src/hook.ts" })),
-    screens: offered().map((s) => ({ name: s.name, source: "packages/cli/src/tui/asks.ts" })),
+    screens: offered().map(({ name, title }) => ({
+      name,
+      title,
+      source: "packages/cli/src/tui/asks.ts",
+    })),
     views: [...views].map((name) => ({ name, source: "packages/cli/src/tui/keys.ts" })),
     buttons: screenFiles.flatMap((source) =>
       scan.buttons(source, files.read(source)).map((name) => ({
@@ -366,13 +382,23 @@ export async function readSources(files: Disk = disk): Promise<Sources> {
     repeats: PRODUCT.flatMap((p) => files.list(`packages/${p}/src`))
       .filter((f) => /\.tsx?$/.test(f) && !f.includes("/api/"))
       .flatMap((source) =>
-        files.read(source).includes("setInterval")
+        /setInterval|setTimeout|every\(|watch/.test(files.read(source))
           ? scan.repeats(source, files.read(source)).map((fn) => ({
               name: `${source.slice("packages/".length)} ${fn}`,
               source,
             }))
           : [],
       ),
+    opening: scan
+      .steps(workspaceFile, files.read(workspaceFile), "open")
+      .map((name) => ({ name, source: workspaceFile })),
+    methods: (["agent", "c7"] as const).flatMap((profile) =>
+      listed.methods[profile].map((name) => ({
+        name,
+        profile,
+        source: "packages/mcp/src/server.ts",
+      })),
+    ),
     make: scan.targets(files.read("Makefile")).map((t) => ({ ...t, source: "Makefile" })),
     frozen: new Map(
       ["Route", "MCP tool", "Command"].flatMap((kind) =>

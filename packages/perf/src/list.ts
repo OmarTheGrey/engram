@@ -1,7 +1,7 @@
 // The inventory as a person reads it, and as a program does (`make speed
 // LIST=1`, with JSON=1): counts per surface and class, then every entry.
 import { BUDGETS, type BudgetClass, INPUTS, SIZES } from "./budgets.ts";
-import { type Entry, SURFACES, type Surface } from "./entry.ts";
+import { type Answer, type Entry, SURFACES, type Surface } from "./entry.ts";
 import { counts } from "./inventory.ts";
 import { WORLD } from "./world.ts";
 
@@ -49,27 +49,35 @@ export function runText({ run }: Entry): string {
         ["engram", ...run.argv.map(quoted)].join(" ") + (run.stdin === undefined ? "" : " < stdin")
       );
     case "request":
-      return `${run.server}: ${run.method} ${run.path}`;
+      return [
+        `${run.method} ${run.path}`,
+        ...(run.together === undefined ? [] : [`${run.together} at once`]),
+        ...(run.first === true ? ["the first since the server started"] : []),
+        ...(run.headers === undefined ? [] : [Object.keys(run.headers).join(", ")]),
+      ].join(", ");
     case "mcp": {
       const name = (run.params as { name?: string; uri?: string } | undefined)?.name;
       return [
-        `mcp --tools ${run.profile}`,
-        ...(run.flags ?? []),
+        `mcp over ${run.transport}, ${run.profile}:`,
+        ...(run.first ?? []).map((t) => `(${t.name} first)`),
         `${run.method}${name === undefined ? "" : ` ${name}`}`,
         ...(run.confirm === true ? ["(a plan, then its token)"] : []),
       ].join(" ");
     }
-    case "keys": {
-      const keys = (all: readonly string[]) => all.map((k) => JSON.stringify(k)).join(" ");
+    case "keys":
       return [
-        "engram tui",
-        ...(run.open === undefined ? [] : [`on "${run.open}"`]),
-        ...(run.before === undefined ? [] : [`after ${keys(run.before)}`]),
-        `press ${keys(run.press)}`,
+        `engram ${run.argv.slice(0, run.argv.indexOf("--db") + 1 || undefined).join(" ")}`,
+        ...(run.before.length === 0 ? [] : [`after ${JSON.stringify(run.before)}`]),
+        `press ${JSON.stringify(run.press)} (${run.group})`,
       ].join(", ");
-    }
     case "page":
-      return `${run.build} ${run.hash}${run.act === undefined ? "" : `, ${run.act.event} ${run.act.selector}`}`;
+      return [
+        `${run.build} ${run.hash}`,
+        ...[...(run.steps ?? []), ...(run.act === undefined ? [] : [run.act])].map(
+          (a) =>
+            `${a.event} ${a.selector}${a.text === undefined ? "" : ` ${JSON.stringify(a.text)}`}`,
+        ),
+      ].join(", ");
     case "lifecycle":
       return `engram ${run.argv[0]}: ${run.phase}, to ${run.probe}`;
     case "call":
@@ -84,6 +92,23 @@ export function runText({ run }: Entry): string {
       return `not run by itself: ${run.why}${run.standsIn === null ? "" : `; ${run.standsIn} stands in`}`;
   }
 }
+
+/** What a right answer is, in one line. */
+export const answerText = (a: Answer): string =>
+  [
+    ...(a.says === undefined ? [] : [`it says /${a.says}/`]),
+    ...(a.counts === undefined ? [] : [`${a.counts[0]} has ${a.counts[1]} or more`]),
+    ...(a.appends === undefined
+      ? []
+      : [
+          `the log gains ${Object.entries(a.appends)
+            .map(([op, n]) => `${n} ${op}`)
+            .join(", ")}`,
+        ]),
+    ...(a.changes === true ? ["the screen changes"] : []),
+    ...(a.empty === undefined ? [] : [`it is empty: ${a.empty}`]),
+    ...(a.judged === undefined ? [] : [a.judged]),
+  ].join("; ");
 
 /** The whole listing as JSON: the budgets, the sizes, what each input and each `$name` means, and the entries. */
 export const asJson = (entries: readonly Entry[]) => ({
@@ -138,8 +163,10 @@ export function asText(entries: readonly Entry[]): string {
               : [`at three sizes on ${e.backends.join(" and ")}, store ${e.stores.join(" and ")}`]),
       ...(e.fresh ? ["a fresh world a sample"] : []),
       ...(e.log === "main" ? [] : [`on the ${e.log} log`]),
+      ...(e.server === null ? [] : [`asked of the ${e.server.name} server`]),
     ];
     out.push(e.id, `    ${marks.join("; ")}`, `    ${runText(e)}`);
+    if (e.run.by !== "none") out.push(`    right when ${answerText(e.answer)}`);
     if (e.note !== undefined) out.push(`    ${e.note}`);
   }
   return `${out.join("\n")}\n`;

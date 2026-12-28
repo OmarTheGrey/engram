@@ -3,7 +3,8 @@
 // what the route's own schema takes: packages/perf/test/run.test.ts sends
 // each one.
 import type { Input } from "../budgets.ts";
-import type { Json, Log, Spec, Variant } from "../entry.ts";
+import type { Json, Log, Run, Spec, Variant } from "../entry.ts";
+import type { ServerName } from "./servers.ts";
 
 interface More {
   fresh?: true;
@@ -14,17 +15,25 @@ interface More {
   status?: number;
   /** The path asked, when the table's holds a parameter. */
   path?: string;
+  server?: ServerName;
   variants?: Readonly<Record<string, Variant>>;
 }
 
-const request = (body: Json, more: More = {}): Spec["run"] => ({
+type Request = Extract<Run, { by: "request" }>;
+const request = (
+  body: Json,
+  more: Pick<More, "path" | "status"> &
+    Partial<Pick<Request, "headers" | "together" | "first">> = {},
+): Request => ({
   by: "request",
-  server: "serve",
   // The method and the path are the route table's; the inventory puts them in.
   method: "",
   path: more.path ?? "",
   ...(body === null ? {} : { body }),
   ...(more.status === undefined ? {} : { status: more.status }),
+  ...(more.headers === undefined ? {} : { headers: more.headers }),
+  ...(more.together === undefined ? {} : { together: more.together }),
+  ...(more.first === undefined ? {} : { first: more.first }),
 });
 const spec =
   (cls: Spec["class"]) =>
@@ -35,6 +44,7 @@ const spec =
     ...(more.fresh === undefined ? {} : { fresh: more.fresh }),
     ...(more.before === undefined ? {} : { before: more.before }),
     ...(more.log === undefined ? {} : { log: more.log }),
+    ...(more.server === undefined ? {} : { server: more.server }),
     ...(more.refused === undefined ? {} : { refused: more.refused }),
     ...(more.note === undefined ? {} : { note: more.note }),
     ...(more.variants === undefined ? {} : { variants: more.variants }),
@@ -113,6 +123,8 @@ const READ: readonly Input[] = [
 const GUARD: readonly Input[] = ["items", "partitions", "grants", "scopes", "text", "results"];
 const WRITE: readonly Input[] = ["items", "text", "rules", "marks"];
 const ACT: readonly Input[] = ["items", "grants", "rules"];
+const ASKED: Json = { actor: dana, question: QUESTION };
+const KEYED: readonly Input[] = [...GUARD, "keys"];
 
 export const ROUTES: Readonly<Record<string, Spec>> = {
   "POST /items": served(WRITE, { actor: dana, item: item("The build queue drains at noon.") }),
@@ -130,24 +142,60 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
     { actor: dana },
     { path: "/read/$item" },
   ),
-  "POST /guard": guard(
-    GUARD,
-    { actor: dana, question: QUESTION },
-    {
-      variants: {
-        deadline: { run: request({ actor: dana, question: QUESTION, deadline_ms: 50 }) },
-        audience: {
-          inputs: [...GUARD, "audience", "keys"],
-          run: request({ actor: dana, question: QUESTION, audience: ["person:sam"] }),
-        },
-        candidates: {
-          inputs: ["candidates", "grants", "scopes"],
-          run: request({ actor: dana, question: QUESTION, candidates: ["$item", "$shared"] }),
-        },
-        purpose: { run: request({ actor: dana, question: QUESTION, purpose: "support" }) },
+  "POST /guard": guard(GUARD, ASKED, {
+    note: "on a server under the loopback waiver, so no credential is checked",
+    variants: {
+      deadline: { run: request({ actor: dana, question: QUESTION, deadline_ms: 50 }) },
+      audience: {
+        inputs: [...GUARD, "audience", "keys"],
+        run: request({ actor: dana, question: ROTATES, audience: ["person:sam"] }),
+        note: "what dana may read and sam may too: the item she shared",
       },
+      batch: {
+        server: "batch",
+        run: request(ASKED, { together: 8 }),
+        note: "eight at once on a server that batches guards: one commit for those that wait together",
+      },
+      "key-first": {
+        server: "keys",
+        inputs: KEYED,
+        run: request(ASKED, { first: true }),
+        note: "a key's first use since the server started: scrypt, once a key a process",
+      },
+      key: {
+        server: "keys",
+        inputs: KEYED,
+        run: request(ASKED),
+        note: "a key the server has verified already",
+      },
+      jwt: {
+        server: "jwt",
+        run: request(ASKED, { headers: { authorization: "Bearer $danaToken" } }),
+        note: "a signed token of an issuer, its signature checked",
+      },
+      store: {
+        server: "store",
+        inputs: [...GUARD, "records"],
+        run: request(ASKED),
+        note: "the store's own search in place of the index",
+      },
+      noninterference: {
+        server: "noninterference",
+        run: request(ASKED),
+        note: "the declared fields removed from the answer",
+      },
+      export: {
+        server: "export",
+        run: request(ASKED),
+        note: "each decision exported to a file after the answer, on the serving thread",
+      },
+      candidates: {
+        inputs: ["candidates", "grants", "scopes"],
+        run: request({ actor: dana, question: QUESTION, candidates: ["$item", "$shared"] }),
+      },
+      purpose: { run: request({ actor: dana, question: QUESTION, purpose: "support" }) },
     },
-  ),
+  }),
   "POST /guard/stats": served([], {}),
   "POST /guard/view-as": served([...GUARD, "candidates"], {
     actor: dana,
@@ -215,7 +263,6 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
     { actor: dana, item_id: "$procedure", to: "person:dana", replay: "$replay" },
     {
       ...used,
-      note: "a server under the loopback waiver refuses it, so the harness sends dana's key",
     },
   ),
   "POST /grants": served(ACT, { actor: dana, item_id: "$item", add: [TO_SAM] }, used),
@@ -290,11 +337,11 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
     actor: dana,
     person: "person:dana",
   }),
-  "POST /twin/ask": served(
-    ["items", "facts", "grants", "text"],
-    { actor: "$sam", person: "person:dana", question: ROTATES },
-    { note: "a server under the loopback waiver refuses it, so the harness sends sam's key" },
-  ),
+  "POST /twin/ask": served(["items", "facts", "grants", "text"], {
+    actor: "$sam",
+    person: "person:dana",
+    question: ROTATES,
+  }),
   "POST /twin/answer/evidence": served(["events", "items", "text"], {
     actor: dana,
     read_id: "$askRead",
@@ -320,18 +367,13 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
     { actor: dana, item_id: "$held", reply: { answer: EDITED } },
     used,
   ),
-  "POST /twin/delivered": served(
-    ["events"],
-    { actor: "$sam" },
-    { note: "a server under the loopback waiver refuses it, so the harness sends sam's key" },
-  ),
+  "POST /twin/delivered": served(["events"], { actor: "$sam" }),
   "POST /twin/disclosures": served(["events", "grants", "items"], { actor: dana }),
   "POST /twin/ask-person": served(
     ["requests"],
     { actor: dana, person: "person:sam", question: "Who runs the stand-up?" },
     {
       ...used,
-      note: "a server under the loopback waiver refuses it, so the harness sends dana's key",
     },
   ),
   "POST /twin/asks": served(["requests", "events"], { actor: "$sam" }),
@@ -368,7 +410,7 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
   "POST /twin/voice": served(["items"], { actor: dana }),
   "POST /twin/voice/write": served(["items", "text"], { actor: dana, voice: VOICE }, used),
   "POST /twin/voice/lock": served([], { actor: dana, locked: true }, used),
-  "POST /twin/voice/seen": served([], { actor: dana }, used),
+  "POST /twin/voice/seen": served([], { actor: dana }, { ...used, log: "shred" }),
   "POST /twin/voice/prompt": served(["items", "text"], {
     actor: dana,
     intent: "say the numbers come on Thursday",
@@ -406,12 +448,8 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
     {
       actor: dana,
       key: { id: "$keyId", actor: "person:dana", source: "user", expires: "$later" },
-      keys_file: "$keys",
     },
-    {
-      ...used,
-      note: "a served one is answered from the server's own key file, so without keys_file",
-    },
+    { ...used, server: "keys", note: "looked up in the server's own key file" },
   ),
   "POST /bypass": served(
     [],
@@ -422,84 +460,96 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
   "GET /health": served([], null),
 };
 
-const get = (server: "serve" | "gateway" | "mcp", path: string, status?: number): Spec["run"] => ({
+const get = (path: string, status?: number): Spec["run"] => ({
   by: "request",
-  server,
   method: "GET",
   path,
   ...(status === undefined ? {} : { status }),
 });
+/** A chat completion through the gateway, as a client of a model's own API sends it. */
+const chat = (stream: boolean, headers?: Record<string, string>): Spec["run"] => ({
+  by: "request",
+  method: "POST",
+  path: "/v1/chat/completions",
+  ...(headers === undefined ? {} : { headers }),
+  body: {
+    model: "local-model",
+    ...(stream ? { stream } : {}),
+    messages: [{ role: "user", content: QUESTION }],
+  },
+});
+const EVERY = "it runs in every request of the app, so it is in the time of each";
 
-/** What the three apps answer beside the route table, by how the source registers it (./scan.ts registrations). */
-export const APPS: Readonly<Record<string, Spec | null>> = {
+/**
+ * What the three apps answer beside the route table, by how the source
+ * registers it (./scan.ts registrations). A string is why it has no entry.
+ */
+export const APPS: Readonly<Record<string, Spec | string>> = {
+  "serve use GUARD_PATH": EVERY,
+  'serve use "*" loopbackGuard': EVERY,
+  'serve use "*" bodyLimit': EVERY,
+  'serve use "*" credentialGuard': `${EVERY} on a server with credentials: http/POST /guard#key and #jwt`,
+  'gateway use "*" loopbackGuard': EVERY,
+  'gateway use "*" credentialGuard': EVERY,
+  'mcp use "*" loopbackGuard': EVERY,
+  'mcp use "*" bodyLimit': EVERY,
+  "mcp use MCP_PATH credentialGuard": EVERY,
   "serve get path": {
     class: "served",
     inputs: [],
-    run: get("serve", "/.well-known/oauth-protected-resource"),
+    server: "keys",
+    run: get("/.well-known/oauth-protected-resource"),
     note: "the resource metadata, served with credentials",
   },
   'serve on ["GET", "HEAD"] "*"': {
     class: "served",
     inputs: ["bytes"],
-    run: get("serve", "/"),
+    server: "waiver",
+    run: get("/"),
     note: "the console's files, once make ui built them; how long the page takes is the console surface's",
   },
-  "serve notFound": { class: "served", inputs: [], run: get("serve", "/api/v1/nothing", 404) },
-  // The route table itself, whose every route has its own entry.
-  "serve on r.method.toUpperCase() honoPath(r.path)": null,
-  "gateway get HEALTH_PATH": { class: "served", inputs: [], run: get("gateway", "/health") },
+  "serve notFound": {
+    class: "served",
+    inputs: [],
+    server: "waiver",
+    run: get("/api/v1/nothing", 404),
+  },
+  "serve on r.method.toUpperCase honoPath": "it is the route table, whose every route has an entry",
+  "gateway get HEALTH_PATH": {
+    class: "served",
+    inputs: [],
+    server: "gateway",
+    run: get("/health"),
+  },
   "gateway post CHAT_PATH": {
     class: "gateway",
-    inputs: ["items", "partitions", "grants", "scopes", "text", "results"],
-    run: {
-      by: "request",
-      server: "gateway",
-      method: "POST",
-      path: "/v1/chat/completions",
-      body: {
-        model: "local-model",
-        stream: true,
-        messages: [{ role: "user", content: QUESTION }],
-      },
-    },
+    inputs: GUARD,
+    server: "gateway",
+    run: chat(true),
     note: "to the first token, against the same upstream asked directly, as make gateway-ttft pairs them",
     variants: {
-      whole: {
-        run: {
-          by: "request",
-          server: "gateway",
-          method: "POST",
-          path: "/v1/chat/completions",
-          body: { model: "local-model", messages: [{ role: "user", content: QUESTION }] },
-        },
-        note: "not streamed: to the whole reply",
-      },
+      whole: { run: chat(false), note: "not streamed: to the whole reply" },
       strict: {
-        run: {
-          by: "request",
-          server: "gateway",
-          method: "POST",
-          path: "/v1/chat/completions",
-          headers: { "x-engram-mode": "strict" },
-          body: {
-            model: "local-model",
-            stream: true,
-            messages: [{ role: "user", content: QUESTION }],
-          },
-        },
+        run: chat(true, { "x-engram-mode": "strict" }),
         note: "strict mode holds each sentence until its citation is checked, so its first token is later",
       },
     },
   },
-  "gateway notFound": { class: "served", inputs: [], run: get("gateway", "/nothing", 404) },
+  "gateway notFound": {
+    class: "served",
+    inputs: [],
+    server: "gateway",
+    run: get("/nothing", 404),
+  },
   "mcp all MCP_PATH": {
     class: "served",
     inputs: ["tools"],
+    server: "mcp",
     run: {
       by: "request",
-      server: "mcp",
       method: "POST",
       path: "/mcp",
+      headers: { accept: "application/json, text/event-stream" },
       body: {
         jsonrpc: "2.0",
         id: 1,
@@ -511,6 +561,6 @@ export const APPS: Readonly<Record<string, Spec | null>> = {
         },
       },
     },
-    note: "a new session over streamable HTTP; each tool's own time over it is its mcp entry's plus this transport",
+    note: "a new session over streamable HTTP; a few tools' time over it is the mcp surface's http entries",
   },
 };

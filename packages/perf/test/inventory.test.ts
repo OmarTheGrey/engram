@@ -13,7 +13,7 @@ import { actionFor, KEYS } from "@engram/cli/tui/keys";
 import { ROUTES } from "@engram/server";
 import { CONSOLE_PAGES } from "@engram/view";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startHarness } from "../../cli/test/tui/harness.ts";
+
 import { BUDGETS, INPUTS } from "../src/budgets.ts";
 import { RUNNABLE_TASKS } from "../src/calls.ts";
 import type { Problem } from "../src/entry.ts";
@@ -22,7 +22,7 @@ import { asJson, asText, filtered } from "../src/list.ts";
 import { type Disk, disk, readSources } from "../src/sources.ts";
 import { ALIASES, COMMANDS } from "../src/spec/commands.ts";
 import { TASKS } from "../src/spec/processes.ts";
-import { bytesOf, VIEWS } from "../src/spec/screens.ts";
+import { bytesOf } from "../src/spec/screens.ts";
 import { NEEDS_STORE } from "../src/spec/stores.ts";
 import { engram, fill, LOGS, namesIn, REPO, WORLD, type World } from "../src/world.ts";
 import { removeWorlds, world } from "./world.ts";
@@ -41,8 +41,9 @@ const planted = (path: string, change: (text: string) => string): Disk => ({
     return changed;
   },
 });
+/** What a build finds, but the answer left behind by an entry that is gone, which has a case of its own. */
 const found = async (files?: Disk): Promise<readonly Problem[]> =>
-  build(await readSources(files)).problems;
+  build(await readSources(files)).problems.filter((p) => !p.name.endsWith("'s answer"));
 /** Puts `value` into a source's own list while `during` runs. */
 async function pushed<T>(list: readonly T[], value: T, during: () => Promise<void>): Promise<void> {
   const open = list as T[];
@@ -54,16 +55,16 @@ async function pushed<T>(list: readonly T[], value: T, during: () => Promise<voi
   }
 }
 /** Takes the first of a source's own list that `is` out while `during` runs. */
-async function removed<T>(
+async function removed<T, R>(
   list: readonly T[],
   is: (t: T) => boolean,
-  during: () => Promise<void>,
-): Promise<void> {
+  during: () => Promise<R>,
+): Promise<R> {
   const open = list as T[];
   const at = open.findIndex(is);
   const [value] = open.splice(at, 1);
   try {
-    await during();
+    return await during();
   } finally {
     open.splice(at, 0, value as T);
   }
@@ -82,12 +83,58 @@ describe("the inventory holds everything the sources define, and nothing else", 
       for (const i of e.inputs) expect(Object.keys(INPUTS), e.id).toContain(i);
       expect(existsSync(join(REPO, e.source)), `${e.id}: ${e.source}`).toBe(true);
       if (e.run.by === "none") expect(e.run.why.length, e.id).toBeGreaterThan(20);
-      for (const name of namesIn([e.run, e.before]))
+      for (const name of namesIn([e.run, e.before, e.server, e.env]))
         expect(Object.keys(WORLD), `${e.id}: $${name}`).toContain(name);
     }
-    // And the world makes nothing no example uses, but the key its environment names.
-    const used = new Set(entries.flatMap((e) => namesIn([e.run, e.before, LOGS[e.log]])));
-    expect(Object.keys(WORLD).filter((n) => !used.has(n))).toEqual(["operatorKey"]);
+    // And the world makes nothing no example uses, but the key its environment names and the logs two tasks make.
+    const used = new Set(
+      entries.flatMap((e) => namesIn([e.run, e.before, e.server, e.env, LOGS[e.log]])),
+    );
+    expect(Object.keys(WORLD).filter((n) => !used.has(n))).toEqual([
+      "operatorKey",
+      "unseenDb",
+      "olderDb",
+    ]);
+  });
+
+  it("says of every entry that runs what a right answer is, and why when that is nothing", () => {
+    for (const { id, run, answer } of entries) {
+      const { empty, judged, ...held } = answer;
+      if (run.by === "none") continue;
+      const why = empty ?? judged;
+      expect(Object.keys(held).length > 0 || (why ?? "").length > 7, id).toBe(true);
+    }
+  });
+
+  it("holds every guard to a read event and an item at least, whatever asks it", () => {
+    const guards = entries.filter(
+      (e) =>
+        e.run.by !== "none" &&
+        (e.class === "guard" || /(^cli\/guard|\/memory_guard)(#|$)/.test(e.id)),
+    );
+    expect(guards.length).toBeGreaterThan(25);
+    for (const { id, answer } of guards) {
+      expect(answer.appends?.read ?? 0, id).toBeGreaterThan(0);
+      const items =
+        answer.counts?.[1] ??
+        (/items\? returned|items returned|item/.test(answer.says ?? "") ? 1 : 0);
+      expect(items, id).toBeGreaterThan(0);
+    }
+  });
+
+  it("gives an entry of a server or a session its whole line, and the key its actor needs", () => {
+    for (const e of entries) {
+      if (e.run.by === "request") expect(e.server, e.id).not.toBeNull();
+      if (e.run.by === "mcp") expect(e.run.argv.length > 0 || e.server !== null, e.id).toBe(true);
+      if (
+        e.run.by === "request" &&
+        /^(keys|jwt)$/.test(e.server?.name ?? "") &&
+        e.name.includes(" /")
+      )
+        expect(e.run.headers?.authorization, e.id).toMatch(/^Bearer \$/);
+    }
+    const viewAs = entries.find((e) => e.id === "http/POST /guard/view-as");
+    expect(viewAs?.server?.argv).toContain("--keys");
   });
 
   it("measures whatever opens a log at every size and on both backends, whatever it is expected to grow with", () => {
@@ -228,7 +275,7 @@ describe("a planted thing with no entry is found", () => {
       "packages/ui/src/Withheld.tsx",
       (t: string) =>
         `${t}\nexport const Planted = () => <button onClick={() => undefined}>x</button>;\n`,
-      [{ surface: "console", name: "Withheld.tsx/button.click", what: "no entry" }],
+      [{ surface: "console", name: "Withheld.tsx/button.click(Planted)", what: "no entry" }],
     ],
     [
       "a control of a console file with no page",
@@ -248,6 +295,19 @@ describe("a planted thing with no entry is found", () => {
       [{ surface: "http", name: 'serve get "/planted"', what: "no entry" }],
     ],
     [
+      "middleware every request of the server runs through",
+      "packages/server/src/app.ts",
+      (t: string) =>
+        t.replace("  app.notFound(", '  app.use("*", plantedGuard());\n  app.notFound('),
+      [{ surface: "http", name: 'serve use "*" plantedGuard', what: "no entry" }],
+    ],
+    [
+      "a step of opening a workspace",
+      "packages/server/src/workspace.ts",
+      (t: string) => t.replace("letGo();", "letGo();\n        plantedStep();"),
+      [{ surface: "task", name: "plantedStep", what: "no entry" }],
+    ],
+    [
       "a process of the hook's own",
       "packages/cli/src/hook.ts",
       (t: string) =>
@@ -264,6 +324,22 @@ describe("a planted thing with no entry is found", () => {
         `${t}\nexport function planted() {\n  setInterval(() => undefined, 1000);\n}\n`,
       [{ surface: "task", name: "server/src/keys.ts planted", what: "no entry" }],
     ],
+    ...(
+      [
+        ["globalThis's interval", "globalThis.setInterval(() => undefined, 1000);"],
+        ["a clock's own every", "clock.every(1000, () => undefined);"],
+        ["a watch of a file", 'fs.watch("keys.json", () => undefined);'],
+        ["a timeout that sets itself again", "setTimeout(planted, 1000);"],
+      ] as const
+    ).map(
+      ([what, line]) =>
+        [
+          `work that repeats by ${what}`,
+          "packages/server/src/keys.ts",
+          (t: string) => `${t}\nexport function planted() {\n  ${line}\n}\n`,
+          [{ surface: "task", name: "server/src/keys.ts planted", what: "no entry" }],
+        ] as [string, string, (t: string) => string, Problem[]],
+    ),
     [
       "an operation of the Adapter contract",
       "packages/core/src/adapter.ts",
@@ -284,8 +360,53 @@ describe("a planted thing with no entry is found", () => {
       (t: string) => `${t}\nplanted:\n\ttrue\n`,
       [{ surface: "make", name: "planted", what: "no entry" }],
     ],
-  ])("%s", async (_what, path, change, expected) => {
-    expect(await found(planted(path, change))).toEqual(expected);
+  ] as [string, string, (t: string) => string, Problem[]][])(
+    "%s",
+    async (_what, path, change, expected) => {
+      expect(await found(planted(path, change))).toEqual(expected);
+    },
+  );
+
+  it("an option of a command there is an entry for", () =>
+    pushed(
+      REGISTRY.filter((c) => c.name === "never"),
+      REGISTRY[0] as (typeof REGISTRY)[0],
+      async () => {
+        const read = REGISTRY.find((c) => c.name === "guard") as unknown as {
+          options: Record<string, unknown>;
+        };
+        const { options } = read;
+        read.options = { ...options, planted: { type: "string" } };
+        try {
+          expect(await found()).toEqual([
+            { surface: "cli", name: "guard --planted", what: "no entry" },
+          ]);
+        } finally {
+          read.options = options;
+        }
+      },
+    ));
+
+  it("an entry with no answer said, and an answer whose entry is gone", async () => {
+    const ropa = COMMANDS["audit ropa"] as (typeof COMMANDS)[string];
+    const { "audit ropa": _gone, ...rest } = COMMANDS;
+    const commands = {
+      ...rest,
+      "audit ropa": { ...ropa, variants: { planted: { run: ropa.run } } },
+    };
+    expect(build(await readSources(), { commands }).problems).toEqual([
+      { surface: "cli", name: "audit ropa#planted", what: "no answer" },
+    ]);
+    const { problems } = await removed(
+      ROUTES,
+      (r) => r.path === "/diff",
+      async () => build(await readSources()),
+    );
+    expect(problems).toContainEqual({
+      surface: "http",
+      name: "http/POST /diff's answer",
+      what: "names nothing",
+    });
   });
 
   it("an operation one adapter gives and no other", async () => {
@@ -408,21 +529,26 @@ describe("the terminal interface's entries, against its own router", () => {
           }
   });
 
-  it("opens each view by the command the entry names", async () => {
-    const h = await startHarness({
-      columns: 120,
-      rows: 40,
-      given: { owner: "dana", db: ":memory:" },
-    });
-    for (const [name, view] of Object.entries(VIEWS)) {
-      if (view.open === undefined || name === "result" || name === "confirm") continue;
-      const spec = REGISTRY.find((c) => c.name === view.open);
-      h.app.openCommand(spec as never);
-      await h.app.settled();
-      expect(h.screen(), `${view.open} opens ${name}`).toBe(name);
-      h.app.home();
-    }
-    await h.quit();
+  it("groups its entries by action, one of each to rank at its worst screen", () => {
+    const groups = new Set(entries.flatMap((e) => (e.run.by === "keys" ? [e.run.group] : [])));
+    for (const g of ["redraw", "resize", "type", "wheel", "click", "open a screen", "down"])
+      expect([...groups]).toContain(g);
+    expect(groups.size).toBeLessThan(entries.filter((e) => e.surface === "tui").length / 5);
+  });
+});
+
+describe("a control put before another moves no name", () => {
+  it("in the console, whose controls without a test id are told apart by what is in them", async () => {
+    const files = planted("packages/ui/src/Voice.tsx", (t) =>
+      t.replace(
+        "export function",
+        "const First = () => <input onChange={() => {}} />;\nexport function",
+      ),
+    );
+    const was = (await readSources()).controls.map((c) => c.name);
+    const now = (await readSources(files)).controls.map((c) => c.name);
+    expect(now.filter((n) => !was.includes(n))).toEqual(["Voice.tsx/input.change(First)"]);
+    expect(was.filter((n) => !now.includes(n))).toEqual([]);
   });
 });
 
@@ -459,6 +585,20 @@ describe("what the sources cannot say", () => {
     }
     for (const name of ["gateway", "whole", "developer"] as const)
       expect(BUDGETS[name].limits).toEqual({});
+  });
+
+  it("no other package imports what packages/cli exports for this one", () => {
+    const { exports } = JSON.parse(readFileSync(join(REPO, "packages/cli/package.json"), "utf8"));
+    const own = Object.keys(exports)
+      .filter((k) => k !== ".")
+      .map((k) => `@engram/cli/${k.slice(2)}`);
+    expect(own.length).toBe(6);
+    for (const p of readdirSync(join(REPO, "packages"))) {
+      if (p === "perf" || !existsSync(join(REPO, "packages", p, "src"))) continue;
+      for (const file of disk.list(`packages/${p}/src`))
+        if (/\.(ts|tsx|mjs)$/.test(file))
+          for (const name of own) expect(disk.read(file).includes(`"${name}"`), file).toBe(false);
+    }
   });
 
   it("no product package depends on this one", () => {

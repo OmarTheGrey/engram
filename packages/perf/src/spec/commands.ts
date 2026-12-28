@@ -5,6 +5,7 @@
 import { MCP_HARNESSES } from "@engram/cli/mcp-install";
 import type { Input } from "../budgets.ts";
 import type { Json, Run, Spec, Variant } from "../entry.ts";
+import { NEEDS_WEIGHTS } from "./processes.ts";
 import { ANSWER, EDITED, QUESTION, ROTATES } from "./routes.ts";
 
 /** Runs `engram <words>`; a command that is not one line of words gives its own object. */
@@ -85,7 +86,11 @@ export const COMMANDS: Readonly<Record<string, Spec>> = {
       },
       audience: {
         inputs: [...GUARD, "audience", "keys"],
-        run: say("guard", QUESTION, "--audience", "person:sam", "--audience-keys", "$keys"),
+        run: say("guard", ROTATES, "--audience", "person:sam", "--audience-keys", "$keys"),
+      },
+      otlp: {
+        run: say("guard", QUESTION, "--otlp", "$upstream/traces"),
+        note: "the decision sent to a collector on this machine: the command ends once it is",
       },
       candidates: {
         inputs: ["candidates", "grants", "scopes"],
@@ -215,14 +220,18 @@ export const COMMANDS: Readonly<Record<string, Spec>> = {
       note: "exit 1: strict allows something medium does not",
     },
   ),
-  "policy history": one(["events"], run("policy history")),
+  "policy history": one(["events"], run("policy history --audit-scope role:lead"), {
+    note: "every change of policy, which a member of the audit scope alone is shown",
+  }),
   export: whole(["items", "events", "bytes"], run("export --out $out/bundle.jsonl"), {
     ...used,
     variants: {
       portable: { run: run("export --portable --explain --out $out/portable.jsonl") },
       encrypted: {
         run: run("export --passphrase-file $passphrase --out $out/bundle.age"),
+        note: "a passphrase is stretched with scrypt first",
       },
+      recipient: { run: run("export --recipient $recipient --out $out/bundle.age") },
     },
   }),
   "export --subject": whole(
@@ -260,13 +269,7 @@ export const COMMANDS: Readonly<Record<string, Spec>> = {
       show: { run: run("twin voice") },
       lock: { run: run("twin voice lock") },
       unlock: { run: run("twin voice unlock"), before: [["twin", "voice", "lock"]] },
-      seen: {
-        run: {
-          by: "none",
-          why: "it needs an agent's lock not yet seen, which only a session's twin_voice_lock leaves",
-          standsIn: "mcp/agent/twin_voice_seen",
-        },
-      },
+      seen: { log: "shred", run: run("twin voice seen") },
       prompt: { run: say("twin voice prompt --intent", "say the numbers come on Thursday") },
       label: { run: run("twin voice label --draft $draft --to person:sam --model scripted/model") },
     },
@@ -353,19 +356,24 @@ export const COMMANDS: Readonly<Record<string, Spec>> = {
   }),
   doctor: one(["files", "events", "keys"], run("doctor"), {
     variants: {
-      "rehash-models": { class: "whole", inputs: ["bytes"], run: run("doctor --rehash-models") },
+      "rehash-models": {
+        class: "whole",
+        inputs: ["bytes"],
+        run: { by: "none", why: NEEDS_WEIGHTS, standsIn: "cli/doctor" },
+        note: "without a model installed it hashes nothing and is the plain doctor",
+      },
       serve: { run: run("doctor --keys $keys") },
-      gateway: { run: run("doctor --upstream http://127.0.0.1:9/v1") },
+      gateway: { run: run("doctor --upstream $upstream") },
     },
   }),
   discover: one(["files"], run("discover --home $home --project $dir")),
   "ingest scan": whole(["files", "bytes"], run("ingest scan $sessions"), {}),
   "ingest stage": whole(
     ["files", "bytes", "items", "rules"],
-    run("ingest stage $sessions --allow-outside"),
+    run("ingest stage $unstaged --allow-outside"),
     {
       ...used,
-      variants: { "dry-run": { run: run("ingest stage $sessions --allow-outside --dry-run") } },
+      variants: { "dry-run": { run: run("ingest stage $unstaged --allow-outside --dry-run") } },
     },
   ),
   "log verify": whole(["events", "segments"], run("log verify", { exit: 3 }), {
@@ -407,8 +415,8 @@ export const COMMANDS: Readonly<Record<string, Spec>> = {
   "audit ropa": one(["items", "rules"], run("audit ropa")),
   "verify-receipt": whole(
     ["events", "bytes", "records"],
-    run("verify-receipt --receipt $receipt --key $publicKey --db $erasedDb", { exit: 3 }),
-    { note: "exit 3: no store is given, so that check does not run" },
+    run("verify-receipt --receipt $receipt --key $publicKey"),
+    { log: "erased" },
   ),
 };
 

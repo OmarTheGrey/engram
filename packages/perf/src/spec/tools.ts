@@ -5,6 +5,46 @@
 // add a tool are read from the server's listing, never from here.
 import type { Json, Log } from "../entry.ts";
 import { ANSWER, QUESTION, ROTATES, SAMPLES, SUITE, TO_SAM, VOICE } from "./routes.ts";
+import type { ServerName } from "./servers.ts";
+
+/**
+ * The other ways a session is held than over stdio in the harness's own
+ * process, each by requests that stand for every tool's: one read, one guard,
+ * one write, and what a session begins with.
+ */
+export const WAYS: Readonly<
+  Record<
+    string,
+    {
+      transport: "stdio" | "http";
+      flags: readonly string[];
+      server?: ServerName;
+      asks: readonly string[];
+      note: string;
+    }
+  >
+> = {
+  "over a server": {
+    transport: "stdio",
+    flags: ["--server", "$server"],
+    server: "waiver",
+    asks: ["initialize", "tools/list", "memory_read", "memory_guard", "memory_write"],
+    note: "engram mcp --server: each call crosses to a running engram serve",
+  },
+  http: {
+    transport: "http",
+    flags: [],
+    server: "mcp",
+    asks: ["initialize", "tools/list", "memory_read", "memory_guard", "memory_write"],
+    note: "over streamable HTTP, as engram mcp --http serves it",
+  },
+  noninterference: {
+    transport: "stdio",
+    flags: ["--noninterference"],
+    asks: ["memory_read", "memory_guard"],
+    note: "engram mcp --noninterference: the declared fields removed from each answer",
+  },
+};
 
 export interface ToolSpec {
   /** The route (`POST /read`) or the command (`log verify`) whose class and inputs are the tool's. */
@@ -14,6 +54,12 @@ export interface ToolSpec {
   before?: readonly (readonly string[])[];
   log?: Log;
   refused?: true;
+  /** engram mcp's flags the call is asked under, beside the ones that add the tool. */
+  flags?: readonly string[];
+  /** Tools called first in the same session, untimed. */
+  first?: readonly { name: string; arguments: Json }[];
+  server?: ServerName;
+  env?: Readonly<Record<string, string>>;
   note?: string;
 }
 
@@ -39,7 +85,11 @@ const CORE: Readonly<Record<string, ToolSpec>> = {
     "POST /simulate",
     { candidate: "strict" },
     {
-      note: "it replays the session's own calls, so its cost is the session's length: the harness makes them first",
+      first: [
+        { name: "memory_write", arguments: { scope: "person:dana", content: "A replayed note." } },
+        { name: "memory_read", arguments: { query: "release freeze" } },
+      ],
+      note: "it replays the session's own calls, so its cost is the session's length",
     },
   ),
 };
@@ -58,7 +108,11 @@ export const AGENT: Readonly<Record<string, ToolSpec>> = {
   memory_check: t("POST /items/check", { scope: "person:dana", content: "The queue drains." }),
   memory_why_not: t("POST /explain-absent", { item_id: "$item", query: "quarterly figures" }),
   memory_guard: t("POST /guard", { question: QUESTION }),
-  memory_guard_stats: t("POST /guard/stats", { slo: true }),
+  memory_guard_stats: t(
+    "POST /guard/stats",
+    { slo: true },
+    { first: [{ name: "memory_guard", arguments: { question: QUESTION } }] },
+  ),
   memory_view_as: t("POST /guard/view-as", {
     whose: { id: "person:sam", level: "person", memberships: ["person:sam", "team:x"] },
     question: ROTATES,
@@ -160,14 +214,15 @@ export const AGENT: Readonly<Record<string, ToolSpec>> = {
     used,
   ),
   twin_voice_lock: t("POST /twin/voice/lock", { locked: true }, used),
-  twin_voice_seen: t("POST /twin/voice/seen", {}, used),
+  twin_voice_seen: t("POST /twin/voice/seen", {}, { ...used, log: "shred" }),
   twin_voice_confirm: t(
     "POST /twin/confirm",
     {},
     {
       ...used,
       log: "plain",
-      note: "the harness has the session learn a voice first, with twin_voice_learn, on a log that holds none",
+      first: [{ name: "twin_voice_learn", arguments: { voice: VOICE, samples: SAMPLES } }],
+      note: "on a log that holds no voice yet",
     },
   ),
   twin_voice_draft: t("POST /twin/voice/prompt", { intent: "say the numbers come on Thursday" }),
@@ -189,7 +244,7 @@ export const AGENT: Readonly<Record<string, ToolSpec>> = {
   memory_erase: t("erase", { person: "person:dana" }, { ...used, log: "plain" }),
   engram_audit_export: t("audit export", { from: "$past", to: "$later", key: "$signingKey" }, used),
   engram_ingest_scan: t("ingest scan", { paths: ["$sessions"] }),
-  memory_ingest: t("ingest stage", { paths: ["$sessions"], allow_outside: true }, used),
+  memory_ingest: t("ingest stage", { paths: ["$unstaged"], allow_outside: true }, used),
   engram_doctor: t("doctor"),
   engram_discover: t("discover"),
   engram_key_create: t("key create", { source: "model" }, used),
@@ -203,15 +258,25 @@ export const AGENT: Readonly<Record<string, ToolSpec>> = {
   engram_log_rollup: t("log rollup", { key: "$signingKey" }, used),
   engram_log_seal: t("log seal", { key: "$signingKey" }, { ...used, log: "shred" }),
   engram_log_rebuild: t("log rebuild"),
-  engram_audit_verify: t("audit verify", { report: "$report", key: "$publicKey" }),
+  engram_audit_verify: t("audit verify", {
+    report: "$report",
+    key: "$publicKey",
+    viewer: "whole_log",
+  }),
   engram_audit_ropa: t("audit ropa"),
-  engram_verify_receipt: t("verify-receipt", { receipt: "$receipt", key: ["$publicKey"] }),
+  engram_verify_receipt: t(
+    "verify-receipt",
+    { receipt: "$receipt", key: ["$publicKey"] },
+    { log: "erased" },
+  ),
   engram_hook_install: t("hook install", { harness: "claude-code" }, used),
   engram_gateway_probe: t(
     "gateway post CHAT_PATH",
     { question: QUESTION, model: "local-model" },
     {
-      note: "it asks the gateway ENGRAM_GATEWAY_URL names, which the harness starts",
+      server: "gateway",
+      env: { ENGRAM_GATEWAY_URL: "$server" },
+      note: "it asks the gateway the variable names",
     },
   ),
   engram_install: t("mcp install", { harness: "claude-code", print: true }),

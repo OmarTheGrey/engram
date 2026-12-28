@@ -8,14 +8,18 @@ import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
 import { readSources } from "../src/sources.ts";
 import { fill, LOGS } from "../src/world.ts";
-import { clock, command, removeWorlds, worlds } from "./world.ts";
+import { asker, clock, command, removeWorlds, worlds } from "./world.ts";
 
 const { entries } = build(await readSources());
 const of = (surface: Entry["surface"], by: Entry["run"]["by"]) =>
   entries.filter((e) => e.surface === surface && e.run.by === by).map((e) => [e.id, e] as const);
+const a = asker();
 const { on, start } = worlds();
 beforeAll(start, 120_000);
-afterAll(removeWorlds);
+afterAll(async () => {
+  await a.close();
+  await removeWorlds();
+});
 
 describe("which commands and routes are refused with no store is as the inventory says", () => {
   const over = (e: Entry) =>
@@ -25,14 +29,16 @@ describe("which commands and routes are refused with no store is as the inventor
     const w = await on(entry);
     const argv = [...entry.run.argv];
     argv.splice(argv.indexOf("--root"), 2);
-    const r = await command(w, { ...entry, run: { ...entry.run, argv } });
+    const without = { ...entry, run: { ...entry.run, argv } };
+    const r = await command(w, without, await a.values(w, without));
     expect(r.code === (entry.run.exit ?? 0), r.err).toBe(entry.stores.includes("none"));
-    if (!entry.stores.includes("none")) expect(r.err).toMatch(/needs --root|no store is open/);
+    if (!entry.stores.includes("none"))
+      expect(`${r.err}${r.out}`).toMatch(/needs --root|no store is open|: unchecked/);
   });
   it.each(of("http", "request").filter(([, e]) => over(e) && e.name.includes(" /")))(
     "%s",
     async (_id, entry) => {
-      if (entry.run.by !== "request" || entry.run.server !== "serve") return;
+      if (entry.run.by !== "request") return;
       const w = await on(entry);
       const { root: _root, ...log } = fill(LOGS[entry.log], w.values);
       const workspace = openWorkspace({

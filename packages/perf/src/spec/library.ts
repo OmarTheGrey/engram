@@ -4,7 +4,7 @@
 // call inside a process: each takes the row of the surface that waits on it
 // (docs/log/2026-12-28-gv59a-decision-classes.md).
 import type { Input } from "../budgets.ts";
-import type { Json } from "../entry.ts";
+import type { Json, Log } from "../entry.ts";
 import { ANSWER, item, QUESTION, ROTATES, SAMPLES, TO_SAM, VOICE } from "./routes.ts";
 
 /** A call whose class and inputs are a route's: the route is what waits on it. */
@@ -14,9 +14,14 @@ export interface CallSpec {
   fresh?: true;
   before?: readonly (readonly string[])[];
   refused?: true;
+  log?: Log;
   note?: string;
-  /** The same call on an object built another way (./../calls.ts builds it). */
-  variants?: Readonly<Record<string, { like: string; note: string }>>;
+  /** The tools a pi session has called before it, untimed. */
+  first?: readonly { name: string; arguments: Json }[];
+  /** The same call on an object built another way (./../calls.ts builds it), or with other arguments. */
+  variants?: Readonly<
+    Record<string, { like: string; note: string; args?: readonly Json[]; refused?: true }>
+  >;
 }
 const c = (like: string, args: readonly Json[], more: Partial<CallSpec> = {}): CallSpec => ({
   like,
@@ -62,8 +67,8 @@ export const PLANE: Readonly<Record<string, CallSpec>> = {
     [dana, now, { audience: "person:dana" }],
     used,
   ),
-  voicePaths: c("POST /twin/voice", [dana, ["$item"]]),
-  seeVoiceNotice: c("POST /twin/voice/seen", [dana, now], used),
+  voicePaths: c("POST /twin/voice", [dana, ["$voice"]]),
+  seeVoiceNotice: c("POST /twin/voice/seen", [dana, now], { ...used, log: "shred" }),
   planPersonAct: c("POST /acts/plan", [dana, { act: "consent-withdraw", id: "$optOut" }, now]),
   importAsPerson: c("POST /items/import", [dana, item("The old wiki moved."), now]),
   recordKey: c(
@@ -186,7 +191,18 @@ export const AI_SDK: Readonly<Record<string, CallSpec>> = {
     {
       note: "built with a guard, as a product is: the whole time it adds before the model",
       variants: {
-        read: { like: "POST /read", note: "built with no guard: a read before the model" },
+        read: {
+          like: "POST /read",
+          note: "built with no guard: a read before the model, which matches every word asked",
+          args: [
+            {
+              type: "generate",
+              params: {
+                prompt: [{ role: "user", content: [{ type: "text", text: "release freeze" }] }],
+              },
+            },
+          ],
+        },
       },
     },
   ),
@@ -197,6 +213,19 @@ export const AI_SDK: Readonly<Record<string, CallSpec>> = {
   "tools.recall": c("POST /read", [{ query: "release freeze" }, { toolCallId: "t2" }]),
 };
 
+/** A session's messages, a memory it was given among them. */
+const SAID: Json = [
+  { role: "user", content: QUESTION, timestamp: 0 },
+  {
+    role: "toolResult",
+    toolCallId: "t0",
+    toolName: "memory_read",
+    content: [{ type: "text", text: "The release freeze starts on Friday." }],
+    isError: false,
+    timestamp: 1,
+  },
+];
+
 /** A pi command's, tool's or handler's: `args` are a tool's input, or the event a handler is given. */
 export const PI: Readonly<Record<string, CallSpec>> = {
   load: c("start", [], {
@@ -205,7 +234,13 @@ export const PI: Readonly<Record<string, CallSpec>> = {
   memory_write: c("POST /items", [{ scope: "person:dana", content: "The queue drains at noon." }]),
   memory_read: c("POST /read", [{ query: "release freeze" }]),
   memory_explain: c("POST /explain/{readId}", [{ read_id: "$read" }]),
-  memory_simulate: c("POST /simulate", [{ candidate: "strict" }]),
+  memory_simulate: c("POST /simulate", [{ candidate: "strict" }], {
+    first: [
+      { name: "memory_write", arguments: { scope: "person:dana", content: "A replayed note." } },
+      { name: "memory_read", arguments: { query: "release freeze" } },
+    ],
+    note: "it replays the session's own calls, so its cost is the session's length",
+  }),
   twin_answer_evidence: c("POST /twin/answer/evidence", [
     { read_id: "$askRead", question: ROTATES },
   ]),
@@ -220,12 +255,34 @@ export const PI: Readonly<Record<string, CallSpec>> = {
     [{ type: "tool_call", toolCallId: "t1", toolName: "bash", input: { command: "ls" } }],
     {
       note: "every tool call of the session waits on it: the bypass check, then the write's check",
+      variants: {
+        blocked: {
+          like: "hook",
+          refused: true,
+          note: "a store's own command, blocked and recorded",
+          args: [
+            {
+              type: "tool_call",
+              toolCallId: "t1",
+              toolName: "bash",
+              input: { command: "mem0 add 'a fact'" },
+            },
+          ],
+        },
+      },
     },
   ),
   user_bash: c("hook", [{ type: "user_bash", command: "ls", cwd: "$dir" }]),
   before_agent_start: c(
     "POST /guard",
-    [{ type: "before_agent_start", prompt: QUESTION, systemPrompt: "" }],
+    [
+      {
+        type: "before_agent_start",
+        messageType: "user",
+        prompt: QUESTION,
+        systemPrompt: "",
+      },
+    ],
     {
       note: "every prompt waits on it: the retention sweep of the session's scopes, then the recall",
     },
@@ -238,11 +295,19 @@ export const PI: Readonly<Record<string, CallSpec>> = {
   session_before_compact: c("tag", [
     {
       type: "session_before_compact",
-      preparation: { messagesToSummarize: [], turnPrefixMessages: [] },
+      preparation: { messagesToSummarize: SAID, turnPrefixMessages: [] },
     },
   ]),
   session_before_tree: c("tag", [
-    { type: "session_before_tree", preparation: { entriesToSummarize: [] } },
+    {
+      type: "session_before_tree",
+      preparation: {
+        entriesToSummarize: (SAID as readonly Json[]).map((message) => ({
+          type: "message",
+          message,
+        })),
+      },
+    },
   ]),
   session_shutdown: c("stop", [{ type: "session_shutdown" }], {
     ...used,

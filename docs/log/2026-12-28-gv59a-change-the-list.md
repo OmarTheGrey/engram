@@ -16,8 +16,8 @@ supersedes: none
 
 **What.** Part a of card GV59: `packages/perf` holds the list of everything Engram does, and `make speed LIST=1` prints it.
 
-**Why.** What is not on the list is not measured, and stays slow unseen.
+**Why.** What is not listed is not measured, and stays slow unseen.
 
-**Result.** The list has 1,649 entries over 14 surfaces, 516 of them Twin's or Distill's. Names come from what each surface already goes by, or from its syntax tree where it keeps no list; none is copied by hand. A command, a route, a tool, a page and a Plane method planted into those sources are each found to have no entry, and ones taken out are found to be gone. 530 examples ran in this process on a prepared world and were answered. No timing was taken.
+**Result.** The list has 1,761 entries over 14 surfaces, 537 of them Twin's or Distill's. Names come from what each surface already goes by, or its syntax tree. Other paths through one thing are kept by hand: the package's README says which, and what a scan cannot see. Things planted into those sources are found to have no entry, and ones taken out to be gone. Each entry carries what a right answer is, and every one a test can run was asked and held to it. No timing was taken.
 
-**Consequence.** Part b runs these entries. A later card that adds a command, a route or a page adds its entry, or this test fails.
+**Consequence.** Part b runs these. A later card that adds a command, a route or a page adds its entry, or this test fails.
