@@ -570,6 +570,17 @@
       "run": "make test-invariants",
       "note": "Cards GV18 and GV19, on SQLite and embedded Postgres"
     },
+    "log-scale-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/scale/log-1m.test.ts",
+        "packages/core/test/unit/log/cut-parts.test.ts",
+        "packages/core/test/unit/log/cut-heap.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-scale",
+      "note": "Cards GV22 and GV68; the million-event case is run by hand, on SQLite, and is not in make test"
+    },
     "candidates-tests": {
       "kind": "test",
       "paths": ["packages/core/test/unit/plane/guard-candidates.test.ts"],
@@ -870,7 +881,7 @@
       "evidence": ["overload-tests"],
       "sources": ["docs/features.md", "docs/serving.md", "docs/tasks/govern-plan.md"],
       "wording": "Measured with no model by tests of a saturated batch, a held lock and the served admission control. No rate, capacity or time is said: the soak has run at trial size only.",
-      "limits": "The ten-minute soak at each rate, its capacity model and the million-event run are not done (`make guard-load`, `make test-scale`)."
+      "limits": "The ten-minute soak at each rate and its capacity model are not done (`make guard-load`)."
     },
     {
       "id": "log-growth",
@@ -878,10 +889,10 @@
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "none",
-      "evidence": ["log-growth-tests"],
+      "evidence": ["log-growth-tests", "log-scale-tests"],
       "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
-      "wording": "Measured with no model by three property tests over random operations on SQLite and embedded Postgres; each planted tampering is named.",
-      "limits": "Said of generated logs, not of a million events, which has not been run. A rollup file keeps actor and item ids after an erasure. Content is archived under crypto-shredding only, and a team's or the organisation's content in an archive is not encrypted."
+      "wording": "Measured with no model by three property tests over random operations on SQLite and embedded Postgres; each planted tampering is named. At a million events say only what one run showed: one synthetic log on SQLite, on one machine, whose cuts, files, chain and snapshot all verified.",
+      "limits": "Said of generated logs. The million-event run (2026-12-28, 950,000 reads and 50,000 items) shows that a rollup and a seal finish and verify and that a full replay finishes; that reads and sweeps are unchanged by a cut is shown on small logs only. It was not run on Postgres, on a real team's log or past a million, and a cut holds the log's write lock while it checks the whole log. A rollup file keeps actor and item ids after an erasure. Content is archived under crypto-shredding only, and a team's or the organisation's content in an archive is not encrypted."
     },
     {
       "id": "governance-recorded",

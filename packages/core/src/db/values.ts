@@ -17,6 +17,33 @@ export function valueList(db: Pick<Db, "dialect">): string {
 }
 
 /**
+ * The statement reading `columns` of the rows of `table` whose `key` (an
+ * indexed column) a JSON array (one parameter) lists: numbers for a seq, text
+ * otherwise. A column may be an expression named with AS. On Postgres each value is a lateral seek, as itemsByIdsSql
+ * explains.
+ */
+export function rowsByKeySql(
+  db: Pick<Db, "dialect">,
+  table: string,
+  key: { column: string; type: "bigint" | "text" },
+  columns: readonly string[],
+): string {
+  if (db.dialect === "postgres")
+    return `SELECT ${columns.map((c) => `r.${c.split(" AS ").at(-1)}`).join(", ")}
+      FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+      CROSS JOIN LATERAL (SELECT ${columns.join(", ")} FROM ${table}
+        WHERE ${key.column} = t.value::${key.type} OFFSET 0) r`;
+  return `SELECT ${columns.join(", ")} FROM ${table} WHERE ${key.column} IN (SELECT value FROM json_each(?))`;
+}
+
+/** rowsByKeySql by seq. */
+export const rowsBySeqSql = (
+  db: Pick<Db, "dialect">,
+  table: string,
+  columns: readonly string[],
+): string => rowsByKeySql(db, table, { column: "seq", type: "bigint" }, columns);
+
+/**
  * The statement reading `columns` of the projected items whose ids a JSON
  * array (one parameter) lists. On Postgres each id is a lateral seek of the
  * key (kept apart by OFFSET 0, compared in the key's collation), so it is

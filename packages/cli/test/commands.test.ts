@@ -810,7 +810,13 @@ log rollup options (card GV18; under any erasure mode; on this machine only):
   --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder
   --through <seq>             roll up to this seq (default the head); it begins where the last
                               rollup ended
+  --entries <n>               read events one file holds at most (default 50000, the most)
   --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  a file holds at most 50000 of them and 67108864 characters of JSON, and a longer range
+  makes as many files as it takes (card GV68): each a cut of its own, with its own number,
+  checkpoint and transaction, so a run stopped between two leaves a log that verifies and the
+  next run goes on; the projection's snapshot is saved with the last; one entry of more than
+  67108864 characters is refused (engram/log/cut/size) before anything is read
   each read event's body leaves a stub (seq, id, actor, time, rule, returned ids), so every
   decision, budget and retention sweep reads as before; a read whose reason names more than
   its counts (an ask, an export, a scope listing, a by-id read, a validity time, an agent's
@@ -822,7 +828,13 @@ log seal options (card GV18; under erasure.mode shred only; on this machine only
   --key <private.pem> --out <folder>   required: the checkpoint's key, the file's folder
   --policy <preset|path>      the policy; under redact the seal is refused
                               (engram/log/seal/redaction)
+  --entries <n>               chain entries one file holds at most (default 50000, the most)
   --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  a file holds at most 50000 of them and 67108864 characters of JSON, and a longer range
+  makes as many files as it takes (card GV68): each a cut of its own, with its own number,
+  checkpoint and transaction, so a run stopped between two leaves a log that verifies and the
+  next run goes on; the projection's snapshot is saved with the last; one entry of more than
+  67108864 characters is refused (engram/log/cut/size) before anything is read
   the live log keeps every event; what an erasure would rewrite must be sealed under its
   person scope's data key (provenance is sealed in the file), or the seal is refused
   (engram/log/seal/unsealed); ENGRAM_OPERATOR_KEY names the operator key

@@ -29,6 +29,7 @@ import {
   type CliTool,
   checkedPath,
   claimNew,
+  jsonOf,
   KEY_FOLDER,
   logArg,
   pathArg,
@@ -958,6 +959,10 @@ function freshCuts(ctx: ToolContext, cuts: string): string {
   return folder;
 }
 
+const CUT_ENTRIES_ARG = str(
+  "entries one file holds at most, 2 to 50000 (default 50000); a longer range makes several files",
+);
+
 const CUT_OUT_ARG = str(
   "a new folder inside cuts/ of the workspace's .engram folder, the only place this tool writes a cut, which the hook keeps your shell and file tools out of (default cuts/<time>)",
 );
@@ -989,6 +994,7 @@ async function cutTool(
         ...(command === "rollup"
           ? flag("through", args.through as string | undefined)
           : policyFlag(ctx)),
+        ...flag("entries", args.entries as string | undefined),
         ...flags("checkpoint", held),
       ],
       ctx,
@@ -998,17 +1004,27 @@ async function cutTool(
     throw e;
   }
   const answer = answerOf(tool.name, r, { 0: command === "rollup" ? "rolled up" : "sealed" });
+  // Every file the run wrote (card GV68), in order: also of a run that failed
+  // after some, whose files stand and are the log's cuts.
+  const cuts = (jsonOf(r.out)?.cuts ?? []) as { file: string }[];
+  const paths = cuts.map((c) => join(folder, c.file));
   if (!answer.ok) {
     unmake(folder, made);
-    return answer;
+    return cuts.length === 0
+      ? answer
+      : { ...answer, structured: { ...answer.structured, folder, paths, cuts } };
   }
-  const file = answer.structured.file;
   return {
     ...answer,
+    text:
+      paths.length < 2
+        ? answer.text
+        : `${answer.text}, in ${paths.length} files (paths names each)`,
     structured: {
       ...answer.structured,
       folder,
-      ...(typeof file === "string" ? { path: join(folder, file) } : {}),
+      paths,
+      ...(paths.length === 0 ? {} : { path: paths.at(-1) }),
     },
   };
 }
@@ -1019,12 +1035,13 @@ export const LOG_ROLLUP: CliTool = {
   example: { key: "signing.pem" },
   command: "log rollup",
   description:
-    "Roll up read events: the next range's bodies and explanations to a compressed file signed with key; stubs keep counts.",
+    "Roll up read events: the next range's bodies and explanations to compressed files (paths) signed with key; stubs keep counts.",
   inputSchema: schema(
     {
       key: str("the operator's Ed25519 private key (PEM), e.g. engram_signing_key_create's"),
       out: CUT_OUT_ARG,
       through: str("roll up to this seq (default the head)"),
+      entries: CUT_ENTRIES_ARG,
       checkpoint: CHECKPOINT_ARG,
       db: DB_ARG,
     },
@@ -1049,11 +1066,12 @@ export const LOG_SEAL: CliTool = {
   example: { key: "signing.pem" },
   command: "log seal",
   description:
-    "Shred only: copy the chain since the last segment to a compressed file signed with key; refused on unsealed content.",
+    "Shred only: copy the chain since the last segment to compressed files (paths) signed with key; refused on unsealed content.",
   inputSchema: schema(
     {
       key: str("the operator's Ed25519 private key (PEM)"),
       out: CUT_OUT_ARG,
+      entries: CUT_ENTRIES_ARG,
       checkpoint: CHECKPOINT_ARG,
       db: DB_ARG,
     },

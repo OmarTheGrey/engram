@@ -27,9 +27,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
-import { loadPreset } from "@engram/core";
+import { loadPreset, openSqlite } from "@engram/core";
 import { DISCLOSURES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
@@ -623,6 +623,81 @@ describe("the log, the audit report and the erasure receipt", () => {
     const named = await call("engram_log_seal", { key: priv, out: join(cuts, "refused", "deep") });
     expect(named.ok).toBe(false);
     expect(existsSync(join(cuts, "refused"))).toBe(false);
+  });
+
+  it("a rollup of a longer range answers every file it made, which log verify checks together (card GV68)", async () => {
+    const { call, project, home, db, root } = await launched();
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await cli(["read", "--root", root, "--owner", "dana", "--db", db], { home, cwd: project }))
+          .code,
+      ).toBe(0);
+    const key = await call("engram_signing_key_create");
+    const r = await call("engram_log_rollup", {
+      key: key.structured.private_key_file as string,
+      entries: "2",
+    });
+    expect(r.ok, r.text).toBe(true);
+    const paths = r.structured.paths as string[];
+    expect(paths).toHaveLength(3);
+    expect(r.text).toContain("in 3 files");
+    expect(r.structured.path).toBe(paths[2]);
+    expect(readdirSync(r.structured.folder as string).sort()).toEqual(
+      paths.map((p) => basename(p)),
+    );
+    expect(r.structured.cuts).toMatchObject([{ n: 1 }, { n: 2 }, { n: 3 }]);
+    const v = await call("engram_log_verify", {
+      key: key.structured.public_key_file as string,
+      segment: paths,
+    });
+    expect(v.structured.segments).toMatchObject({ ok: true });
+    expect((v.structured.segments as { files: unknown[] }).files).toHaveLength(3);
+    const bad = await call("engram_log_rollup", {
+      key: key.structured.private_key_file as string,
+      entries: "1",
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.text).toContain("from 2 to 50000");
+  });
+
+  it("a rollup that fails at its third file answers the two it made, which verify, and the next call goes on (card GV68's review)", async () => {
+    const { call, project, home, db, root } = await launched();
+    for (let i = 0; i < 6; i++)
+      expect(
+        (await cli(["read", "--root", root, "--owner", "dana", "--db", db], { home, cwd: project }))
+          .code,
+      ).toBe(0);
+    const key = await call("engram_signing_key_create");
+    const args = { key: key.structured.private_key_file as string, entries: "2" };
+    const log = openSqlite(db);
+    try {
+      log.exec(
+        "CREATE TRIGGER third BEFORE INSERT ON rollups WHEN NEW.n = 3 BEGIN SELECT RAISE(ABORT, 'the third is stopped'); END",
+      );
+      const stopped = await call("engram_log_rollup", args);
+      expect(stopped.ok).toBe(false);
+      expect(stopped.text).toContain("the third is stopped");
+      expect(stopped.text).toContain("stopped after 2 files");
+      const paths = stopped.structured.paths as string[];
+      expect(paths).toHaveLength(2);
+      for (const p of paths) expect(stopped.text).toContain(basename(p));
+      expect(stopped.structured.cuts).toMatchObject([{ n: 1 }, { n: 2 }]);
+      // The two under their names, and nothing of the third.
+      expect(readdirSync(stopped.structured.folder as string).sort()).toEqual(
+        paths.map((p) => basename(p)),
+      );
+      log.exec("DROP TRIGGER third");
+      const rest = await call("engram_log_rollup", args);
+      expect(rest.ok, rest.text).toBe(true);
+      expect((rest.structured.cuts as { n: number }[])[0]?.n).toBe(3);
+      const v = await call("engram_log_verify", {
+        key: key.structured.public_key_file as string,
+        segment: [...paths, ...(rest.structured.paths as string[])],
+      });
+      expect(v.structured.segments, v.text).toMatchObject({ ok: true });
+    } finally {
+      log.close();
+    }
   });
 
   // Card GV52 (card GV18's sixth review, point 1): a link or junction at

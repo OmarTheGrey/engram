@@ -236,7 +236,7 @@ function afterEventsRead(db: Db, then: () => void): Db {
     close: () => db.close(),
     prepare(sql) {
       const s = db.prepare(sql);
-      if (!sql.startsWith("SELECT seq, id, op, item_id")) return s;
+      if (!sql.startsWith("SELECT seq, body FROM events WHERE seq >")) return s;
       return {
         run: (...p) => s.run(...p),
         get: (...p) => s.get(...p),

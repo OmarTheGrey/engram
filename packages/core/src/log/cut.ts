@@ -34,6 +34,14 @@
 // manifest by the checkpoint it carries. Against a log, a file's boundary
 // must be the chain's entry at its position and its checkpoint the chain's
 // at that size.
+//
+// A part of a seal (card GV68, log/segment.ts) ends before entries the chain
+// already holds, so its boundary is not its last entry: its file, version 2,
+// carries the boundary and its position as a rollup's does, the frontier and
+// hash are those before the boundary, and the boundary commits to the root of
+// the leaves the file's entries recompute. Every other file is version 1,
+// written and read as before the card. Files are read one at a time: what is
+// kept of a file once checked is a few hashes.
 import {
   gunzipSync,
   gzipSync,
@@ -78,14 +86,15 @@ import {
   parseNote,
   type SignatureCheck,
   type VerifyOptions,
-  verifyChain,
-  walkChain,
+  verifyChainWalk,
 } from "./verify.ts";
 
 export const ROLLUP_FORMAT = "engram.log.rollup";
 export const SEGMENT_FORMAT = "engram.log.segment";
 /** The cut file format's version. */
 export const CUT_FILE_VERSION = 1;
+/** The version of the file of a seal's part that others follow (card GV68), which a reader before it does not know. */
+export const PART_FILE_VERSION = 2;
 
 /** How a cut file is compressed. */
 export type CutCodec = "zstd" | "gzip";
@@ -187,9 +196,12 @@ export interface RollupFile extends CutHeaderFields {
 
 export interface SegmentFile extends CutHeaderFields {
   format: typeof SEGMENT_FORMAT;
-  /** Its first chain position and its boundary's, the last. */
+  /** Its first chain position and its last: its boundary's, or in a part (card GV68) the last entry it holds. */
   from: number;
   through: number;
+  /** A part's boundary (card GV68): its chain position and its record, as chained. */
+  pos?: number;
+  boundary?: string;
   seqs: { from: number; through: number } | null;
   entries: SegmentEntry[];
   attestations: AttestationRecord[];
@@ -197,10 +209,14 @@ export interface SegmentFile extends CutHeaderFields {
   checkpoint: Checkpoint;
 }
 
-/** A file as given to the verifier. */
+/**
+ * A file as given to the verifier. `bytes` is read once, when the file's turn
+ * comes, so a getter that reads the file then keeps no other file's bytes in
+ * memory (card GV68).
+ */
 export interface CutFile {
   name: string;
-  bytes: Uint8Array;
+  readonly bytes: Uint8Array;
 }
 
 /** The leaf of an explanation row a rollup moved. */
@@ -227,6 +243,8 @@ export interface CutFileReport {
   codec: CutCodec | null;
   /** The read events or chain entries it holds. */
   events: number | null;
+  /** Set for a part of a seal that others follow (card GV68): it is never the last of its seal's files. */
+  part?: true;
 }
 
 export interface CutsReport {
@@ -253,10 +271,11 @@ const need = (ok: unknown, check: string, detail: string) => {
   if (!ok) throw new Failed(check, detail);
 };
 
-/** A checked file, with what the sequence and log checks read. */
+/** A checked file, with what the sequence and log checks read; never its document (card GV68). */
 interface Read {
   report: CutFileReport;
-  file?: RollupFile | SegmentFile;
+  /** A segment's first and last position, and the segment before it as its manifest names it. */
+  segment?: { from: number; through: number; before: ManifestEntry | undefined };
   /** The boundary's position and record text. */
   pos?: number;
   boundary?: string;
@@ -340,7 +359,12 @@ function checkCheckpoint(
 }
 
 function header(f: Record<string, unknown>): void {
-  need(f.version === CUT_FILE_VERSION, "format", `file version ${String(f.version)} is unknown`);
+  need(
+    f.version === CUT_FILE_VERSION ||
+      (f.version === PART_FILE_VERSION && f.format === SEGMENT_FORMAT),
+    "format",
+    `file version ${String(f.version)} is unknown`,
+  );
   need(
     typeof f.log === "string" && /^[0-9a-f]+$/.test(f.log),
     "format",
@@ -419,7 +443,7 @@ function readRollup(f: RollupFile, options: CutVerifyOptions, report: CutFileRep
   );
   report.signed = signed;
   report.events = f.events.length;
-  return { report, file: f, pos: f.pos, boundary: f.boundary, head };
+  return { report, pos: f.pos, boundary: f.boundary, head };
 }
 
 /**
@@ -559,18 +583,36 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
     "the file holds an attestation row of no event it holds: added",
   );
   const last = f.entries.at(-1) as SegmentEntry;
+  const part = f.version === PART_FILE_VERSION;
   need(
-    last.kind === "seal" && last.pos === f.through,
+    last.pos === f.through &&
+      (part
+        ? typeof f.boundary === "string" &&
+          Number.isSafeInteger(f.pos) &&
+          (f.pos as number) > f.through
+        : last.kind === "seal" && f.boundary === undefined && f.pos === undefined),
     "boundary",
-    "the file does not end with its seal boundary",
+    part
+      ? "the file does not end where its part does, or carries no boundary after it"
+      : "the file does not end with its seal boundary",
   );
-  const b = JSON.parse(last.data) as SealBoundary;
+  const record = part ? (f.boundary as string) : last.data;
+  const pos = part ? (f.pos as number) : f.through;
+  const b = JSON.parse(record) as SealBoundary;
   need(
-    isRecord(b) && b.kind === "seal" && chainCanonical(b) === last.data,
+    isRecord(b) &&
+      b.kind === "seal" &&
+      chainCanonical(b) === record &&
+      b.through === (part ? f.through : undefined),
     "boundary",
-    "the file's boundary is not a seal's record in canonical form",
+    "the file's boundary is not a seal's record in canonical form, or not of the entries it holds",
   );
-  const { signed, head } = checkCheckpoint(f, f.through, leaves, options);
+  const { signed, head } = checkCheckpoint(f, pos, part ? [leafHash(record)] : leaves, options);
+  need(
+    part ? merkleRoot(leaves) === b.leaves : b.leaves === undefined,
+    "entries",
+    "the file's entries do not recompute the root its boundary commits to: an entry was edited, deleted, reordered or added",
+  );
   const span = seqs.length === 0 ? null : { from: seqs[0], through: seqs.at(-1) };
   need(
     b.n === f.n &&
@@ -607,7 +649,14 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
   );
   report.signed = signed;
   report.events = seqs.length;
-  return { report, file: f, pos: f.through, boundary: last.data, head };
+  if (part) report.part = true;
+  return {
+    report,
+    pos,
+    boundary: record,
+    head,
+    segment: { from: f.from, through: f.through, before: f.manifest.at(-1) },
+  };
 }
 
 export interface CutVerifyOptions {
@@ -685,7 +734,8 @@ const fail = (r: Read, check: string, detail: string) => {
 /**
  * Verifies cut files: each alone, then the segments among them as a
  * sequence (in the order given), then, given a walk of the log, each against
- * the chain. Pure: it reads only what it is given.
+ * the chain. Pure: it reads only what it is given, one file at a time (card
+ * GV68), so many files take the memory of the largest.
  */
 export function verifyCutFiles(
   files: readonly CutFile[],
@@ -696,26 +746,28 @@ export function verifyCutFiles(
   // dropped, swapped or replaced by an earlier one breaks it).
   let before: Read | undefined;
   for (const r of reads) {
-    if (!r.report.ok || r.report.kind !== "seal") continue;
-    const f = r.file as SegmentFile;
-    if (before !== undefined) {
-      const p = before.file as SegmentFile;
-      const named = f.manifest[p.n - 1];
+    if (!r.report.ok || r.segment === undefined) continue;
+    if (before?.segment !== undefined) {
+      const f = r.report;
+      const p = before.report;
+      // The last segment its manifest names is the one before it (readSegment).
+      const named = r.segment.before;
       if (f.log !== p.log)
         fail(r, "sequence", `segment ${f.n} is of another log than the one before it`);
-      else if (f.n !== p.n + 1)
+      else if (f.n !== (p.n as number) + 1)
         fail(
           r,
           "sequence",
-          f.n <= p.n
+          (f.n as number) <= (p.n as number)
             ? `segment ${f.n} follows segment ${p.n}: swapped, or replaced by an earlier one`
-            : `segment ${f.n} follows segment ${p.n}: segment ${p.n + 1} was dropped`,
+            : `segment ${f.n} follows segment ${p.n}: segment ${(p.n as number) + 1} was dropped`,
         );
       else if (
         named === undefined ||
-        named.size !== (p.through as number) + 1 ||
+        named.size !== p.size ||
         named.root !== p.root ||
-        named.from !== p.from
+        named.from !== before.segment.from ||
+        named.through !== before.segment.through
       )
         fail(
           r,
@@ -751,7 +803,7 @@ export function verifyCutFiles(
         );
         continue;
       }
-      if (cut.point.root !== r.report.root || walk.hashes[r.pos as number] !== r.head)
+      if (cut.point.root !== r.report.root || cut.hash !== r.head)
         fail(r, "log", "the file's checkpoint is not the log's at its size: the log was rewritten");
     }
   const first = reads.find((r) => !r.report.ok);
@@ -828,6 +880,11 @@ export function verifyWithCuts(
       head: null,
       notes: [
         "the files were checked alone, with no log: each recomputes the checkpoint it carries, and the segments given follow one another; give the log to check them against its chain",
+        ...(segments.files.findLast((f) => f.kind === "seal")?.part === true
+          ? [
+              "the last segment given is a part of a seal that other parts followed (card GV68), so later files of the same seal exist and are not among those given: only the log shows how many",
+            ]
+          : []),
         ...(signed
           ? []
           : [
@@ -837,8 +894,7 @@ export function verifyWithCuts(
       segments,
     };
   }
-  const report = verifyChain(db, options);
-  const walk = walkChain(db);
+  const { report, walk } = verifyChainWalk(db, options);
   const segments = verifyCutFiles(files, { ...opts, walk });
   if (segments.ok) report.checks.push({ name: "segments", ok: true });
   else {

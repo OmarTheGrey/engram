@@ -274,17 +274,18 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/core/test/unit/plane/overload.test.ts`, `packages/server/test/admission.test.ts`, `packages/server/test/key-limits.test.ts` (test; measured model-free). Card GV22's admission control; its soak has run at trial size only and gives no figure.
 - **Claimed in.** `docs/features.md`, `docs/serving.md`, `docs/tasks/govern-plan.md`.
-- **Limits.** The ten-minute soak at each rate, its capacity model and the million-event run are not done (`make guard-load`, `make test-scale`).
+- **Limits.** The ten-minute soak at each rate and its capacity model are not done (`make guard-load`).
 
 ### `log-growth`: The log can be cut as it grows, read events rolled up under any erasure mode and content sealed under crypto-shredding, with every read, explanation and sweep unchanged, each file verifiable and the projection restored from a snapshot equal to a full replay.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
-- **Say it as.** Measured with no model by three property tests over random operations on SQLite and embedded Postgres; each planted tampering is named.
+- **Say it as.** Measured with no model by three property tests over random operations on SQLite and embedded Postgres; each planted tampering is named. At a million events say only what one run showed: one synthetic log on SQLite, on one machine, whose cuts, files, chain and snapshot all verified.
 - **Evidence.**
   - `packages/core/test/property/rollup.test.ts`, `packages/core/test/property/segments.test.ts`, `packages/core/test/property/snapshot.test.ts` (test; measured model-free). Run: `make test-invariants`. Cards GV18 and GV19, on SQLite and embedded Postgres.
+  - `packages/core/test/scale/log-1m.test.ts`, `packages/core/test/unit/log/cut-parts.test.ts`, `packages/core/test/unit/log/cut-heap.test.ts` (test; measured model-free). Run: `make test-scale`. Cards GV22 and GV68; the million-event case is run by hand, on SQLite, and is not in make test.
 - **Claimed in.** `docs/features.md`, `docs/tasks/govern-plan.md`.
-- **Limits.** Said of generated logs, not of a million events, which has not been run. A rollup file keeps actor and item ids after an erasure. Content is archived under crypto-shredding only, and a team's or the organisation's content in an archive is not encrypted.
+- **Limits.** Said of generated logs. The million-event run (2026-12-28, 950,000 reads and 50,000 items) shows that a rollup and a seal finish and verify and that a full replay finishes; that reads and sweeps are unchanged by a cut is shown on small logs only. It was not run on Postgres, on a real team's log or past a million, and a cut holds the log's write lock while it checks the whole log. A rollup file keeps actor and item ids after an erasure. Content is archived under crypto-shredding only, and a team's or the organisation's content in an archive is not encrypted.
 
 ### `governance-recorded`: In a served or command-line workspace, a change of policy found when the log is opened and a change of configured memberships found when a key or subjects file is reread are each one chained event, and every event names the sha256 of the policy that decided it.
 

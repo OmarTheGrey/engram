@@ -17,7 +17,7 @@
 // the order of the log, as the cut's own walk of the chain), and saves a
 // snapshot only when they are equal; otherwise, or above SNAPSHOT_MAX_CHARS,
 // it saves none, its boundary names no projection, and its report says why
-// (log/rollup.ts projectionAtCut). The boundary then carries the snapshot's
+// (log/run.ts projectionAtCut). The boundary then carries the snapshot's
 // digest (`projection`), so the chain commits to these bytes being the ones
 // the cut saved, and the cut's check is what says they agreed with the
 // events then. A content digest the cut's handle cannot open is not checked
@@ -31,7 +31,7 @@
 //   - anchor: the chain's hash at the boundary is the one the snapshot was
 //     taken at, and links from the entry before it;
 //   - checkpoint: the log stores the cut's checkpoint at that size, with that
-//     root and that hash (log/rollup.ts sealCut); with `chain` the whole chain
+//     root and that hash (log/run.ts sealCut); with `chain` the whole chain
 //     is walked too and its root at the boundary recomputed (the CLI's
 //     `engram log rebuild` does, without --fast);
 //   - seq: the event the projection was taken after is still the log's, at
@@ -301,6 +301,15 @@ export function snapshotChars(payload: ProjectionSnapshot): number {
   const rows = [payload.items, payload.grants, payload.counts, payload.reads, payload.text];
   for (const table of rows) for (const r of table) n += JSON.stringify(r).length + 1;
   return n;
+}
+
+/**
+ * The characters a snapshot of `db` holds at least, asked of the database
+ * without reading a row into memory (card GV68): the items' stored bodies,
+ * which its JSON holds escaped.
+ */
+export function snapshotAtLeast(db: Db): number {
+  return Number(db.prepare("SELECT coalesce(sum(length(body)), 0) AS n FROM items").get()?.n ?? 0);
 }
 
 /** The snapshot's bytes: its JSON compressed (zstd where Node offers it, else gzip), as base64, and their sha256. */
