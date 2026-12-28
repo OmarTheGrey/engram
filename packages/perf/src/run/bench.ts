@@ -78,7 +78,12 @@ export interface Taken {
   missing?: Record<string, string>;
   note?: string;
 }
-export type Outcome = { taken: Taken } | { why: string };
+/**
+ * What became of a cell. `look` counts and profiles it: runs that are never a
+ * time, so the harness does those of several cells beside each other, after
+ * they are all timed.
+ */
+export type Outcome = { taken: Taken; look?: () => Promise<void> } | { why: string };
 
 export const now = () => performance.now();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -99,12 +104,12 @@ export const stored = (argv: readonly string[], place: Place): string[] => {
 /** A sample this slow is taken three times and no more: a minute of one entry is another ten entries. */
 const SLOW_MS = 5000;
 /** Samples after which a median far past its limit has decided the row, whatever more would say. */
-const CERTAIN = 7;
+const CERTAIN = 5;
 
 /**
  * The more samples until enough, `taken` being those there are: `want` of
  * them, or the time is up and `least` are there. Fewer when they are slow, or
- * when half of seven lie past one and a half times the limit, which no more
+ * when half of five lie past one and a half times the limit, which no more
  * samples would bring under it; a cell that is `exact` gets them all.
  */
 export function* enough(
@@ -124,6 +129,11 @@ export function* enough(
 }
 const slow = (samples: readonly number[]) =>
   samples.length > 0 && percentile(samples, 0.5) > SLOW_MS;
+
+/** Whether an entry's further runs can be beside others': it leaves the world as it is, and asks no server. */
+const apart = (cell: Cell) =>
+  !uses(cell.entry) && cell.entry.server === null && cell.backend !== "postgres";
+let looks = 0;
 
 /** Whether a breakdown is owed: a cell over a tenth of its budget, or one with no limit that a person would see. */
 export function owed(cell: Cell, samples: readonly number[]): boolean {
@@ -540,6 +550,11 @@ export function drivers(bench: Bench) {
   const ready = async (w: KeptWorld) => {
     if (w.used) await fresh(w);
   };
+  /** After an entry: the world wants putting back when its log gained more than reads since `seq`. */
+  const leave = (w: KeptWorld, entry: Entry, seq: number) => {
+    const ops = Object.keys(gained(logOf(w, entry.log), seq));
+    if (uses(entry) || ops.some((op) => op !== "read")) w.used = true;
+  };
 
   /** Routes and tools of one host that use nothing up: all timed on it, then all counted on another. */
   async function warm(w: KeptWorld, cells: readonly Cell[]): Promise<Map<Cell, Outcome>> {
@@ -551,14 +566,21 @@ export function drivers(bench: Bench) {
         const { entry } = cell;
         const log = logOf(w, entry.log);
         try {
-          const cold = (await askOnce(w, host, entry)).map((a) => a.ms);
-          for (let i = 0; i < 2 && (cold[0] as number) < 1000; i++) await askOnce(w, host, entry);
-          const direct = await directly(bench, entry, w);
-          const samples: Asked[] = [];
           const looks = entry.answer.appends !== undefined;
-          const was = looks ? last(log) : 0;
-          const readings = await Promise.all(host.tracked.map((t) => t.read()));
-          const times: number[] = [];
+          const read = () => Promise.all(host.tracked.map((t) => t.read()));
+          let was = looks ? last(log) : 0;
+          let readings = await read();
+          const first = await askOnce(w, host, entry);
+          const cold = first.map((a) => a.ms);
+          const samples: Asked[] = [];
+          if (slow(cold)) samples.push(...first);
+          else {
+            for (let i = 0; i < 2 && (cold[0] as number) < 1000; i++) await askOnce(w, host, entry);
+            was = looks ? last(log) : 0;
+            readings = await read();
+          }
+          const direct = await directly(bench, entry, w);
+          const times: number[] = samples.map((a) => a.ms);
           for (const _ of enough(cell, times)) {
             await paced(entry, entry.run.by === "request" ? (entry.run.together ?? 1) : 1);
             const got = await host.ask(entry);
@@ -596,7 +618,7 @@ export function drivers(bench: Bench) {
             taken: {
               until: "the last byte of the answer",
               samples_ms: samples.map((a) => a.ms),
-              cold_ms: cold,
+              ...(slow(cold) ? {} : { cold_ms: cold }),
               ...(samples[0]?.first_ms === undefined
                 ? {}
                 : { first_ms: samples.map((a) => a.first_ms as number) }),
@@ -790,14 +812,15 @@ export function drivers(bench: Bench) {
     const log = logOf(w, entry.log);
     try {
       await ready(w);
-      const once = async (more: Record<string, string> = {}, judged = true) => {
+      const seq = last(log);
+      const once = async (more: Record<string, string> = {}, judged = true, beside = false) => {
         if (uses(entry) && w.used) await fresh(w);
         await before(w, entry, cell);
         let own = await valuesOf(bench, w, entry);
         if (entry.server !== null) {
           const { url } = await up.server(w, entry.server, cell, own, false);
           own = { ...own, server: url };
-        } else await up.stop();
+        } else if (!beside) await up.stop();
         const { argv, stdin } = fill({ ...run, argv: stored(run.argv, cell) }, own);
         const looks = judged && entry.answer.appends !== undefined;
         const was = looks ? last(log) : 0;
@@ -826,15 +849,17 @@ export function drivers(bench: Bench) {
       const first = uses(entry) ? undefined : await once();
       const all: Awaited<ReturnType<typeof once>>[] = [];
       const samples: number[] = [];
-      for (const _ of enough(cell, samples)) {
-        const one = await once();
+      const add = (one: Awaited<ReturnType<typeof once>>) => {
         all.push(one);
         samples.push(one.r.ms);
-      }
+      };
+      const long = first !== undefined && slow([first.r.ms]);
+      if (long) add(first);
+      for (const _ of enough(cell, samples)) add(await once());
       const taken: Taken = {
         until: "the process's end, its output closed",
         samples_ms: samples,
-        ...(first === undefined ? {} : { cold_ms: [first.r.ms] }),
+        ...(first === undefined || long ? {} : { cold_ms: [first.r.ms] }),
         first_ms: all.map((a) => a.r.first_ms ?? a.r.ms),
         cost: costOf(
           all.map((a) => a.usage),
@@ -842,29 +867,42 @@ export function drivers(bench: Bench) {
         ),
         missing: missingOf(bench, cell),
         note:
-          first === undefined
+          first === undefined || long
             ? "every sample is a fresh process, on the world as it was made"
             : "every sample is a fresh process; cold_ms is the run before them, whose files the system may not have had in memory",
       };
-      if (cell.detail) {
-        const counted = probeFolder(join(bench.scratch, "count"));
+      leave(w, entry, seq);
+      const look = async () => {
         const pg = cell.backend === "postgres";
+        const beside = apart(cell);
         const read = pg ? visited(log) : 0;
-        const together = slow(samples);
+        // One run is counted and profiled together when a second would cost a world or a minute.
+        const together = slow(samples) || uses(entry);
+        const counted = probeFolder(join(bench.scratch, `count-${++looks}`));
         const p = await once(
-          probed({ dir: counted.dir, count: true, whole: true, profile: together }),
+          probed({ dir: counted.dir, count: true, whole: true, profile: together && !pg }),
           false,
+          beside,
         );
         taken.counts = countsOf(counted.counts(), pg);
         if (pg) taken.counts.rows_visited = visited(log) - read;
-        if (together)
+        else if (together)
           taken.breakdown = ofProcesses(performance.timeOrigin + p.from, counted.profiles(), p.pid);
         else if (owed(cell, samples)) {
-          const folder = probeFolder(join(bench.scratch, "profile"));
-          const q = await once(probed({ dir: folder.dir, profile: true, whole: true }), false);
+          const folder = probeFolder(join(bench.scratch, `profile-${looks}`));
+          const q = await once(
+            probed({ dir: folder.dir, profile: true, whole: true }),
+            false,
+            beside,
+          );
           taken.breakdown = ofProcesses(performance.timeOrigin + q.from, folder.profiles(), q.pid);
+          folder.remove();
         }
-      }
+        counted.remove();
+      };
+      if (!cell.detail) return { taken };
+      if (apart(cell)) return { taken, look };
+      await look();
       return { taken };
     } catch (e) {
       w.used = true;
@@ -879,6 +917,7 @@ export function drivers(bench: Bench) {
     try {
       await ready(w);
       await up.stop();
+      const seq = last(logOf(w, entry.log));
       const once = async (detail: boolean) => {
         if (uses(entry) && w.used) await fresh(w);
         await before(w, entry, cell);
@@ -949,7 +988,7 @@ export function drivers(bench: Bench) {
           ...(cell.backend === "postgres" ? { rows_visited: NO_WARM_VISITS } : {}),
         });
       }
-      if (cell.detail && !uses(entry)) {
+      const look = async () => {
         const { result } = await once(true);
         if (result.counts !== undefined)
           taken.counts = countsOf([result.counts], cell.backend === "postgres");
@@ -965,10 +1004,13 @@ export function drivers(bench: Bench) {
             ...{ top: each(b.top), under: each(b.under) },
           };
         }
-      }
-      w.used = true;
+      };
+      leave(w, entry, seq);
       if (records !== 1 && cell.size !== null)
         taken.note = [taken.note, `its store holds ${records} records`].filter(Boolean).join("; ");
+      if (!cell.detail || uses(entry)) return { taken };
+      if (apart(cell)) return { taken, look };
+      await look();
       return { taken };
     } catch (e) {
       w.used = true;
@@ -1033,6 +1075,11 @@ export function drivers(bench: Bench) {
       const first = await once();
       const all: Awaited<ReturnType<typeof once>>[] = [];
       const samples: number[] = [];
+      const long = slow([first.ms]);
+      if (long) {
+        all.push(first);
+        samples.push(first.ms);
+      }
       for (const _ of enough(cell, samples)) {
         const one = await once();
         all.push(one);
@@ -1041,7 +1088,7 @@ export function drivers(bench: Bench) {
       const taken: Taken = {
         until: `the first right answer of ${probe.id}`,
         samples_ms: samples,
-        cold_ms: [first.ms],
+        ...(long ? {} : { cold_ms: [first.ms] }),
         first_ms: all.map((a) => a.listening),
         cost: costOf(
           all.map((a) => a.usage),
