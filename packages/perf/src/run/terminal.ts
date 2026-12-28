@@ -171,7 +171,7 @@ async function still(t: Terminal, ms: number): Promise<void> {
 }
 
 /** Waits until the screen is what the scout saw, and is still. Its lists may hold a few rows the scout's did not, and the other way. */
-async function shows(t: Terminal, is: string, what: string, limitMs = 60_000): Promise<void> {
+async function shows(t: Terminal, is: string, what: string, limitMs: number): Promise<void> {
   const until = now() + limitMs;
   while (!alike(await t.screen(), is, 0.6)) {
     if (t.code() !== undefined) throw new Error(`it ended before ${what}: ${t.raw().slice(-400)}`);
@@ -181,7 +181,7 @@ async function shows(t: Terminal, is: string, what: string, limitMs = 60_000): P
   await still(t, 60);
 }
 
-async function take(t: Terminal, step: Step, what: string): Promise<void> {
+async function take(t: Terminal, step: Step, what: string, limitMs: number): Promise<void> {
   if (step.size !== undefined) t.resize(...step.size);
   // A key at a time, as they are typed: sent together, a terminal may take them for a paste.
   else if (step.send !== undefined)
@@ -189,7 +189,7 @@ async function take(t: Terminal, step: Step, what: string): Promise<void> {
       t.send(key);
       await sleep(8);
     }
-  await shows(t, step.shows, what);
+  await shows(t, step.shows, what, limitMs);
 }
 const keysOf = (send: string): string[] => (send.startsWith("\u001b") ? [send] : [...send]);
 
@@ -318,9 +318,11 @@ export async function keys(
     const { argv } = cell.entry.run as Extract<Entry["run"], { by: "keys" }>;
     const t = await openTerminal(w, [MAIN, ...fill(stored(argv, cell), w.world.values)]);
     open.push(t);
-    await shows(t, s.start, "its start");
-    for (const [i, step] of s.steps.entries()) await take(t, step, `step ${i + 1}`);
-    await shows(t, s.was, "its screen");
+    // Beside a store of files a screen may read them all first.
+    const limit = cell.store === "files" ? 60_000 : 20_000;
+    await shows(t, s.start, "its start", limit);
+    for (const [i, step] of s.steps.entries()) await take(t, step, `step ${i + 1}`, limit);
+    await shows(t, s.was, "its screen", limit);
     return { t, tracked: bench.meter.track(t.pid) };
   };
   const pressed = async (
