@@ -140,10 +140,9 @@ describe("a cut in a small heap (card GV68)", () => {
 // The review's finding 3: a page was five hundred rows whatever they held, so
 // wide entries were half a gigabyte in memory at once.
 describe("wide entries in a small heap (card GV68's review, finding 3)", () => {
-  test("280 items of half a million characters are sealed, verified and rebuilt from in a heap smaller than they are", async () => {
+  test("120 items of half a million characters are sealed, verified and rebuilt from in a heap smaller than they are", async () => {
     const wide = join(dir, "wide.sqlite");
-    // Wider together than a snapshot may be, so none is read whole for one.
-    const WIDE = 280;
+    const WIDE = 120;
     const CHARS = 500_000;
     const db = openSqlite(wide);
     try {
@@ -162,7 +161,8 @@ describe("wide entries in a small heap (card GV68's review, finding 3)", () => {
           item(i, {
             scope: "team:core",
             owner: DANA.id,
-            content: `note ${i} ${"wide ".repeat(CHARS / 5)}`,
+            // Long words, so the text index the check rebuilds has few of them.
+            content: `note ${i} ${`${"w".repeat(999)} `.repeat(CHARS / 1000)}`,
           }),
           AT,
         );
@@ -173,8 +173,7 @@ describe("wide entries in a small heap (card GV68's review, finding 3)", () => {
     } finally {
       db.close();
     }
-    const heap = ["--max-old-space-size=96", "--max-semi-space-size=2"];
-    const r = runOn(wide, "wide", heap, 1000, "", String(2 ** 22));
+    const r = runOn(wide, "wide", SMALL_HEAP, 1000, "", String(2 ** 21), "1000000");
     expect(r.status, r.stderr.slice(-2000)).toBe(0);
     const did = JSON.parse(r.stdout);
     expect(did).toMatchObject({
@@ -183,7 +182,7 @@ describe("wide entries in a small heap (card GV68's review, finding 3)", () => {
       first_break: null,
       files_ok: true,
       projection: "OK",
-      // Its projection is wider than a snapshot holds, so none was saved.
+      // Its projection is wider than the snapshot allowed here, so none was saved.
       from: "events",
       replayed: WIDE + 1,
     });

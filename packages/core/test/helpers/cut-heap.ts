@@ -5,7 +5,7 @@
 // that ran out of memory prints none. argv[4], `write:<n>` or `committed:<n>`,
 // kills the process as the n-th cut's file has been written, inside its
 // transaction, or after its commit, the rollup's and the seal's counted
-// together. argv[5] bounds a file's characters.
+// together. argv[5] bounds a file's characters and argv[6] a snapshot's.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getHeapStatistics } from "node:v8";
@@ -39,6 +39,7 @@ try {
       events,
       ...(process.argv[5] === undefined ? {} : { chars: Number(process.argv[5]) }),
     },
+    ...(process.argv[6] === undefined ? {} : { maxSnapshotChars: Number(process.argv[6]) }),
     write: (name: string, bytes: Uint8Array) => {
       writeFileSync(join(folder, name), bytes);
       names.push(name);
