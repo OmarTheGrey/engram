@@ -11,9 +11,10 @@ Not measured yet: the harness is built and the baseline waits for its run.
 It is the reduced baseline. It leaves out:
 
 - the small and the large size;
-- SQLite in a workspace with no store beside its log, and Postgres in one with;
+- SQLite with no store beside its log, and Postgres with one, for what is timed with the other;
+- the store's files under a key of the terminal, a control of the console, a frozen product, a server's stop, and a tool or a call that asks a route timed with them;
 - the terminal's keys but one an action, at the screen that took longest, with typing, moving and scrolling at three;
-- the console and the terminal on Postgres;
+- the console and the terminal on Postgres, and the tools and the acting commands there, whose routes are timed on it;
 - the frozen products on Postgres, and more than one sample of each on SQLite;
 - the Makefile's targets, and Linux.
 
