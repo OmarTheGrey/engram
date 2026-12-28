@@ -6,6 +6,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { type decided, enough } from "../src/run/enough.ts";
 import { breakdown, causeOf, type Frame, ofProcesses, type Profile } from "../src/run/profile.ts";
 import { type CellRecord, cellKey, openSamples, parseSamples } from "../src/run/samples.ts";
 import { timesText } from "../src/run/say.ts";
@@ -50,6 +51,34 @@ describe("a verdict", () => {
     expect(verdict("guard", Array(20).fill(5))).toBe("undecided");
     expect(verdict("served", [])).toBe("undecided");
     expect(verdict("whole", [9999])).toBe("no limit");
+  });
+});
+
+describe("samples that will do", () => {
+  const served = { entry: { class: "served" as const } };
+  const taking = (cell: Parameters<typeof decided>[0], ms: number, want = 20) => {
+    const taken: number[] = [];
+    for (const _ of enough({ ...cell, want, least: want, seconds: 0 } as never, taken))
+      taken.push(ms);
+    return taken.length;
+  };
+
+  it("are all that were wanted while the limit is not decided", () => {
+    expect(taking(served, 90)).toBe(20);
+    expect(taking(served, 140)).toBe(20);
+  });
+
+  it("are five far past the limit, three of a slow one, one of one that is both", () => {
+    expect(taking(served, 160)).toBe(5);
+    expect(taking({ entry: { class: "whole" } }, 6_000)).toBe(3);
+    expect(taking(served, 9_000)).toBe(1);
+    // A start is held to half a second: nine is not ten times that and more.
+    expect(taking({ entry: { class: "start" } }, 4_000)).toBe(5);
+  });
+
+  it("are three at least of a cell that is given every one, however slow", () => {
+    expect(taking({ ...served, exact: true }, 30_000)).toBe(3);
+    expect(taking({ ...served, exact: true }, 400)).toBe(20);
   });
 });
 

@@ -121,6 +121,7 @@ export function cellOf(e: Entry, place: Place, plan: PlanName, detail = true): C
 const EXACT = new Set([
   ...["hook/claude-code", "hook/codex", "process/serve#start", "process/mcp#start"],
   ...["cli/--help", "cli/guard", "cli/write", "process/tui#start"],
+  ...["cli/read", "http/POST /read", "mcp/agent/memory_read"],
 ]);
 
 /** The place an entry is timed at by a plan that names one size and one backend. */

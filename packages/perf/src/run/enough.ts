@@ -16,27 +16,37 @@ export interface Share {
 
 /** A sample this slow is taken three times and no more: a minute of one entry is another ten entries. */
 const SLOW_MS = 5000;
+/** One this slow, and ten times past its limit, is taken once: a second would decide nothing. */
+const ONCE_MS = 8000;
 /** Samples after which a median far past its limit has decided the row, whatever more would say. */
 const CERTAIN = 5;
 
-/**
- * The more samples until enough, `taken` being those there are: `want` of
- * them, or the time is up and `least` are there. Fewer when they are slow, or
- * when half of five lie past one and a half times the limit, which no more
- * samples would bring under it; a cell that is `exact` gets them all.
- */
-export function* enough(cell: Share, taken: readonly number[]): Generator<number> {
-  const until = performance.now() + cell.seconds * 1000;
-  const limits = BUDGETS[cell.entry.class].limits as Record<string, number>;
-  const limit = limits.p95_ms ?? limits.p50_ms;
-  for (let i = 0; i < cell.want && (i < cell.least || performance.now() < until); i++) {
-    const middle = taken.length < 3 ? 0 : percentile(taken, 0.5);
-    if (middle > SLOW_MS) return;
-    if (!cell.exact && limit !== undefined && taken.length >= CERTAIN && middle > 1.5 * limit)
-      return;
-    yield i;
-  }
-}
 /** Whether samples are so slow that three of them are all. */
 export const slow = (samples: readonly number[]) =>
   samples.length > 0 && percentile(samples, 0.5) > SLOW_MS;
+
+/**
+ * Whether the samples there are will do, short of what the cell wants: when
+ * they are slow, or when half of five lie past one and a half times the limit,
+ * which no more samples would bring under it. A cell that is `exact` stops for
+ * slowness alone, at three.
+ */
+export function decided(cell: Pick<Share, "entry" | "exact">, taken: readonly number[]): boolean {
+  if (taken.length === 0) return false;
+  const limits = BUDGETS[cell.entry.class].limits as Record<string, number>;
+  const limit = limits.p95_ms ?? limits.p50_ms;
+  const middle = percentile(taken, 0.5);
+  if (taken.length >= 3 && middle > SLOW_MS) return true;
+  if (cell.exact || limit === undefined) return false;
+  if (middle > ONCE_MS && middle > 10 * limit) return true;
+  return taken.length >= CERTAIN && middle > 1.5 * limit;
+}
+
+/** The more samples until enough, `taken` being those there are: `want` of them, or the time is up and `least` are there, or they are decided. */
+export function* enough(cell: Share, taken: readonly number[]): Generator<number> {
+  const until = performance.now() + cell.seconds * 1000;
+  for (let i = 0; i < cell.want && (i < cell.least || performance.now() < until); i++) {
+    if (decided(cell, taken)) return;
+    yield i;
+  }
+}
