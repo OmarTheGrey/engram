@@ -203,7 +203,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/core/test/property/guard.test.ts`, `packages/core/test/unit/plane/guard.test.ts`, `packages/core/test/unit/plane/batched-commit.test.ts`, `packages/server/test/guard-route.test.ts` (test; measured model-free). Run: `make test-invariants`. Card GV1's property against a plain read, on SQLite and embedded Postgres; card GV6's batched commit.
 - **Claimed in.** `README.md`, `docs/features.md`, `docs/tasks/govern-plan.md`.
-- **Limits.** Over the logs the generators reach. On the text index (`--retrieval index`) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it.
+- **Limits.** Over the logs the generators reach. On the text index (the default of every product surface since card GV67) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it.
 
 ### `gateway`: The gateway guards each question as whoever asks it before it calls the model, gives the model what the guard released and nothing else from memory, and in strict mode gives a reply whole only when every piece of it cites a released item.
 
@@ -264,7 +264,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/server/test/noninterference.test.ts`, `packages/cli/test/mcp-noninterference.test.ts` (test; measured model-free). Run: `make test-invariants`. The fourteenth property (card GV31), over the served app, on SQLite and embedded Postgres.
 - **Claimed in.** `docs/features.md`, `docs/tasks/govern-plan.md`.
-- **Limits.** Off by default; without it the routes keep today's bytes and the list says what each exposes. Over the pairs the kit builds; no server of the kit uses the text index, so what a cut on it discloses is argued in the list and not exercised.
+- **Limits.** Off by default; without it the routes keep today's bytes and the list says what each exposes. Over the pairs the kit builds; every server of the kit but one finds a guard's items by the text index, as every served one does since card GV67, and none of its guards is cut there, so what a cut discloses is argued in the list and not exercised.
 
 ### `overload-never-admits-more`: An overloaded guard never returns an item the unloaded call would refuse: past its queue, its asker's rate or its wait it answers with an empty context and a reason.
 

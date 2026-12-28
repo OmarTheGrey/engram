@@ -793,7 +793,7 @@
       "evidence": ["guard-tests"],
       "sources": ["README.md", "docs/features.md", "docs/tasks/govern-plan.md"],
       "wording": "Measured by a property test against a plain read of the same log on SQLite and embedded Postgres, and by route and batch tests: the same items, explanations and counts, cut to the cap, and no answer before its event.",
-      "limits": "Over the logs the generators reach. On the text index (`--retrieval index`) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it."
+      "limits": "Over the logs the generators reach. On the text index (the default of every product surface since card GV67) the match is by whole word and the order its own, so it is not a cut of a plain read. The guard says what it releases, not what a model says, nor what a harness already holds. It runs before every model call only where the AI SDK middleware, the kit or pi's option is turned on; elsewhere an application or an agent has to call it."
     },
     {
       "id": "gateway",
@@ -859,7 +859,7 @@
       "evidence": ["noninterference-tests"],
       "sources": ["docs/features.md", "docs/tasks/govern-plan.md"],
       "wording": "Measured with no model by the fourteenth property over the served app, every route called on generated pairs of logs under nine workspace setups; always said with the option and the declared list (`engram doctor --disclosure`).",
-      "limits": "Off by default; without it the routes keep today's bytes and the list says what each exposes. Over the pairs the kit builds; no server of the kit uses the text index, so what a cut on it discloses is argued in the list and not exercised."
+      "limits": "Off by default; without it the routes keep today's bytes and the list says what each exposes. Over the pairs the kit builds; every server of the kit but one finds a guard's items by the text index, as every served one does since card GV67, and none of its guards is cut there, so what a cut discloses is argued in the list and not exercised."
     },
     {
       "id": "overload-never-admits-more",
