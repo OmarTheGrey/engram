@@ -151,7 +151,10 @@ describe("the inventory holds everything the sources define, and nothing else", 
     // A write is refused with no store; test/run.test.ts holds the whole set to it.
     expect(entries.find((e) => e.id === "plane/write")?.stores).toEqual(["files"]);
     for (const name of NEEDS_STORE)
-      expect(ids.has(`cli/${name}`) || ids.has(`http/${name}`), name).toBe(true);
+      expect(
+        ["cli", "http", "mcp", "pi", "task"].some((surface) => ids.has(`${surface}/${name}`)),
+        name,
+      ).toBe(true);
   });
 
   it("names both frozen products' entries and none of Govern's", () => {

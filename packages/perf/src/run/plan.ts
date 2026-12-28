@@ -95,6 +95,13 @@ export const KEY_GROUPS = (entries: readonly Entry[]) => {
 const timed = (e: Entry, plan: PlanName) =>
   e.run.by !== "none" && (e.run.by !== "make" || plan === "full");
 
+/** An entry as it is right at a place: a Postgres log's pages cannot be read for what was erased, and a receipt over one says so. */
+function there(e: Entry, place: Place): Entry {
+  if (place.backend !== "postgres" || !/verify.receipt$/.test(e.id)) return e;
+  const run = e.run.by === "process" ? { ...e.run, exit: 3 } : e.run;
+  return { ...e, run, answer: { says: "verify.receipt: unchecked" } };
+}
+
 /** The cells of one entry at one place, or everywhere it is measured. */
 export function cellOf(e: Entry, place: Place, plan: PlanName, detail = true): Cell {
   const one = shareOf(e, place, plan);
@@ -104,7 +111,7 @@ export function cellOf(e: Entry, place: Place, plan: PlanName, detail = true): C
   const share = { ...one, want: Math.ceil(one.want / each), least: Math.ceil(one.least / each) };
   return {
     ...place,
-    ...{ key: cellKey(e.id, place), entry: e, detail: detail && e.frozen === null },
+    ...{ key: cellKey(e.id, place), entry: there(e, place), detail: detail && e.frozen === null },
     ...share,
     ...(exact ? { exact, least: share.want } : {}),
   };

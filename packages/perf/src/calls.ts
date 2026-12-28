@@ -196,6 +196,10 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     if (/ALTER|DROP|UPDATE/.test(JSON.stringify(last.up)))
       throw new Error(`migration ${last.id} changes what was there: say here how it is undone`);
     for (const table of new Set(made)) db.exec(`DROP TABLE ${table}`);
+    // Postgres' part of a migration may make functions, which it then makes again.
+    if (db.dialect === "postgres")
+      for (const [, name] of JSON.stringify(last.up).matchAll(/CREATE FUNCTION (\w+)/g))
+        db.exec(`DROP FUNCTION IF EXISTS ${name} CASCADE`);
     db.exec(`DELETE FROM schema_migrations WHERE id = ${last.id}`);
     return { call: async () => migrate(db), close: () => db.close() };
   },
