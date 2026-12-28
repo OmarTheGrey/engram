@@ -234,17 +234,8 @@ export function parts(cells: readonly Cell[], otherwise: Size = "middle"): Part[
     .map((x) => x.p);
 }
 
-/** Seconds a cell takes, where a trial has not said: by how it is run. */
+/** A sample's time in ms where nothing has timed the entry: by how it is run. */
 export const GUESS: Readonly<Record<Entry["run"]["by"], number>> = {
-  ...{
-    process: 40,
-    request: 8,
-    mcp: 8,
-    keys: 25,
-    page: 12,
-    lifecycle: 60,
-    call: 12,
-    make: 120,
-    none: 0,
-  },
+  ...{ process: 2000, request: 100, mcp: 100, keys: 50, page: 1000, lifecycle: 2500, call: 100 },
+  ...{ make: 60_000, none: 0 },
 };
