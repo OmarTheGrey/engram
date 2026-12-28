@@ -23,7 +23,7 @@ export interface PageSpec {
 export const PAGES: Readonly<Record<string, PageSpec>> = {
   overview: {
     inputs: ["events", "requests", "findings", "results"],
-    says: "[1-9]\\d* writes waiting",
+    says: "[1-9]\\d*\\s+writes waiting",
   },
   latency: { inputs: [], says: "Served median" },
   decisions: { inputs: ["events", "results"], says: "[1-9]\\d* rows" },
