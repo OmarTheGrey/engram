@@ -147,6 +147,7 @@ export function breakdown(profile: Profile): Breakdown {
     return one;
   };
   const causes = new Map<string, number>();
+  const by = new Map<string, Map<string, number>>();
   const self = new Map<string, number>();
   const under = new Map<string, number>();
   const add = (to: Map<string, number>, key: string, us: number) =>
@@ -158,14 +159,35 @@ export function breakdown(profile: Profile): Breakdown {
     const s = of(id);
     add(causes, s.cause, us);
     if (s.cause !== "waiting") add(self, s.self, us);
-    for (const f of s.under) add(under, f, us);
+    const its = by.get(s.cause) ?? new Map<string, number>();
+    by.set(s.cause, its);
+    for (const f of s.under) {
+      add(under, f, us);
+      add(its, f, us);
+    }
   });
   return {
-    wall_ms: (profile.endTime - profile.startTime) / 1000,
+    // Before its first sample the profiler itself was starting: no time of the program's.
+    wall_ms: Math.max(0, profile.endTime - profile.startTime - (deltas[0] ?? 0)) / 1000,
     causes: Object.fromEntries([...causes].map(([k, us]) => [k, us / 1000] as const)),
     top: most(self, 6),
     under: most(under, 8),
+    by: Object.fromEntries(
+      [...by].filter(([, of]) => of.size > 0).map(([k, of]) => [k, most(of, 4)]),
+    ),
   };
+}
+
+type Functions = NonNullable<Breakdown["by"]>;
+/** The functions of several profiles' causes together, each profile's times taken `share` of. */
+export function functionsOf(all: readonly (readonly [Functions | undefined, share: number])[]) {
+  const out: Record<string, { at: string; ms: number }[]> = {};
+  for (const [by, share] of all)
+    for (const [cause, of] of Object.entries(by ?? {}))
+      out[cause] = [...(out[cause] ?? []), ...of.map((x) => ({ at: x.at, ms: x.ms * share }))]
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 4);
+  return out;
 }
 
 /** What one process of a run left: when its profile began and ended, on the clock its parent's is on. */
@@ -194,6 +216,9 @@ export function ofProcesses(started: number, all: readonly Profiled[], root: num
       ...own.causes,
     };
     let { top, under } = own;
+    let by: Functions = own.by ?? {};
+    // What the profiler took to start is no time of the process's.
+    const late = Math.max(0, p.profile.timeDeltas?.[0] ?? 0) / 1000;
     for (const child of all.filter((c) => c.ppid === p.pid)) {
       const its = of(child, child.born);
       const waited = causes.waiting ?? 0;
@@ -202,8 +227,12 @@ export function ofProcesses(started: number, all: readonly Profiled[], root: num
       for (const [k, ms] of Object.entries(its.causes)) causes[k] = (causes[k] ?? 0) + ms * share;
       top = [...top, ...its.top].sort((a, b) => b.ms - a.ms).slice(0, 6);
       under = [...under, ...its.under].sort((a, b) => b.ms - a.ms).slice(0, 8);
+      by = functionsOf([
+        [by, 1],
+        [its.by, share],
+      ]);
     }
-    return { wall_ms: p.ended - from, causes, top, under };
+    return { wall_ms: p.ended - from - late, causes, top, under, by };
   };
   const first = all.find((p) => p.pid === root);
   if (first === undefined) throw new Error("the first process left no profile");

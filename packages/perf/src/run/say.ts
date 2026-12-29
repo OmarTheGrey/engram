@@ -42,7 +42,9 @@ export function recordText(
     head,
     `  ${verdict(r.class, r.samples_ms)}: ${r.class}, ${budget(r.class)}`,
     `  to ${r.until}: ${timesText(r.samples_ms)}`,
-    ...(r.cold_ms === undefined ? [] : [`  first of a process: ${r.cold_ms.map(ms).join(", ")}`]),
+    ...(r.cold_ms === undefined
+      ? []
+      : [`  first call of this entry: ${r.cold_ms.map(ms).join(", ")}`]),
     ...(r.first_ms === undefined ? [] : [`  first output or change: ${timesText(r.first_ms)}`]),
     ...(r.settled_ms === undefined ? [] : [`  until still: ${timesText(r.settled_ms)}`]),
     ...(r.direct_ms === undefined ? [] : [`  without Engram: ${timesText(r.direct_ms)}`]),

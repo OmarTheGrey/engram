@@ -37,7 +37,8 @@ import {
   probed,
   probeFolder,
 } from "./processes.ts";
-import { breakdown, ofProcesses, type Profile } from "./profile.ts";
+import { breakdown, functionsOf, ofProcesses, type Profile } from "./profile.ts";
+import { denied } from "./refusals.ts";
 import type { Breakdown, Cost, Counts, Place } from "./samples.ts";
 import { percentile } from "./stats.ts";
 import { greet, HELLO, http, overHttp, type Session } from "./wire.ts";
@@ -102,12 +103,12 @@ export const stored = (argv: readonly string[], place: Place): string[] => {
   return out;
 };
 
-/** Whether an entry's further runs can be beside others': it leaves the world as it is, asks no server, and does not hold the log from the others as a rebuild does. */
+/** Whether an entry's further runs can be beside others': it is a command that opens no log, so it writes nothing and waits for nobody's write. A read appends its event, and a hook finds a log its line does not name. */
 export const apart = (cell: Cell) =>
+  cell.entry.surface === "cli" &&
   !uses(cell.entry) &&
-  cell.entry.class !== "whole" &&
   cell.entry.server === null &&
-  cell.backend !== "postgres";
+  cell.backend === null;
 let looks = 0;
 
 /** Whether a breakdown is owed: a cell over a tenth of its budget, or one with no limit that a person would see. */
@@ -121,16 +122,6 @@ export function owed(cell: Cell, samples: readonly number[]): boolean {
 const said = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 400);
 class Wrong extends Error {}
 const refusal = (e: unknown) => (e instanceof Error ? said(e.message) : String(e));
-
-/** Whether an answer is a deny, wherever its route or its call puts the decision. */
-function denied(answer: unknown): boolean {
-  const { decision, event, isError } = (answer ?? {}) as Record<string, unknown>;
-  return (
-    decision === "deny" ||
-    (event as { decision?: unknown } | undefined)?.decision === "deny" ||
-    isError === true
-  );
-}
 
 const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 
@@ -464,7 +455,7 @@ async function askOnce(w: KeptWorld, host: Host, entry: Entry): Promise<Asked[]>
 }
 
 /** Counts one call and profiles a few, on a host started with counters. */
-async function detailOf(bench: Bench, w: KeptWorld, host: Host, cell: Cell, taken: Taken) {
+export async function detailOf(bench: Bench, w: KeptWorld, host: Host, cell: Cell, taken: Taken) {
   const { entry } = cell;
   const each = <T>(op: Parameters<Control["ask"]>[1]) =>
     Promise.all(host.pids.map((pid) => bench.control.ask(pid, op) as Promise<T>));
@@ -473,7 +464,7 @@ async function detailOf(bench: Bench, w: KeptWorld, host: Host, cell: Cell, take
   if (!single) await askOnce(w, host, entry);
   await each("reset");
   if (single) await each("profile");
-  let ms = mean((await host.ask(entry)).map((a) => a.ms));
+  let ms = mean((await askOnce(w, host, entry)).map((a) => a.ms));
   taken.counts = countsOf(await each("report"), cell.backend === "postgres");
   if (single) {
     taken.breakdown = warmBreakdown(await each<Profile>("profiled"), ms, 1);
@@ -486,7 +477,9 @@ async function detailOf(bench: Bench, w: KeptWorld, host: Host, cell: Cell, take
   ms = 0;
   do {
     await paced(entry, 1);
-    ms += Math.max(...(await host.ask(entry)).map((a) => a.ms));
+    const got = await host.ask(entry);
+    judge(entry, got);
+    ms += Math.max(...got.map((a) => a.ms));
     n++;
   } while (now() < until && n < 200);
   taken.breakdown = warmBreakdown(await each<Profile>("profiled"), ms, n);
@@ -510,7 +503,8 @@ export function warmBreakdown(profiles: readonly Profile[], ms: number, n: numbe
       .sort((a, b) => b.ms - a.ms)
       .slice(0, most)
       .map((t) => ({ at: t.at, ms: t.ms / n }));
-  return { wall_ms: ms / n, causes, top: part("top", 6), under: part("under", 8) };
+  const by = functionsOf(all.map((b) => [b.by, 1 / n]));
+  return { wall_ms: ms / n, causes, top: part("top", 6), under: part("under", 8), by };
 }
 
 /** The drivers over one harness's servers. */
@@ -789,7 +783,7 @@ export function drivers(bench: Bench) {
     try {
       await ready(w);
       const seq = last(log);
-      const once = async (more: Record<string, string> = {}, judged = true, beside = false) => {
+      const once = async (more: Record<string, string> = {}, beside = false) => {
         if (uses(entry) && w.used) await fresh(w);
         await before(w, entry, cell);
         let own = await valuesOf(bench, w, entry);
@@ -798,7 +792,7 @@ export function drivers(bench: Bench) {
           own = { ...own, server: url };
         } else if (!beside) await up.stop();
         const { argv, stdin } = fill({ ...run, argv: stored(run.argv, cell) }, own);
-        const looks = judged && entry.answer.appends !== undefined;
+        const looks = entry.answer.appends !== undefined;
         const was = looks ? last(log) : 0;
         const text =
           stdin === undefined
@@ -813,13 +807,11 @@ export function drivers(bench: Bench) {
         const usage = await tracked.read();
         tracked.close();
         if (uses(entry)) w.used = true;
-        // A counted run that failed counted something else.
+        // A counted run is held to the same: one that failed counted something else.
         if (r.code !== (run.exit ?? 0)) throw new Wrong(`exit ${r.code}: ${said(r.err + r.out)}`);
-        if (judged) {
-          const got = { text: `${r.out}${r.err}`, data: asData(r.out) };
-          const why = wrong(entry, { ...got, ...(looks ? { appended: gained(log, was) } : {}) });
-          if (why !== undefined) throw new Wrong(`${why}: ${said(got.text)}`);
-        }
+        const got = { text: `${r.out}${r.err}`, data: asData(r.out) };
+        const why = wrong(entry, { ...got, ...(looks ? { appended: gained(log, was) } : {}) });
+        if (why !== undefined) throw new Wrong(`${why}: ${said(got.text)}`);
         return { r, usage, from, pid: child.pid as number };
       };
       // The first run after others is apart where each is wanted: the system may have to read its files again.
@@ -860,7 +852,6 @@ export function drivers(bench: Bench) {
         const counted = probeFolder(join(bench.scratch, `count-${id}`));
         const p = await once(
           probed({ dir: counted.dir, count: true, whole: true, profile: together }),
-          false,
           beside,
         );
         taken.counts = countsOf(counted.counts(), pg);
@@ -869,11 +860,7 @@ export function drivers(bench: Bench) {
           taken.breakdown = ofProcesses(performance.timeOrigin + p.from, counted.profiles(), p.pid);
         else if (owed(cell, samples)) {
           const folder = probeFolder(join(bench.scratch, `profile-${id}`));
-          const q = await once(
-            probed({ dir: folder.dir, profile: true, whole: true }),
-            false,
-            beside,
-          );
+          const q = await once(probed({ dir: folder.dir, profile: true, whole: true }), beside);
           taken.breakdown = ofProcesses(performance.timeOrigin + q.from, folder.profiles(), q.pid);
           folder.remove();
         }
@@ -980,7 +967,7 @@ export function drivers(bench: Bench) {
           taken.breakdown = {
             wall_ms: b.wall_ms / n,
             causes: Object.fromEntries(Object.entries(b.causes).map(([k, v]) => [k, v / n])),
-            ...{ top: each(b.top), under: each(b.under) },
+            ...{ top: each(b.top), under: each(b.under), by: functionsOf([[b.by, 1 / n]]) },
           };
         }
       };

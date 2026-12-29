@@ -189,7 +189,9 @@ export const CONTROLS: Readonly<Record<string, ControlSpec>> = {
         ...(name.startsWith("form") ? { fresh: true as const } : {}),
         steps: [
           { selector: `${id("grant-add")} summary`, event: "click" },
-          ...(name.startsWith("form") ? [change("grant-to", "person:lee")] : []),
+          ...(name.startsWith("form")
+            ? [change("grant-to", "person:lee"), change("grant-expires", "$later")]
+            : []),
         ],
         ...(text === undefined ? {} : { text }),
       },
@@ -286,7 +288,12 @@ export const CONTROLS: Readonly<Record<string, ControlSpec>> = {
   "Procedures.tsx/replay-release": {
     cannot: "only a candidate the content scan holds has it, and the world's is not one",
   },
-  "Procedures.tsx/procedure-admit": { fresh: true, steps: [change("replay-file", "$replayFile")] },
+  // A replay is admitted from an actor the server has verified, and from no other.
+  "Procedures.tsx/procedure-admit": {
+    fresh: true,
+    server: "keys",
+    steps: [...SIGN_IN, change("replay-file", "$replayFile")],
+  },
   ...Object.fromEntries(
     ["form.submit(procedure-reason)", "procedure-reason"].map((name): [string, ControlSpec] => [
       `Procedures.tsx/${name}`,
@@ -369,6 +376,8 @@ export interface Way {
   screen?: string;
   /** The keys by the key table's names, `type <text>`, `focus <id>` or `size <w>x<h>`. */
   before?: readonly string[];
+  /** What the press's right answer shows that is marked as a failure (Answer.fails). */
+  fails?: string;
 }
 export interface ViewSpec extends Way {
   inputs: readonly Input[];
@@ -459,6 +468,8 @@ export const VIEWS: Readonly<Record<string, ViewSpec>> = {
     inputs: ["findings", "results"],
     outside: "button:run",
     choice: "fold:more",
+    // A lint that finds something ends with 1.
+    fails: "exit 1",
   },
   "too-small": {
     inputs: [],
@@ -470,13 +481,26 @@ export const VIEWS: Readonly<Record<string, ViewSpec>> = {
   confirm: { screen: "retain", before: [CTRL_S], inputs: [] },
 };
 
+/** A grant filled in on an item that has none like it: with an expiry, since the policy takes no other. */
+const GRANTED = [
+  ...line("grants $item"),
+  ...["focus to", "type person:sam", "focus expires", "type $later"],
+];
+/** Whether a key's screen is one whose command runs with a store alone: with none, the y that would answer its question is typed into its field. */
+export const needsStore = (run: { argv: readonly string[]; before: readonly string[] }) =>
+  / --screen read( |$)/.test(run.argv.join(" ")) ||
+  run.before.some((what) => /^type (read --item|twin interview)( |$)/.test(what));
+/** A server's fields: a key file, or it starts on nothing, and any free port. */
+const SERVES = ["focus keys", "type $keys", "focus port", "type 0"];
+/** A write, a promotion and a grant that ran and were answered. */
+const RAN = {
+  write: [...line("write --content hi"), CTRL_S, "y"],
+  promote: [...line("promote $item --to org"), CTRL_S, "y"],
+  grants: [...GRANTED, "focus apply", "enter", CTRL_S, "y"],
+};
+
 /** Where a key or a button needs more done first than its screen does, by `<screen>/<action>` or `<file>/<id>`. */
 export const WAYS: Readonly<Record<string, Way>> = {
-  // A step of the loop that has no field, so that a letter acts.
-  "loop/leave": {
-    screen: "first-run",
-    before: ["enter", "type dana", "enter", "type $mem", "enter"],
-  },
   "home/back": { screen: "policy", before: ["escape"] },
   "home/group-1": { before: ["end"] },
   // A window in which the help does not fit.
@@ -503,21 +527,85 @@ export const WAYS: Readonly<Record<string, Way>> = {
   "palette/up": { before: [";", "down"] },
   "first-run/prev": { screen: "first-run", before: ["tab"] },
   "form/prev": { screen: "check", before: ["tab"] },
+  "form/submit": { screen: "check", before: ["focus content", "type The freeze is on Friday."] },
   "form/field-up": { screen: "check", before: ["down"] },
   "write/up": { screen: "write", before: ["down"] },
   "promote/up": { screen: "promote", before: ["down"] },
   "grants/up": { before: [...line("grants $shared"), "down"] },
-  "grants/undo": {
+  "grants/undo": { before: RAN.grants },
+  // An answer to show plain or as JSON.
+  ...Object.fromEntries(
+    Object.entries(RAN).flatMap(([screen, before]): [string, Way][] => [
+      [`${screen}/plain`, { before }],
+      [`${screen}/json`, { before }],
+    ]),
+  ),
+  "write/submit": { before: line("write --content hi") },
+  "write.ts/submit": { before: line("write --content hi") },
+  "promote/submit": { before: line("promote $item --to org") },
+  "grants/submit": { before: GRANTED },
+  "grants.ts/apply": { before: GRANTED },
+  // The log's last read, and its last write of an item, by what each one's reason says.
+  "events/explain": {
+    screen: "events",
+    before: ["focus find", "type returned", "focus events"],
+  },
+  "events/item": {
+    screen: "events",
+    before: ["focus find", "type semantic item", "focus events"],
+  },
+  "result/act-plan": { before: [...line("review approve --batch $batch"), CTRL_S] },
+  "data.ts/button:run": { before: line("export --out '$out/of-a-key.json'") },
+  ...Object.fromEntries(
+    ["surface/revoke", "data.ts/button:revoke"].map((name): [string, Way] => [
+      name,
+      {
+        screen: "key list",
+        before: [
+          ...["focus keys", "type $keys", "focus button:run", "enter", "focus key:$keyId"],
+          ...(name === "surface/revoke" ? [] : ["enter"]),
+        ],
+      },
+    ]),
+  ),
+  // Out of the fields they open in, where a letter is typed.
+  "surface/new-key": { screen: "key list", before: ["focus button:run"] },
+  // Rows that do not differ are left out once it has run, in a window too narrow for all.
+  "surface/all": {
     before: [
-      ...line("grants $item"),
-      "focus to",
-      "type person:sam",
-      "focus apply",
-      "enter",
-      CTRL_S,
-      "y",
+      ...line("simulate --workload '$workload' --candidate strict"),
+      ...[CTRL_S, "focus button:run", "size 90x36"],
     ],
   },
+  "surface/try": { screen: "mcp", before: ["focus button:try"] },
+  ...Object.fromEntries(
+    ["interview/submit", "interview/toggle", "interview.ts/save"].map((name): [string, Way] => [
+      name,
+      {
+        before: [
+          ...[...line("twin interview"), "enter", "y", "focus answer", "type lead"],
+          ...(name === "interview/toggle" ? ["focus save"] : []),
+        ],
+      },
+    ]),
+  ),
+  // Of the first line, once it is withheld.
+  "profile/twin-release": {
+    before: [...line("twin profile"), "enter", "y", "focus lines", "w", "y"],
+  },
+  // The guess is the second line of the world's own.
+  "profile/twin-confirm": {
+    before: [...line("twin profile"), "enter", "y", "focus lines", "down"],
+  },
+  "serve.ts/button:start": { screen: "serve", before: SERVES },
+  ...Object.fromEntries(
+    ["stop", "open"].map((key): [string, Way] => [
+      `surface/${key}`,
+      { screen: "serve", before: [...SERVES, "focus button:start", "enter"] },
+    ]),
+  ),
+  "who.ts/apply": { before: [...line("supersede $new"), "focus proposals", "space"] },
+  "supersede/submit": { before: [...line("supersede $new"), "focus proposals", "space"] },
   "policy/accept": { screen: "policy", before: ["down", "down"] },
   "who/accept": { before: [...line("who-can-read $shared"), "focus button:twin-profile"] },
   "why-not/accept": { before: [...line("explain --absent $item figures"), "focus pos:query"] },
@@ -525,15 +613,62 @@ export const WAYS: Readonly<Record<string, Way>> = {
     before: [...line("supersede $new"), "focus proposals", "space", "focus apply"],
   },
   "review/submit": { screen: "review list", before: ["focus refusal", "type unclear"] },
+  "review/reject": {
+    screen: "review list",
+    before: ["focus refusal", "type unclear", "focus requests"],
+  },
+  "review.ts/reject": { screen: "review list", before: ["focus refusal", "type unclear"] },
+  "grants.ts/send": { before: [...GRANTED, "focus apply", "enter"] },
+  // The world's question and its held answer are the queue's fifth and fourth.
+  "review.ts/answer": {
+    screen: "review list",
+    before: [
+      ...["focus requests", "down", "down", "down", "down"],
+      ...["focus refusal", "type The platform team."],
+    ],
+  },
+  "review.ts/release": {
+    screen: "review list",
+    before: ["focus requests", "down", "down", "down"],
+  },
+  "review.ts/edit": {
+    screen: "review list",
+    before: [
+      ...["focus requests", "down", "down", "down"],
+      ...["focus refusal", "type On Friday [$decision]"],
+    ],
+  },
+  "consent.ts/declare": { before: [...line("consent list"), "focus topic", "type holiday"] },
+  "consent/declare": {
+    before: [...line("consent list"), "focus topic", "type holiday", "focus declared"],
+  },
+  "withhold.ts/withhold": { before: [...line("withhold list"), "focus facet", "type expertise"] },
+  "withhold/withhold": {
+    before: [...line("withhold list"), "focus facet", "type expertise", "focus held"],
+  },
+  ...Object.fromEntries(
+    ["voice.ts/label", "voice/voice-label"].map((name): [string, Way] => [
+      name,
+      {
+        before: [
+          ...line("twin voice"),
+          ...["focus draft", "type Hi Sam, Thursday.", "focus model", "type scripted/model"],
+          ...(name === "voice.ts/label" ? [] : ["focus lock"]),
+        ],
+      },
+    ]),
+  ),
   "surface/accept": {
     screen: "lint",
     before: ["type person:dana", "focus button:run"],
+    fails: "exit 1",
   },
   // A window its findings do not fit.
   ...Object.fromEntries(
     ["page-down", "page-up"].map((key): [string, Way] => [
       `surface/${key}`,
       {
+        fails: "exit 1",
         screen: "lint",
         before: [
           ...["size 80x24", "type person:dana", CTRL_S, "y", "focus button:run"],
@@ -572,7 +707,7 @@ export const WAYS: Readonly<Record<string, Way>> = {
   },
   "serve.ts/button:stop": {
     screen: "serve",
-    before: ["focus keys", "type $keys", "focus port", "type 0", "focus button:start", "enter"],
+    before: [...SERVES, "focus button:start", "enter"],
   },
   ...Object.fromEntries(
     ["key", "start", "stop"].map((b): [string, Way] => [
@@ -581,9 +716,9 @@ export const WAYS: Readonly<Record<string, Way>> = {
         screen: "mcp",
         before: [
           ...["focus choice:transport", "right"],
-          ...(b === "stop"
-            ? ["focus keys", "type $keys", "focus http", "type 0", "focus button:start", "enter"]
-            : []),
+          // Over HTTP it starts with a key file, or not at all.
+          ...(b === "key" ? [] : ["focus keys", "type $keys", "focus http", "type 0"]),
+          ...(b === "stop" ? ["focus button:start", "enter"] : []),
         ],
       },
     ]),

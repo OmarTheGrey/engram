@@ -16,6 +16,7 @@ import { startUpstream, type Upstream } from "../upstream.ts";
 import { REPO } from "../world.ts";
 import { type Bench, type Cell, drivers, type Outcome } from "./bench.ts";
 import { page } from "./console.ts";
+import { locked } from "./lock.ts";
 import { startMeter } from "./meter.ts";
 import { partitions } from "./partitions.ts";
 import { KEY_GROUPS, type Part, parts } from "./plan.ts";
@@ -30,8 +31,9 @@ import { floor, keys, scouted, terminalLife } from "./terminal.ts";
 /** Where the worlds are kept: outside the repository, where Engram agrees to keep a key. */
 export const WORK = join(tmpdir(), "engram-speed");
 
-/** A digest of the source files under some folders, line endings aside. */
-function digest(dirs: readonly string[]): string {
+const CODE = /\.(m?[jt]s|tsx|json|ya?ml)$/;
+/** A digest of the files of a kind under some folders, line endings aside. */
+function digest(dirs: readonly string[], kind = CODE): string {
   const h = createHash("sha256");
   const walk = (dir: string) => {
     for (const e of readdirSync(join(REPO, dir), { withFileTypes: true }).sort((a, b) =>
@@ -40,13 +42,18 @@ function digest(dirs: readonly string[]): string {
       const at = `${dir}/${e.name}`;
       if (e.isDirectory()) {
         if (e.name !== "node_modules" && !e.name.startsWith("dist")) walk(at);
-      } else if (/\.(m?ts|tsx|js|json|ya?ml)$/.test(e.name))
+      } else if (kind.test(e.name))
         h.update(`${at}\n${readFileSync(join(REPO, at), "utf8").replaceAll("\r\n", "\n")}`);
     }
   };
-  for (const d of dirs) walk(d);
+  for (const d of dirs.filter((x) => existsSync(join(REPO, x)))) walk(d);
   return h.digest("hex").slice(0, 16);
 }
+const digestOf = (file: string) =>
+  createHash("sha256")
+    .update(readFileSync(join(REPO, file), "utf8").replaceAll("\r\n", "\n"))
+    .digest("hex")
+    .slice(0, 16);
 
 /** What makes two cells comparable: the code measured, the harness, the worlds and the machine. */
 export function identity(): Record<string, unknown> {
@@ -56,6 +63,14 @@ export function identity(): Record<string, unknown> {
   return {
     product: digest(packages.map((p) => `packages/${p}/src`)),
     harness: digest(["packages/perf/src"]),
+    // The product beside its source: its presets, the console as it was built, and what it is built on.
+    policies: digest(["packages/core/policies"]),
+    console: digest(["packages/ui/dist"], /\.(js|css|html)$/),
+    // Built apart, and only by one who times its pages.
+    ...(existsSync(join(REPO, "packages/ui/dist-frozen"))
+      ? { console_frozen: digest(["packages/ui/dist-frozen"], /\.(js|css|html)$/) }
+      : {}),
+    dependencies: digestOf("pnpm-lock.yaml"),
     worlds: worldIdentity(),
     node: process.version,
     cpu: cpus()[0]?.model.trim() ?? "unknown",
@@ -86,6 +101,17 @@ export async function openRig(
   work = WORK,
   say: (s: string) => void = () => undefined,
 ): Promise<Rig> {
+  // First: a run refused here has touched nothing of the other's.
+  const give = locked(work);
+  try {
+    return await opened(work, say, give);
+  } catch (e) {
+    give();
+    throw e;
+  }
+}
+
+async function opened(work: string, say: (s: string) => void, give: () => void): Promise<Rig> {
   const worlds = openWorlds(work);
   const meter = await startMeter();
   const control = await openControl();
@@ -159,6 +185,7 @@ export async function openRig(
       control.close();
       meter.close();
       await worlds.close();
+      give();
     },
   };
 }
@@ -172,10 +199,11 @@ export async function lookedAt(
   screens: readonly Entry[],
   w: KeptWorld,
 ): Promise<Map<string, Scouted>> {
-  const found = await rig.scout(screens, w, "none");
-  const lacking = screens.filter((e) => found.get(e.id)?.error !== undefined);
+  const alone = screens.filter((e) => e.stores.includes("none"));
+  const found = await rig.scout(alone, w, "none");
+  const lacking = screens.filter((e) => !alone.includes(e) || found.get(e.id)?.error !== undefined);
   for (const [id, s] of await rig.scout(lacking, w, "files"))
-    if (s.error === undefined) found.set(id, s);
+    if (s.error === undefined || !found.has(id)) found.set(id, s);
   return found;
 }
 
@@ -295,7 +323,10 @@ export async function run(
     },
     new Set(options.again === true ? cells.map((c) => c.key) : []),
   );
-  const mended = samples.identity.harness === is.harness ? {} : { harness: String(is.harness) };
+  const mended = {
+    ...(samples.identity.harness === is.harness ? {} : { harness: String(is.harness) }),
+    ...(Object.keys(samples.beyond).length === 0 ? {} : { beyond: samples.beyond }),
+  };
   const wanted = parts(
     cells.filter((c) => !samples.done.has(c.key)),
     options.size,

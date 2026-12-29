@@ -17,6 +17,7 @@ import type { StoreKind } from "../budgets.ts";
 import type { Entry } from "../entry.ts";
 import { fill, REPO, type World } from "../world.ts";
 import { gained, last } from "./log.ts";
+import { couldNot, failure, typed } from "./refusals.ts";
 
 /** One thing sent, or a resize, and the screen after it. */
 export interface Step {
@@ -36,8 +37,10 @@ export interface Scouted {
   store?: StoreKind | null;
   /** The press with no terminal in it, drawn. */
   ms: number;
-  /** Whether what it does to the log is more than a read. */
+  /** Whether what it and the steps before it do to the log is more than a read. */
   writes: boolean;
+  /** What the interface said in its last line in answer to the press, beside what it drew. */
+  notice?: string;
   error?: string;
 }
 
@@ -70,6 +73,7 @@ async function headless(w: World, given: Record<string, string>, screen: string 
   const h = {
     tui,
     focused: () => app.top().focused?.(),
+    notice: () => (app as unknown as { message?: string }).message,
     press: async (key: string) => {
       term.send(key);
       await app.settled();
@@ -116,6 +120,8 @@ async function scout(entry: Entry, w: World, log: string): Promise<Scouted> {
   const h = await headless(w, given, screen);
   try {
     const start = await h.text();
+    // What is done on the way counts too: a session that granted first is not another's world.
+    const seq = last(log);
     const steps: Step[] = [];
     const sent = async (send: string, act: () => Promise<void>) => {
       await act();
@@ -142,7 +148,6 @@ async function scout(entry: Entry, w: World, log: string): Promise<Scouted> {
       } else await sent(what, () => h.press(what));
     }
     const was = await h.text();
-    const seq = last(log);
     const size = /^size (\d+)x(\d+)$/.exec(press)?.slice(1).map(Number) as
       | [number, number]
       | undefined;
@@ -152,10 +157,18 @@ async function scout(entry: Entry, w: World, log: string): Promise<Scouted> {
     h.tui.renderNow();
     const ms = performance.now() - from;
     const shows = await h.text();
+    const why = failure(was, shows, entry.answer.fails);
+    if (why !== undefined) throw new Error(`the press was refused: ${why}`);
+    if (entry.run.group !== "type" && typed(was, shows, press))
+      throw new Error("the key was typed into a field, and did nothing else");
+    const notice = h.notice();
+    if (notice !== undefined && couldNot(notice))
+      throw new Error(`the press did nothing: ${notice}`);
     const writes = Object.keys(gained(log, seq)).some((op) => op !== "read" && op !== "lint");
     return {
       ...{ id: entry.id, start, steps, was, ms, writes },
       press: size === undefined ? { send: press, shows } : { size, shows },
+      ...(notice === undefined ? {} : { notice }),
     };
   } finally {
     await h.quit().catch(() => undefined);

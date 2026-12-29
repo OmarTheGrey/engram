@@ -152,7 +152,9 @@ describe("the inventory holds everything the sources define, and nothing else", 
     expect(entries.find((e) => e.id === "plane/write")?.stores).toEqual(["files"]);
     for (const name of NEEDS_STORE)
       expect(
-        ["cli", "http", "mcp", "pi", "task"].some((surface) => ids.has(`${surface}/${name}`)),
+        ["cli", "http", "mcp", "pi", "task", "tui", "console"].some((surface) =>
+          ids.has(`${surface}/${name}`),
+        ),
         name,
       ).toBe(true);
   });

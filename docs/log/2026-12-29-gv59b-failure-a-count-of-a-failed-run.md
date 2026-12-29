@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** Two rows of the baseline had a cause that was not theirs: `log rebuild#full` and `#fast` on SQLite, said to spend five seconds opening the log and to run six statements.
+**What.** Two rows of the baseline had causes that were not theirs: `log rebuild#full` and `#fast` on SQLite, said to spend five seconds opening the log.
 
-**Why.** Runs that count and profile were beside each other. A rebuild holds the log's lock, so the others waited their five seconds and failed, and the harness did not look at how a counted run ended.
+**Why.** Counted runs were beside each other. A rebuild holds the log's lock, so the others waited and failed, and the harness did not look at how a counted run ended.
 
-**Result.** Whole-log work is counted by itself, and a counted run that ends wrongly gives no counts and says so. Both cells were taken again: 350,000 statements, most of the time in SQL. No other row had the sign, an opening over a second or a profile far from its time.
+**Result.** Both were taken again: 350,000 statements, most of the time in SQL. The review found the sign in fifteen more rows, whose counted call waited for another's write: 986 ms in `plane/importAsPerson`. Their statements and rows are right and their causes come from another run; only the time of `BEGIN` in the samples is the harness's. Now only what opens no log is counted beside others.
 
-**Consequence.** A run that is never a time is judged all the same.
+**Consequence.** Every run is judged, a time or not.
