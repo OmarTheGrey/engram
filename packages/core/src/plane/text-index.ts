@@ -83,7 +83,8 @@
 // 0009's components; AGENTS.md, "What not to do"): each matched word
 // contributes one share of the question's words.
 import { sealedContentText } from "../crypto/sealed.ts";
-import type { Db } from "../db/db.ts";
+import type { Db, Param } from "../db/db.ts";
+import { numberOf, storedNumber } from "../db/stored-json.ts";
 import type { MemoryItem } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 
@@ -479,9 +480,13 @@ export function instantKey(ts: string): string {
   return ts.slice(0, 19) + ts.slice(19).replace(/Z$/, "").replace(/0+$/, "").replace(/^\./, "");
 }
 
-/** instantKey in SQL, the same on both backends, over a column or a parameter. */
-const keySql = (x: string) =>
-  `substr(${x}, 1, 19) || ltrim(rtrim(rtrim(substr(${x}, 20), 'Z'), '0'), '.')`;
+/**
+ * instantKey in SQL, the same on both backends, over a column. A time with no
+ * fraction is 20 characters, its key the first 19 (card GV59d1: the fetch asks
+ * this twice of every item its question matches).
+ */
+export const instantKeySql = (x: string) =>
+  `CASE length(${x}) WHEN 20 THEN substr(${x}, 1, 19) ELSE substr(${x}, 1, 19) || ltrim(rtrim(rtrim(substr(${x}, 20), 'Z'), '0'), '.') END`;
 
 /** The times a fetch judges liveness at: the read's access time and its validity time. */
 export interface FetchTimes {
@@ -489,10 +494,38 @@ export interface FetchTimes {
   validAt: string;
 }
 
+/** What a fetch keeps out of the items it offers (plane/hits.ts heldFromFetch). */
+export interface FetchFilter {
+  /** Common tables the condition reads, to follow WITH, and their parameters. */
+  with: { sql: string; params: readonly Param[] };
+  /** A condition on the row `i`: an AND to follow a WHERE, with no parameter. */
+  only: string;
+}
+
 /** One row of the fetch: an offer, with what a caller needs to judge a rule's ttl (card GV7). */
 export interface FetchedRow extends Fetched {
   scope: string;
   class: string;
+  /**
+   * The item by what the read filter and the rank read of one in a scope its
+   * reader may read (card GV59d1): its columns, its own ttl and its
+   * confidence. It holds no content, no grants and no lineage; an item shown
+   * is read whole first.
+   */
+  item: MemoryItem;
+}
+
+/**
+ * An item's own ttl from the two columns the projection keeps of it: the
+ * whole seconds from valid_from to ttl_expires, which events.ts wrote as
+ * addSeconds(valid_from, ttl), so the fractions are alike. Null for no ttl,
+ * and for one past any writable instant, which never runs out either way
+ * (policy/retention.ts itemExpiry).
+ */
+export function ownTtl(validFrom: string, ttlExpires: string | null): number | null {
+  if (ttlExpires === null) return null;
+  const second = (ts: string) => Date.parse(`${ts.slice(0, 19)}Z`);
+  return (second(ttlExpires) - second(validFrom)) / 1000;
 }
 
 /**
@@ -505,18 +538,23 @@ export function fetchStatement(
   terms: readonly string[],
   limit: number,
   times: FetchTimes,
-): { sql: string; params: (string | number)[] } | undefined {
+  filter?: FetchFilter,
+): { sql: string; params: Param[] } | undefined {
   if (partitions.length === 0 || terms.length === 0) return undefined;
   const postings = partitions.flatMap((p) => terms.map((t) => postingOf(p, t)));
   const at = instantKey(times.at);
   const validAt = instantKey(times.validAt);
+  const only = filter?.only ?? "";
+  const first = filter === undefined ? "" : `WITH ${filter.with.sql} `;
+  const given = filter?.with.params ?? [];
   if (db.dialect === "postgres") {
-    const c = (x: string) => `${keySql(x)} COLLATE "C"`;
+    const c = (x: string) => `(${instantKeySql(x)}) COLLATE "C"`;
     // Each posting a lateral seek of the posting table's key, and each item's
     // columns a seek of the items' key, kept apart by OFFSET 0, so both are
     // planned as seeks whatever the statistics say.
     return {
-      sql: `SELECT h.item_id, h.hits, i.live, i.valid_from, i.scope, i.class FROM (
+      sql: `${first}SELECT t.item_id, t.hits, t.live, t.valid_from, t.scope, t.class, c.owner, c.status, c.valid_to, c.ttl_expires, c.sensitivity, c.category, c.confidence FROM (
+           SELECT h.item_id, h.hits, i.live, i.valid_from, i.scope, i.class, i.from_key FROM (
              SELECT p.item_id, count(*) AS hits FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS q(value)
              CROSS JOIN LATERAL (SELECT item_id FROM item_text WHERE posting = q.value COLLATE "C" OFFSET 0) p
              GROUP BY p.item_id) h
@@ -524,25 +562,29 @@ export function fetchStatement(
                AND (ttl_expires IS NULL OR ${c("ttl_expires")} > CAST(? AS text) COLLATE "C")
                AND ${c("valid_from")} <= CAST(? AS text) COLLATE "C"
                AND (valid_to IS NULL OR ${c("valid_to")} > CAST(? AS text) COLLATE "C")
-               THEN 1 ELSE 0 END AS live, valid_from, ${keySql("valid_from")} AS from_key, scope, class
-             FROM items WHERE id = h.item_id OFFSET 0) i
-           ORDER BY i.live DESC, h.hits DESC, i.from_key COLLATE "C" DESC, h.item_id LIMIT ?`,
-      params: [JSON.stringify(postings), at, validAt, validAt, limit],
+               THEN 1 ELSE 0 END AS live, valid_from, ${instantKeySql("valid_from")} AS from_key, scope, class
+             FROM items i WHERE i.id = h.item_id${only} OFFSET 0) i
+           ORDER BY i.live DESC, h.hits DESC, i.from_key COLLATE "C" DESC, h.item_id LIMIT ?) t
+           CROSS JOIN LATERAL (SELECT owner, status, valid_to, ttl_expires, sensitivity, category, ${storedNumber(db, "body", "confidence")} AS confidence
+             FROM items WHERE id = t.item_id OFFSET 0) c
+           ORDER BY t.live DESC, t.hits DESC, t.from_key COLLATE "C" DESC, t.item_id`,
+      params: [...given, JSON.stringify(postings), at, validAt, validAt, limit],
     };
   }
+  // The postings give row numbers, grouped before any item is looked up; the
+  // CROSS JOINs keep that order.
   return {
-    sql: `SELECT h.item_id, h.hits, i.valid_from, i.scope, i.class,
+    sql: `${first}SELECT i.id AS item_id, h.hits, i.valid_from, i.scope, i.class, i.owner, i.status, i.valid_to, i.ttl_expires, i.sensitivity, i.category, ${storedNumber(db, "i.body", "confidence")} AS confidence, ${instantKeySql("i.valid_from")} AS from_key,
            CASE WHEN i.status = 'active'
-             AND (i.ttl_expires IS NULL OR ${keySql("i.ttl_expires")} > ?)
-             AND ${keySql("i.valid_from")} <= ?
-             AND (i.valid_to IS NULL OR ${keySql("i.valid_to")} > ?)
+             AND (i.ttl_expires IS NULL OR ${instantKeySql("i.ttl_expires")} > ?)
+             AND ${instantKeySql("i.valid_from")} <= ?
+             AND (i.valid_to IS NULL OR ${instantKeySql("i.valid_to")} > ?)
              THEN 1 ELSE 0 END AS live
-         FROM (SELECT r.item_id, count(*) AS hits FROM json_each(?) AS q
-           JOIN item_text ON item_text MATCH q.value JOIN item_text_rows r ON r.n = item_text.rowid
-           GROUP BY r.item_id) h
-         JOIN items i ON i.id = h.item_id
-         ORDER BY live DESC, h.hits DESC, ${keySql("i.valid_from")} DESC, h.item_id LIMIT ?`,
-    params: [at, validAt, validAt, JSON.stringify(postings.map(ftsString)), limit],
+         FROM (SELECT item_text.rowid AS n, count(*) AS hits FROM json_each(?) AS q
+           JOIN item_text ON item_text MATCH q.value GROUP BY item_text.rowid) h
+         CROSS JOIN item_text_rows r ON r.n = h.n CROSS JOIN items i ON i.id = r.item_id${only}
+         ORDER BY live DESC, h.hits DESC, from_key DESC, i.id LIMIT ?`,
+    params: [...given, at, validAt, validAt, JSON.stringify(postings.map(ftsString)), limit],
   };
 }
 
@@ -554,7 +596,12 @@ export function fetchStatement(
  * retention, which depends on the scope's level and the class) is not a
  * column: the caller judges it from the row's scope, class and valid_from
  * (plane/read.ts indexCandidates). Only the postings of those partitions are
- * read, and each item's columns by its key.
+ * read, and each item's columns by its key; `only` keeps some of them out, in
+ * the statement (what a withhold keeps from the asker). Card GV59d1: with what the read
+ * filter and the rank read of an item, so no body leaves the database; the
+ * confidence, which is no column, is the text the stored body holds, so it
+ * parses to the number the body does (db/stored-json.ts, whatever else the
+ * body holds; on Postgres taken only of the rows within `limit`).
  */
 export function fetchIndexed(
   db: Db,
@@ -562,21 +609,48 @@ export function fetchIndexed(
   terms: readonly string[],
   limit: number,
   times: FetchTimes,
+  only?: FetchFilter,
 ): FetchedRow[] {
-  const statement = fetchStatement(db, partitions, terms, limit, times);
+  const statement = fetchStatement(db, partitions, terms, limit, times, only);
   if (statement === undefined) return [];
   return db
     .prepare(statement.sql)
     .all(...statement.params)
-    .map((r) => ({
-      id: String(r.item_id),
-      hits: Number(r.hits),
-      live: Number(r.live) === 1 || r.live === true,
-      valid_from: String(r.valid_from),
-      scope: String(r.scope),
-      class: String(r.class),
-    }));
+    .map((r) => {
+      const id = String(r.item_id);
+      const valid_from = String(r.valid_from);
+      const scope = String(r.scope);
+      const cls = String(r.class);
+      return {
+        id,
+        hits: Number(r.hits),
+        live: Number(r.live) === 1 || r.live === true,
+        valid_from,
+        scope,
+        class: cls,
+        item: {
+          id,
+          scope,
+          owner: String(r.owner),
+          class: cls,
+          status: String(r.status),
+          ...(r.sensitivity === null || r.sensitivity === undefined
+            ? {}
+            : { sensitivity: String(r.sensitivity) }),
+          ...(r.category === null || r.category === undefined
+            ? {}
+            : { category: String(r.category) }),
+          confidence: numberOf(r.confidence),
+          valid_from,
+          valid_to: textOrNull(r.valid_to),
+          ttl: ownTtl(valid_from, textOrNull(r.ttl_expires)),
+        } as unknown as MemoryItem,
+      };
+    });
 }
+
+const textOrNull = (v: unknown): string | null =>
+  v === null || v === undefined ? null : String(v);
 
 /** sealedIn's statement (card GV21: a guard prefetches it). */
 export const sealedSql = (n: number): string =>

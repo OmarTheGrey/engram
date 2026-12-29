@@ -578,8 +578,9 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(r.text).toMatch(/released nothing: unavailable 0; deadline 0; overload 0; rate 0/);
     // Card GV7: the deadline-miss rate, none timed yet.
     expect(r.text).toMatch(/deadlines: 0 guards with one, 0 cut short, 0 of 0 timed/);
-    // Card GV24 (card GV52's row 10): the principal snapshot's hit rate.
-    expect(r.text).toMatch(/^principal snapshot: hit rate \d\.\d{3} \(\d+ served from one, /m);
+    // Card GV24 (card GV52's row 10): the principal snapshot's hit rate. Only
+    // guards ran, on the text index, and they use none (card GV59d1).
+    expect(r.text).toMatch(/^principal snapshot: hit rate - \(0 served from one, /m);
     expect(r.structured).toMatchObject({
       released_nothing: { deadline: 0, overload: 0, rate: 0, unavailable: 0 },
     });

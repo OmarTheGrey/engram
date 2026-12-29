@@ -19,6 +19,9 @@
 //    GV8's timing parity), which a carry's would not.
 // 4. Scope slices (GV50 proposal 3): a second asker of a shared scope builds
 //    its snapshot without reading that scope's rows again.
+//    Since card GV59d1 a guard on the text index resolves no reach
+//    (guard-hits-work.test.ts), so 3 and 4 run on a plane without it, whose
+//    guards and reads the snapshot still serves.
 // 5. Over seeded sequences of writes, moves, grant changes, guards on the
 //    text index and plain reads, a log with snapshots, a log without and a
 //    log on card GV3's unindexed reads (no lookup, the pool listed) answer,
@@ -120,7 +123,7 @@ interface Env {
 
 function envOn(
   db: Db,
-  options: { oracle?: boolean; snapshots?: boolean; carry?: boolean } = {},
+  options: { oracle?: boolean; snapshots?: boolean; carry?: boolean; index?: boolean } = {},
 ): Env {
   migrate(db);
   if (options.oracle === true) useProjectionReads(db, UNINDEXED);
@@ -132,7 +135,7 @@ function envOn(
     adapter: createFakeAdapter(),
     policy: POLICY,
     newId: () => id(900_000 + ++n),
-    retrieval: { pipeline: "index" },
+    ...(options.index === false ? {} : { retrieval: { pipeline: "index" as const } }),
   };
   return { db, plane: createPlane(deps) };
 }
@@ -234,7 +237,7 @@ forEachBackend((backend: Backend) => {
 
     test("after a write the snapshot is brought forward, reading rows that grow with the change, and equals the reach read whole", async () => {
       const counted = counting(backend.open());
-      const env = envOn(counted.db, { carry: true });
+      const env = envOn(counted.db, { carry: true, index: false });
       await seed(env, 300);
       // The first guard reads the reach whole. The question matches nothing,
       // so the fetch and its candidates count no row: what is counted is the
@@ -274,7 +277,7 @@ forEachBackend((backend: Backend) => {
       // written; on, the carry reads each event, so it would not.
       const rowsAfter = async (hidden: number, carry: boolean) => {
         const counted = counting(backend.open());
-        const env = envOn(counted.db, { carry });
+        const env = envOn(counted.db, { carry, index: false });
         await seed(env, 50, 2, 2);
         await env.plane.guard(READER, { question: "zebra", k: 5, at: AT });
         for (let i = 0; i < hidden; i++)
@@ -304,7 +307,7 @@ forEachBackend((backend: Backend) => {
 
     test("a second asker of a shared scope builds its snapshot without reading that scope again", async () => {
       const counted = counting(backend.open());
-      const env = envOn(counted.db);
+      const env = envOn(counted.db, { index: false });
       await seed(env, 200);
       await env.plane.guard(READER, { question: "deploy", k: 5, at: AT });
       counted.rows.clear();
@@ -326,7 +329,7 @@ forEachBackend((backend: Backend) => {
 
     test("a rebuild and a log cut back below a shell's head read the reach whole", async () => {
       const [one, two] = backend.pair();
-      const a = envOn(one, { carry: true });
+      const a = envOn(one, { carry: true, index: false });
       migrate(two);
       await seed(a, 30);
       await a.plane.guard(READER, { question: "rota", k: 5, at: AT });
@@ -371,7 +374,7 @@ forEachBackend((backend: Backend) => {
     test.runIf(backend.name === "sqlite")(
       "a carry past its budget reads the reach whole",
       async () => {
-        const env = envOn(backend.open(), { carry: true });
+        const env = envOn(backend.open(), { carry: true, index: false });
         await seed(env, 10);
         await env.plane.guard(READER, { question: "rota", k: 5, at: AT });
         await env.plane.write(WRITER, item(7100, { scope: "team:a", owner: WRITER.id }), AT);

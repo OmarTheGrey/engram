@@ -19,7 +19,20 @@
 //   full, and where and why it did not (the deadline below, or a fetch on
 //   the text index that left out a live match at the plane's own limit).
 //
-// The resolve stage reads the asker's principal snapshot (card GV4,
+// On a plane with the text index (the product's default, card GV67) the asker's
+// reach is asked only about what the index gives, under the log's lock, and
+// nothing is kept between guards (card GV59d1, ADR 0076; hits.ts
+// reachByHits), so a guard is one attempt. Its resolve stage is then the wait
+// for the lock and the count of what the asker reaches (on Postgres, the
+// exchange that carries every read it sends ahead, its fetch among them), and
+// its fetch stage the index's matches and the asker's granted items. Its work
+// grows with what the question matches (to the fetch's limit) and with the
+// items granted to the asker outside its scopes, never with what its scopes
+// hold. An item kept from the asker, by its reach, its clearance or a
+// withhold, adds no statement, no row and no body, since each statement leaves
+// it out; what is left of that is stated in ADR 0076 and below.
+//
+// Otherwise the resolve stage reads the asker's principal snapshot (card GV4,
 // plane/principal.ts): its reach, kept per actor and policy until an event
 // that can change reach appends, checked again under the lock; a guard and a
 // read by the same asker share it, and the guard's answer is the one it gave
@@ -332,8 +345,8 @@ export function refusedGuard(rule: typeof GUARD_OVERLOADED_ID | typeof GUARD_RAT
  * what is outside that claim keeps them the operator's: a store's own search,
  * the database's own work, two bits of the log as a whole, whether a
  * reach-changing event appended since the asker's last resolve on the handle
- * (card GV4's epoch) and whether the log ever held a withhold (card TW11's
- * mark), and, once the log is marked, a person's own withhold state: of a
+ * (card GV4's epoch) and whether the log ever held a withhold (card
+ * TW11's mark), and, once the log is marked, a person's own withhold state: of a
  * person the asker reaches only through grants, every facet withhold and the
  * pause are read on every read whatever they cover (a granted item's facet
  * lies in its content), so rows read move with their number (at most
@@ -343,7 +356,17 @@ export function refusedGuard(rule: typeof GUARD_OVERLOADED_ID | typeof GUARD_RAT
  * number). Hidden writes landing between resolve and the lock are read whole
  * under the lock (the events after the resolved head), so the claim is
  * parity in the number of hidden items, not in hidden activity during that
- * window. Returning any of these would be a disclosure change under card
+ * window. None of the four holds of a guard on the text index without an
+ * audience (card GV59d1, test/property/hidden-work.test.ts), which keeps
+ * nothing, reads no withhold and resolves nothing before the lock. What such a
+ * guard still shows by its work, and to whom (ADR 0076): to a member of
+ * another person's scope, or one granted that person's items, on a log that
+ * seals (erasure.mode shred), how many sealed items of theirs could be kept by
+ * a facet they withhold, a row and a body each, since only opened content
+ * tells its facet; and to a member of a scope, one row for each class, status
+ * and label held there by items kept from it alone. Naming an audience, it
+ * reads the withholds as any read does, and counts among the items of a person
+ * whose scope every member reads. Returning any of these would be a disclosure change under card
  * GV31's classes, not this card's.
  * A guard whose deadline passed before it took the log's lock (card GV7)
  * decided and recorded nothing: no items, `event` and `decision_id` null,

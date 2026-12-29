@@ -96,7 +96,7 @@ import {
 } from "../../server/src/workspace.ts";
 import type { Actor } from "../src/actor.ts";
 import type { Adapter } from "../src/adapter.ts";
-import { type Db, forwardSnapshot, type Statement } from "../src/db/db.ts";
+import { type Db, forwardPrefetch, forwardSnapshot, type Statement } from "../src/db/db.ts";
 import { checkDurability, type Durability } from "../src/db/durability.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { openPostgres } from "../src/db/postgres.ts";
@@ -547,6 +547,10 @@ function callCountingDb(inner: Db): Db {
     // Card PC17: a batch (card GV6) is decided on the backend's snapshot, as
     // engram serve's is; without it every batch was decided again under the lock.
     ...forwardSnapshot(inner),
+    // Card GV59d1: and the reads a guard sends with the begin on Postgres, as
+    // engram serve's handle does; without it every statement was a round trip
+    // of its own, 28 a guard where a served one takes 3.
+    ...forwardPrefetch(inner),
     close: () => inner.close(),
   };
 }

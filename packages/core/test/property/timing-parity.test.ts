@@ -22,12 +22,17 @@
 // withholds and a pause by their owners. The asker's calls then run on both,
 // with ids from one source of their own and at one time after every write.
 //
-// What is measured: a guard on a cold principal snapshot (its first resolve)
-// and on a warm one, a plain read with text, a read by id of an item in
-// reach, and, on a plane built with the text index (card GV5) or the core
-// pipeline, the same; the retrieval path, the store's search and the cap at
-// random. Then one more hidden write lands in both logs, after which the
-// asker's snapshot misses in both: the miss costs the same whatever k was.
+// What is measured: an asker's first guard and its next, a plain read with
+// text, a read by id of an item in reach, and, on a plane built with the text
+// index (card GV5) or the core pipeline, the same; the retrieval path, the
+// store's search and the cap at random. Without the index the first is on a
+// cold principal snapshot (card GV4) and the next on a warm one; then one more
+// hidden write lands in both logs, after which the asker's snapshot misses in
+// both: the miss costs the same whatever k was. A guard on the index keeps no
+// snapshot (card GV59d1, ADR 0076), so its three guards cost alike. What only
+// such a guard is held to, items kept from the asker inside the scopes it
+// reads or by grants to it, sealed ones among them, and its round trips, is
+// hidden-work.test.ts.
 //
 // What is not claimed, stated rather than tested (docs/tasks/GV8.md): a guard
 // given an external retriever's candidates (card GV40) and a read by id of a
@@ -37,7 +42,7 @@
 // its table); two single bits a read's statements carry, each of the log as a
 // whole and never of an item: whether any reach-changing event appended since
 // the asker's last resolve on this handle (card GV4's epoch; a miss costs the
-// asker's own reach, whatever is hidden), and whether the log ever held a
+// asker's own reach, whatever is hidden; not a guard's on the text index), and whether the log ever held a
 // withhold or pause (card TW11's mark, after which a read seeks the withhold
 // rows of the persons in its reach; the hidden part adds withholds only to a
 // log already marked); and, once marked, a person's own withhold state: of a
@@ -45,7 +50,9 @@
 // pause are read whatever they cover, so rows read move with their number (at
 // most WITHHOLD_LIMIT; the stated arm below bounds it to exactly that), and
 // whether that person holds any row in force adds, on a read by id or a guard
-// over candidates, a count over that person's items in the asker's reach. So
+// over candidates, a count over that person's items in the asker's reach.
+// Neither holds of a guard on the text index, which reads no withhold (card
+// GV59d1): the stated arm holds it to no row more. So
 // the hidden part's withholds are item withholds of items out of reach and a
 // pause by a person out of reach (card GV8's review). The twin's narrowed
 // read (within.owner) reads its person's pause row whether or not the asker
@@ -535,7 +542,8 @@ const FACETS = ["employment", "tone", "boundaries", "identity", "preferences"] a
  * covering nothing granted; log B holds `facets.length - 1` more. What the
  * asker is shown, the statements, prepares, transactions, bodies parsed and
  * hashes are equal, and rows read differ by exactly that number on every
- * call. (Whether the person holds any row in force at all is the other half
+ * call but a guard's on the text index, which reads none of them (card
+ * GV59d1). (Whether the person holds any row in force at all is the other half
  * of the channel, stated and not bounded here: it adds, on a read by id and
  * a guard over candidates, a count over that person's items in the asker's
  * reach, items.ts reachedUnwithheld.)
@@ -562,7 +570,8 @@ async function channel(backend: Backend, c: Case, facets: readonly string[]): Pr
     const r = right[i];
     if (r === undefined) throw new Error("the logs ran different calls");
     expect(r.shown, `${l.name}: what the asker is shown`).toEqual(l.shown);
-    const extra = facets.length - 1;
+    const onIndex = c.retrieval === "index" && l.name.startsWith("guard");
+    const extra = onIndex ? 0 : facets.length - 1;
     expect(r.m, `${l.name}: the work done, but the person's facet rows`).toEqual({
       ...l.m,
       counts: { ...l.m.counts, rows: l.m.counts.rows + extra },

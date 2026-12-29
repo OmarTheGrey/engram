@@ -1,14 +1,15 @@
 // The guard's reads sent ahead (card GV21; ADR 0073 decision 12; ADR 0024's
 // amendment of 2026-12-25). On a backend that pays a round trip per
-// statement (Postgres, Db.prefetch), a guard on the text index whose asker's
-// principal snapshot is held sends the reads its decision and its record will
-// make under the lock with the transaction's begin, so the guard takes three
-// round trips: the begin with these reads, the bodies of the items it returns,
+// statement (Postgres, Db.prefetch), a guard on the text index sends the reads
+// its decision and its record will make under the lock with the transaction's
+// begin, so the guard takes three round trips, an asker's first guard on a
+// handle and the first after a write included (card GV59d1, which resolves no
+// reach before the lock): the begin with these reads, the bodies of the items it returns,
 // and the record with the commit (the writes are held to it, postgres.ts).
 //
 // Each read is the very statement, text and parameters, the plane runs a
 // moment later, built by the same function (the statement builders of
-// principal.ts, read.ts, items.ts, text-index.ts, events.ts and the chain), so
+// read.ts, items.ts, text-index.ts, events.ts and the chain), so
 // an answer is handed to it only when it asks exactly that. The parameters
 // that depend on the log are guesses from what this handle last saw: the
 // head's seq (events.ts knownHead), the head's latest time (for the access
@@ -21,11 +22,10 @@
 // the same read makes without it (test/bench/guard-round-trips.test.ts).
 import type { Db, Prefetch } from "../db/db.ts";
 import { knownHead, NEXT_SEQ_SQL, STORED_HEAD_SQL } from "../events.ts";
-import { NAMED_AFTER_SQL, PROJECTED_TOTAL_SQL, partitionsStatement } from "../items.ts";
+import { PROJECTED_TOTAL_SQL, partitionsStatement } from "../items.ts";
 import { attestationBySeqSql, CHAIN_HEAD_SQL, keepsChain } from "../log/chain.ts";
 import type { ClearSql } from "../policy/clearance.ts";
-import { REACH_KEY_SQL } from "./principal.ts";
-import { type FetchTimes, fetchStatement, sealedSql } from "./text-index.ts";
+import { type FetchFilter, type FetchTimes, fetchStatement } from "./text-index.ts";
 
 /** The partitions each asker's readable scopes held at its last guard on this handle. */
 const seen = new WeakMap<Db, Map<string, readonly string[]>>();
@@ -58,6 +58,10 @@ export function notePartitions(
 export interface GuardPlan {
   scopes: readonly string[];
   clear: ClearSql | undefined;
+  /** The statements of the reach asked about hits (hits.ts hitsStatements). */
+  reach: readonly Prefetch[];
+  /** What the fetch keeps out (hits.ts heldFromFetch). */
+  only: FetchFilter;
   words: readonly string[];
   /** The fetch's first limit (the plane's own plus one). */
   limit: number;
@@ -67,37 +71,29 @@ export interface GuardPlan {
 
 /**
  * The reads a guard on the text index makes under the lock, for Db.prefetch:
- * the reach key, the head and the events after it, the second look's first
- * page, the projection's count, the text index's sealed rows, partitions and
- * first fetch, and its record's next seq, head row, attestation and chain
- * head. Empty when the handle has no prefetch or has read no head yet.
+ * the head and the events after it, the projection's count, what its asker
+ * reaches beside its hits, the text index's partitions and first fetch, and its record's next seq, head row, attestation and chain head. Empty when the handle has no prefetch or has read no head yet.
  */
 export function guardReads(db: Db, plan: GuardPlan): Prefetch[] {
   if (db.prefetch === undefined) return [];
   const head = knownHead(db);
   if (head === undefined) return [];
   const out: Prefetch[] = [
-    { sql: REACH_KEY_SQL, params: [], reads: ["reach_epoch", "events", "chain"] },
     { sql: HEAD_ROW_SQL, params: [], reads: ["projection_head", "events"] },
     { sql: EVENTS_AFTER_SQL, params: [head], reads: ["events"] },
-    { sql: NAMED_AFTER_SQL, params: [head], reads: ["events"] },
     { sql: PROJECTED_TOTAL_SQL, params: [], reads: ["projection_head"] },
+    ...plan.reach,
   ];
   if (plan.words.length > 0 && plan.scopes.length > 0) {
-    out.push({
-      sql: sealedSql(plan.scopes.length),
-      params: [...plan.scopes],
-      reads: ["item_text_rows"],
-    });
     const parts = partitionsStatement(db, plan.scopes, plan.clear);
     if (parts !== undefined) out.push({ ...parts, reads: ["item_counts"] });
     const partitions = seen.get(db)?.get(scopesKey(plan.scopes, plan.clear));
     const fetch =
       partitions === undefined
         ? undefined
-        : fetchStatement(db, partitions, plan.words, plan.limit, plan.times);
+        : fetchStatement(db, partitions, plan.words, plan.limit, plan.times, plan.only);
     if (fetch !== undefined)
-      out.push({ ...fetch, reads: ["item_text", "item_text_rows", "items"] });
+      out.push({ ...fetch, reads: ["item_text", "item_text_rows", "items", "withholds"] });
   }
   out.push({ sql: NEXT_SEQ_SQL, params: [], reads: ["events"] });
   out.push({ sql: STORED_HEAD_SQL, params: [], reads: ["projection_head"] });

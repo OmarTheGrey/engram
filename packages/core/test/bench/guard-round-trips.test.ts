@@ -2,7 +2,7 @@
 // three round trips to Postgres, counted by the backend (postgres.ts
 // postgresWire: each batch the worker is sent and answers), never timed. The
 // guard is the one a served log answers: on the plane's text index, its log
-// keeping the hash chain, its asker's principal snapshot built by an earlier
+// keeping the hash chain, the partitions its asker reads known from an earlier
 // call. Its three exchanges: the begin with the log's lock and the reads the
 // plane prefetched for it, the bodies of the items it returns, and the record
 // with the commit. Merging changes no decision: the same calls on a log whose
@@ -111,9 +111,29 @@ async function seeded(
 }
 
 describe.skipIf(url === undefined)("round trips a guard takes on Postgres", () => {
-  test("a guard on the text index takes at most three round trips once its asker's snapshot is built", async () => {
+  // Card GV59d1: an asker's first guard on a handle that has read the log's
+  // head, and the one after a write, resolve no reach before the lock, so each
+  // costs the partitions' read it could not guess at most, never the reach.
+  test("an asker's first guard, and its guard after a write, take no round trip for its reach", async () => {
     const { raw, plane } = await seeded((db) => db);
-    // The first guard builds the asker's principal snapshot (read before the lock).
+    const trips = async (who: Actor) => {
+      const before = postgresWire(raw)?.roundTrips ?? 0;
+      const g = await plane.guard(who, { question: "pager runbook", at: AT, k: 5 });
+      expect(g.items.length).toBeGreaterThan(0);
+      return (postgresWire(raw)?.roundTrips ?? 0) - before;
+    };
+    // Its partitions are not yet known, so its fetch is asked by itself.
+    expect(await trips(ASKER)).toBe(4);
+    expect(await trips(ASKER)).toBe(3);
+    await plane.write(ASKER, note(700, "team:ops", ASKER.id, "pager rotation moved"), AT);
+    expect(await trips(ASKER)).toBe(3);
+    await plane.write(OTHER, note(701, "team:hidden", OTHER.id, "pager runbook hidden"), AT);
+    expect(await trips(ASKER)).toBe(3);
+  }, 120_000);
+
+  test("a guard on the text index takes at most three round trips once its asker's partitions are known", async () => {
+    const { raw, plane } = await seeded((db) => db);
+    // The first guard learns the partitions the asker's scopes hold (prefetch.ts).
     await plane.guard(ASKER, { question: "pager runbook", at: AT });
     const trips: number[] = [];
     for (const [question, at] of [

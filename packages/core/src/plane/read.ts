@@ -49,6 +49,13 @@
 // admitted items keep the retriever's order, each scored by its rank among
 // them alone (relevance 1 - r/n, its only component), so an id the reader
 // may not read moves no score.
+//
+// A guard on the text index resolves no reach (card GV59d1): under the lock it
+// asks the index about the partitions its asker may read and judges the hits
+// (hits.ts reachByHits), so its work follows what its question matches and
+// not what its asker reaches, and it keeps nothing between calls that a grant,
+// a withhold, an erasure or a policy could leave stale. It reads whole only
+// the items it returns.
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { sealableOn } from "../crypto/sealed.ts";
@@ -71,6 +78,7 @@ import { type AudienceReach, audienceReach, heardAt } from "../policy/audience.t
 import {
   type ClearSql,
   clearanceFilter,
+  clearPartition,
   clearSqlOf,
   eitherKept,
   purposeProblem,
@@ -78,12 +86,7 @@ import {
 import { evaluateRead, type ReadCheck, readableScope, readRuleId } from "../policy/evaluate.ts";
 import { retentionRule } from "../policy/retention.ts";
 import { inForce, withheldFrom } from "../policy/withhold.ts";
-import {
-  type Match,
-  projectionOverride,
-  type Reach,
-  type ReachLookup,
-} from "../projection-seam.ts";
+import { type HitLookup, type Match, projectionOverride, type Reach } from "../projection-seam.ts";
 import {
   type Explanation,
   Id,
@@ -97,19 +100,16 @@ import {
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
 import { isAsk } from "./ask-mark.ts";
+import { grantsExamined, heldFromFetch, hitsStatements, reachByHits } from "./hits.ts";
 import { itemOrigins } from "./origins.ts";
 import { EVENTS_AFTER_SQL, guardReads, HEAD_ROW_SQL, notePartitions } from "./prefetch.ts";
-import {
-  confirmUnderLock,
-  holdsSnapshot,
-  resolvePrincipal,
-  StaleSnapshotError,
-} from "./principal.ts";
+import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./principal.ts";
 import { formatReadReason, shownReadReason, type Viewing } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import {
   type Fetched,
   type FetchedRow,
+  type FetchFilter,
   type FetchTimes,
   fetchIndexed,
   fetchOrder,
@@ -329,6 +329,8 @@ function ruleTtlPassed(policy: PlaneDeps["policy"], row: FetchedRow, at: string)
 interface IndexedCandidates {
   items: MemoryItem[];
   cut: boolean;
+  /** Whether a deadline left granted items unexamined (card GV59d1), so that a match may have been. */
+  late: boolean;
   hits: ReadonlyMap<string, number>;
 }
 
@@ -341,7 +343,7 @@ interface IndexedCandidates {
  * anything, in the model's prompt, and read the whole reach past any
  * deadline to choose them.
  */
-const NOTHING_ASKED: IndexedCandidates = { items: [], cut: false, hits: new Map() };
+const NOTHING_ASKED: IndexedCandidates = { items: [], cut: false, late: false, hits: new Map() };
 
 /**
  * A guard's candidates on a plane built with the text index (card GV5,
@@ -372,13 +374,15 @@ const NOTHING_ASKED: IndexedCandidates = { items: [], cut: false, hits: new Map(
  * never called for a question with no indexed word (common words or symbols
  * alone), which offers nothing (NOTHING_ASKED above).
  *
- * Card GV51: the pool is asked by id (`pool.get`) and for the items a grant
- * reaches (`pool.outside`), never listed, so with a pool given by the reach's
- * lookup (items.ts) the work grows with the fetch, the granted and the sealed
- * items, not with the reach. The chosen items come in the pool's order, as
- * before, and `hits` gives each the number of distinct question words it
- * holds (the fetch's count, or the plane's own for an item matched over its
- * content), which the ranking adds.
+ * Card GV51: the pool is asked by id (`pool.some`), about the fetch's rows
+ * (`pool.kept`) and for the items a grant reaches (`pool.outside`), never
+ * listed, so with the pool of a guard's hits (hits.ts reachByHits, card
+ * GV59d1) the work grows with the fetch, the granted and the sealed items, not
+ * with the reach. The chosen items come in the pool's order, as before, an
+ * item the index gave by the columns the filter and the rank read, and `hits`
+ * gives each the number of distinct question words it holds (the fetch's
+ * count, or the plane's own for an item matched over its content), which the
+ * ranking adds.
  */
 function indexCandidates(
   deps: Pick<PlaneDeps, "db" | "policy">,
@@ -391,13 +395,9 @@ function indexCandidates(
   admits: (item: MemoryItem) => boolean,
   clear?: ClearSql,
   own?: readonly MemoryItem[],
+  examined?: number,
 ): IndexedCandidates {
   const { db, policy } = deps;
-  const readable = new Set(scopes);
-  const sealed = sealedIn(db, scopes).flatMap((id) => {
-    const i = pool.get(id);
-    return i === undefined ? [] : [i];
-  });
   // Card GV10: the index is asked about the partitions (scope, class and
   // stated label, text-index.ts partitionOf) the readable member scopes hold,
   // read from item_counts (keyed by label since migration 21: a seek, one row
@@ -412,27 +412,33 @@ function indexCandidates(
   const partitions = partitionsIn(db, scopes, clear).map(partitionOf).sort();
   // Card GV21: the next guard of these scopes prefetches its fetch by them.
   notePartitions(db, scopes, clear, partitions);
-  const ownBelow = (own ?? (clear === undefined ? [] : ownUncleared(db, clear, scopes))).flatMap(
-    (o) => {
-      const i = pool.get(o.id);
-      return i === undefined ? [] : [i];
-    },
-  );
-  const byContent = new Map<string, MemoryItem>();
-  for (const i of [...pool.outside(readable), ...sealed, ...ownBelow]) byContent.set(i.id, i);
+  const { items: beside, late } = pool.byContent(scopes, examined, clear, own);
+  const byContent = new Map<string, MemoryItem>(beside.map((i) => [i.id, i] as const));
   const found = new Map<string, Fetched>();
+  // What each find is judged and ranked by: an item matched over its content
+  // whole, one the index gave by its columns.
+  const offered = new Map<string, MemoryItem>();
   for (const i of wholeOf([...byContent.values()])) {
     const hits = matchedTerms(i.content, words).length;
-    if (hits > 0) found.set(i.id, { id: i.id, hits, live: admits(i), valid_from: i.valid_from });
+    if (hits === 0) continue;
+    found.set(i.id, { id: i.id, hits, live: admits(i), valid_from: i.valid_from });
+    offered.set(i.id, i);
   }
   for (let m = limit + 1; ; ) {
-    const got = fetchIndexed(db, partitions, words, m, times);
-    const kept = got
-      .filter((g) => pool.get(g.id) !== undefined)
+    const got = fetchIndexed(db, partitions, words, m, times, pool.only);
+    const kept = pool
+      .kept(got)
       .map((g) => ({ ...g, live: g.live && !ruleTtlPassed(policy, g, times.at) }));
     const live = kept.filter((g) => g.live).length;
-    if (got.length < m || live > limit || got.at(-1)?.live !== true) {
-      for (const g of kept) found.set(g.id, g);
+    // Past the last live match only the count of what the filter refuses is
+    // left to fill, and what the pool does not hold takes no place of that
+    // either (card GV59d1: it did, so `filtered` moved with items kept from
+    // the asker when its matches passed the limit).
+    if (got.length < m || live > limit || (got.at(-1)?.live !== true && kept.length >= limit)) {
+      for (const g of kept) {
+        found.set(g.id, g);
+        if (!offered.has(g.id)) offered.set(g.id, g.item);
+      }
       break;
     }
     m += got.length - live;
@@ -443,34 +449,58 @@ function indexCandidates(
   // cut left out an item the read filter would admit; items it would refuse
   // beyond the limit are no cut (card GV5's final review, point 1; card GV7).
   return {
-    items: pool.inOrder(chosen.map((f) => f.id)),
-    cut: ordered[limit]?.live === true,
+    items: pool.inOrder(
+      chosen.map((f) => f.id),
+      offered,
+    ),
+    cut: late || ordered[limit]?.live === true,
+    late,
     hits: new Map(chosen.map((f) => [f.id, f.hits] as const)),
   };
 }
 
 /**
- * A guard's pool on the text index (card GV51): asked by id, for the items
- * outside the readable scopes, and for chosen ids in its own order; never
- * listed whole.
+ * A guard's pool on the text index (card GV51): asked about the fetch's rows,
+ * by id, for the items outside the readable scopes, and for chosen ids in its
+ * own order; never listed whole.
  */
 interface Pool {
-  get(id: string): MemoryItem | undefined;
-  outside(readable: ReadonlySet<string>): readonly MemoryItem[];
-  /** The items under `ids` (each in the pool), in the pool's order. */
-  inOrder(ids: readonly string[]): MemoryItem[];
+  /** Those of the fetch's `rows` the pool holds, in their order. */
+  kept(rows: readonly FetchedRow[]): readonly FetchedRow[];
+  /** What the fetch keeps out, in its statement. */
+  readonly only?: FetchFilter;
+  /** The items to match over their content beside the index's, asked about `scopes`; whether a deadline's bound left any unexamined. */
+  byContent(
+    scopes: readonly string[],
+    examined: number | undefined,
+    clear: ClearSql | undefined,
+    own: readonly MemoryItem[] | undefined,
+  ): { items: readonly MemoryItem[]; late: boolean };
+  /** The items under `ids` (each in the pool, each in `offered`), in the pool's order. */
+  inOrder(ids: readonly string[], offered: ReadonlyMap<string, MemoryItem>): MemoryItem[];
 }
 
-/** A pool over a list (a narrowed read's, a withhold's): what indexCandidates read before card GV51. */
-function listPool(items: readonly MemoryItem[]): Pool {
+/** A pool over a list: what indexCandidates read before card GV51, and still does over card GV3's oracle reads. */
+function listPool(db: PlaneDeps["db"], items: readonly MemoryItem[]): Pool {
   let byId: Map<string, MemoryItem> | undefined;
   const map = () => {
     byId ??= new Map(items.map((i) => [i.id, i] as const));
     return byId;
   };
   return {
-    get: (id) => map().get(id),
-    outside: (readable) => items.filter((i) => !readable.has(i.scope)),
+    kept: (rows) => rows.filter((r) => map().has(r.id)),
+    byContent: (scopes, _examined, clear, own) => {
+      const readable = new Set(scopes);
+      const above = own ?? (clear === undefined ? [] : ownUncleared(db, clear, scopes));
+      const ids = [...sealedIn(db, scopes), ...above.map((o) => o.id)];
+      return {
+        items: [
+          ...items.filter((i) => !readable.has(i.scope)),
+          ...ids.flatMap((id) => map().get(id) ?? []),
+        ],
+        late: false,
+      };
+    },
     inOrder: (ids) => {
       const chosen = new Set(ids);
       return items.filter((i) => chosen.has(i.id));
@@ -479,19 +509,23 @@ function listPool(items: readonly MemoryItem[]): Pool {
 }
 
 /**
- * A pool over the reach's lookup (card GV51): the reach is in id order, which
- * for the projection's ids is their code-unit order (items.ts), so chosen ids
- * sorted so are in the pool's order, and no list of the reach is built.
+ * A pool over a guard's hits (card GV51's, by card GV59d1's lookup): the reach
+ * is in id order, which for the projection's ids is their code-unit order
+ * (items.ts), so chosen ids sorted so are in the pool's order, and no list of
+ * the reach is read or built.
  */
-function lookupPool(lookup: ReachLookup): Pool {
+function hitPool(lookup: HitLookup, only: FetchFilter): Pool {
   return {
-    get: (id) => lookup.get(id),
-    outside: (readable) => lookup.outside(readable),
-    inOrder: (ids) =>
-      [...ids].sort(byCode).flatMap((id) => {
-        const i = lookup.get(id);
-        return i === undefined ? [] : [i];
-      }),
+    only,
+    kept: (rows) => {
+      const reached = new Map(lookup.among(rows.map((r) => r.item)).map((i) => [i.id, i]));
+      return rows.flatMap((r) => {
+        const item = reached.get(r.id);
+        return item === undefined ? [] : [{ ...r, item }];
+      });
+    },
+    byContent: (scopes, examined) => lookup.byContent(scopes, examined),
+    inOrder: (ids, offered) => [...ids].sort(byCode).flatMap((id) => offered.get(id) ?? []),
   };
 }
 
@@ -559,7 +593,11 @@ export interface ReadHooks {
   viewedScopes?: readonly string[];
 }
 
-/** What a decision decided, for an explanation of it (card GV7; ReadHooks.observe). */
+/**
+ * What a decision decided, for an explanation of it (card GV7;
+ * ReadHooks.observe). On the text index a candidate not returned is given by
+ * its columns, with no content (card GV59d1).
+ */
 export interface DecisionView {
   candidates: readonly { item: MemoryItem; decision: ReturnType<typeof evaluateRead> }[];
   /** The admitted items ranked, in rank order, before the cap: under the core pipeline with a limit, those within it. */
@@ -622,8 +660,7 @@ async function readOnce(
   hooks: ReadHooks | undefined,
   snapshots: boolean,
 ): Promise<ReadResult> {
-  if (snapshots && resolvesUnderLock(deps, actor, query, only, hooks))
-    return lockedGuard(deps, actor, query, hooks);
+  if (sendsAhead(deps, query, only, hooks)) return lockedGuard(deps, actor, query, hooks);
   const prepared = await prepareRead(deps, actor, query, only, hooks, snapshots);
   // Everything from here runs in one synchronous transaction, which holds
   // the log's write lock (see decideRead): the decision, then its record.
@@ -647,31 +684,49 @@ async function readOnce(
 }
 
 /**
- * Card GV21: whether a read is a guard on the text index whose asker's
- * principal snapshot this handle holds, on a backend that pays a round trip
- * per statement (Db.prefetch): it then resolves its reach under the log's
- * lock (lockedGuard), with the reads it will make there sent with the begin
- * (prefetch.ts). Such a guard searches no store, so nothing of it needs the
- * time outside the lock; a plain read, a read by id, a guard over candidates,
- * a narrowed read and one on another backend run as before.
+ * Card GV59d1: whether a read finds its candidates by the text index and asks
+ * its reach only about them (hits.ts reachByHits): a guard with no
+ * retriever's candidates, or a viewer's read for view as (card GV67), on a
+ * plane built with the index. Under card GV3's oracle reads
+ * (projection-seam.ts) such a guard lists its reach as they give it.
  */
-function resolvesUnderLock(
+function asksHits(
   deps: PlaneDeps,
-  actor: Actor,
+  query: ReadQuery,
+  only: string | undefined,
+  hooks: ReadHooks | undefined,
+): boolean {
+  return (
+    deps.retrieval?.pipeline === "index" &&
+    only === undefined &&
+    hooks?.candidates === undefined &&
+    (hooks?.cap !== undefined || hooks?.viewing !== undefined) &&
+    query.within === undefined &&
+    projectionOverride(deps.db)?.reach === undefined
+  );
+}
+
+/**
+ * Card GV21: whether a guard on the text index sends the reads it will make
+ * under the log's lock with the begin (lockedGuard, prefetch.ts): on a backend
+ * that pays a round trip per statement (Db.prefetch). Such a guard searches no
+ * store and reads nothing before the lock, so nothing of it needs the time
+ * outside it; since card GV59d1 that holds of an asker's first guard too, and
+ * of the one after a write. A plain read, a read by id, a guard over
+ * candidates and one on another backend run as before.
+ */
+function sendsAhead(
+  deps: PlaneDeps,
   query: ReadQuery,
   only: string | undefined,
   hooks: ReadHooks | undefined,
 ): boolean {
   return (
     deps.db.prefetch !== undefined &&
-    only === undefined &&
     hooks?.cap !== undefined &&
-    hooks.candidates === undefined &&
-    deps.retrieval?.pipeline === "index" &&
-    query.within === undefined &&
+    asksHits(deps, query, only, hooks) &&
     query.valid_at === undefined &&
-    purposeProblem(deps.policy, query.purpose) === null &&
-    holdsSnapshot(deps.db, deps.policy, actor, clearSqlOf(deps.policy, actor, query.purpose))
+    purposeProblem(deps.policy, query.purpose) === null
   );
 }
 
@@ -682,13 +737,10 @@ function guessedAccess(db: PlaneDeps["db"], requested: string): string {
 }
 
 /**
- * Card GV21: a guard resolved under the log's lock (resolvesUnderLock): the
- * reads its decision and its record make sent with the begin, then the read
- * whole in one transaction. Its principal snapshot's key is read under the
- * lock, at the head, so the second look reads no event; a key that does not
- * hold there builds the reach under the lock (as a fallback of the read
- * before the lock does). The answer is the one readOnce gives: the same
- * statements decide it, only their round trips differ.
+ * Card GV21: a guard whose reads are sent ahead (sendsAhead): the reads its
+ * decision and its record make sent with the begin, then the read whole in
+ * one transaction. The answer is the one readOnce gives: the same statements
+ * decide it, only their round trips differ.
  */
 function lockedGuard(
   deps: PlaneDeps,
@@ -699,13 +751,23 @@ function lockedGuard(
   const { db, policy } = deps;
   const left = hooks?.left?.();
   if (left !== undefined && !(left > 0)) throw new DeadlineMissError();
+  const words = wordTerms(query.text ?? "");
+  const clear = clearSqlOf(policy, actor, query.purpose);
+  const guessed = guessedAccess(db, query.at);
   db.prefetch?.(
     guardReads(db, {
       scopes: readableScopes(policy, actor),
-      clear: clearSqlOf(policy, actor, query.purpose),
-      words: wordTerms(query.text ?? ""),
+      clear,
+      reach: hitsStatements(db, policy, actor, {
+        at: guessed,
+        words,
+        clear,
+        examined: left === undefined ? undefined : grantsExamined(left),
+      }),
+      only: heldFromFetch(db, actor.id, guessed, readableScopes(policy, actor)),
+      words,
       limit: fetchLimit(deps) + 1,
-      times: { at: guessedAccess(db, query.at), validAt: query.at },
+      times: { at: guessed, validAt: query.at },
     }),
   );
   let result: ReadResult;
@@ -767,6 +829,8 @@ export interface PreparedRead {
   readonly scopes: readonly string[];
   readonly core: boolean;
   readonly indexed: boolean;
+  /** Whether the reach is asked only about the index's hits, under the lock (asksHits, card GV59d1); `resolved` is then undefined. */
+  readonly hits: boolean;
   readonly terms: ReturnType<typeof queryTerms>;
   readonly words: ReturnType<typeof wordTerms>;
   readonly searched: Awaited<ReturnType<typeof matching>> | undefined;
@@ -881,17 +945,20 @@ function prepareReadSync(
   // under the log's lock, and a guard's deadline bounds that wait too; none
   // left, or the lock not taken in it, decides and records nothing, as for
   // the read's own lock below.
+  // Card GV59d1: a guard on the text index resolves nothing here.
+  const hits = asksHits(deps, query, only, hooks);
   const left = hooks?.left;
   let resolved: PreparedRead["resolved"];
   try {
-    resolved = byIds
-      ? undefined
-      : snapshots
-        ? resolvePrincipal(db, policy, actor, clear, left, audience !== undefined)
-        : {
-            reach: reachOf(db, policy, actor, clear, left, audience !== undefined),
-            scopes: readableScopes(policy, actor),
-          };
+    resolved =
+      byIds || hits
+        ? undefined
+        : snapshots
+          ? resolvePrincipal(db, policy, actor, clear, left, audience !== undefined)
+          : {
+              reach: reachOf(db, policy, actor, clear, left, audience !== undefined),
+              scopes: readableScopes(policy, actor),
+            };
   } catch (e) {
     if (left !== undefined && e instanceof DbLockWaitError) throw new DeadlineMissError();
     throw e;
@@ -900,7 +967,7 @@ function prepareReadSync(
   // The readable scopes the actor belongs to: the store is never asked about
   // any other scope, not even one a grant reaches into (finding N1).
   const scopes = resolved?.scopes ?? readableScopes(policy, actor);
-  hooks?.mark?.("resolve");
+  if (!hits) hooks?.mark?.("resolve");
   // A by-id read, and a guard over candidates, neither searches the store
   // nor runs the core pipeline.
   const core = !byIds && deps.retrieval?.pipeline === "core";
@@ -933,6 +1000,7 @@ function prepareReadSync(
     scopes,
     core,
     indexed,
+    hits,
     terms,
     words,
     searched,
@@ -962,6 +1030,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     scopes,
     core,
     indexed,
+    hits,
     terms,
     words,
     searched,
@@ -1025,11 +1094,14 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // events, not in time).
   // Card GV24: view as reads the rows of the viewer's own items' scopes.
   const viewed = hooks?.viewedScopes;
-  const rows = !withholdMarked(db)
-    ? []
-    : viewed !== undefined
-      ? withholdRowsReached(db, viewed, [], undefined)
-      : withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner);
+  // Card GV59d1: a guard on the text index judges its asker's withholds in its
+  // statements (hits.ts), so it reads no row of them, but for an audience's.
+  const rows =
+    !withholdMarked(db) || (hits && audience === undefined)
+      ? []
+      : viewed !== undefined
+        ? withholdRowsReached(db, viewed, [], undefined)
+        : withholdRowsReached(db, scopes, grantHolders(policy, actor), within?.owner);
   // Card GV10: an item above the reader's clearance for the read's purpose
   // (policy/clearance.ts) is out of its reach as a withheld item is, by one
   // predicate composed with the withhold's; under a policy without the
@@ -1058,18 +1130,28 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     within?.owner !== undefined &&
     within.owner !== actor.id &&
     rows.some((r) => r.target === "pause" && r.person === within.owner && inForce(r, at));
-  const now =
-    reach !== undefined
+  const now = hits
+    ? reachByHits(db, policy, actor, {
+        at,
+        words,
+        clear,
+        heard,
+      })
+    : reach !== undefined
       ? reach.now(own, heard)
       : proposed !== undefined
         ? reachSome(db, policy, actor, spellings, ownersHold, clear, heard, viewed === undefined)
         : reachOne(db, policy, actor, only as string, ownersHold, clear);
   // Card GV51: `live` is asked for only where the read needs it listed; a
-  // guard on the text index over an unnarrowed reach asks its lookup.
+  // guard on the text index asks about its hits (card GV59d1).
   const live = () => now.live;
   // The items out of reach, from the projection's count of every item
   // less what the reader reaches (card GV3): never a scan.
-  const outOfReach = now.outOfReach;
+  // For a guard on the text index it is read once its sealed items are opened.
+  const outOfReach = hits ? undefined : now.outOfReach;
+  // Card GV59d1: the count of what the asker reaches is this guard's resolve
+  // stage, with the wait for the lock.
+  if (hits) hooks?.mark?.("resolve");
   const match = now.restate(searched, query.text);
   const hitRank = new Map(match?.order.map((id, r) => [id, r]));
   // Items as the read needs them whole (now.whole), a list in one look.
@@ -1109,8 +1191,8 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     return listed;
   };
   // Card GV5: a guard on the text index, its candidates by the index. Card
-  // GV51: over an unnarrowed reach with nothing withheld, by the reach's
-  // lookup, so no list of the reach is built under the lock.
+  // GV51: by the reach's lookup, so no list of the reach is built under the
+  // lock; card GV59d1: nor read.
   // Card GV7: under a deadline the fetch's limit is the time left's
   // (deadlineFetchLimit), never more than the plane's own.
   // Card GV67's review: a viewer's read for view as has no limit. It is made
@@ -1118,21 +1200,23 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // limit filled by those would leave out, unsaid, the one its guard is given.
   const planeLimit = hooks?.viewing === undefined ? fetchLimit(deps) : NO_FETCH_LIMIT;
   const left = hooks?.left;
-  const limit = indexed && left !== undefined ? deadlineFetchLimit(planeLimit, left()) : planeLimit;
+  const leftNow = indexed && left !== undefined ? left() : undefined;
+  const limit = leftNow === undefined ? planeLimit : deadlineFetchLimit(planeLimit, leftNow);
+  // Card GV59d1: and the granted items it matches (hits.ts grantsExamined).
+  const examined = leftNow === undefined ? undefined : grantsExamined(leftNow);
   // Card GV10: under clearance, a partition is asked for only when its items
   // are cleared for this reader as another's reader (indexCandidates).
   // Card GV35's second review: a question with no indexed word asks for
-  // nothing, so nothing is fetched and no row of the reach is read (a withhold
-  // in force still filters the reach already held, in memory, as for any guard).
+  // nothing, so nothing is fetched and no item of the reach is matched.
   const fetched = !indexed
     ? undefined
     : words.length === 0
       ? NOTHING_ASKED
       : indexCandidates(
           deps,
-          within === undefined && now.lookup !== undefined
-            ? lookupPool(now.lookup)
-            : listPool(pool()),
+          now.hits !== undefined
+            ? hitPool(now.hits, heldFromFetch(db, actor.id, at, now.index?.scopes ?? scopes))
+            : listPool(db, pool()),
           // Card GV34: with an audience, only the scopes every recipient reads
           // and the partitions every one is cleared for.
           now.index?.scopes ?? scopes,
@@ -1143,6 +1227,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
           (i) => evaluateRead(policy, actor, i, at, validAt).admitted,
           now.index === undefined ? clear : now.index.clear,
           now.index?.own,
+          examined,
         );
   // A guard's proposals, each answered by one item at most (above): its
   // exact spelling, else lower case, else upper case, among the items this
@@ -1160,7 +1245,9 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       if (chosen !== undefined && !rankOf.has(chosen)) rankOf.set(chosen, r);
     });
   }
-  const candidates = wholeOf(
+  // Card GV59d1: what the index gave is judged and ranked by the columns the
+  // fetch read of it, and only an item the guard returns is read whole.
+  const found = (hits ? (items: readonly MemoryItem[]) => [...items] : wholeOf)(
     only !== undefined
       ? pool().filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
       : proposed !== undefined
@@ -1172,6 +1259,14 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
             : match
               ? pool().filter((i) => hitRank.has(i.id))
               : pool(),
+  );
+  // Card GV59d1: the statements let the reader's own items past its clearance
+  // by an owner column, which holds a lone surrogate as U+FFFD and so may name
+  // two principals; the record says whose the item is
+  // (test/unit/plane/one-in-sql.test.ts).
+  const clearedFor = clear === undefined ? undefined : new Set(clear.partitions);
+  const candidates = found.filter(
+    (i) => clearedFor === undefined || i.owner === actor.id || clearedFor.has(clearPartition(i)),
   );
   hooks?.mark?.("fetch");
 
@@ -1279,7 +1374,15 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // before any explanation row is written. A plain read has no cap, and
   // `shown` is `admitted` itself.
   const cap = hooks?.cap;
-  const kept = cap === undefined ? admitted : admitted.slice(0, cap);
+  const capped = cap === undefined ? admitted : admitted.slice(0, cap);
+  // Card GV59d1: a guard on the text index reads whole what it returns, and in
+  // the same statement what it may show of the ids their lineages name, so the
+  // log is asked the same whichever of those are in reach, held or none.
+  const returned = now.hits?.returned(capped.map((a) => a.item));
+  const kept =
+    returned === undefined
+      ? capped
+      : capped.map((a) => ({ ...a, item: returned.whole.get(a.item.id) ?? a.item }));
   // Card GV5: a word match's relevance term by term (text-index.ts
   // termComponents), each matched word one share of the question's; an item
   // whose content may be stored sealed is explained by the places of the
@@ -1299,6 +1402,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       }))
     : kept;
   const rankCut = walked < passed.length;
+  const byDeadline = indexed && (limit < planeLimit || fetched?.late === true);
   hooks?.observe?.({
     candidates: candidates.map((item) => ({
       item,
@@ -1315,7 +1419,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     ranked: walked,
     fetchCut: fetched?.cut === true,
     fetchLimit: indexed ? limit : null,
-    byDeadline: indexed && limit < planeLimit,
+    byDeadline: byDeadline,
   });
   hooks?.mark?.("rank");
 
@@ -1345,7 +1449,11 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     at,
     validAt,
     current: (itemId: string) =>
-      reach === undefined || inLive(itemId) ? now.current(itemId) : undefined,
+      returned !== undefined
+        ? returned.named(itemId)
+        : reach === undefined || inLive(itemId)
+          ? now.current(itemId)
+          : undefined,
     ...(withheld === undefined ? {} : { withheld }),
   };
   const explanations: Explanation[] = shown.map(({ item, decision, parts, total }, i) => ({
@@ -1368,7 +1476,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
   // Card GV7: the deadline cut the call when it left an admitted candidate
   // unranked, or lowered the fetch's limit and the fetch then left out a live
   // match; the reason then says so, by counts alone.
-  const deadlineCut = rankCut || (fetched?.cut === true && indexed && limit < planeLimit);
+  const deadlineCut = rankCut || (fetched?.cut === true && byDeadline);
   const reason = formatReadReason(
     {
       returned: shown.length,
@@ -1379,7 +1487,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       expired: counts.expired,
       excluded: counts.excluded,
       ...(limited ? { cut: walked - admitted.length } : {}),
-      out_of_reach: outOfReach,
+      out_of_reach: outOfReach ?? now.outOfReach,
     },
     compareTimestamps(validAt, at) === 0 ? undefined : validAt,
     only,

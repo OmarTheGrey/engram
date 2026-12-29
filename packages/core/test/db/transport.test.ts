@@ -174,7 +174,10 @@ describe.skipIf(url === undefined)("Plane.guard over a transport that fails", ()
       const right = (a: Asked) => expect(a.items, JSON.stringify(a)).toEqual(r.own[a.who]);
       for (const a of [r.clean.before, ...r.clean.asked, r.clean.next]) right(a);
       expect(r.trials.length).toBe(r.clean.requests);
-      expect(r.trials.length).toBeGreaterThan(5);
+      // A lone guard makes four requests since card GV59d1, which resolves no
+      // reach before the lock; the faults strike each of them.
+      if (how === "alone") expect(r.trials.length).toBe(4);
+      else expect(r.trials.length).toBeGreaterThan(5);
       for (const t of r.trials) {
         const at = `request ${t.k} of ${r.clean.requests}`;
         expect(t.struck, at).toBe(1);

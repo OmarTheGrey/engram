@@ -24,6 +24,18 @@
 // Card GV7: a transaction's bounded wait for the lock (TransactionOptions)
 // is the busy timeout for its BEGIN IMMEDIATE alone, set back to
 // BUSY_TIMEOUT_MS right after, so a later call waits as long as before.
+//
+// Card GV59d1: the page cache. A guard's fetch reads the row of each item its
+// question matches, scattered over the items table; on SQLite's default of
+// 2 MB each came from the operating system again, on a log of 100,000 items
+// more than half of the fetch. Each file connection may hold CACHE_KIB of
+// pages, taken only as pages are read. They are the pages as the connection's
+// last transaction saw them: at its next one, if another connection has
+// committed since, it drops them all, so the cache changes no answer and no
+// byte written. Until that next transaction it keeps them, an erased item's
+// among them, so an offboarding has every connection of its own process let go
+// of its pages (held-pages.ts). A connection of another process keeps its own
+// until it is used again or closed.
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import {
   type Db,
@@ -36,10 +48,15 @@ import {
   type TransactionOptions,
 } from "./db.ts";
 import type { Durability } from "./durability.ts";
+import { holdsPages } from "./held-pages.ts";
 import { registerStatementCache, StatementCache } from "./statement-cache.ts";
+import { SHALLOW, shallow } from "./stored-json.ts";
 import { nestedTransactions } from "./transaction.ts";
 
 export const BUSY_TIMEOUT_MS = 5000;
+
+/** The most a file connection's page cache holds, in KiB (card GV59d1): 64 MiB, where SQLite's default is 2. */
+export const CACHE_KIB = 65_536;
 
 /** Whether node:sqlite's error is SQLITE_BUSY (5, its extended codes included): the lock was held. */
 function isBusy(e: unknown): boolean {
@@ -60,8 +77,11 @@ export function openSqlite(path: string, options: SqliteOptions = {}): Db {
   const readOnly = options.readOnly === true && !memory;
   const db = new DatabaseSync(path, { readOnly });
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  db.function(SHALLOW, { deterministic: true }, shallow);
+  if (!memory) db.exec(`PRAGMA cache_size = -${CACHE_KIB}`);
   if (!memory && !readOnly) db.exec("PRAGMA journal_mode = WAL");
   if (options.durability === "normal" && !readOnly) db.exec("PRAGMA synchronous = NORMAL");
+  const kept = memory ? [] : [holdsPages(() => db.exec("PRAGMA shrink_memory"))];
 
   // The snapshot's connection (a file database only), its own statements,
   // and whether a snapshot is open on this handle now.
@@ -71,8 +91,11 @@ export function openSqlite(path: string, options: SqliteOptions = {}): Db {
     if (reader === undefined) {
       const conn = new DatabaseSync(path, { readOnly });
       conn.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+      conn.function(SHALLOW, { deterministic: true }, shallow);
+      conn.exec(`PRAGMA cache_size = -${CACHE_KIB}`);
       conn.exec("PRAGMA query_only = ON");
       reader = { conn, statements: new StatementCache<StatementSync>() };
+      kept.push(holdsPages(() => conn.exec("PRAGMA shrink_memory")));
     }
     return reader;
   };
@@ -156,6 +179,7 @@ export function openSqlite(path: string, options: SqliteOptions = {}): Db {
       // Closing the database finalises every statement it prepared; the
       // cache lets go of them first, so none is handed out after close.
       cache.clear();
+      for (const done of kept.splice(0)) done();
       if (reader !== undefined) {
         reader.statements.clear();
         reader.conn.close();
