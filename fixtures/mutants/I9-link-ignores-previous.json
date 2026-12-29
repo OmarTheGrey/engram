@@ -3,7 +3,7 @@
   "invariant": "I9",
   "area": "log chain",
   "file": "packages/core/src/log/chain.ts",
-  "find": "return sha256(Uint8Array.of(2), Buffer.from(prev, \"hex\"), Buffer.from(leaf, \"hex\")).toString(",
-  "replace": "return sha256(Uint8Array.of(2), Buffer.from(leaf, \"hex\")).toString(",
+  "find": "return pairHash(2, prev, leaf);",
+  "replace": "return sha256(Uint8Array.of(2), Buffer.from(leaf, \"hex\"));",
   "what": "a chain link does not cover the previous hash"
 }
