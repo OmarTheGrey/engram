@@ -66,7 +66,7 @@
 // prefixes follow world-model-mcp (MIT, merkle.py, see log/merkle.ts); the
 // timestamp and number rules are caura's and Compartment's lessons as the
 // research reports them (docs/research/absorb/19-github-scout.md).
-import { createHash } from "node:crypto";
+import { createHash, hash as digestOf } from "node:crypto";
 import type { Db } from "../db/db.ts";
 import { rowsBySeqSql } from "../db/values.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
@@ -98,6 +98,24 @@ export const CHAIN_SEED = createHash("sha256").update("engram event log chain v1
 /** Keys whose string values are timestamps (schema.ts Timestamp), canonicalised at nanosecond precision. */
 const TIMESTAMP_KEYS = new Set(["ts", "valid_from", "valid_to", "expires"]);
 
+/** The record's own keys by UTF-16 code unit; most come in that order already, as the chain wrote them. */
+function sortedKeys(record: Record<string, unknown>): string[] {
+  const keys = Object.keys(record);
+  for (let i = 1; i < keys.length; i++)
+    if ((keys[i - 1] as string) > (keys[i] as string)) return keys.sort();
+  return keys;
+}
+
+/** A key as JSON writes it, kept for the few hundred the log's own records use. */
+const KEY_TEXTS = new Map<string, string>();
+function keyText(key: string): string {
+  const known = KEY_TEXTS.get(key);
+  if (known !== undefined) return known;
+  const text = JSON.stringify(key);
+  if (KEY_TEXTS.size < 512) KEY_TEXTS.set(key, text);
+  return text;
+}
+
 function canon(value: unknown, key: string | null): string {
   if (value === null) return "null";
   switch (typeof value) {
@@ -118,12 +136,19 @@ function canon(value: unknown, key: string | null): string {
       return JSON.stringify(value);
     }
     case "object": {
-      if (Array.isArray(value)) return `[${value.map((v) => canon(v, null)).join(",")}]`;
+      if (Array.isArray(value)) {
+        let list = "";
+        for (let i = 0; i < value.length; i++) list += (i === 0 ? "" : ",") + canon(value[i], null);
+        return `[${list}]`;
+      }
       const record = value as Record<string, unknown>;
-      const keys = Object.keys(record)
-        .filter((k) => record[k] !== undefined)
-        .sort();
-      return `{${keys.map((k) => `${JSON.stringify(k)}:${canon(record[k], k)}`).join(",")}}`;
+      const keys = sortedKeys(record);
+      let members = "";
+      for (const k of keys) {
+        const v = record[k];
+        if (v !== undefined) members += `${members === "" ? "" : ","}${keyText(k)}:${canon(v, k)}`;
+      }
+      return `{${members}}`;
     }
     default:
       throw new TypeError(`chainCanonical: a ${typeof value} has no canonical form`);
@@ -143,22 +168,37 @@ export function chainCanonical(value: unknown): string {
   return canon(value, null);
 }
 
-const sha256 = (...parts: (string | Uint8Array)[]): Buffer => {
-  const h = createHash("sha256");
-  for (const p of parts) h.update(p);
-  return h.digest();
-};
+/** SHA-256 of the parts one after another, a string as its UTF-8, in hex. */
+const sha256 = (...parts: (string | Uint8Array)[]): string =>
+  digestOf("sha256", Buffer.concat(parts.map((p) => (typeof p === "string" ? Buffer.from(p) : p))));
 
-/** RFC 6962 leaf hash, SHA-256(0x00 || record), in hex. */
+/**
+ * RFC 6962 leaf hash, SHA-256(0x00 || record), in hex. Hashed in one call
+ * (card GV59d6: Node makes no hash object for it, and a log's every entry is
+ * hashed three times over); the 0x00 is the character U+0000, whose UTF-8 is
+ * that byte.
+ */
 export function leafHash(record: string): string {
-  return sha256(Uint8Array.of(0), Buffer.from(record, "utf8")).toString("hex");
+  return digestOf("sha256", `\0${record}`);
+}
+
+/** A prefix and two hashes, written over at each call: no call keeps it. */
+const PAIR = Buffer.alloc(65);
+
+/** SHA-256(prefix || left || right), of two hex hashes, in hex. */
+function pairHash(prefix: number, left: string, right: string): string {
+  if (left.length === 64 && right.length === 64) {
+    PAIR[0] = prefix;
+    // Fewer than 32 bytes are written of a text that is not hex throughout.
+    if (PAIR.write(left, 1, "hex") === 32 && PAIR.write(right, 33, "hex") === 32)
+      return digestOf("sha256", PAIR);
+  }
+  return sha256(Uint8Array.of(prefix), Buffer.from(left, "hex"), Buffer.from(right, "hex"));
 }
 
 /** RFC 6962 node hash, SHA-256(0x01 || left || right), of two hex hashes, in hex. */
 export function nodeHash(left: string, right: string): string {
-  return sha256(Uint8Array.of(1), Buffer.from(left, "hex"), Buffer.from(right, "hex")).toString(
-    "hex",
-  );
+  return pairHash(1, left, right);
 }
 
 /**
@@ -169,9 +209,7 @@ export function nodeHash(left: string, right: string): string {
  * can be added without changing a chain.
  */
 export function chainLink(prev: string, leaf: string): string {
-  return sha256(Uint8Array.of(2), Buffer.from(prev, "hex"), Buffer.from(leaf, "hex")).toString(
-    "hex",
-  );
+  return pairHash(2, prev, leaf);
 }
 
 /** A part of an event that an erasure may rewrite, and so is committed rather than hashed. */
@@ -243,7 +281,7 @@ export function commitment(salt: Uint8Array, part: Part, value: PartValue): stri
       value.present ? { part, present: true, value: value.value } : { part, present: false },
     ),
   );
-  return `sha256:${digest.toString("hex")}`;
+  return `sha256:${digest}`;
 }
 
 /** The commitments to every committed part of `event` under `salt`. */
@@ -367,8 +405,7 @@ export function attestationRecord(
 export function attestationDigest(
   row: AttestationRecord | Readonly<Record<string, unknown>>,
 ): string {
-  const digest = sha256("engram.attestation.v1\n", chainCanonical(attestationRecord(row)));
-  return `sha256:${digest.toString("hex")}`;
+  return `sha256:${digestOf("sha256", `engram.attestation.v1\n${chainCanonical(attestationRecord(row))}`)}`;
 }
 
 /** Whether `db` holds migration 6's event_attestations; a present table is cached per handle. */
@@ -837,7 +874,7 @@ export const manifestDigest = (entries: readonly ManifestEntry[]): string =>
 
 /** A digest of a canonical value, `sha256:<hex>`, under a domain tag. */
 export function cutDigest(tag: string, value: unknown): string {
-  return `sha256:${sha256(`engram.${tag}.v1\n`, chainCanonical(value)).toString("hex")}`;
+  return `sha256:${digestOf("sha256", `engram.${tag}.v1\n${chainCanonical(value)}`)}`;
 }
 
 /**
