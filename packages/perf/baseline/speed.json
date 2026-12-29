@@ -988,7 +988,7 @@
   "quiet": {
     "cells": 827,
     "limits_status": "proposed",
-    "other_mean_cores": 5.64156,
+    "other_mean_cores": 5.639117,
     "other_worst_cores": 16.33,
     "quiet_cells": 0,
     "run_is_quiet": false
@@ -17239,99 +17239,99 @@
       "backend": "sqlite",
       "breakdown": {
         "causes": {
-          "Engram's other code": 2.649,
-          "Node's start": 80.025,
-          "garbage collection": 43.408,
-          "hash chain": 6.246,
-          "keys": 2.069,
-          "module loading": 2030.583,
-          "network": 15.59,
-          "opening the log": 5055.807,
-          "other code": 7.66,
-          "policy": 28.432,
-          "policy decisions": 6.581,
-          "schema checks": 47.455,
-          "scoring": 1.048,
-          "serialising": 26.866,
-          "starting a process": 2.816,
-          "the engine": 7.289,
-          "waiting": 1.077
+          "Engram's other code": 5.458,
+          "Node's start": 72.965,
+          "SQL": 4571.442,
+          "garbage collection": 54.833,
+          "hash chain": 39.553,
+          "keys": 98.719,
+          "module loading": 1875.17,
+          "modules' own top level": 1.308,
+          "network": 17.97,
+          "opening the log": 10.522,
+          "other code": 4.322,
+          "policy": 25.286,
+          "policy decisions": 5.766,
+          "schema checks": 37.841,
+          "scoring": 676.544,
+          "serialising": 28.197,
+          "the engine": 3.294
         },
         "under": [
           {
             "at": "packages/cli/src/log.ts:741 logCommand",
-            "ms": 5086.888
+            "ms": 5421.737
           },
           {
             "at": "packages/cli/src/log.ts:710 rebuildCommand",
-            "ms": 5086.888
+            "ms": 5421.737
           },
           {
-            "at": "packages/server/src/workspace.ts:1473 open",
-            "ms": 5055.807
+            "at": "packages/core/src/events.ts:898 rebuild",
+            "ms": 5377.036
           },
           {
-            "at": "packages/server/src/workspace.ts:637 openLog",
-            "ms": 5055.807
+            "at": "packages/core/src/events.ts:905 rebuildLocked",
+            "ms": 5078.604
           },
           {
-            "at": "packages/core/src/db/migrate.ts:1131 migrate",
-            "ms": 5044.268
+            "at": "packages/core/src/events.ts:995 replayInto",
+            "ms": 5036.589
           },
           {
-            "at": "packages/server/src/workspace.ts:1391 openWorkspace",
-            "ms": 31.081
+            "at": "packages/core/src/events.ts:621 project",
+            "ms": 4176.339
           },
           {
-            "at": "packages/server/src/workspace.ts:674 loadPolicy",
-            "ms": 29.515
+            "at": "packages/core/src/events.ts:604 countReads",
+            "ms": 1667.913
           },
           {
-            "at": "packages/core/src/policy/load.ts:54 parsePolicy",
-            "ms": 28.432
+            "at": "packages/core/src/events.ts:503 projectItem",
+            "ms": 1372.791
           }
         ],
-        "wall_ms": 7382.249
+        "wall_ms": 7545.718
       },
       "class": "whole",
       "cost": {
-        "cpu_ms": 6635.42,
-        "peak_bytes": 231555072,
+        "cpu_ms": 6640.63,
+        "peak_bytes": 230215680,
         "processes": 2,
-        "read_bytes": 288290357,
+        "read_bytes": 288264416,
         "sent_bytes": 193,
-        "tree_peak_bytes": 205361152,
-        "written_bytes": 34416076
+        "tree_peak_bytes": 205914112,
+        "written_bytes": 34381941
       },
       "counts": {
         "files_loaded": 1200,
-        "rows": 55,
-        "scans": 2,
+        "rows": 310301,
+        "scans": 14,
         "source_bytes": 9365422,
-        "statements": 6
+        "statements": 350295
       },
       "entry": "cli/log rebuild#fast",
       "first": {
         "n": 3,
-        "p50_ms": 6503.639,
-        "worst_ms": 6533.611
+        "p50_ms": 6901.968,
+        "worst_ms": 6990.547
       },
       "first_output_within": false,
       "frozen": null,
       "load": {
-        "other_mean": 5.28,
-        "other_worst": 6.17,
+        "other_mean": 4.33,
+        "other_worst": 5.16,
         "quiet": false,
-        "seconds": 19
+        "seconds": 29
       },
       "main_cause": {
-        "at": "packages/server/src/workspace.ts:637 openLog",
-        "cause": "opening the log",
-        "ms": 5055.807,
-        "share": 0.68486,
-        "waiting_ms": 1.077
+        "at": "packages/core/src/events.ts:621 project",
+        "cause": "SQL",
+        "ms": 4571.442,
+        "share": 0.605833,
+        "waiting_ms": 0.0
       },
-      "mended_harness": false,
+      "mended_harness": true,
       "missing": {
         "rows_visited": "node:sqlite gives no count of the rows a statement reads; `scans` counts the statements whose plan walks a table or an index"
       },
@@ -17343,31 +17343,31 @@
       "surface": "cli",
       "time": {
         "n": 3,
-        "p50_ms": 6545.253,
-        "worst_ms": 6565.682
+        "p50_ms": 6931.109,
+        "worst_ms": 7032.0
       },
       "time_lost_s": null,
       "top_sql": [
         {
-          "ms": 2.149,
-          "n": 1,
+          "ms": 1431.953,
+          "n": 89496,
           "rows": 0,
           "scan": false,
-          "sql": "PRAGMA journal_mode = WAL"
+          "sql": "INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM json_each(?)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n"
         },
         {
-          "ms": 0.088,
-          "n": 1,
-          "rows": 0,
+          "ms": 477.285,
+          "n": 100056,
+          "rows": 100056,
           "scan": false,
-          "sql": "SELECT epoch, holder, taken_at, released_at FROM writer_lease WHERE k = 0"
+          "sql": "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0"
         },
         {
-          "ms": 0.061,
-          "n": 1,
-          "rows": 31,
-          "scan": true,
-          "sql": "SELECT name FROM sqlite_master WHERE type = 'table'"
+          "ms": 407.348,
+          "n": 10036,
+          "rows": 10036,
+          "scan": false,
+          "sql": "INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?, ?, ?) RETURNING n"
         }
       ],
       "until": "the process's end, its output closed",
@@ -17514,97 +17514,99 @@
       "backend": "sqlite",
       "breakdown": {
         "causes": {
-          "Engram's other code": 4.788,
-          "Node's start": 79.874,
-          "garbage collection": 36.978,
-          "hash chain": 6.232,
-          "keys": 2.109,
-          "module loading": 2037.245,
-          "network": 18.793,
-          "opening the log": 5050.051,
-          "other code": 5.366,
-          "policy": 27.751,
-          "policy decisions": 4.283,
-          "schema checks": 51.088,
-          "serialising": 37.918,
-          "the engine": 3.21,
-          "waiting": 0.929
+          "Engram's other code": 3.937,
+          "Node's start": 71.045,
+          "SQL": 4568.364,
+          "garbage collection": 58.126,
+          "hash chain": 59.041,
+          "keys": 94.032,
+          "module loading": 1827.109,
+          "modules' own top level": 1.199,
+          "network": 14.567,
+          "opening the log": 10.752,
+          "other code": 7.422,
+          "policy": 25.674,
+          "policy decisions": 5.133,
+          "schema checks": 37.352,
+          "scoring": 613.15,
+          "serialising": 48.481,
+          "the engine": 4.61
         },
         "under": [
           {
             "at": "packages/cli/src/log.ts:741 logCommand",
-            "ms": 5081.73
+            "ms": 5368.954
           },
           {
             "at": "packages/cli/src/log.ts:710 rebuildCommand",
-            "ms": 5081.73
+            "ms": 5368.954
           },
           {
-            "at": "packages/server/src/workspace.ts:1473 open",
-            "ms": 5050.051
+            "at": "packages/core/src/events.ts:898 rebuild",
+            "ms": 5325.419
           },
           {
-            "at": "packages/server/src/workspace.ts:637 openLog",
-            "ms": 5050.051
+            "at": "packages/core/src/events.ts:905 rebuildLocked",
+            "ms": 5030.351
           },
           {
-            "at": "packages/core/src/db/migrate.ts:1131 migrate",
-            "ms": 5039.603
+            "at": "packages/core/src/events.ts:995 replayInto",
+            "ms": 4988.848
           },
           {
-            "at": "packages/server/src/workspace.ts:1391 openWorkspace",
-            "ms": 30.588
+            "at": "packages/core/src/events.ts:621 project",
+            "ms": 4112.901
           },
           {
-            "at": "packages/server/src/workspace.ts:674 loadPolicy",
-            "ms": 28.955
+            "at": "packages/core/src/events.ts:604 countReads",
+            "ms": 1710.929
           },
           {
-            "at": "packages/core/src/policy/load.ts:54 parsePolicy",
-            "ms": 27.751
+            "at": "packages/core/src/events.ts:503 projectItem",
+            "ms": 1314.851
           }
         ],
-        "wall_ms": 7382.571
+        "wall_ms": 7463.234
       },
       "class": "whole",
       "cost": {
-        "cpu_ms": 6703.13,
-        "peak_bytes": 231444480,
+        "cpu_ms": 6640.63,
+        "peak_bytes": 228888576,
         "processes": 2,
-        "read_bytes": 288275347,
+        "read_bytes": 288282173,
         "sent_bytes": 193,
-        "tree_peak_bytes": 205152256,
-        "written_bytes": 34379228
+        "tree_peak_bytes": 204079104,
+        "written_bytes": 34381961
       },
       "counts": {
         "files_loaded": 1200,
-        "rows": 55,
-        "scans": 2,
+        "rows": 310300,
+        "scans": 12,
         "source_bytes": 9365422,
-        "statements": 6
+        "statements": 350293
       },
       "entry": "cli/log rebuild#full",
       "first": {
         "n": 3,
-        "p50_ms": 6511.217,
-        "worst_ms": 6511.244
+        "p50_ms": 6995.427,
+        "worst_ms": 7214.476
       },
       "first_output_within": false,
       "frozen": null,
       "load": {
-        "other_mean": 5.32,
-        "other_worst": 6.24,
+        "other_mean": 4.25,
+        "other_worst": 4.88,
         "quiet": false,
-        "seconds": 20
+        "seconds": 28
       },
       "main_cause": {
-        "at": "packages/server/src/workspace.ts:637 openLog",
-        "cause": "opening the log",
-        "ms": 5050.051,
-        "share": 0.68405,
-        "waiting_ms": 0.929
+        "at": "packages/core/src/events.ts:621 project",
+        "cause": "SQL",
+        "ms": 4568.364,
+        "share": 0.612116,
+        "waiting_ms": 0.0
       },
-      "mended_harness": false,
+      "mended_harness": true,
       "missing": {
         "rows_visited": "node:sqlite gives no count of the rows a statement reads; `scans` counts the statements whose plan walks a table or an index"
       },
@@ -17616,31 +17618,31 @@
       "surface": "cli",
       "time": {
         "n": 3,
-        "p50_ms": 6544.364,
-        "worst_ms": 6546.981
+        "p50_ms": 7027.602,
+        "worst_ms": 7246.935
       },
       "time_lost_s": null,
       "top_sql": [
         {
-          "ms": 2.253,
-          "n": 1,
+          "ms": 1438.961,
+          "n": 89496,
           "rows": 0,
           "scan": false,
-          "sql": "PRAGMA journal_mode = WAL"
+          "sql": "INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM json_each(?)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n"
         },
         {
-          "ms": 0.061,
-          "n": 1,
-          "rows": 31,
-          "scan": true,
-          "sql": "SELECT name FROM sqlite_master WHERE type = 'table'"
-        },
-        {
-          "ms": 0.054,
-          "n": 1,
-          "rows": 0,
+          "ms": 476.127,
+          "n": 100056,
+          "rows": 100056,
           "scan": false,
-          "sql": "SELECT epoch, holder, taken_at, released_at FROM writer_lease WHERE k = 0"
+          "sql": "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0"
+        },
+        {
+          "ms": 420.314,
+          "n": 10036,
+          "rows": 10036,
+          "scan": false,
+          "sql": "INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?, ?, ?) RETURNING n"
         }
       ],
       "until": "the process's end, its output closed",
@@ -83696,7 +83698,7 @@
       "verdict": "over"
     }
   ],
-  "samples_sha256": "599f8dbcd73df07bc758b41de536d395f5e0d414973a52b52f9f71f82a57378d",
+  "samples_sha256": "3e8e99bb870daadae80b385ddf5d151a60f2b2ebb70684221a519fa8705a5958",
   "status": "engineering baseline, no registered result",
   "took": [
     {
@@ -83837,8 +83839,8 @@
     {
       "backend": "sqlite",
       "cells": 83,
-      "minutes": 27.67945,
-      "other_mean_cores": 6.371928,
+      "minutes": 27.908117,
+      "other_mean_cores": 6.34759,
       "other_mean_most": 8.92,
       "other_worst_second": 14.05,
       "surface": "cli"
