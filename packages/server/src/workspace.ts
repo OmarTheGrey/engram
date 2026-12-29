@@ -1114,8 +1114,16 @@ export function sealingWrapperOf(name: string): SealingWrapper | undefined {
  * since the opener opens the log on first use (card OKP). Marked as a
  * sealing store from the start, so an offboarding's report says what the
  * shred reaches in it.
+ *
+ * Every optional method `inner` has is here too (card GV71): one left out is
+ * a method the plane takes the store not to have. The conditional delete is
+ * given the digest the plane holds, of the opened record; `wrap` compares it
+ * with the record it opens, and gives the store the digest of the sealed one
+ * (packages/adapters/src/sealing.ts), so the digest passes through unchanged.
+ *
+ * Exported for its test, which builds the store with its seams.
  */
-function sealedOnFirstUse(inner: Adapter, db: () => Db, wrap: SealingWrapper): Adapter {
+export function sealedOnFirstUse(inner: Adapter, db: () => Db, wrap: SealingWrapper): Adapter {
   let sealed: Adapter | undefined;
   const s = () => {
     sealed ??= wrap(inner, db());
@@ -1129,6 +1137,17 @@ function sealedOnFirstUse(inner: Adapter, db: () => Db, wrap: SealingWrapper): A
     write: (item) => s().write(item),
     read: (ref) => s().read(ref),
     delete: (ref) => s().delete(ref),
+    ...(inner.deleteIf
+      ? {
+          deleteIf: async (ref: Ref, expected: string) => {
+            const { deleteIf } = s();
+            // Never an outcome made up here: a failed delete is recorded and tried again.
+            if (deleteIf === undefined)
+              throw new Error(`the sealing wrapper of ${inner.name} has no conditional delete`);
+            return deleteIf(ref, expected);
+          },
+        }
+      : {}),
     list: (scope) => s().list(scope),
     ...(inner.search
       ? {

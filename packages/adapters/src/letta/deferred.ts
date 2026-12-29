@@ -81,5 +81,6 @@ export function deferLettaAdapter(options: LettaAdapterOptions): Adapter {
     search: (query: string, scopes: readonly string[]) => call((a) => a.search(query, scopes)),
     history: (ref: StoreRef) => call((a) => a.history(ref)),
     diagnostics: (): StoreDiagnostic[] => opened?.diagnostics() ?? [],
+    // no derivedFields: the Letta adapter has none, since it derives no field of an item.
   };
 }
