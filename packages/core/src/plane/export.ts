@@ -14,7 +14,7 @@
 // counts the rows by class and, for a portable export, what it left out, so
 // the log says in counts how much less than the person's memory it gave.
 import { type Actor, checkCall } from "../actor.ts";
-import { allEvents, appendEvent, currentItems } from "../events.ts";
+import { appendEvent } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { readRuleId } from "../policy/evaluate.ts";
 import {
@@ -22,9 +22,9 @@ import {
   type BundleOptOut,
   type BundleRow,
   bundleOptOuts,
-  bundleRows,
   type ClassCounts,
   classCounts,
+  ExportReads,
   isPortable,
   type NotPortable,
   notPortable,
@@ -113,24 +113,23 @@ export async function exportBundle(
   checkCall(actor, at, "export");
   const { db, policy, newId } = deps;
   return db.transaction(() => {
-    const items = currentItems(db);
     // Each row as the exporter is shown it (card RD1, visible.ts): a row it
     // holds but does not own shows only the grants naming it, and no grantee
     // in a grant change's reason; every row only the lineage ids it may ask
     // for by id (ADR 0047).
-    const projected = new Map(items.map((i) => [i.id, i]));
+    const reads = new ExportReads(db);
     const when = accessTime(db, at);
     const withheld = withholdLookup(db, when, policy);
     const view = {
       policy,
       at: when,
-      current: (i: string) => projected.get(i),
+      current: reads.item,
       ...(withheld === undefined ? {} : { withheld }),
     };
     // Every row is classed from the log as it stands (portable.ts); a
     // portable export keeps the provided and observed ones.
     const portable = options.portable === true;
-    const all = bundleRows(policy, actor, items, allEvents(db));
+    const all = reads.bundle(policy, actor);
     const left = all.filter((row) => portable && !isPortable(row.portability));
     const rows = all
       .filter((row) => !portable || isPortable(row.portability))

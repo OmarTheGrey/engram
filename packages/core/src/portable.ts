@@ -48,8 +48,11 @@
 // mapping is a judgement, not the law's text.
 import type { Actor } from "./actor.ts";
 import { contentHash } from "./content-hash.ts";
+import { parseEvent, parseItem } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
-import { allEvents, currentItems } from "./events.ts";
+import { rowsByKeySql } from "./db/values.ts";
+import { currentItems, eventsByItem } from "./events.ts";
+import { itemsById } from "./items.ts";
 import { confirmedClause } from "./plane/confirm-link.ts";
 import { declaredRows } from "./plane/consent.ts";
 import { membershipSubject } from "./plane/governance.ts";
@@ -142,6 +145,11 @@ export function portabilityOf(
     events: (id) => eventsOf.get(id) ?? [],
     item: (id) => byId.get(id),
   };
+  return classesFrom(person, lookup);
+}
+
+/** portabilityOf with the events and items it asks for read through `lookup`. */
+function classesFrom(person: string, lookup: OriginLookup): ReturnType<typeof portabilityOf> {
   return (item) => {
     const origin = contentOrigin(item, lookup, person);
     return {
@@ -236,8 +244,8 @@ export function bundleRows(
   items: readonly MemoryItem[],
   events: readonly MemoryEvent[],
   options: BundleOptions = {},
+  classed: ReturnType<typeof portabilityOf> = portabilityOf(actor.id, items, events),
 ): BundleRow[] {
-  const classed = portabilityOf(actor.id, items, events);
   const classes = new Map<string, ReturnType<typeof classed>>();
   const classFor = (item: MemoryItem) => {
     const held = classes.get(item.id);
@@ -263,6 +271,75 @@ export function bundleRows(
     ...classFor(item),
   }));
 }
+
+/**
+ * What of the log an export reads (card GV59d6), in the caller's transaction:
+ * the items in the actor's own scope and the ones it owns elsewhere, by their
+ * indexes, with the events naming them, by theirs, a batch of items at a time,
+ * and any other item or its events only where one of those leads to it (a
+ * promotion's source, a lineage). So an export's work is that of what it
+ * holds, whatever else the log does.
+ */
+export class ExportReads {
+  readonly #db: Db;
+  readonly #items = new Map<string, MemoryItem | undefined>();
+  readonly #events = new Map<string, MemoryEvent[]>();
+
+  constructor(db: Db) {
+    this.#db = db;
+  }
+
+  /** The projected item of an id, if any, read once. */
+  readonly item = (id: string): MemoryItem | undefined => {
+    if (!this.#items.has(id)) this.#items.set(id, itemsById(this.#db, [id]).get(id));
+    return this.#items.get(id);
+  };
+
+  /** The rows of `actor`'s bundle: bundleRows over the whole log. */
+  bundle(policy: Policy, actor: Actor): BundleRow[] {
+    const own = this.#db
+      .prepare(
+        "SELECT body FROM items WHERE scope = ? UNION SELECT body FROM items WHERE owner = ?",
+      )
+      .all(actor.id, actor.id)
+      .map((r) => parseItem(this.#db, r.body))
+      .filter((item) => exportable(policy, actor, item));
+    for (const item of own) this.#items.set(item.id, item);
+    const ids = own.map((item) => item.id);
+    const events: MemoryEvent[] = [];
+    for (let at = 0; at < ids.length; at += EVENTS_OF) {
+      const some = ids.slice(at, at + EVENTS_OF);
+      for (const id of some) this.#events.set(id, []);
+      const rows = this.#db
+        .prepare(
+          rowsByKeySql(this.#db, "events", { column: "item_id", type: "text" }, ["seq", "body"]),
+        )
+        .all(JSON.stringify(some))
+        .sort((a, b) => Number(a.seq) - Number(b.seq));
+      for (const r of rows) {
+        const event = parseEvent(this.#db, r.body);
+        events.push(event);
+        this.#events.get(String(event.item_id))?.push(event);
+      }
+    }
+    return bundleRows(policy, actor, own, events, {}, this.classed(actor.id));
+  }
+
+  /** The class of any item for `person`'s export (portabilityOf over the whole log). */
+  classed(person: string): ReturnType<typeof portabilityOf> {
+    return classesFrom(person, {
+      item: this.item,
+      events: (id) => {
+        const known = this.#events.get(id) ?? eventsByItem(this.#db, id);
+        this.#events.set(id, known);
+        return known;
+      },
+    });
+  }
+}
+
+/** The items whose events one statement of an export reads. */
+const EVENTS_OF = 200;
 
 type Kind = Provenance["kind"];
 
@@ -576,8 +653,8 @@ export function subjectClosure(
   bundleIds: readonly string[],
   view: EventView,
   events: readonly MemoryEvent[] = [],
+  classed: ReturnType<typeof portabilityOf> = portabilityOf(subject.id, items, events),
 ): SubjectClosure {
-  const classed = portabilityOf(subject.id, items, events);
   const derived = derivedFrom(items, bundleIds);
   const reached = new Set([...bundleIds, ...derived.map((i) => i.id)]);
   const visible = new Set<string>(bundleIds);
@@ -739,6 +816,7 @@ export function subjectAccessReport(
   view: EventView,
   at: string = view.at,
   events: readonly MemoryEvent[] = [],
+  classed: ReturnType<typeof portabilityOf> = portabilityOf(subject.id, items, events),
 ): SubjectAccessReport {
   const refusal = subjectRefusal(subject, subject.id);
   if (refusal !== undefined) throw new Error(refusal);
@@ -767,7 +845,7 @@ export function subjectAccessReport(
       by_portability: classCounts(rows),
     },
     decisions: byOpOf(rows.flatMap((r) => r.events)),
-    derived: subjectClosure(subject, items, [...inBundle], view, events),
+    derived: subjectClosure(subject, items, [...inBundle], view, events, classed),
     owned_elsewhere: accounted(subject, items, accountedFor, (i) => i.owner === subject.id, view),
     granted: accounted(
       subject,
@@ -795,7 +873,10 @@ export function subjectAccessReport(
  * The subject access report of an export's `rows`, from the log `db` under
  * `policy` at `at` (the export's own time): the projection and the events
  * read once, and the by-id rule judged at the log's access time, as
- * Plane.export judges it.
+ * Plane.export judges it. Of the events, the subject's own and the recorded
+ * membership changes are read, which are all it counts, and those of an item
+ * derived from the bundle when it is shown (card GV59d6); its items it goes
+ * over whole, since any may be derived from the bundle.
  */
 export function subjectAccessOf(
   db: Db,
@@ -814,7 +895,14 @@ export function subjectAccessOf(
     current: (id) => projected.get(id),
     ...(withheld === undefined ? {} : { withheld }),
   };
-  const report = subjectAccessReport(policy, subject, rows, items, view, at, allEvents(db));
+  const own = db
+    .prepare(
+      "SELECT body FROM events WHERE actor = ? UNION ALL SELECT body FROM events WHERE op = 'gate' AND actor <> ?",
+    )
+    .all(subject.id, subject.id)
+    .map((r) => parseEvent(db, r.body));
+  const classed = new ExportReads(db).classed(subject.id);
+  const report = subjectAccessReport(policy, subject, rows, items, view, at, own, classed);
   // The subject's own declarations, never anyone else's (card TW40's review, F9).
   const declared = subject.id.startsWith("person:") ? declaredRows(db, subject.id) : [];
   if (declared.length === 0) return report;
