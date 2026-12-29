@@ -90,6 +90,11 @@ export async function openBackend(
     user: "engram",
     password: "engram",
     persistent: false,
+    // UTF-8 under the C locale, as the suites' own (card GV5,
+    // packages/core/test/db/embedded-postgres.ts): on Windows initdb took the
+    // system's code page, and the plane asks for a character it does not have
+    // (plane/evidence.ts, card GV59d2), so no promotion could be made.
+    initdbFlags: ["--encoding=UTF8", "--locale=C"],
     // No autovacuum: it runs on its own timer, so whether it has pruned a
     // page when the files are read would differ from run to run, and the
     // bytes must not (the result's limits say what this leaves out).
