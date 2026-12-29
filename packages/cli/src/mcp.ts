@@ -350,7 +350,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // guard, name the plane they have always run on; the agent profile's
       // memory_guard finds its candidates by the text index unless told.
       ...(values.tools === "c7"
-        ? { retrieval: "store" as const }
+        ? { retrieval: "store" as const, storeCheck: "list" as const }
         : retrieval === undefined
           ? {}
           : { retrieval }),

@@ -24,6 +24,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { loadPreset, openSqlite } from "@engram/core";
+import { openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { afterErasure, placeReceipt } from "../src/erase.ts";
 import { cli, fixtureCopy, NOW, readArgs, tempDir } from "./helpers.ts";
@@ -124,6 +125,67 @@ describe("engram erase --receipt and engram verify-receipt", () => {
     expect(v.out).toContain("cannot prove:");
     const json = JSON.parse((await verify(receipt, db, "--key", pub, ...store, "--json")).out);
     expect(json.verdict).toBe("valid");
+  });
+
+  // Card GV59d3: what a server does by itself after an erasure is no use of the log.
+  it("still verifies valid beside an idle server, whatever its background passes do", async () => {
+    const { dir, root, db, pub, receipt } = await erased();
+    let minute = 0;
+    const now = () => new Date(Date.parse(NOW) + minute * 60_000).toISOString();
+    let ids = 0;
+    const server = openWorkspace({
+      store: "files",
+      root,
+      owner: "dana",
+      db,
+      cwd: dir,
+      home: dir,
+      env: {},
+      newId: () => `01990000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+      adoption: { now, clock: { now: () => minute * 60_000, every: () => () => undefined } },
+    });
+    const store = ["--store", "files", "--root", root, "--owner", "dana"];
+    const answer = async () => {
+      const v = await verify(receipt, db, "--key", pub, ...store);
+      return `${v.code} ${/(\w+) +bytes/.exec(v.out)?.[1]}`;
+    };
+    try {
+      server.open();
+      // Its first pass, one of the usual, and those past which each file is read again.
+      for (minute of [0, 1, 11, 25]) {
+        await server.adoption?.tick();
+        expect(await answer(), `after the pass at minute ${minute}`).toBe("0 ok");
+      }
+    } finally {
+      server.close();
+    }
+    expect(await answer()).toBe("0 ok");
+  });
+
+  // As before card GV59d3: a read keeps marks of the store, and the reclaim made
+  // them already, so a read after it leaves no byte the check cannot vouch for.
+  it("still verifies valid after others have read and guarded over a store with memories of its own", async () => {
+    const w = await workspace();
+    for (let k = 0; k < 12; k++) writeFileSync(join(w.root, `note-${k}.md`), `Runbook ${k}.`);
+    const dana = ["--as", "person:dana", "--member", "person:dana"];
+    const bob = ["--as", "person:bob", "--member", "person:bob"];
+    expect((await cli(["read", "runbook", ...w.store, ...dana])).code).toBe(0);
+    const note = ["write", ...w.store, ...bob, "--scope", "person:bob", "--content", "Bob's."];
+    expect((await cli(note)).code).toBe(0);
+    const receipt = join(w.dir, "receipt.json");
+    const leaving = ["erase", "--person", "person:bob", ...w.store, ...bob];
+    const e = await cli([...leaving, "--receipt", receipt, "--key", w.priv, "--reclaim"]);
+    expect(e.code, e.out + e.err).toBe(0);
+    const store = ["--store", "files", "--root", w.root, "--owner", "dana"];
+    for (const use of ["nothing", "read", "read", "guard", "read"]) {
+      if (use !== "nothing") {
+        const used = await cli([use, "runbook", ...w.store, ...dana]);
+        expect(used.code, used.err).toBe(0);
+      }
+      const v = await verify(receipt, w.db, "--key", w.pub, ...store);
+      expect(v.out, `after ${use}`).toMatch(/ok {9}bytes/);
+      expect(v.code, v.out).toBe(0);
+    }
   });
 
   it("answers unchecked, exit 3, without a trusted key or without the store", async () => {

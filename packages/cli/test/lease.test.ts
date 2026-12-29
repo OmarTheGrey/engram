@@ -167,12 +167,11 @@ describe("engram serve's writer lease (card GV21)", () => {
     const raw = new DatabaseSync(db);
     const last = Number(raw.prepare("SELECT max(id) AS n FROM schema_migrations").get()?.n);
     raw.prepare("DELETE FROM schema_migrations WHERE id = ?").run(last);
+    const left = raw.prepare("SELECT max(id) AS n FROM schema_migrations").get()?.n;
     const second = serving(db, LATER);
     expect(await second.running).not.toBe(0);
     expect(second.lines.join("")).toMatch(/another server holds this log's writer lease/);
-    expect(Number(raw.prepare("SELECT max(id) AS n FROM schema_migrations").get()?.n)).toBe(
-      last - 1,
-    );
+    expect(raw.prepare("SELECT max(id) AS n FROM schema_migrations").get()?.n).toBe(left);
     raw.close();
     first.stop();
     expect(await first.running).toBe(0);

@@ -24,8 +24,8 @@ export const WORKSPACE_OPTIONS: ReadonlySet<string> = new Set([
 
 /** The rest, by command, in one line. */
 export const OPTIONS: Readonly<Record<string, string>> = {
-  read: "purpose item",
-  "read --item": "purpose item",
+  read: "purpose item full-check",
+  "read --item": "purpose item full-check",
   guard:
     "k candidate purpose audience audience-keys deadline-ms timings retrieval durability guard-batch",
   "guard stats": "slo budget",

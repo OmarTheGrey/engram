@@ -61,13 +61,16 @@ import {
   recordDigest,
   Scope,
 } from "@engram/core";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stringify as stringifyYaml } from "yaml";
 import {
   type Adapter,
   type ConditionalDeleteOutcome,
   ForeignRefError,
   type StoreRef,
+  type StoreSurvey,
+  type StoreUnitRead,
 } from "../contract.ts";
+import { readFrontmatter } from "../frontmatter.ts";
 import {
   atomicWrite,
   isMissing,
@@ -80,6 +83,18 @@ import {
   restoreTombstone,
 } from "../fs-safe.ts";
 import { createStoreLock, LOCK_STALE_MS, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
+import {
+  atOnce,
+  contentStamp,
+  contentStamps,
+  joined,
+  keepsChangeTimes,
+  perFolder,
+  placeOf,
+  Stamper,
+  type StampSeams,
+  type StoreCheck,
+} from "../stamps.ts";
 
 export { LOCK_STALE_MS };
 
@@ -100,6 +115,13 @@ export interface FilesAdapterOptions {
    * start time) starts it again. Default 10 000.
    */
   lockWaitMs?: number;
+  /**
+   * Whether the adapter tells what changed (card GV59d3, ../stamps.ts).
+   * Default `list`: it does not, and the folder is listed whole.
+   */
+  check?: StoreCheck;
+  /** Test seams of the stamps, never set in production. */
+  stampSeams?: StampSeams;
   /**
    * Test seams for the folder lock, never set in production: the defaults are
    * the wall clock and no-ops. They exist so tests can stage the races the
@@ -235,13 +257,23 @@ function idOf(folder: string, key: string): string {
   return `00000000-0000-7${h.slice(0, 3)}-${variant}${h.slice(4, 7)}-${h.slice(7, 19)}`;
 }
 
+/**
+ * The version of this adapter's reader, part of a survey's basis (card
+ * GV59d3). Raise it when a file read before could now give another item, so
+ * that every file is read again once.
+ */
+const READER = "files/1";
+
+/** A name of letters, digits and the marks no rule refuses: most of them, told without a walk of each. */
+const PLAIN_NAME = /^[\w. -]+$/;
+
 /** Plain file name, `.md`, not hidden, not the index, nothing Windows would reinterpret. */
 function checkKey(key: string): string {
   const bad =
     !key.toLowerCase().endsWith(".md") ||
     key.startsWith(".") ||
     key.toLowerCase() === INDEX.toLowerCase() ||
-    [...key].some((c) => c < " " || '/\\:*?"<>|'.includes(c));
+    (!PLAIN_NAME.test(key) && [...key].some((c) => c < " " || '/\\:*?"<>|'.includes(c)));
   if (bad) throw new UnsafeKeyError(key);
   return key;
 }
@@ -345,10 +377,13 @@ interface Loaded {
  * opened content.
  */
 export function matchesFilesQuery(item: MemoryItem, query: string): boolean {
+  return contentMatches(item.content, query);
+}
+
+/** matchesFilesQuery's rule over a content alone (Adapter.matches, card GV59d3). */
+export function contentMatches(content: MemoryItem["content"], query: string): boolean {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = (
-    typeof item.content === "string" ? item.content : JSON.stringify(item.content)
-  ).toLowerCase();
+  const text = (typeof content === "string" ? content : JSON.stringify(content)).toLowerCase();
   return terms.every((t) => text.includes(t));
 }
 
@@ -493,17 +528,17 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
   const entryNamed = async (key: string) => (await entries()).find((e) => e.name === key);
 
   /**
-   * Reads and parses one memory file; undefined if it vanished. Throws for
+   * Reads one memory file; undefined if it vanished. Throws for
    * anything that is not a regular file directly in the root, checked on the
-   * entry, on the path (lstat) and on the opened handle, so a symlink swapped
-   * in between is caught too.
+   * entry (`regular`), on the path (lstat) and on the opened handle, so a
+   * symlink swapped in between is caught too.
    */
-  async function loadEntry(entry: Dirent): Promise<Loaded | undefined> {
-    const key = entry.name;
-    if (!entry.isFile()) throw new UnsafeKeyError(key, NOT_REGULAR);
+  async function bytesNow(
+    key: string,
+    regular: boolean,
+  ): Promise<{ bytes: Buffer; mtime: Date } | undefined> {
+    if (!regular) throw new UnsafeKeyError(key, NOT_REGULAR);
     const path = join(root, key);
-    let bytes: Buffer;
-    let mtime: Date;
     let handle: Awaited<ReturnType<typeof open>>;
     try {
       handle = await open(path, "r");
@@ -522,12 +557,16 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
         throw new UnsafeKeyError(key, NOT_REGULAR);
       }
       if (opened.nlink > 1 || link.nlink > 1) throw new UnsafeKeyError(key, HARD_LINKED);
-      bytes = await handle.readFile();
-      mtime = opened.mtime;
+      return { bytes: await handle.readFile(), mtime: opened.mtime };
     } finally {
       await handle.close();
     }
-    return parseFile(key, bytes, mtime);
+  }
+
+  /** The item in the file `entry` names, now; undefined if it vanished. */
+  async function loadEntry(entry: Dirent): Promise<Loaded | undefined> {
+    const read = await bytesNow(entry.name, entry.isFile());
+    return read && parseFile(entry.name, read.bytes, read.mtime);
   }
 
   /** One memory file's bytes as the item it holds; throws when they hold none. */
@@ -535,7 +574,7 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
     const { front, body } = splitFrontmatter(bytes.toString("utf8"));
     let meta: unknown;
     try {
-      meta = front === undefined ? undefined : parseYaml(front);
+      meta = front === undefined ? undefined : readFrontmatter(front);
     } catch (e) {
       throw new UnreadableItemError(key, `has unreadable frontmatter: ${(e as Error).message}`);
     }
@@ -558,24 +597,96 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
     return entry ? loadEntry(entry) : undefined;
   }
 
-  /** Every readable memory file; the others are skipped and recorded for `diagnostics()`. */
-  async function all(): Promise<MemoryItem[]> {
-    const items: MemoryItem[] = [];
-    const skipped: FileDiagnostic[] = [];
-    const memory = (await entries())
+  /** The folder's memory files by name: the order of `list`, `search` and `survey`. */
+  const memoryFiles = async (): Promise<Dirent[]> =>
+    (await entries())
       .filter((e) => isMemoryFile(e.name))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of memory) {
+
+  /** Every readable memory file; the others are skipped and recorded for `diagnostics()`. */
+  async function all(): Promise<MemoryItem[]> {
+    const skipped: FileDiagnostic[] = [];
+    // Many at once, and what each gave taken in the folder's order.
+    const read = await atOnce(await memoryFiles(), async (entry) => {
       try {
-        const loaded = await loadEntry(entry);
-        if (loaded) items.push(loaded.item);
+        return { item: (await loadEntry(entry))?.item };
       } catch (e) {
-        skipped.push({ key: entry.name, reason: (e as Error).message });
+        return { skipped: { key: entry.name, reason: (e as Error).message } };
       }
-    }
+    });
+    const items: MemoryItem[] = [];
+    for (const r of read)
+      if (r.skipped !== undefined) skipped.push(r.skipped);
+      else if (r.item !== undefined) items.push(r.item);
     lastDiagnostics = skipped;
     return items;
   }
+
+  /** The folder's files are `<base><name>`: joined once, not for each of thousands. */
+  const base = join(root, "x").slice(0, -1);
+  const place = perFolder(root, placeOf);
+  const trusted = perFolder(root, options.stampSeams?.trusted ?? keepsChangeTimes);
+
+  /** Adapter.survey (card GV59d3): each memory file with its stamp, and the files asked for read. */
+  const survey = joined(async (): Promise<StoreSurvey> => {
+    const files = (await memoryFiles()).map((e) => ({
+      key: e.name,
+      path: base + e.name,
+      regular: e.isFile(),
+    }));
+    const asked = options.check === "stamps";
+    const byBytes = asked ? await contentStamps(files, options.stampSeams) : undefined;
+    const stamps =
+      asked && byBytes === undefined
+        ? new Stamper(root, { ...options.stampSeams, trusted })
+        : undefined;
+    const given = byBytes ?? (await stamps?.all(files.map((f) => f.path)));
+    const irregular = new Set(files.filter((f) => !f.regular).map((f) => f.key));
+    return {
+      ...(byBytes === undefined ? {} : { certain: true as const }),
+      basis: JSON.stringify([
+        READER,
+        place(),
+        options.owner,
+        options.importValidFrom ?? null,
+        confidence,
+      ]),
+      units: files.map((f, i) => ({ key: f.key, stamp: (f.regular && given?.[i]) || null })),
+      async read(keys) {
+        const read = await atOnce(
+          keys,
+          async (key): Promise<StoreUnitRead | FileDiagnostic | null> => {
+            const path = base + key;
+            const began = stamps?.now() ?? 0;
+            const before = stamps?.of(path) ?? null;
+            try {
+              const got = await bytesNow(key, !irregular.has(key));
+              if (got === undefined) return null;
+              const { item } = parseFile(key, got.bytes, got.mtime);
+              const stamp =
+                byBytes === undefined
+                  ? (stamps?.good(path, before, began) ?? null)
+                  : contentStamp(got.bytes);
+              return { key, stamp, items: [item] };
+            } catch (e) {
+              return { key, reason: (e as Error).message };
+            }
+          },
+        );
+        const units: StoreUnitRead[] = [];
+        const diagnostics: FileDiagnostic[] = [];
+        for (const r of read) {
+          if (r === null) continue;
+          if ("items" in r) units.push(r);
+          else {
+            diagnostics.push(r);
+            units.push({ key: r.key, stamp: null, items: [] });
+          }
+        }
+        return { units, diagnostics };
+      },
+    };
+  });
 
   const adapter: FilesAdapter = {
     name,
@@ -683,6 +794,8 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
         }),
       );
     },
+    ...((options.check ?? "list") === "list" ? {} : { survey }),
+    matches: contentMatches,
     async list(scope) {
       return (await all()).filter((i) => i.scope === scope);
     },

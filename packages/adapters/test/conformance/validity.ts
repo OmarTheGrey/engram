@@ -22,7 +22,10 @@ interface Window {
 }
 
 export function createValidityAdapter(options: { name?: string } = {}): Adapter {
-  const inner = createFakeAdapter({ name: options.name ?? "fake-validity" });
+  const inner = createFakeAdapter({
+    name: options.name ?? "fake-validity",
+    survey: { stamps: new Map(), reads: [] },
+  });
   /** The store's own validity index, by record key. */
   const windows = new Map<string, Window>();
   const withWindow = (item: MemoryItem): MemoryItem => {
@@ -54,6 +57,23 @@ export function createValidityAdapter(options: { name?: string } = {}): Adapter 
   if (search)
     adapter.search = async (query, scopes) => (await search(query, scopes)).map(withWindow);
   if (history) adapter.history = (ref) => history(ref);
+  // Card GV59d3: what it says changed is what the fake it is made of says.
+  adapter.survey = async () => {
+    const s = await inner.survey?.();
+    return (
+      s && {
+        ...s,
+        read: async (keys: readonly string[]) => {
+          const { units, diagnostics } = await s.read(keys);
+          return {
+            diagnostics,
+            units: units.map((u) => ({ ...u, items: u.items.map(withWindow) })),
+          };
+        },
+      }
+    );
+  };
+  if (inner.matches) adapter.matches = inner.matches;
   // The fake keeps the whole item, window included, so its digest is this
   // store's; its conditional delete is one step (card CDEL).
   const deleteIf = inner.deleteIf?.bind(inner);

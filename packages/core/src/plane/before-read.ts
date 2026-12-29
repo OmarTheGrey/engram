@@ -35,6 +35,7 @@
 import type { Actor } from "../actor.ts";
 import type { Plane, PlaneDeps, RetentionReport } from "../plane.ts";
 import { type AdoptReport, adoptStoreItems } from "./adopt.ts";
+import type { StoreCheckup, StoreView, WholeCheck } from "./store-marks.ts";
 
 /** The store a read adopts from, and the owner its memories belong to. */
 export interface ReadStore {
@@ -57,6 +58,15 @@ export interface BeforeRead {
   sweep?: readonly string[];
   /** Called before each sweep, with who sweeps which scope (pi records the call first). */
   onSweep?: (actor: Actor, scope: string) => void;
+  /**
+   * Which of the store's files the adoption reads whatever their stamps say
+   * (card GV59d3); absent, core's default. Nothing over a store listed whole.
+   */
+  check?: StoreCheckup;
+  /** Told that every file of the store is about to be read, before the first is. */
+  onWhole?: (whole: WholeCheck) => void;
+  /** No read follows: a server's background pass, which writes nothing right after an erasure (store-marks.ts). */
+  idle?: boolean;
 }
 
 export interface BeforeReadReport {
@@ -68,12 +78,15 @@ export interface BeforeReadReport {
 
 /**
  * Sweeps and adopts before a read (see the module comment). Returns the
- * whole report and the part the reader may see.
+ * whole report and the part the reader may see, and, over a store that says
+ * what changed in it, the store as the adoption found it (`view`), for the
+ * read that follows (ReadQuery.store). A view is for that read alone and is
+ * never shown.
  */
 export async function syncBeforeRead(
   plane: Pick<Plane, "retain">,
   request: BeforeRead,
-): Promise<{ report: BeforeReadReport; forReader: BeforeReadReport }> {
+): Promise<{ report: BeforeReadReport; forReader: BeforeReadReport; view?: StoreView }> {
   const { reader, now, store } = request;
   const sweeps: BeforeReadReport["sweeps"] = [];
   const own: BeforeReadReport["sweeps"] = [];
@@ -87,8 +100,22 @@ export async function syncBeforeRead(
   // Retention first (ADR 0025), then adoption (decision D8).
   if (store !== undefined && isOwner) await sweepAs(store.owner, store.scope);
   for (const scope of request.sweep ?? []) own.push(await sweepAs(reader, scope));
+  let view: StoreView | undefined;
   const adoption =
-    store === undefined ? null : await adoptStoreItems(store.deps, store.owner, store.scope, now);
+    store === undefined
+      ? null
+      : await adoptStoreItems(store.deps, store.owner, store.scope, now, {
+          ...(request.check === undefined ? {} : { check: request.check }),
+          ...(request.onWhole === undefined ? {} : { onWhole: request.onWhole }),
+          ...(request.idle === true ? { idle: true } : {}),
+          onView: (v) => {
+            view = v;
+          },
+        });
   const report = { sweeps, adoption };
-  return { report, forReader: isOwner ? report : { sweeps: own, adoption: null } };
+  return {
+    report,
+    forReader: isOwner ? report : { sweeps: own, adoption: null },
+    ...(view === undefined ? {} : { view }),
+  };
 }

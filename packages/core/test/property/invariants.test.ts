@@ -166,11 +166,19 @@ import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Adapter } from "../../src/adapter.ts";
 import { strictContentHash } from "../../src/content-hash.ts";
+import { keepDigestKey } from "../../src/crypto/digest-key.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { REPLAY_SEEDS, REPLAY_THRESHOLD } from "../../src/distill/validate.ts";
-import { allEvents, appendEvent, currentItems, eventsByItem, rebuild } from "../../src/events.ts";
+import {
+  allEvents,
+  appendEvent,
+  currentItems,
+  erases,
+  eventsByItem,
+  rebuild,
+} from "../../src/events.ts";
 import { itemById } from "../../src/items.ts";
 import { erasureOpen } from "../../src/plane/commit.ts";
 import { accessTime } from "../../src/plane/read.ts";
@@ -861,6 +869,37 @@ describe("invariants", () => {
     expect(
       Object.values(seen).every((n) => n > 0),
       `the two-handle walk needs erasures, reads a grant admitted, stale decisions refused under the lock, crashed writers, and records an adoption deleted; it saw ${JSON.stringify(seen)}`,
+    ).toBe(true);
+  }, 240_000);
+
+  // Card GV59d3 (ADR 0077; a `decision` log entry records the change): the
+  // same walk over a store that says what changed in it, whose adoptions read
+  // only what their marks do not vouch for. The two handles share the marks.
+  const I1M =
+    "invariant 1 across two handles over a store's marks: no reader gets an erased item back, and the store holds the projection, whatever the interleaving";
+  test(I1M, async () => {
+    const seen: WalkSeen = {
+      erased: 0,
+      grantedReads: 0,
+      refusedStale: 0,
+      crashes: 0,
+      offboardCrashes: 0,
+      removalsKept: 0,
+      recoveries: 0,
+      derivedChecked: 0,
+      purged: 0,
+      erasedLeft: 0,
+    };
+    const marked: MarkedSeen = { passedOver: 0, read: 0, edited: 0, looks: 0 };
+    // An adoption comes before every step, so no erased record waits at the end.
+    const needed = () => ({ ...seen, ...marked, erasedLeft: undefined });
+    await fc.assert(
+      fc.asyncProperty(fc.scheduler(), arbWalk, (s, walk) => twoHandleWalk(s, walk, seen, marked)),
+      { numRuns: RUNS_TWO_HANDLES, seed: seedFor(I1M) },
+    );
+    expect(
+      Object.values(needed()).every((n) => n === undefined || n > 0),
+      `the walk over marks needs what the walk above needs, and records passed over unread; it saw ${JSON.stringify(needed())}`,
     ).toBe(true);
   }, 240_000);
 
@@ -4253,14 +4292,34 @@ interface WalkSeen {
   erasedLeft: number;
 }
 
+/** What a walk over a store that says what changed saw (card GV59d3). */
+interface MarkedSeen {
+  /** Records an adoption passed over by their marks, unread. */
+  passedOver: number;
+  /** Records an adoption read. */
+  read: number;
+  /** Records edited by hand before the last adoption. */
+  edited: number;
+  /** Looks for an erased item in marks there were, when some item was erased. */
+  looks: number;
+}
+
 async function twoHandleWalk(
   s: fc.Scheduler,
   [opsA, opsB]: readonly [WalkOp[], WalkOp[]],
   seen: WalkSeen,
+  marked?: MarkedSeen,
 ): Promise<void> {
   const policy = parsePolicy(readFileSync(TWIN_PROFILE, "utf8"), "twin.yaml");
   const base = openSqlite(":memory:");
   migrate(base);
+  const digest =
+    marked === undefined
+      ? undefined
+      : keepDigestKey(base, { newKey: () => new Uint8Array(32).fill(7) });
+  // The marks alone decide what is read: the share an adoption reads again
+  // whatever they say (store-marks.ts DEFAULT_CHECKUP) would be every record here.
+  const trusting = marked === undefined ? {} : { check: { kind: "none" as const } };
   /** One handle's crash plan for the operation it runs now. */
   interface Plan {
     crash: Crash;
@@ -4284,9 +4343,33 @@ async function twoHandleWalk(
     },
     close: () => {},
   });
-  const store = createFakeAdapter({ search: false, history: false });
+  const store = createFakeAdapter({
+    search: false,
+    history: false,
+    ...(marked === undefined ? {} : { survey: { stamps: new Map(), reads: [] } }),
+  });
   const yielding = (name: string, plan: Plan): Adapter => {
     const pass = (label: string) => s.schedule(Promise.resolve(label), label);
+    // Card GV59d3: the look at the store and each read of its records are
+    // apart, and the other handle runs between any two of them.
+    const survey: Adapter["survey"] = async () => {
+      await pass(`${name} survey`);
+      const found = await store.survey?.();
+      await pass(`${name} surveyed`);
+      if (found === undefined || marked === undefined) return found;
+      marked.passedOver += found.units.length;
+      return {
+        ...found,
+        read: async (keys) => {
+          await pass(`${name} read ${keys.length} records`);
+          const read = await found.read(keys);
+          await pass(`${name} read them`);
+          marked.passedOver -= keys.length;
+          marked.read += keys.length;
+          return read;
+        },
+      };
+    };
     /** A repair's store call, after the operation's first write, fails once. */
     const failRepair = () => {
       if (plan.crash !== "repair" || !plan.wrote) return;
@@ -4295,6 +4378,7 @@ async function twoHandleWalk(
       throw crashed();
     };
     return Object.assign(Object.create(store) as Adapter, {
+      ...(marked === undefined ? {} : { survey }),
       write: async (it: MemoryItem) => {
         await pass(`${name} write ${it.id} v${it.version}`);
         failRepair();
@@ -4379,14 +4463,43 @@ async function twoHandleWalk(
       adapter: yielding(name, plan),
       policy,
       newId: () => `01940000-0000-7000-8000-${String(from + ++n).padStart(12, "0")}`,
+      ...(digest === undefined ? {} : { digest }),
     };
     plans.set(d, plan);
     return d;
+  };
+  /** Card GV59d3: nothing the plane remembers of the store names an erased item. */
+  const marksNameNoErased = (when: string) => {
+    if (marked === undefined) return;
+    const marks = JSON.stringify(
+      base.prepare("SELECT body FROM store_marks WHERE part >= 0").all(),
+    );
+    const erased = new Set(
+      base
+        .prepare("SELECT item_id FROM events WHERE scope_from = 'person:dana' AND op = 'retire'")
+        .all()
+        .map((r) => String(r.item_id))
+        .filter((itemId) => eventsByItem(base, itemId).some(erases) && !itemById(base, itemId)),
+    );
+    if (marks.length > 2 && erased.size > 0) marked.looks++;
+    for (const itemId of erased)
+      expect(marks, `${when}: a mark names erased ${itemId}`).not.toContain(itemId);
   };
   const run = async (d: PlaneDeps, ops: readonly WalkOp[]) => {
     const plane = createPlane(d);
     const plan = plans.get(d) as Plan;
     for (const op of ops) {
+      // Over marks each step comes after an adoption, as every read does, so
+      // what a step changes is a record some mark already vouches for.
+      if (marked !== undefined)
+        for (const scope of W_SCOPES) {
+          await adoptStoreItems(d, W_DANA, scope, W_AT, trusting);
+          marksNameNoErased("after an adoption");
+        }
+      // An offboarding on a log that remembers nothing, as after a rebuild: a
+      // pass of the other handle that began before it has no marks to save over.
+      if (marked !== undefined && op.kind === "offboard")
+        base.exec("DELETE FROM store_marks WHERE part >= -1");
       plan.crash =
         op.kind === "write" || op.kind === "grant" || op.kind === "promote" || op.kind === "derive"
           ? op.crash
@@ -4500,7 +4613,7 @@ async function twoHandleWalk(
     } else if (op.kind === "retain") {
       await plane.retain(W_DANA, "person:dana", W_LATER);
     } else if (op.kind === "adopt") {
-      await adoptStoreItems(d, W_DANA, W_SCOPES[op.scope] as string, W_AT);
+      await adoptStoreItems(d, W_DANA, W_SCOPES[op.scope] as string, W_AT, trusting);
     } else if (op.kind === "read") {
       const r = await plane.read(W_SAM, { at: W_LATER });
       reads.push({ seq: r.event.seq, ids: r.items.map((i) => i.id) });
@@ -4591,6 +4704,7 @@ async function twoHandleWalk(
     // A crashed writer's bytes are gone only once an adoption has run (P50-2).
     const storeToo = adopted || crashes === 0;
     const listed = await listing();
+    marksNameNoErased(when);
     for (const itemId of erasedAt.keys()) {
       expect(itemById(base, itemId), `${when}: erased ${itemId} projected`).toBeUndefined();
       if (storeToo)
@@ -4786,6 +4900,31 @@ async function twoHandleWalk(
   )
     seen.erasedLeft++;
   await check("after the walk", false);
+  if (marked !== undefined) {
+    // A person edits a record of each scope by hand, which only its stamp
+    // shows, and an adoption trusts the marks the two handles left. An
+    // adoption that lists the whole store then finds nothing to record or
+    // delete: what the marks passed over was as the log has it.
+    const last = { ...deps("C", 300_000), adapter: store };
+    for (const scope of W_SCOPES) {
+      const mine = (await store.list(scope)).at(0);
+      if (mine !== undefined) {
+        await store.write({ ...mine, content: `${mine.content} by hand` } as MemoryItem);
+        marked.edited++;
+      }
+      await adoptStoreItems(last, W_DANA, scope, W_LATER, trusting);
+    }
+    const said = allEvents(base).length;
+    const whole = Object.assign(Object.create(store) as Adapter, { survey: undefined });
+    for (const scope of W_SCOPES)
+      await adoptStoreItems({ ...last, adapter: whole }, W_DANA, scope, W_LATER);
+    expect(
+      allEvents(base)
+        .slice(said)
+        .map((e) => `${e.policy_id} ${e.decision} ${e.item_id}`),
+      "a whole listing found what the marks passed over",
+    ).toEqual([]);
+  }
   rebuild(base);
   await check("after a rebuild", false);
   for (const scope of W_SCOPES)

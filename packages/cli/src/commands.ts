@@ -682,6 +682,8 @@ export const READ = plane({
       text: positionals.join(" ") || undefined,
       // Card GV10: why the read is made, one of the policy's purposes.list.
       purpose: values.purpose,
+      // Card GV59d3: every file of the store read first.
+      fullCheck: values["full-check"] === true,
     };
   },
   request: (p, actor) => ({
@@ -691,6 +693,7 @@ export const READ = plane({
       ...(p.item === undefined ? { text: p.text } : {}),
       ...(p.validAt === undefined ? {} : { at: p.validAt }),
       ...(p.purpose === undefined ? {} : { purpose: p.purpose }),
+      ...(p.fullCheck ? { full_check: true } : {}),
     },
   }),
   // One call: the server's read route sweeps and adopts the store as its

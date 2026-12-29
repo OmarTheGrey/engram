@@ -145,6 +145,8 @@ export function connect(
     home: io.home,
     env: io.env,
     newId: io.newId,
+    // Card GV59d3: a whole check of a large store, said before it starts.
+    say: (line) => io.err(`${line}\n`),
   });
   try {
     open?.(ws);

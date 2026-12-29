@@ -1111,6 +1111,39 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card GV59d3, ADR 0077 (plane/store-marks.ts). What the plane remembers of
+    // each store between two adoptions, so a store nobody changed is not read
+    // again: `store`, a keyed digest of the store's canonical place, its
+    // adapter's options and the scope adopted; `part` -1, the head (JSON), or
+    // 0 to 255, the marks of the units whose digest starts with that byte (a
+    // stamp each, and the ids of the records they hold). No content, file name
+    // or path. Every row goes at an erasure. The table alone is made, whatever
+    // the log's size: the first adoption after it checks the store whole and
+    // fills it. A side table, as migrations 6 to 10 are: no event body, item
+    // or explanation changes and schema_version stays (AGENTS.md rule 5). Not
+    // a projection: rebuild() leaves it alone, and its new generation ends it.
+    id: 23,
+    name: "the marks of a store between adoptions (card GV59d3)",
+    up: {
+      sqlite: `
+      CREATE TABLE store_marks (
+        store TEXT NOT NULL,
+        part INTEGER NOT NULL,
+        body TEXT NOT NULL,
+        PRIMARY KEY (store, part)
+      );
+    `,
+      postgres: `
+      CREATE TABLE store_marks (
+        store TEXT COLLATE "C" NOT NULL,
+        part INTEGER NOT NULL,
+        body TEXT NOT NULL,
+        PRIMARY KEY (store, part)
+      );
+    `,
+    },
+  },
 ];
 
 /**

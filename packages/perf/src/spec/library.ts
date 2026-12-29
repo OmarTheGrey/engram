@@ -127,13 +127,20 @@ export const STORE_OPERATIONS: Readonly<
   history: { inputs: ["records", "versions"], args: ["$ref"] },
   diagnostics: { inputs: ["records"], args: [] },
   derivedFields: { inputs: ["records"], args: ["$stored"] },
+  // Offered by a store asked for it alone, as the product's opener asks: the
+  // files, Letta and MCP memory stores' cost is in every read before which it runs.
+  survey: { inputs: ["records"], args: [] },
+  matches: { inputs: ["text"], args: ["The build queue drains at noon.", "queue"] },
 };
 
 /** How each store is opened, and why one cannot be run as a surface opens it. */
 export const STORES: Readonly<
   Record<string, { open: string; note?: string; cannot?: { why: string; standsIn: string } }>
 > = {
-  fake: { open: "createFakeAdapter()", note: "in memory: the plane's cost with no store's" },
+  fake: {
+    open: "createFakeAdapter({ survey: { stamps: new Map(), reads: [] } })",
+    note: "in memory: the plane's cost with no store's",
+  },
   files: { open: 'createFilesAdapter({ root: "$mem", owner: "dana" })' },
   letta: {
     open: 'createLettaAdapter({ root: "$out/memfs" })',
@@ -317,6 +324,9 @@ export const PI: Readonly<Record<string, CallSpec>> = {
     note: "one of its reads and the first question on screen; the person's typing is not timed",
   }),
   "engram-voice": c("POST /twin/voice", [""]),
+  "engram-full-check": c("POST /read", [""], {
+    note: "every file of the store read, asked for by the person: no share of a prompt",
+  }),
 };
 
 /** What a pi handler costs that no route does. */

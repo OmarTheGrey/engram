@@ -1426,6 +1426,8 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: asker, text: "deploy", at: "2027-04-01T00:00:00.000Z" } },
     // Card GV10: a purpose, which only the clearance policy lists (400 alike elsewhere).
     { body: { actor: asker, text: "deploy", purpose: "audit" } },
+    // Card GV59d3: every file of the store read first, as the option has it anyway.
+    { body: { actor: asker, text: "deploy", full_check: true } },
   ],
   readById: (ctx) => [
     ...byId(ctx, (id) => ({ params: { itemId: id }, body: { actor: ctx.asker } })),
@@ -1435,6 +1437,7 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     },
     // Card GV10: a purpose on a read by id, refused alike.
     { params: { itemId: SHARED.bobTeam }, body: { actor: ctx.asker, purpose: "audit" } },
+    { params: { itemId: SHARED.bobTeam }, body: { actor: ctx.asker, full_check: true } },
   ],
   guard: ({ asker, hidden }) => [
     { body: { actor: asker, question: "deploy" } },

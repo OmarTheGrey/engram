@@ -122,7 +122,7 @@ import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from 
 import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
 import { stepAudit } from "./stepped-audit.ts";
-import { LogEndedError, storeOwner, type Workspace } from "./workspace.ts";
+import { LogEndedError, storeOwner, type Workspace, wholeCheckWords } from "./workspace.ts";
 
 export type Method = "get" | "post";
 
@@ -613,19 +613,43 @@ const heldItem = (w: Workspace) => (id: string) => itemById(w.deps.db, id);
  * reader is shown, and the route only shapes it.
  */
 async function syncStore(workspace: Workspace, reader: Actor, now: string) {
+  return (await syncAndView(workspace, reader, now)).sync;
+}
+
+/**
+ * syncStore, with the store as its adoption found it, for the read that
+ * follows (card GV59d3): the read's text is matched without reading the store
+ * again. `full` reads every file whatever its stamp says. A server with a
+ * background adoption leaves the rechecks to it; a one-shot command does its
+ * share itself (core's default).
+ */
+async function syncAndView(workspace: Workspace, reader: Actor, now: string, full = false) {
   const { store } = workspace;
-  if (store === null) return null;
-  const { forReader } = await syncBeforeRead(workspace.plane, {
+  if (store === null) return { sync: null };
+  const { forReader, view } = await syncBeforeRead(workspace.plane, {
     reader,
     now,
     store: { deps: workspace.deps, scope: store.scope, owner: storeOwner(store.owner) },
+    onWhole: (whole) => {
+      const line = wholeCheckWords(whole);
+      if (line !== undefined) workspace.say?.(line);
+    },
+    ...(full
+      ? { check: { kind: "whole" as const } }
+      : workspace.adoption === undefined
+        ? {}
+        : { check: { kind: "none" as const } }),
   });
+  const seen = view === undefined ? {} : { view };
   const [sweep] = forReader.sweeps;
-  if (sweep === undefined || forReader.adoption === null) return null;
+  if (sweep === undefined || forReader.adoption === null) return { sync: null, ...seen };
   return {
-    store: { name: store.name, root: store.root, scope: store.scope },
-    retention: sweep.report,
-    adoption: forReader.adoption,
+    sync: {
+      store: { name: store.name, root: store.root, scope: store.scope },
+      retention: sweep.report,
+      adoption: forReader.adoption,
+    },
+    ...seen,
   };
 }
 
@@ -677,10 +701,11 @@ export const ROUTES: readonly Route[] = [
       refusePurpose(workspace, "read", body.purpose);
       // The sync report is the owner's own sweep and adoption (item ids,
       // reasons, a content hash); core gives it to the owner only (R3-3).
-      const sync = await syncStore(workspace, body.actor, at);
+      const { sync, view } = await syncAndView(workspace, body.actor, at, body.full_check);
       const result = await workspace.plane.read(body.actor, {
         text: body.text,
         at,
+        ...(view === undefined ? {} : { store: view }),
         ...(body.at === undefined ? {} : { valid_at: body.at }),
         ...(body.purpose === undefined ? {} : { purpose: body.purpose }),
       });
@@ -700,7 +725,7 @@ export const ROUTES: readonly Route[] = [
     handler: async ({ workspace, body, params, now }) => {
       const at = now();
       refusePurpose(workspace, "readById", body.purpose);
-      const sync = await syncStore(workspace, body.actor, at);
+      const { sync } = await syncAndView(workspace, body.actor, at, body.full_check);
       const result = await workspace.plane.readById(body.actor, params.itemId ?? "", {
         at,
         ...(body.at === undefined ? {} : { valid_at: body.at }),

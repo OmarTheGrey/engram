@@ -5,7 +5,7 @@ import "./mem0/telemetry-off.ts";
 export * from "./contract.ts";
 export type { Embedder } from "./embedder.ts";
 export { createHashingEmbedder } from "./fake/embedder.ts";
-export { createFakeAdapter, type FakeAdapterOptions } from "./fake/index.ts";
+export { createFakeAdapter, type FakeAdapterOptions, type FakeSurvey } from "./fake/index.ts";
 export {
   createFilesAdapter,
   type FileDiagnostic,
@@ -50,3 +50,4 @@ export {
 export { createMem0Adapter, type Mem0Adapter, type Mem0AdapterOptions } from "./mem0/index.ts";
 export { type SealedMem0Options, sealMem0Adapter } from "./mem0/sealed.ts";
 export { type SealedSearch, sealAdapter } from "./sealing.ts";
+export { CONTENT_FILES, SETTLE_MS, type StampSeams, type StoreCheck } from "./stamps.ts";

@@ -449,6 +449,7 @@ describe("the registry's entries", () => {
     expect(command("read")?.env).toEqual([
       "ENGRAM_DB_URL",
       "ENGRAM_OPERATOR_KEY",
+      "ENGRAM_STORE_STAMPS",
       "ENGRAM_SERVER_URL",
       "ENGRAM_TOKEN",
       "ENGRAM_OTLP_URL",

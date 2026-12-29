@@ -153,11 +153,19 @@ describe("card GV71: what the scan sees", () => {
   const four = "write: a, read: b, delete: c, list: d";
 
   test("the optional methods come from the contract, and a new one joins them by being declared", () => {
-    expect(OPTIONAL).toEqual(["deleteIf", "search", "history", "diagnostics", "derivedFields"]);
+    expect(OPTIONAL).toEqual([
+      "deleteIf",
+      "search",
+      "history",
+      "diagnostics",
+      "derivedFields",
+      "survey",
+      "matches",
+    ]);
     const more = CONTRACT.replace("  search?(", "  brandNew?(): void;\n  search?(");
     expect(optionalMethods(more)).toContain("brandNew");
     expect(judge(`const x = { ${four}, deleteIf: e, search: f };`, optionalMethods(more))).toEqual([
-      ["brandNew", "history", "diagnostics", "derivedFields"],
+      ["brandNew", ...OPTIONAL.filter((m) => m !== "deleteIf" && m !== "search")],
     ]);
   });
 

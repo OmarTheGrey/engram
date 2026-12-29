@@ -111,6 +111,7 @@ import { Decisions } from "./Decisions.tsx";
 import {
   ApiError,
   changeGrants,
+  checkedWords,
   fetchDisclosures,
   fetchExplain,
   fetchSession,
@@ -187,6 +188,10 @@ export function App({
   // A grant change reads the lanes and the timeline again (card E9.4); its
   // decision stays on screen until the viewer changes.
   const [reload, setReload] = useState(0);
+  // Card GV59d3: the next read of the lanes has every file of the store read
+  // first, and what that found, until the viewer or the page changes.
+  const fullCheck = useRef(false);
+  const [checked, setChecked] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<GrantOutcome | null>(null);
   // Card GV24: the shell's header shows the policy and whether the server answers under the option.
   const [policyLabel, setPolicyLabel] = useState<string | null>(null);
@@ -282,9 +287,13 @@ export function App({
     // The read is again on every change of viewer, after every grant change and on Refresh.
     void reload;
     void refresh;
-    inspect(client, viewer)
+    const full = fullCheck.current;
+    fullCheck.current = false;
+    setChecked(null);
+    inspect(client, viewer, full)
       .then((i) => {
         if (!live) return;
+        if (full) setChecked(checkedWords(i.read));
         setSelected((s) => keepSelection(s, i.events));
         setInspection(i);
       })
@@ -329,6 +338,24 @@ export function App({
               <p className="page-summary">
                 What you may read now, scope by scope, who else each item is shared with, and what
                 happened to it.
+              </p>
+              <p>
+                <button
+                  type="button"
+                  data-testid="full-check"
+                  title="Reads every file of the memory store again, whatever it says of itself. Only for a file changed in a way that does not show; it can take a while on a large store."
+                  disabled={viewer === null || inspection === null}
+                  onClick={() => {
+                    fullCheck.current = true;
+                    setInspection(null);
+                    setReload((n) => n + 1);
+                  }}
+                >
+                  Check every file
+                </button>{" "}
+                <span role="status" data-testid="full-check-found">
+                  {checked}
+                </span>
               </p>
             </div>
           )}

@@ -139,12 +139,19 @@ export async function fetchNoninterference(client: EngramClient): Promise<boolea
   return data.noninterference === true;
 }
 
-/** One read as the viewer with no query text: everything it may read now, by scope. */
+/**
+ * One read as the viewer with no query text: everything it may read now, by
+ * scope. `fullCheck` has the server read every file of its store first,
+ * whatever its stamp says (card GV59d3).
+ */
 export async function readLanes(
   client: EngramClient,
   viewer: Actor,
+  fullCheck = false,
 ): Promise<{ read: ReadResponse; lanes: Lane[] }> {
-  const { data, error, response } = await client.POST("/api/v1/read", { body: { actor: viewer } });
+  const { data, error, response } = await client.POST("/api/v1/read", {
+    body: { actor: viewer, ...(fullCheck ? { full_check: true } : {}) },
+  });
   if (data === undefined) fail(response, error);
   return { read: data, lanes: buildLanes(viewer, data) };
 }
@@ -406,9 +413,28 @@ export interface Inspection {
   contents: Map<string, string>;
 }
 
+/**
+ * What a full check of the store found, for whoever asked for it: the counts
+ * the plane tells the store's owner alone, or that it was made.
+ */
+export function checkedWords({ sync }: Pick<ReadResponse, "sync">): string {
+  const a = sync?.adoption;
+  if (!a) return "The server read every file of its store, if it has one, before this read.";
+  const changed = a.allowed + a.denied + a.retired;
+  return `Every file of the store was read, ${a.listed} memories: ${
+    changed === 0
+      ? "nothing had changed"
+      : `${a.allowed} changed and taken in, ${a.denied} refused by policy, ${a.retired} gone and retired`
+  }.`;
+}
+
 /** The lanes first, so the timeline that follows shows the read they made. */
-export async function inspect(client: EngramClient, viewer: Actor): Promise<Inspection> {
-  const { read, lanes } = await readLanes(client, viewer);
+export async function inspect(
+  client: EngramClient,
+  viewer: Actor,
+  fullCheck = false,
+): Promise<Inspection> {
+  const { read, lanes } = await readLanes(client, viewer, fullCheck);
   const events = await fetchTimeline(client, viewer);
   const attestations = attestationsByEvent(await fetchAttestations(client, viewer));
   const contents = new Map(read.items.map((i) => [i.id, contentText(i)]));

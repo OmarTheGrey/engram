@@ -154,6 +154,14 @@ const Purpose = () =>
         "Why you read (card GV10): one of the policy's purposes (policy.purposes.list), refused otherwise; it selects your clearance for that purpose, and can only lower what you reach.",
     }),
   );
+/** Card GV59d3: a full check of the store before the read. Never on condition C7's memory_read. */
+const FullCheck = () =>
+  Type.Optional(
+    Type.Boolean({
+      description:
+        "true: read every file of the store first, whatever its stamp says (slow on a large store); only when a file was changed in a way that may not show.",
+    }),
+  );
 const PRESET = Type.Union([
   Type.Literal("strict"),
   Type.Literal("medium"),
@@ -1395,6 +1403,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       }),
       at: Type.Optional(Time()),
       purpose: Purpose(),
+      full_check: FullCheck(),
     }),
     annotations: RO,
     toolset: "core",
@@ -1407,6 +1416,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           text: String(args.query),
           ...(args.at === undefined ? {} : { at: args.at }),
           ...(args.purpose === undefined ? {} : { purpose: String(args.purpose) }),
+          ...(args.full_check === true ? { full_check: true } : {}),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
@@ -1439,6 +1449,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       item_id: Type.String(),
       at: Type.Optional(Time()),
       purpose: Purpose(),
+      full_check: FullCheck(),
     }),
     annotations: RO,
     toolset: "core",
@@ -1452,6 +1463,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           actor: ctx.content,
           ...(args.at === undefined ? {} : { at: args.at }),
           ...(args.purpose === undefined ? {} : { purpose: String(args.purpose) }),
+          ...(args.full_check === true ? { full_check: true } : {}),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);

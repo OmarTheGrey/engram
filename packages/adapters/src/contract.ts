@@ -8,4 +8,7 @@ export {
   recordDigest,
   type StoreDiagnostic,
   type StoreRef,
+  type StoreSurvey,
+  type StoreUnit,
+  type StoreUnitRead,
 } from "@engram/core";

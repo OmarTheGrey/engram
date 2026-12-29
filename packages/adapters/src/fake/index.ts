@@ -16,10 +16,30 @@ export interface FakeAdapterOptions {
    * no conditional delete, whose purge falls back to a re-read.
    */
   deleteIf?: boolean;
+  /**
+   * Offer a survey (card GV59d3) over these stamps: each record is a unit
+   * under its id, given a new stamp at every write and none once deleted. The
+   * caller holds the map, so a test puts an old stamp back (an edit the stamp
+   * does not show) or takes one away (a unit in doubt), and reads in `reads`
+   * the keys each survey's read was asked for. Default: no survey.
+   */
+  survey?: FakeSurvey;
 }
 
-const contentText = (item: MemoryItem) =>
-  (typeof item.content === "string" ? item.content : JSON.stringify(item.content)).toLowerCase();
+/** See FakeAdapterOptions.survey. */
+export interface FakeSurvey {
+  stamps: Map<string, string>;
+  reads: string[][];
+}
+
+const matches = (content: MemoryItem["content"], query: string): boolean => {
+  const text = (typeof content === "string" ? content : JSON.stringify(content)).toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((t) => text.includes(t));
+};
 
 export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
   const name = options.name ?? "fake";
@@ -28,6 +48,8 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
   const withDeleteIf = options.deleteIf ?? true;
   const live = new Map<string, MemoryItem>();
   const versions = new Map<string, MemoryItem[]>();
+  const { survey } = options;
+  let stamped = 0;
 
   const keyOf = (ref: StoreRef) => {
     if (ref.adapter !== name) throw new ForeignRefError(name, ref);
@@ -47,6 +69,7 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
       const ref: StoreRef = { adapter: name, key: item.id };
       const stored = structuredClone({ ...item, store_ref: ref }) as MemoryItem;
       live.set(ref.key, stored);
+      survey?.stamps.set(ref.key, `s${++stamped}`);
       const past = versions.get(ref.key) ?? [];
       const last = past.at(-1);
       if (!last || JSON.stringify(last) !== JSON.stringify(stored)) past.push(stored);
@@ -58,7 +81,9 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
       return item ? structuredClone(item) : undefined;
     },
     async delete(ref) {
-      live.delete(keyOf(ref));
+      const key = keyOf(ref);
+      live.delete(key);
+      survey?.stamps.delete(key);
     },
     async list(scope) {
       return [...live.values()].filter((i) => i.scope === scope).map((i) => structuredClone(i));
@@ -66,13 +91,27 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
   };
 
   if (withSearch) {
-    adapter.search = async (query, scopeFilter) => {
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-      return [...live.values()]
-        .filter((i) => scopeFilter.includes(i.scope))
-        .filter((i) => terms.every((t) => contentText(i).includes(t)))
+    adapter.search = async (query, scopeFilter) =>
+      [...live.values()]
+        .filter((i) => scopeFilter.includes(i.scope) && matches(i.content, query))
         .map((i) => structuredClone(i));
-    };
+    adapter.matches = matches;
+  }
+  if (survey !== undefined) {
+    adapter.survey = async () => ({
+      basis: `fake/${name}`,
+      units: [...live.keys()].map((key) => ({ key, stamp: survey.stamps.get(key) ?? null })),
+      read: async (keys) => {
+        survey.reads.push([...keys]);
+        const units = keys.flatMap((key) => {
+          const item = live.get(key);
+          return item === undefined
+            ? []
+            : [{ key, stamp: survey.stamps.get(key) ?? null, items: [structuredClone(item)] }];
+        });
+        return { units, diagnostics: [] };
+      },
+    });
   }
   if (withDeleteIf) {
     adapter.deleteIf = async (ref, expected) => {
@@ -81,6 +120,7 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
       if (!item) return "absent";
       if (recordDigest(item) !== expected) return "changed";
       live.delete(key);
+      survey?.stamps.delete(key);
       return "deleted";
     };
   }

@@ -10,7 +10,7 @@ import { COUNTS_NOT_ANSWERED, rolledUpLine } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import type { Actor } from "../src/api/index.ts";
-import { fetchExplain, fetchTimeline, fetchViewer, inspect } from "../src/data.ts";
+import { checkedWords, fetchExplain, fetchTimeline, fetchViewer, inspect } from "../src/data.ts";
 import { clientOf, inspectorWorkspace, PORT } from "./workspace.ts";
 
 const ids = (n: number[]) => n.map((k) => `01940000-0000-7000-8000-${String(k).padStart(12, "0")}`);
@@ -31,6 +31,28 @@ describe("the inspector's calls on the fixture workspace", () => {
     expect(lanesRead).toMatchObject({ op: "read", actor: viewer.id });
     expect(view.read.event.id).toBe(lanesRead?.id);
     expect(view.events.map((e) => e.id)).toContain(lanesRead?.id);
+  });
+
+  // Card GV59d3: the Workspace's button.
+  it("asks for a full check of the store only when told, and says what it found to its owner alone", async () => {
+    const { client, viewer } = await inspectorWorkspace();
+    const asked: unknown[] = [];
+    const seen = {
+      ...client,
+      POST: (path: string, init: { body: unknown }) => {
+        if (path === "/api/v1/read") asked.push(init.body);
+        return (client.POST as (p: string, i: unknown) => unknown)(path, init);
+      },
+    } as typeof client;
+    await inspect(seen, viewer);
+    const { read } = await inspect(seen, viewer, true);
+    expect(asked).toEqual([{ actor: viewer }, { actor: viewer, full_check: true }]);
+    expect(checkedWords(read)).toMatch(/^The server read every file of its store/);
+    const adoption = { listed: 4, allowed: 1, denied: 0, retired: 2 };
+    const own = { sync: { adoption } } as unknown as typeof read;
+    expect(checkedWords(own)).toBe(
+      "Every file of the store was read, 4 memories: 1 changed and taken in, 0 refused by policy, 2 gone and retired.",
+    );
   });
 
   it("puts in the lanes exactly what the viewer may read, by scope", async () => {

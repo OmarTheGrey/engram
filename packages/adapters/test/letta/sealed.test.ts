@@ -135,6 +135,23 @@ conformance("letta, sealed (erasure.mode shred)", async () => {
   };
 });
 
+conformance("letta, sealed, that say what changed", async () => {
+  const db = openSqlite(":memory:");
+  migrate(db);
+  useSealing(db, fakeKeyProvider(), true);
+  const sealed = sealLettaAdapter(
+    await createLettaAdapter({ root: await freshLettaRepo(), check: "stamps" }),
+    db,
+  );
+  return {
+    ...sealed,
+    write: (item: MemoryItem) => {
+      ensureScopeKey(db, item.scope, at(0));
+      return sealed.write(item);
+    },
+  };
+});
+
 lexicalSearchRecall("letta, sealed (erasure.mode shred)", async () => {
   const db = openSqlite(":memory:");
   migrate(db);

@@ -167,11 +167,21 @@
 // store has since changed into something unreadable. An item retired by
 // anything else (an owner, eviction) is not brought back while the store has
 // it unchanged.
+//
+// Card GV59d3 (ADR 0077, store-marks.ts). Over a store that says what changed
+// in it, the adoption reads only that: a record the plane has left alone with
+// no event, whose file has the stamp it had and whose id no event has named
+// since, is counted `unchanged` without being read, and the items the store
+// can have stopped holding are the only ones asked about at the end. What is
+// read goes through the very steps below, in the store's order, so every
+// event, its order, its reason and its rule are those of an adoption that
+// listed the whole store. Any other store, and a log that remembers nothing
+// of it, is listed whole, as before.
 import { type Actor, InvalidCallError } from "../actor.ts";
 import { isNotDeletable, recordDigest } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
 import { keepsDigestKey } from "../crypto/digest-key.ts";
-import { unopenedRecord } from "../crypto/sealed.ts";
+import { parseItem, unopenedRecord } from "../crypto/sealed.ts";
 import { logUnavailable } from "../db/unavailable.ts";
 import {
   appendEvent,
@@ -180,7 +190,7 @@ import {
   eventsByItem,
   keptInStore,
 } from "../events.ts";
-import { itemById, itemsByStoreRef, projectedInScope } from "../items.ts";
+import { byCode, itemById, itemsById, itemsByStoreRef, projectedInScope } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { evaluateWrite, STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import { keptLabel } from "../policy/label.ts";
@@ -203,6 +213,17 @@ import {
 import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { storeDelete, storeDeleteIf, storeWrite } from "./store-change.ts";
+import {
+  breath,
+  DEFAULT_CHECKUP,
+  JUDGED_A_TURN,
+  passOver,
+  type Standing,
+  type StoreCheckup,
+  type StorePass,
+  type StoreView,
+  type WholeCheck,
+} from "./store-marks.ts";
 import { adoptedItem, adoptWrite, refHolders, retiredContent } from "./write.ts";
 
 type Kind = MemoryItem["provenance"]["kind"];
@@ -249,11 +270,24 @@ export interface AdoptReport {
   evictions: MemoryEvent[];
 }
 
+/** What an adoption is told besides its scope (card GV59d3); each absent, it runs as it always did. */
+export interface AdoptOptions {
+  /** Which files are read whatever their stamps say; default DEFAULT_CHECKUP. Without marks every file is read. */
+  check?: StoreCheckup;
+  /** Told that every file is about to be read, before the first is (store-marks.ts). */
+  onWhole?: (whole: WholeCheck) => void;
+  /** Nobody waits for this adoption: right after an erasure it keeps what it learns in memory (store-marks.ts). */
+  idle?: boolean;
+  /** Told the store as this adoption found it, for the read it runs before (ReadQuery.store). */
+  onView?: (view: StoreView) => void;
+}
+
 export async function adoptStoreItems(
   deps: PlaneDeps,
   actor: Actor,
   scope: string,
   at: string,
+  options: AdoptOptions = {},
 ): Promise<AdoptReport> {
   const { db, adapter, newId } = deps;
   // A log that keeps a digest key is adopted under it, never without: an
@@ -268,7 +302,17 @@ export async function adoptStoreItems(
   // The log's head before the store is listed: a change the log records
   // after it may postdate what the listing shows (card E2.6).
   const head = logHead(db);
-  const listed = await adapter.list(scope);
+  const pass =
+    adapter.survey === undefined
+      ? undefined
+      : await passOver(deps, head, {
+          adopting: { scope, adopter: adopter.id },
+          at,
+          check: options.check ?? DEFAULT_CHECKUP,
+          ...(options.onWhole === undefined ? {} : { onWhole: options.onWhole }),
+          ...(options.idle === true ? { idle: true } : {}),
+        });
+  const listed = pass?.items ?? (await adapter.list(scope));
   /** The store's conditional delete (card CDEL), when it has one; else the purge re-reads. */
   const conditional = storeDeleteIf(deps);
   /** The listing is older than a change the log holds for this item or its scope: leave it to the next. */
@@ -481,10 +525,10 @@ export async function adoptStoreItems(
     return true;
   };
   const report: AdoptReport = {
-    listed: listed.length,
+    listed: listed.length + (pass?.rest ?? 0),
     allowed: 0,
     denied: 0,
-    unchanged: 0,
+    unchanged: pass?.rest ?? 0,
     deferred: 0,
     retired: 0,
     denials: [],
@@ -510,7 +554,14 @@ export async function adoptStoreItems(
     report.retired++;
     report.retirements.push({ item_id: item.id, reason });
   };
-  const present = new Set(listed.map((i) => i.id));
+  const present: ReadonlySet<string> = pass?.present() ?? new Set(listed.map((i) => i.id));
+  /** The scope's projected items the store may have stopped listing, by id: every one, or those the marks leave (card GV59d3). */
+  const mayBeGone = (): MemoryItem[] =>
+    pass?.gone === undefined
+      ? projectedInScope(db, scope)
+      : [...itemsById(db, pass.gone).values()]
+          .filter((i) => i.scope === scope)
+          .sort((a, b) => byCode(a.id, b.id));
   /** A projected item of this store and scope that the listing does not hold: the store vacated it. */
   const vacated = (held: MemoryItem) =>
     held.scope === scope && held.store_ref?.adapter === adapter.name && !present.has(held.id);
@@ -523,7 +574,13 @@ export async function adoptStoreItems(
   // this adoption or an earlier one (review fix passes of PR #58, I-5, N-2).
   const goneKinds = new Map<string, Kind[]>();
   // The scope's items by the scope index (card GV49), not the whole projection.
-  for (const held of projectedInScope(db, scope)) {
+  // Over marks only a record new to the plane asks, and only what is retired
+  // or may be gone answers (card GV59d3).
+  for (const held of pass?.gone === undefined
+    ? projectedInScope(db, scope)
+    : newToPlane(db, listed)
+      ? [...retiredInScope(db, scope), ...mayBeGone().filter((i) => i.status !== "retired")]
+      : []) {
     if (held.scope !== scope || (held.status !== "retired" && !vacated(held))) continue;
     const hash = mergingContentHash(held.content);
     goneKinds.set(hash, [...(goneKinds.get(hash) ?? []), held.provenance.kind]);
@@ -531,7 +588,9 @@ export async function adoptStoreItems(
   const sameContent = (record: MemoryItem) =>
     goneKinds.get(mergingContentHash(record.content)) ?? [];
 
-  for (const item of listed) {
+  for (const [n, item] of listed.entries()) {
+    // A long store is judged in turns, so a server answers meanwhile (card GV59d3).
+    if (pass !== undefined && n % JUDGED_A_TURN === JUDGED_A_TURN - 1) await breath();
     if (!item.store_ref) {
       throw new Error(`adopt: ${adapter.name} listed item ${item.id} without a store_ref`);
     }
@@ -621,6 +680,7 @@ export async function adoptStoreItems(
       report.deferred++;
       continue;
     }
+    pass?.acted(item.id);
     const { event, retention } = adopted;
     report.evictions.push(...retention);
     if (event.decision === "allow") {
@@ -663,10 +723,12 @@ export async function adoptStoreItems(
     );
   }
 
-  const unreadable = new Map((adapter.diagnostics?.() ?? []).map((d) => [d.key, d.reason]));
+  const unreadable = new Map(
+    (pass?.diagnostics ?? adapter.diagnostics?.() ?? []).map((d) => [d.key, d.reason]),
+  );
   await inWriteQueue(db, () =>
     db.transaction(() => {
-      for (const held of projectedInScope(db, scope)) {
+      for (const held of mayBeGone()) {
         if (held.scope !== scope || held.status === "retired" || present.has(held.id)) continue;
         if (held.store_ref?.adapter !== adapter.name) continue;
         // Written or changed since the listing, which may predate it.
@@ -684,7 +746,121 @@ export async function adoptStoreItems(
       }
     }),
   );
+  if (pass !== undefined) {
+    options.onView?.(pass.view());
+    await remember(deps, pass, adopter, scope, scopeErased);
+  }
   return report;
+}
+
+/**
+ * Reads a store whole and keeps its marks, and does nothing else: no record is
+ * adopted, no event is appended (card GV59d3). For the reclaim of an erasure,
+ * which compacts the log's file after it (store-marks.ts, after an erasure).
+ * Whatever an adoption would act on is left for the next one to find: a record
+ * it would judge is remembered as one to read, and when the store no longer
+ * holds a memory the log says it does, nothing is kept. Returns whether marks were.
+ */
+export async function rememberStore(
+  deps: PlaneDeps,
+  owner: Actor,
+  scope: string,
+  at: string,
+): Promise<boolean> {
+  const { db, adapter } = deps;
+  if (adapter.survey === undefined) return false;
+  const adopter: Actor = { ...owner, source: "import" };
+  const pass = await passOver(deps, logHead(db), {
+    adopting: { scope, adopter: adopter.id },
+    at,
+    check: { kind: "whole" },
+  });
+  if (pass === undefined) return false;
+  const present = pass.present();
+  const gone = projectedInScope(db, scope).some(
+    (i) => i.status !== "retired" && i.store_ref?.adapter === adapter.name && !present.has(i.id),
+  );
+  if (gone) return false;
+  await remember(deps, pass, adopter, scope, { scope, read: erasedScopeContent(db, scope) });
+  return true;
+}
+
+/** Keeps what a pass learned, judged on the log as this adoption left it; nothing while the scope is being erased. */
+function remember(
+  deps: PlaneDeps,
+  pass: StorePass,
+  adopter: Actor,
+  scope: string,
+  scopeErased: ScopeErased,
+): Promise<void> {
+  return pass.finish(
+    (record, standing) => leftAlone(deps, adopter, record, standing, scopeErased),
+    !erasureOpen(deps.db, scope),
+  );
+}
+
+/** Whether any of `records` is of an id the plane holds no item of: only then does what the scope lost matter (adoptedItem). */
+function newToPlane(db: PlaneDeps["db"], records: readonly MemoryItem[]): boolean {
+  if (records.length === 0) return false;
+  const held = itemsById(
+    db,
+    records.map((r) => r.id),
+  );
+  return records.some((r) => !held.has(r.id));
+}
+
+/** The scope's retired items, whole, in id order: a seek of the scope index. */
+function retiredInScope(db: PlaneDeps["db"], scope: string): MemoryItem[] {
+  return db
+    .prepare("SELECT body FROM items WHERE scope = ? AND status = 'retired' ORDER BY id")
+    .all(scope)
+    .map((r) => parseItem(db, r.body));
+}
+
+/**
+ * Whether the next adoption would leave this record alone with no event while
+ * no event names its id and its bytes stay (card GV59d3): the loop's
+ * `unchanged`, told only in the cases below, which rest on the item, its own
+ * events and the record alone. Any other case answers false, and the record
+ * is read and judged again next time.
+ *
+ * - It is the plane's item as adoption would record it, with no grant to
+ *   strip, or with the strip recorded for these bytes; when that item is
+ *   retired, by something other than adoption's own retraction.
+ * - Its last write was refused by the gate for these same bytes, and no
+ *   erasure has a word to say about it: a refusal for an erased record is
+ *   retried, and one for a scope being erased ends with the erasure, so
+ *   neither is remembered. An erasure to come drops every mark.
+ */
+function leftAlone(
+  deps: PlaneDeps,
+  adopter: Actor,
+  record: MemoryItem,
+  { item: known }: Standing,
+  scopeErased: ScopeErased,
+): boolean {
+  const derived = deps.adapter.derivedFields?.(record) ?? [];
+  const history = () => eventsByItem(deps.db, record.id);
+  if (known !== undefined) {
+    const [asAdopted] = adoptedItem(adopter, keptLabel(known, record), known);
+    if (comparable(known, derived) === comparable(asAdopted, derived)) {
+      if (known.status === "retired") return history().at(-1)?.policy_id !== ADOPT_RETRACT_ID;
+      if (asAdopted.grants.length === record.grants.length) return true;
+      const notes = adoptionNotes(record, derived, deps.digest);
+      return history().some((e) => notes.matches(e.reason));
+    }
+  }
+  const lastWrite = history()
+    .filter((e) => e.op === "write")
+    .at(-1);
+  return (
+    lastWrite?.decision === "deny" &&
+    lastWrite.policy_id !== ERASING_ID &&
+    lastWrite.policy_id !== ADOPT_ERASED_ID &&
+    lastWrite.policy_id !== STORE_FAILURE_ID &&
+    adoptionNotes(record, derived, deps.digest).matches(lastWrite.reason) &&
+    erasedRefusal(deps, record, scopeErased) === null
+  );
 }
 
 /**

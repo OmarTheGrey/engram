@@ -23,7 +23,7 @@
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent } from "../events.ts";
-import { itemById, scopeRetention } from "../items.ts";
+import { activeCount, itemById, scopeRetention } from "../items.ts";
 import type { PlaneDeps, RetentionReport } from "../plane.ts";
 import { readableScope } from "../policy/evaluate.ts";
 import {
@@ -38,7 +38,9 @@ import {
   retentionRule,
 } from "../policy/retention.ts";
 import { DOWNGRADE_ID, evictable, evictionKind } from "../policy/trust.ts";
+import { projectionOverride } from "../projection-seam.ts";
 import { type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
+import { addSeconds } from "../time.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { withholdLookup } from "./withheld.ts";
@@ -257,6 +259,8 @@ function sweep(deps: PlaneDeps, actor: Actor, scope: string, at: string): Retent
     ]);
     return { decision: "deny", events: denied ? [denied] : [], expired: [], evicted: [] };
   }
+  if (nothingDue(deps, actor, scope, at))
+    return { decision: "allow", events: [], expired: [], evicted: [] };
   const { items, usage } = scopeRetention(deps.db, scope) as NonNullable<
     ReturnType<typeof scopeRetention>
   >;
@@ -277,6 +281,49 @@ function sweep(deps: PlaneDeps, actor: Actor, scope: string, at: string): Retent
         : [],
     );
   return { decision: "allow", events, expired: ids("retire"), evicted: ids("evict") };
+}
+
+/** `x` compared by its characters on both backends. */
+const byChars = (db: Db, x: string) => (db.dialect === "postgres" ? `${x} COLLATE "C"` : x);
+
+/**
+ * Whether a sweep of `scope` by `actor` at `at` plainly has nothing to do
+ * (card GV59d3), told from the projection's counts and columns with no item
+ * read: no class holds more active items than its budget, counting those past
+ * their ttl too, and no item not retired is past its ttl. A surface sweeps
+ * before every read, and nearly every sweep ends here; it read and parsed
+ * every item of the scope to find that out. Anything else is decided by the
+ * evaluator over the items, as before, so this never decides to retire: when
+ * it cannot tell it answers false. Times are compared by their whole seconds,
+ * so an item within the second of `at` is one it cannot tell.
+ */
+function nothingDue(deps: PlaneDeps, actor: Actor, scope: string, at: string): boolean {
+  const { db, policy } = deps;
+  if (projectionOverride(db)?.retention !== undefined) return false;
+  const rules = (["episodic", "semantic", "procedural"] as const).flatMap((cls) => {
+    const rule = retentionRule(policy, scope, cls);
+    return rule === undefined ? [] : [{ cls, rule }];
+  });
+  for (const { cls, rule } of rules)
+    if (rule.budget !== null && activeCount(db, scope, cls) > rule.budget) return false;
+  if (!mayRetireByTtl(actor, scope)) return true;
+  const past = [`${byChars(db, "substr(ttl_expires, 1, 19)")} <= ?`];
+  const params: string[] = [at.slice(0, 19)];
+  for (const { cls, rule } of rules) {
+    if (rule.ttl === null) continue;
+    // An item of the class is past the rule's ttl when it began that long ago.
+    const began = addSeconds(at, -rule.ttl);
+    if (began === null) continue;
+    past.push(`(class = ? AND ${byChars(db, "substr(valid_from, 1, 19)")} <= ?)`);
+    params.push(cls, began.slice(0, 19));
+  }
+  return (
+    db
+      .prepare(
+        `SELECT id FROM items WHERE scope = ? AND status <> 'retired' AND (${past.join(" OR ")}) LIMIT 1`,
+      )
+      .get(scope, ...params) === undefined
+  );
 }
 
 /**

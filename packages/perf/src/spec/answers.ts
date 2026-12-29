@@ -1873,6 +1873,9 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
       read: 1,
     },
   },
+  "pi/engram-full-check": {
+    empty: "the example's store holds nothing the log does not, so the check records nothing",
+  },
   "kit/recall": {
     counts: ["details.items", 1],
     appends: {
@@ -2161,6 +2164,12 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   "store/fake/history": {
     counts: ["", 1],
   },
+  "store/fake/survey": {
+    counts: ["units", 1],
+  },
+  "store/fake/matches": {
+    says: "true",
+  },
   "store/files/write": {
     says: '"key":',
   },
@@ -2181,6 +2190,9 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   },
   "store/files/diagnostics": {
     empty: "the example's store has nothing wrong with it",
+  },
+  "store/files/matches": {
+    says: "true",
   },
   "store/files/derivedFields": {
     empty: "the example's record has no field the store derived",
@@ -2211,6 +2223,9 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   },
   "store/letta/list": {
     counts: ["", 1],
+  },
+  "store/letta/matches": {
+    says: "true",
   },
   "store/letta/search": {
     counts: ["", 1],
@@ -2253,6 +2268,9 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   },
   "store/mcp-memory/diagnostics": {
     empty: "the example's store has nothing wrong with it",
+  },
+  "store/mcp-memory/matches": {
+    says: "true",
   },
   "store/mcp-memory/derivedFields": {
     empty: "the example's record has no field the store derived",

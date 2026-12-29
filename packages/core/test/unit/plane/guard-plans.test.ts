@@ -33,13 +33,13 @@ const POLICY = parsePolicy(
   readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
   "twin.yaml",
 );
-/** The twin profile with a team's semantic budget of 50, so a write and a sweep there evict (card GV49). */
-const TIGHT = {
+/** The twin profile with a team's semantic budget of `budget`, so a write or a sweep there evicts (card GV49). */
+const tightTo = (budget: number) => ({
   ...POLICY,
   retention: POLICY.retention.map((r) =>
-    r.scope === "team" && r.class === "semantic" ? { ...r, budget: 50 } : r,
+    r.scope === "team" && r.class === "semantic" ? { ...r, budget } : r,
   ),
-};
+});
 const TEAMS = 30;
 const PER_TEAM = 100;
 const PERSONS = 30;
@@ -259,6 +259,11 @@ const GUARD_PATH: readonly string[] = [
   "INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class, valid_from, valid_to, ttl_expires, content_digest, retired_by, sensitivity, category) VALUES (?) ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body, store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq, scope = excluded.scope, owner = excluded.owner, class = excluded.class, valid_from = excluded.valid_from, valid_to = excluded.valid_to, ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest, retired_by = excluded.retired_by, sensitivity = excluded.sensitivity, category = excluded.category",
   "INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES (?) ON CONFLICT (scope, class, status, sensitivity, category) DO UPDATE SET n = item_counts.n + excluded.n",
   "SELECT sum(n) AS n FROM item_counts WHERE scope = ? AND class = ? AND status = \u0027active\u0027 HAVING count(*) \u003e 0",
+  // Card GV59d3: whether a sweep has anything past its ttl, by the scope index.
+  "sqlite: SELECT id FROM items WHERE scope = ? AND status <> \u0027retired\u0027 AND (substr(ttl_expires, 1, 19) <= ? OR (class = ? AND substr(valid_from, 1, 19) <= ?)) LIMIT 1",
+  "sqlite: SELECT id FROM items WHERE scope = ? AND status <> \u0027retired\u0027 AND (substr(ttl_expires, 1, 19) <= ?) LIMIT 1",
+  'postgres: SELECT id FROM items WHERE scope = ? AND status <> \'retired\' AND (substr(ttl_expires, 1, 19) COLLATE "C" <= ? OR (class = ? AND substr(valid_from, 1, 19) COLLATE "C" <= ?)) LIMIT 1',
+  "postgres: SELECT id FROM items WHERE scope = ? AND status <> 'retired' AND (substr(ttl_expires, 1, 19) COLLATE \"C\" <= ?) LIMIT 1",
   "SELECT seq, id, body FROM events WHERE item_id = ? AND decision = \u0027allow\u0027 AND op IN (\u0027write\u0027, \u0027promote\u0027) ORDER BY seq",
   "SELECT id, status, retired_by, content_digest, NULL AS body FROM items WHERE scope = ? AND content_digest IN (?) UNION ALL SELECT id, status, retired_by, content_digest, body FROM items WHERE scope = ? AND content_digest IS NULL ORDER BY id",
   // Card GV4: the reach key (plane/principal.ts REACH_KEY_SQL), and the reach
@@ -641,10 +646,12 @@ forEachBackend((backend: Backend) => {
       sweep: ["team:t3"],
     });
     // team:t3 holds about 92 active semantic items; under a budget of 50 a
-    // write there evicts, and so does the sweep.
-    const tight = createPlane({ ...deps, policy: TIGHT });
+    // write there evicts, and so does a sweep under a budget of 40: a sweep
+    // with nothing due reads no item (card GV59d3).
+    const tight = createPlane({ ...deps, policy: tightTo(50) });
     await tight.write(READER, item(9_000_004, "team:t3", READER.id, { grants: [] }), AT);
-    await tight.retain(READER, "team:t3", AT);
+    const tighter = createPlane({ ...deps, policy: tightTo(40) });
+    expect((await tighter.retain(READER, "team:t3", AT)).evicted.length).toBeGreaterThan(0);
     // Card GV10's fix pass: a new version under another label moves its item
     // to another count of item_counts, so its old count falls.
     const relabelled = item(9_000_005, READER.id, READER.id, { grants: [] });

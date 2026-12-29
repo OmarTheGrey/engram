@@ -542,6 +542,7 @@ describe("engram <command> --help (card GV67, point 5)", () => {
 it("adds no migration", () => {
   const db = openSqlite(":memory:");
   expect(migrate(db)).toHaveLength(MIGRATIONS.length);
-  expect(Math.max(...MIGRATIONS.map((m) => m.id))).toBe(22);
+  // Card GV59d3 added the marks of a store.
+  expect(Math.max(...MIGRATIONS.map((m) => m.id))).toBe(23);
   db.close();
 });

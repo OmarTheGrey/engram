@@ -16,7 +16,10 @@ const label = (c: (typeof CASES)[number]) => `${c.group}: ${c.name}`;
 
 describe("conformance meta-test", () => {
   test("the honest fake passes every case, including lexical recall, but those held to native validity", async () => {
-    const outcomes = await runCases(() => createFakeAdapter(), { lexical: true });
+    const outcomes = await runCases(
+      () => createFakeAdapter({ survey: { stamps: new Map(), reads: [] } }),
+      { lexical: true },
+    );
     expect(outcomes.filter((o) => o.outcome === "fail")).toEqual([]);
     const skipped = outcomes.filter((o) => o.outcome === "skip");
     expect(skipped.map((o) => o.case)).toEqual(
