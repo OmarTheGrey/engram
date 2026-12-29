@@ -21,6 +21,7 @@ import {
   CONSOLE_SECTIONS,
   chainStatus,
   chainWords,
+  checkedAsOf,
   checkpointLag,
   coldRows,
   consolePage,
@@ -575,6 +576,14 @@ describe("card GV24: the chain from the audit statement", () => {
     expect(c.headSigned).toBeNull();
     expect(checkpointLag(c, "2026-11-02T10:30:00.000Z")).toEqual({ events: null, hours: null });
     expect(chainStatus(null).counted).toBeNull();
+  });
+
+  test("the page says as of which event it checked, and that a signed report checks in one go", () => {
+    const said = checkedAsOf({ predicate: { log: { head: { size: 40, hash: "ab12", seq: 38 } } } });
+    expect(said).toMatch(/^Checked as of event 38, page after page/);
+    expect(said).toMatch(/signed report .* in one go/);
+    expect(checkedAsOf({ predicate: { log: {} } })).toBeNull();
+    expect(checkedAsOf(undefined)).toBeNull();
   });
 
   test("the words never say the chain verifies or a signature was checked", () => {

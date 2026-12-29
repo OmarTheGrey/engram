@@ -1772,6 +1772,17 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
         pin: "ed25519:0000000000000000",
       },
     },
+    // Card GV59d4: asked in steps, which the option answers whole, since how
+    // many steps a log takes is its size.
+    {
+      body: {
+        actor: asker,
+        from: "2000-01-01T00:00:00.000Z",
+        to: "2100-01-01T00:00:00.000Z",
+        within_ms: 1000,
+        check: "no check of this server",
+      },
+    },
   ],
   policy: () => [{}],
   // Card GV32b: the recorded policy and membership changes as A may see them

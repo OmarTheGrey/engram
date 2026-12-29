@@ -310,6 +310,7 @@ describe.skipIf(skip !== undefined)("the Govern console", () => {
       "Links are consistent",
     );
     expect(await page.getByTestId("chain-checkpoint").textContent()).toContain("none");
+    expect(await page.getByTestId("chain-as-of").textContent()).toMatch(/^Checked as of event \d+/);
     await page.getByTestId("log-timeline-row").first().click();
     await page.getByTestId("log-detail").waitFor();
     await clean();

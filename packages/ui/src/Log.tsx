@@ -16,6 +16,7 @@ import {
   attestationsByEvent,
   chainStatus,
   chainWords,
+  checkedAsOf,
   checkpointLag,
   decisionSeries,
   growth,
@@ -30,7 +31,7 @@ import { useRefresh } from "./console/live.ts";
 import { Load, type Loaded, Page, Panel } from "./console/parts.tsx";
 import { fetchAttestations } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
-import { fetchAudit, fetchEvents, loaded, OPERATOR } from "./govern-data.ts";
+import { type ChainProgress, fetchAudit, fetchEvents, loaded, OPERATOR } from "./govern-data.ts";
 import { EventDetail } from "./parts.tsx";
 
 interface Timeline {
@@ -48,6 +49,9 @@ export function Log({
   now: () => string;
 }) {
   const [audit, setAudit] = useState<Loaded<unknown>>({ state: "loading" });
+  const [progress, setProgress] = useState<ChainProgress | null>(null);
+  /** Whether a check is under way: what is shown of one before it is said to be the old one's. */
+  const [checking, setChecking] = useState(true);
   const [timeline, setTimeline] = useState<Loaded<Timeline>>({ state: "loading" });
   const [filter, setFilter] = useState<TimelineFilter>(NO_FILTER);
   const [selected, setSelected] = useState<MemoryEvent | null>(null);
@@ -55,13 +59,33 @@ export function Log({
   useEffect(() => {
     let live = true;
     void refresh;
-    void loaded(fetchAudit(client, viewer), OPERATOR).then((v) => live && setAudit(v));
+    setProgress(null);
+    setChecking(true);
+    // The events first (card GV59d4): the check reads the whole log, and a
+    // server answers one call at a time.
     void loaded(
       (async () => ({
         events: await fetchEvents(client, viewer),
         attestations: attestationsByEvent(await fetchAttestations(client, viewer)),
       }))(),
-    ).then((v) => live && setTimeline(v));
+    )
+      .then((v) => {
+        if (live) setTimeline(v);
+        return loaded(
+          fetchAudit(
+            client,
+            viewer,
+            (p) => live && setProgress(p),
+            () => live,
+          ),
+          OPERATOR,
+        );
+      })
+      .then((v) => {
+        if (!live) return;
+        setAudit(v);
+        setChecking(false);
+      });
     return () => {
       live = false;
     };
@@ -77,6 +101,16 @@ export function Log({
       routes={["POST /audit/export", "POST /events", "POST /events/attestations"]}
       testid="log"
     >
+      {checking && (audit.state !== "loading" || progress !== null) && (
+        <p className="panel-state" role="status" data-testid="chain-progress">
+          {audit.state !== "loading" &&
+            "What is said below is of the check before this one. The log is being checked again. "}
+          {progress !== null &&
+            (progress.read < progress.of
+              ? `Checking that each link follows the one before: ${progress.read} of ${progress.of} links so far.`
+              : `Every link was read. Counting what you may see: ${progress.counted} events read so far.`)}
+        </p>
+      )}
       <Chain audit={audit} now={now} />
       <Load
         value={timeline}
@@ -160,6 +194,7 @@ function Chain({ audit, now }: { audit: Loaded<unknown>; now: () => string }) {
         const c = chainStatus(statement);
         const lag = checkpointLag(c, now());
         const words = chainWords(c, lag);
+        const asOf = checkedAsOf(statement);
         return (
           <>
             <div className="stats" data-testid="chain-stats">
@@ -208,6 +243,7 @@ function Chain({ audit, now }: { audit: Loaded<unknown>; now: () => string }) {
               />
             </div>
             <div className="chain-says">
+              {asOf !== null && <p data-testid="chain-as-of">{asOf}</p>}
               <p data-testid="chain-needs">{words.needs}</p>
             </div>
           </>

@@ -5395,7 +5395,7 @@
     "/api/v1/audit/export": {
       "post": {
         "operationId": "auditExport",
-        "summary": "The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given).",
+        "summary": "The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given). With within_ms the verification is taken in steps, each answered with its progress until the last answers the statement (card GV59d4).",
         "security": [
           {},
           {
@@ -30230,6 +30230,16 @@
           "pin": {
             "description": "The signer's Ed25519 public key, base64 SPKI: the stored checkpoints must verify under it, as engram audit export checks before it signs.",
             "type": "string"
+          },
+          "within_ms": {
+            "description": "Answer in about this many milliseconds (card GV59d4): while the log is still being verified, with progress and no statement; the same request with the check it answered goes on from there, and the last one answers the statement, once every entry is verified. Its verification is read page after page, not in one consistent read, so sign only a statement asked for without it. Ignored under responses.noninterference, whose answer is the whole statement.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "check": {
+            "description": "The check to go on with, as its last progress named it; without one, or with one that is not under way, a new check of the whole log begins. Each page gives back its own, so none is told of a check that began before it asked.",
+            "type": "string"
           }
         },
         "required": [
@@ -30243,14 +30253,47 @@
         "type": "object",
         "properties": {
           "statement": {
+            "description": "The statement; absent only while progress is answered.",
             "$ref": "#/components/schemas/OpenReport"
+          },
+          "progress": {
+            "description": "How far the verification is, for a request with within_ms.",
+            "type": "object",
+            "properties": {
+              "read": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "The chain entries verified so far."
+              },
+              "of": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "The entries the chain holds."
+              },
+              "counted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "The events read for the counts, once every entry is verified."
+              },
+              "check": {
+                "type": "string",
+                "description": "What the next request gives back to go on."
+              }
+            },
+            "required": [
+              "read",
+              "of",
+              "counted",
+              "check"
+            ],
+            "additionalProperties": false
           }
         },
-        "required": [
-          "statement"
-        ],
         "additionalProperties": false,
-        "description": "The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason."
+        "description": "The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason. With within_ms, how far its verification is until it is done."
       },
       "SupersessionChain": {
         "oneOf": [

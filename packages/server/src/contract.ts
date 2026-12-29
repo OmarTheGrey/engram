@@ -2996,11 +2996,36 @@ export const AuditExportRequest = z.strictObject({
     description:
       "The signer's Ed25519 public key, base64 SPKI: the stored checkpoints must verify under it, as engram audit export checks before it signs.",
   }),
+  within_ms: z.int().min(1).max(1000).optional().meta({
+    description:
+      "Answer in about this many milliseconds (card GV59d4): while the log is still being verified, with progress and no statement; the same request with the check it answered goes on from there, and the last one answers the statement, once every entry is verified. Its verification is read page after page, not in one consistent read, so sign only a statement asked for without it. Ignored under responses.noninterference, whose answer is the whole statement.",
+  }),
+  check: z.string().optional().meta({
+    description:
+      "The check to go on with, as its last progress named it; without one, or with one that is not under way, a new check of the whole log begins. Each page gives back its own, so none is told of a check that began before it asked.",
+  }),
 });
-export const AuditExportResponse = z.strictObject({ statement: OpenReport }).meta({
-  description:
-    "The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason.",
-});
+export const AuditExportResponse = z
+  .strictObject({
+    statement: OpenReport.optional().meta({
+      description: "The statement; absent only while progress is answered.",
+    }),
+    progress: z
+      .strictObject({
+        read: z.int().nonnegative().meta({ description: "The chain entries verified so far." }),
+        of: z.int().nonnegative().meta({ description: "The entries the chain holds." }),
+        counted: z.int().nonnegative().meta({
+          description: "The events read for the counts, once every entry is verified.",
+        }),
+        check: z.string().meta({ description: "What the next request gives back to go on." }),
+      })
+      .optional()
+      .meta({ description: "How far the verification is, for a request with within_ms." }),
+  })
+  .meta({
+    description:
+      "The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason. With within_ms, how far its verification is until it is done.",
+  });
 
 export const SupersedeRequest = z.strictObject({
   actor: Actor,
