@@ -14,23 +14,29 @@
 //   authors       the item's own events and its ancestors', by the item index;
 //   a duplicate   the scope's items by their content digest;
 //   requests      the item's own events (request-events.ts);
-//   confirmations every allowed write of the scope, once for all the items of
-//                 the scope a list decides (`writesByScan`).
+//   confirmations the items that hold the content in the scope, or held it
+//                 there once (plane/former-contents.ts), and their own writes.
+// Where that table does not answer for the whole log (it is being filled, or
+// this handle cannot open the log's digest key), confirmations are counted
+// from every allowed write of the scope, once for all the items of the scope
+// a list decides (`writesByScan`), which is what the table is held to by test.
 import type { Actor } from "../actor.ts";
 import { contentHash, strictContent, strictContentHash } from "../content-hash.ts";
-import { hashDigest, projectionKey } from "../crypto/digest-key.ts";
+import { formerDigest, hashDigest, projectionKey } from "../crypto/digest-key.ts";
 import { parseEvent, parseItem, sealingProvider } from "../crypto/sealed.ts";
 import type { Db, Param, Row } from "../db/db.ts";
 import { valueList } from "../db/values.ts";
 import { storedHead } from "../events.ts";
-import { itemsById, lineage } from "../items.ts";
+import { byCode, itemsById, lineage } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { clearSqlOf } from "../policy/clearance.ts";
 import type { Confirmation } from "../policy/promotion.ts";
 import type { MemoryItem } from "../schema.ts";
+import { approvalsNow, stillThose } from "./approval-events.ts";
 import type { ApprovalRequest } from "./approvals.ts";
 import { memoMarks } from "./commit.ts";
 import { type DeclaredReading, declaredLookup } from "./consent.ts";
+import { formerKey } from "./former-contents.ts";
 import { lossy, reachedItems } from "./hits.ts";
 import { accessTime } from "./read.ts";
 import { requestsOn } from "./request-events.ts";
@@ -146,12 +152,73 @@ export function duplicateIn(
   return undefined;
 }
 
+/**
+ * The items that may hold `content` in `scope` under the strict form, now or
+ * at some time, with each one's status now: those the digests propose
+ * (duplicateIn says why the merging one is asked for the strict form too), and
+ * those whose digest a handle could not compute. Only active ones, and
+ * `also`, whatever its status. Undefined where the table does not answer for
+ * the whole log (former-contents.ts formerKey).
+ */
+function holdersOf(
+  db: Db,
+  scope: string,
+  content: MemoryItem["content"],
+  also: string,
+): Map<string, MemoryItem["status"]> | undefined {
+  const was = approvalsNow(db);
+  const found = formerKey(db, was);
+  if (found === undefined) return undefined;
+  const key = found ?? undefined;
+  const merging = [contentHash(content), contentHash(strictContent(content))];
+  const now = merging.flatMap((h) => [hashDigest(key, h), hashDigest(undefined, h)]);
+  const strict = strictContentHash(content);
+  const then = [formerDigest(key, strict), formerDigest(undefined, strict)];
+  // On Postgres each item is a seek of its own, whatever the statistics say (db/values.ts).
+  const item =
+    db.dialect === "postgres"
+      ? "CROSS JOIN LATERAL (SELECT id, status FROM items WHERE id = c.id OFFSET 0) i"
+      : "CROSS JOIN items i ON i.id = c.id";
+  const rows = db
+    .prepare(
+      `SELECT i.id, i.status FROM (
+         SELECT id FROM items WHERE scope = ? AND content_digest IN (?, ?, ?, ?)
+         UNION SELECT id FROM items WHERE scope = ? AND content_digest IS NULL
+         UNION SELECT item_id AS id FROM former_contents WHERE scope = ? AND digest IN (?, ?)
+         UNION SELECT item_id AS id FROM former_contents WHERE scope = ? AND digest IS NULL
+       ) c ${item} WHERE i.status = 'active' OR i.id = ?`,
+    )
+    .all(scope, ...now, scope, scope, ...then, scope, also);
+  // Emptied by another process meanwhile, as approval-events.ts byTables says.
+  if (!stillThose(db, was)) return undefined;
+  return new Map(rows.map((r) => [String(r.id), String(r.status) as MemoryItem["status"]]));
+}
+
+/** The allowed writes of the items under `ids` into `scope` that held the content `hash`, in log order. */
+function writesOfItems(db: Db, ids: readonly string[], scope: string, hash: string): Written[] {
+  const from =
+    db.dialect === "postgres"
+      ? 'jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT seq, op, decision, scope_to, body FROM events WHERE item_id = t.value COLLATE "C" OFFSET 0) e'
+      : "json_each(?) t CROSS JOIN events e ON e.item_id = t.value";
+  const rows = db
+    .prepare(
+      `SELECT e.body FROM ${from} WHERE e.op = 'write' AND e.decision = 'allow' AND e.scope_to = ? ORDER BY e.seq`,
+    )
+    .all(JSON.stringify(ids), scope);
+  return rows.flatMap((r) => {
+    const e = parseEvent(db, r.body);
+    if (!e.item || e.item.scope !== scope || strictContentHash(e.item.content) !== hash) return [];
+    return [{ item_id: e.item.id, actor: e.actor, kind: e.item.provenance.kind }];
+  });
+}
+
 /** What the decisions of one moment ask of the log (see the module comment). */
 export class Evidence {
   readonly #deps: Pick<PlaneDeps, "db" | "policy">;
   readonly #at: string;
   readonly #authors = new Map<string, string[]>();
   readonly #writes = new Map<string, Map<string, Written[]>>();
+  readonly #holders = new Map<string, Map<string, MemoryItem["status"]> | undefined>();
   readonly #requests: Map<string, readonly ApprovalRequest[]>;
   /** The declared opt-outs the decisions consulted, each scope read once (card TW40). */
   readonly consent: DeclaredReading;
@@ -195,9 +262,30 @@ export class Evidence {
     return got;
   }
 
-  /** Every allowed write of `item`'s content in its scope, in log order (ADR 0026, item 2). */
+  /** holdersOf, asked once for an item and a scope: its confirmations and its duplicate share it. */
+  #holding(item: MemoryItem, scope: string): Map<string, MemoryItem["status"]> | undefined {
+    const key = `${scope} ${item.id}`;
+    if (!this.#holders.has(key))
+      this.#holders.set(key, holdersOf(this.#deps.db, scope, item.content, item.id));
+    return this.#holders.get(key);
+  }
+
+  /**
+   * Every allowed write of `item`'s content in its scope, in log order (ADR
+   * 0026, item 2), of `item` and of the items active now; by the scan, of the
+   * others too, which the evaluator passes over (policy/promotion.ts
+   * countConfirmations).
+   */
   confirmations(item: MemoryItem): Confirmation[] {
     const { db } = this.#deps;
+    const holders = this.#holding(item, item.scope);
+    if (holders !== undefined) {
+      const hash = strictContentHash(item.content);
+      return writesOfItems(db, [...holders.keys()], item.scope, hash).map((w) => ({
+        ...w,
+        status: holders.get(w.item_id) as MemoryItem["status"],
+      }));
+    }
     let writes = this.#writes.get(item.scope);
     if (writes === undefined) {
       writes = writesByScan(db, item.scope);
@@ -211,6 +299,16 @@ export class Evidence {
 
   /** An active item of `cls` in `scope`, other than `item`, holding its content (duplicateIn). */
   duplicate(item: MemoryItem, scope: string, cls: MemoryItem["class"]): string | undefined {
-    return duplicateIn(this.#deps.db, item, scope, cls);
+    const { db } = this.#deps;
+    const holders = this.#holding(item, scope);
+    if (holders === undefined) return duplicateIn(db, item, scope, cls);
+    const active = [...holders].flatMap(([id, s]) =>
+      s === "active" && id !== item.id ? [id] : [],
+    );
+    const hash = strictContentHash(item.content);
+    return [...itemsById(db, active).values()]
+      .filter((i) => i.scope === scope && i.class === cls && strictContentHash(i.content) === hash)
+      .map((i) => i.id)
+      .sort(byCode)[0];
   }
 }

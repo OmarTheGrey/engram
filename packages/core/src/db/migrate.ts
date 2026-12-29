@@ -1144,6 +1144,85 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card GV59d2 (ADR 0078): the approval queue by index. `approval_events`
+    // holds, for each event that can open an approval request, the scope the
+    // request lies in, and for each allowed promotion the item its own came
+    // from, whose request it closes (plane/approval-events.ts).
+    // `former_contents` holds a digest of what an item said before it was
+    // rewritten or moved (plane/former-contents.ts), for a promotion's
+    // confirmations. Both are projections of the log, kept by events.ts
+    // project and compared by `engram log verify --projection`, and used only
+    // while `projection_head.approvals`, the event they are complete to, is the
+    // log's last. This makes them empty and notes the last event of a log that has any, so it takes
+    // no longer on a long log; the rows of the events up to it are made
+    // afterwards, beside the work (plane/approval-fill.ts), and until then
+    // every reader goes over the log as it did. No event body, item or
+    // explanation changes and schema_version stays (AGENTS.md rule 5, ADR
+    // 0038's pattern).
+    id: 24,
+    name: "the approval queue's events and the former contents (card GV59d2)",
+    up: {
+      sqlite: `
+      CREATE TABLE approval_events (
+        kind TEXT NOT NULL,
+        key TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        item_id TEXT NOT NULL,
+        PRIMARY KEY (kind, key, seq)
+      ) WITHOUT ROWID;
+      CREATE TABLE former_contents (
+        seq INTEGER NOT NULL,
+        own INTEGER NOT NULL,
+        item_id TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        digest TEXT,
+        sealed INTEGER NOT NULL,
+        PRIMARY KEY (item_id, seq, own)
+      ) WITHOUT ROWID;
+      CREATE INDEX former_contents_digest ON former_contents (scope, digest);
+      CREATE TABLE approval_fill (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        item_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        upto INTEGER NOT NULL
+      );
+      INSERT INTO approval_fill (k, item_id, seq, upto)
+        SELECT 0, '', -1, t.s FROM (SELECT max(seq) AS s FROM events) t WHERE t.s IS NOT NULL;
+      ALTER TABLE projection_head ADD COLUMN approvals TEXT;
+      UPDATE projection_head SET approvals = '' WHERE event_id = '';
+    `,
+      postgres: `
+      CREATE TABLE approval_events (
+        kind TEXT COLLATE "C" NOT NULL,
+        key TEXT COLLATE "C" NOT NULL,
+        seq BIGINT NOT NULL,
+        item_id TEXT COLLATE "C" NOT NULL,
+        PRIMARY KEY (kind, key, seq)
+      );
+      CREATE TABLE former_contents (
+        seq BIGINT NOT NULL,
+        own INTEGER NOT NULL,
+        item_id TEXT COLLATE "C" NOT NULL,
+        scope TEXT COLLATE "C" NOT NULL,
+        digest TEXT COLLATE "C",
+        sealed INTEGER NOT NULL,
+        PRIMARY KEY (item_id, seq, own)
+      );
+      CREATE INDEX former_contents_digest ON former_contents (scope, digest);
+      CREATE TABLE approval_fill (
+        k INTEGER PRIMARY KEY CHECK (k = 0),
+        item_id TEXT COLLATE "C" NOT NULL,
+        seq BIGINT NOT NULL,
+        upto BIGINT NOT NULL
+      );
+      INSERT INTO approval_fill (k, item_id, seq, upto)
+        SELECT 0, '', -1, t.s FROM (SELECT max(seq) AS s FROM events) t WHERE t.s IS NOT NULL;
+      ALTER TABLE projection_head ADD COLUMN approvals TEXT;
+      UPDATE projection_head SET approvals = '' WHERE event_id = '';
+    `,
+    },
+  },
 ];
 
 /**

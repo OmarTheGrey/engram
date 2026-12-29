@@ -51,6 +51,7 @@ import { createHash, createHmac } from "node:crypto";
 import { contentHash } from "../content-hash.ts";
 import type { Db, Row as DbRow } from "../db/db.ts";
 import { itemsByIdsSql } from "../db/values.ts";
+import { refillApprovals } from "../plane/approval-events.ts";
 import type { MemoryItem } from "../schema.ts";
 import { checkLiveOperatorKey, type KeyProvider } from "./keys.ts";
 import { plainContent, sealingProvider } from "./sealed.ts";
@@ -166,9 +167,23 @@ export function contentDigest(key: DigestKey | undefined, content: MemoryItem["c
   return hashDigest(key, contentHash(content));
 }
 
+const FORMER_TAG = "engram.former-content.v1\u0000";
+
+/**
+ * The digest `former_contents` keeps of a content whose strict hash is `hash`
+ * (card GV59d2, plane/former-contents.ts): as the projection's, under a tag of
+ * its own, so it equals no digest the items hold and no hash an event names.
+ */
+export const formerDigest = (key: DigestKey | undefined, hash: string): string =>
+  keyed(key, `${FORMER_TAG}${hash}`);
+
 /** contentDigest of a content whose contentHash is `hash`. */
 export function hashDigest(key: DigestKey | undefined, hash: string): string {
-  const input = `${CONTENT_TAG}${hash}`;
+  return keyed(key, `${CONTENT_TAG}${hash}`);
+}
+
+/** `input` under `key`, or its plain sha256 without one. */
+function keyed(key: DigestKey | undefined, input: string): string {
   if (key === undefined) return `sha256:${createHash("sha256").update(input).digest("hex")}`;
   return `hmac-sha256:${key.id}:${createHmac("sha256", key.key).update(input).digest("hex")}`;
 }
@@ -215,6 +230,10 @@ function keyProjection(db: Db, key: DigestKey): void {
   db.prepare(
     "UPDATE projection_head SET unkeyed = (SELECT count(*) FROM items WHERE content_digest IS NULL) WHERE k = 0",
   ).run();
+  // Card GV59d2: no plain digest of what an item once said stays beside a key
+  // either: the approval queue's tables are filled again under it, and read by
+  // no one until they are.
+  refillApprovals(db);
 }
 
 /**

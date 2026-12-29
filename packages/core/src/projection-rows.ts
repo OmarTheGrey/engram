@@ -24,6 +24,23 @@ import { refillDigests } from "./crypto/digest-key.ts";
 import type { Db, Param, Row } from "./db/db.ts";
 import { PAGE_ROWS } from "./db/pages.ts";
 import { itemsByIdsSql, rowsByKeySql, valueList } from "./db/values.ts";
+import {
+  type ApprovalEventRow,
+  approvalTables,
+  insertApprovalEvents,
+  OVER_PLACES,
+  PUT_PLACES,
+  placeCells,
+} from "./plane/approval-events.ts";
+import {
+  dropFormer,
+  dropSealedFormer,
+  type FormerRow,
+  formerCells,
+  insertFormer,
+  OVER_FORMER,
+  PUT_FORMER,
+} from "./plane/former-contents.ts";
 import { indexVersion, reindex, unindex } from "./plane/text-index.ts";
 import type { MemoryItem } from "./schema.ts";
 
@@ -43,6 +60,12 @@ export interface ProjectionHead {
   key: string | null;
   /** Projected items whose digest this log does not hold yet (null): filled by a handle that opens them. */
   unkeyed: number;
+  /**
+   * The event the approval queue's tables are complete to, by its id (card
+   * GV59d2); empty before any, null for none that is known, and undefined
+   * where the log has no such column (one not migrated so far) or no head row.
+   */
+  approvals?: string | null | undefined;
 }
 
 /** A projected item as its row holds it, and whether the row holds no content digest yet. */
@@ -62,9 +85,14 @@ export interface VersionColumns {
 /** Rows the projection's digests are filled for at a time (refillDigests). */
 const REFILL = 500;
 
-/** The head row's statement (storedHead); a guard prefetches it (card GV21). */
-export const STORED_HEAD_SQL =
-  "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0";
+/**
+ * The head row's statement (storedHead); a guard prefetches it (card GV21).
+ * Every column, so that a log not yet migrated so far (migration 14's fill)
+ * answers it too, and no handle asks first which it is. Its plan is one a
+ * guard's session keeps: a column added while a server runs changes what it
+ * answers, and db/postgres.ts then sends it again and keeps no plan after.
+ */
+export const STORED_HEAD_SQL = "SELECT * FROM projection_head WHERE k = 0";
 
 /** The head row as stored, or undefined when the log has none (an empty or emptied log). */
 export function storedHead(db: Db): ProjectionHead | undefined {
@@ -78,16 +106,24 @@ export function storedHead(db: Db): ProjectionHead | undefined {
     items: Number(row.items),
     key: row.digest_key === null || row.digest_key === undefined ? null : String(row.digest_key),
     unkeyed: Number(row.unkeyed ?? 0),
+    approvals:
+      row.approvals === undefined || row.approvals === null ? row.approvals : String(row.approvals),
   };
 }
 
 export function writeHead(db: Db, head: ProjectionHead): void {
+  // Without the last column where the log has none (ProjectionHead.approvals).
+  const { approvals } = head;
+  const [column, value, set] =
+    approvals === undefined
+      ? ["", "", ""]
+      : [", approvals", ", ?", ", approvals = excluded.approvals"];
   db.prepare(
-    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed)
-     VALUES (0, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed${column})
+     VALUES (0, ?, ?, ?, ?, ?, ?, ?${value})
      ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id,
        max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items,
-       digest_key = excluded.digest_key, unkeyed = excluded.unkeyed`,
+       digest_key = excluded.digest_key, unkeyed = excluded.unkeyed${set}`,
   ).run(
     head.seq,
     head.id,
@@ -96,6 +132,7 @@ export function writeHead(db: Db, head: ProjectionHead): void {
     head.items,
     head.key,
     head.unkeyed,
+    ...(approvals === undefined ? [] : [approvals]),
   );
 }
 
@@ -184,6 +221,14 @@ export interface ProjectionRows {
   count(item: MemoryItem, delta: number): void;
   /** Counts one read's returned ids, an id it names twice counted twice. */
   reads(ids: readonly unknown[]): void;
+  /** Where the approval queue finds an event (card GV59d2, plane/approval-events.ts). */
+  place(row: ApprovalEventRow): void;
+  /** What an item said before a version (plane/former-contents.ts); none for most. */
+  former(rows: readonly FormerRow[]): void;
+  /** An erased item's go. */
+  dropFormer(id: string): void;
+  /** What was sealed in a person's `scope` goes with its key. */
+  dropSealed(scope: string): void;
   /** Fills some of the `unkeyed` digests the projection lacks where this handle can; how many. */
   refill(key: string | null, unkeyed: number): number;
   /** Has every row given so far in the database. */
@@ -242,6 +287,12 @@ export function rowsNow(db: Db): ProjectionRows {
          ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
       ).run(JSON.stringify(ids));
     },
+    place(row) {
+      if (approvalTables(db)) insertApprovalEvents(db, [row]);
+    },
+    former: (rows) => insertFormer(db, rows),
+    dropFormer: (id) => dropFormer(db, id),
+    dropSealed: (scope) => dropSealedFormer(db, scope),
     refill: (key, unkeyed) => refillDigests(db, key, REFILL, unkeyed),
     write: () => {},
   };
@@ -344,6 +395,11 @@ export class RowsHeld implements ProjectionRows {
   #made = 0;
   readonly #counts = new Map<string, { key: string[]; delta: number; fell: boolean }>();
   readonly #reads = new Map<string, number>();
+  /** The approval queue's rows (card GV59d2), and what goes of those the database holds before them. */
+  #places: ApprovalEventRow[] = [];
+  #former: FormerRow[] = [];
+  readonly #formerOf = new Set<string>();
+  readonly #sealedOf = new Set<string>();
   readonly #bounds: HeldBounds;
 
   constructor(db: Db, bounds: HeldBounds = HELD) {
@@ -367,7 +423,11 @@ export class RowsHeld implements ProjectionRows {
 
   /** Between two pages of events: what is held is written when it is much. */
   page(): void {
-    if (this.#items.size >= this.#bounds.items || this.#reads.size >= this.#bounds.reads)
+    const rows = this.#places.length + this.#former.length;
+    if (
+      Math.max(this.#items.size, rows) >= this.#bounds.items ||
+      this.#reads.size >= this.#bounds.reads
+    )
       this.write();
   }
 
@@ -516,6 +576,41 @@ export class RowsHeld implements ProjectionRows {
     for (const id of ids) this.#reads.set(id, (this.#reads.get(id) ?? 0) + 1);
   }
 
+  place(row: ApprovalEventRow): void {
+    if (approvalTables(this.#db)) this.#places.push(row);
+  }
+
+  former(rows: readonly FormerRow[]): void {
+    this.#former.push(...rows);
+  }
+
+  dropFormer(id: string): void {
+    if (!approvalTables(this.#db)) return;
+    const key = wellFormed(id);
+    this.#former = this.#former.filter((r) => wellFormed(r.item_id) !== key);
+    this.#formerOf.add(key);
+  }
+
+  dropSealed(scope: string): void {
+    if (!approvalTables(this.#db)) return;
+    const key = wellFormed(scope);
+    this.#former = this.#former.filter((r) => r.sealed === 0 || wellFormed(r.scope) !== key);
+    this.#sealedOf.add(key);
+  }
+
+  /** The approval queue's rows held: first what goes of the database's own, then what came. */
+  #putApprovals(): void {
+    const db = this.#db;
+    dropRows(db, "former_contents", "item_id", [...this.#formerOf]);
+    for (const scope of this.#sealedOf) dropSealedFormer(db, scope);
+    putRows(db, PUT_PLACES, this.#places.map(placeCells), OVER_PLACES);
+    putRows(db, PUT_FORMER, this.#former.map(formerCells), OVER_FORMER);
+    this.#places = [];
+    this.#former = [];
+    this.#formerOf.clear();
+    this.#sealedOf.clear();
+  }
+
   /** The head as the database holds it, after an event was projected beside what is held. */
   again(): void {
     this.#head = storedHead(this.#db);
@@ -567,6 +662,7 @@ export class RowsHeld implements ProjectionRows {
     );
     for (const c of counts) if (c.fell && c.delta < 0) db.prepare(DROP_COUNT).run(...c.key);
     this.#putReads();
+    this.#putApprovals();
     if (this.#epoch !== undefined) writeReachEpoch(db, this.#epoch);
     this.#items.clear();
     this.#read = 0;

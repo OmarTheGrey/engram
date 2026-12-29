@@ -500,6 +500,8 @@ forEachBackend((backend) => {
       const log = freshLog(backend);
       const raw = log.open();
       const a = log.lease(raw, "engram serve pid 101", T1);
+      // A log's first event asks once whether it holds the approval queue's tables (card GV59d2).
+      appendEvent(a.db, read("person:a", 7));
       const before = postgresWire(raw)?.roundTrips ?? 0;
       appendEvent(a.db, read("person:a", 1));
       const fencedTrips = (postgresWire(raw)?.roundTrips ?? 0) - before;
@@ -528,7 +530,7 @@ forEachBackend((backend) => {
       }
       expect(b?.epoch).toBe(2);
       expect(() => appendEvent(a.db, read("person:a", 3))).toThrow(LeaseLostError);
-      expect(lastSeq(killer)).toBe(1);
+      expect(lastSeq(killer)).toBe(2);
       b?.release(T2);
     },
   );

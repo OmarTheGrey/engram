@@ -2320,6 +2320,15 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   "task/text index built at open": {
     says: "true",
   },
+  "task/approval tables filled at open": {
+    says: '"done":',
+  },
+  "task/approval tables filled at open#whole": {
+    says: '"done":true',
+  },
+  "task/approval tables filled beside a server": {
+    says: '"pages":1',
+  },
   "task/migrations at open": {
     counts: ["", 1],
   },

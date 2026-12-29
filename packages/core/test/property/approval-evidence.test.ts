@@ -131,8 +131,13 @@ forEachBackend((backend) => {
                     ]
                   : [],
               );
-              expect(evidence.confirmations(it)).toEqual(confirmed);
-              seen.confirmations += confirmed.length - 1;
+              // Of the item and of what is active now: the evaluator passes over
+              // the rest (policy/promotion.ts countConfirmations).
+              const counts = (c: { item_id: string; status: string }) =>
+                c.status === "active" || c.item_id === it.id;
+              const want = confirmed.filter(counts);
+              expect(evidence.confirmations(it).filter(counts)).toEqual(want);
+              seen.confirmations += want.length - 1;
               const line = new Set([it.id, ...lineage(db, it.id).ancestors.map((a) => a.id)]);
               const writers = log.filter((e) => e.op === "write" && line.has(e.item_id as string));
               expect(evidence.authors(it)).toEqual([...new Set(writers.map((e) => e.actor))]);

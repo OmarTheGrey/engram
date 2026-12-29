@@ -144,16 +144,20 @@ const SCENARIOS: Record<string, Scenario> = {
  * its commit, where it read every item of the log after it, one less.
  * Card GV59d2: a refused act reads no row of the item it names, one less; an
  * acceptance asks what it is decided on by index, two more, where four of its
- * statements read every event of the log.
+ * statements read every event of the log. With its migration, a held write
+ * notes where its event stands, one more, and an erasure takes what each item
+ * once said, one more an item and one for the scope's sealed words; and a
+ * handle looks once for the tables, when it first writes to one. An answer by
+ * them asks after it whether they still answered, one more an acceptance.
  */
 const EXPECTED: Record<string, { main: number; branch: number; now: number }> = {
   "allowed person write": { main: 17, branch: 17, now: 22 },
   "its check": { main: 5, branch: 5, now: 6 },
-  "team write": { main: 15, branch: 15, now: 18 },
+  "team write": { main: 15, branch: 15, now: 20 },
   "person write denied after the consent check": { main: 6, branch: 6, now: 6 },
   "its check, denied": { main: 3, branch: 3, now: 2 },
   "non-member denial": { main: 6, branch: 6, now: 6 },
-  "owner's acceptance": { main: 23, branch: 22, now: 26 },
+  "owner's acceptance": { main: 23, branch: 22, now: 27 },
   read: { main: 8, branch: 8, now: 16 },
   // Card TW11: one more, the DELETE of the person's rows of withholds (side-tables.ts).
   // Card TW19: one more, the DELETE of the person's row of voice_locks.
@@ -165,7 +169,7 @@ const EXPECTED: Record<string, { main: number; branch: number; now: number }> = 
   // earlier offboarding left in a store, and the scope's marks for one it completes.
   // Card GV59d3: six more, with the erasure and again at the report: the
   // DELETE of every store mark, and the count of erasures read and moved.
-  offboarding: { main: 35, branch: 39, now: 79 },
+  offboarding: { main: 35, branch: 39, now: 83 },
 };
 
 async function countOf(scenario: Scenario): Promise<QueryCounts> {

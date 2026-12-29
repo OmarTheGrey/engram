@@ -36,6 +36,7 @@ import {
 import {
   type Actor,
   type Adapter,
+  approvalsReady,
   type CommitBatch,
   catchUpTextIndex,
   checkLiveOperatorKey,
@@ -49,6 +50,7 @@ import {
   type DurabilityReported,
   digestKeyReport,
   durabilityReport,
+  fillApprovals,
   holdsWrappedKeys,
   ingestRoot,
   type KeyProvider,
@@ -65,6 +67,7 @@ import {
   migrate,
   missedEdits,
   type OperatorKeyReport,
+  onApprovalsBehind,
   openPostgres,
   openProjection,
   openSqlite,
@@ -1077,6 +1080,8 @@ export interface WorkspaceOptions extends StoreFlags {
    * rebuild, with the chain walked whole, is the only one it makes.
    */
   projectionAtOpen?: false;
+  /** What repeats a server's fill of the approval queue's tables (card GV59d2); an unref'd setInterval when absent. */
+  fill?: Pick<AdoptionClock, "every">;
   /**
    * Card GV32b: record governance. The plane is built with `governance: {
    * record: true }`, so every event names the policy's sha256, and the open
@@ -1111,6 +1116,12 @@ export interface WorkspaceOptions extends StoreFlags {
 
 /** Migration 16 fills the text index and migration 21 fills it again, by partition. */
 const TEXT_INDEX_MIGRATIONS: ReadonlySet<number> = new Set([16, 21]);
+
+/** The most of the approval queue's fill that a command does as it opens the log (card GV59d2); a page more may be under way. */
+const FILL_MS = 150;
+/** A server's: a page this often, and the events in it, so that neither the serving thread nor the log's lock is held long. */
+const FILL_EVERY_MS = 40;
+const SERVED_FILL_ROWS = 100;
 
 const holdsItems = (db: Db): boolean =>
   db.prepare("SELECT id FROM items LIMIT 1").get() !== undefined;
@@ -1312,6 +1323,8 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   let recordedPolicy: PolicyRecorded | undefined;
   let pendingChange = false;
   let indexBuilt: TextIndexBuilt | undefined;
+  let filling: (() => void) | undefined;
+  let wanted: (() => void) | undefined;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   // Card GV21: the writer lease, when this workspace serves the log.
@@ -1446,6 +1459,25 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
           const from = performance.now();
           if (catchUpTextIndex(db)) indexBuilt = { why: "behind", ms: performance.now() - from };
         }
+        // Card GV59d2: a log whose approval tables lack some of it, one from
+        // before them or one a process of an older Engram has written to since,
+        // is served at once, and they are filled beside the work: a command does
+        // a little of it, a server the rest between its requests, whenever an
+        // answer finds them behind. Until then the queue is read from the events.
+        if (options.projectionAtOpen !== false) {
+          const end = performance.now() + FILL_MS;
+          if (options.lease === undefined && options.adoption === undefined) {
+            try {
+              fillApprovals(db, { more: () => performance.now() < end });
+            } catch {
+              // A full disk, a log another process holds, an event no reader takes: the
+              // log opens all the same, and the queue is read from the events.
+            }
+          } else {
+            wanted = onApprovalsBehind(db, () => fillBeside(db));
+            approvalsReady(db);
+          }
+        }
         // Card GV32b: the policy the log is opened under, recorded against its
         // head, outside any request's context (the process's own record).
         if (governance !== undefined) {
@@ -1501,8 +1533,35 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       // the lock ends with the session anyway (a closed connection, an ended process)
     }
   }
+  /**
+   * Fills the approval queue's tables a page at a time between requests, each
+   * short enough for the serving thread, until they are complete or the log is
+   * closed. One that fails (a lease lost, a full disk) ends it: nothing reads
+   * the tables until they are complete, and the next answer or open goes on.
+   */
+  function fillBeside(db: Db): void {
+    if (filling !== undefined) return;
+    // Outside the request whose answer found them behind: it is the server's own work.
+    outsideRequest(() => {
+      filling = (options.fill ?? REAL_CLOCK).every(FILL_EVERY_MS, () => {
+        let done = true;
+        try {
+          const filled = fillApprovals(db, { pages: 1, rows: SERVED_FILL_ROWS });
+          done = filled.done || filled.pages === 0;
+        } catch {
+          // as the comment above says
+        }
+        if (!done) return;
+        filling?.();
+        filling = undefined;
+      });
+    });
+  }
   /** Closes the log, its lease first. */
   const closeLog = () => {
+    wanted?.();
+    filling?.();
+    filling = undefined;
     letGo();
     log?.db.close();
   };

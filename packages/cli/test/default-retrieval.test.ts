@@ -538,11 +538,11 @@ describe("engram <command> --help (card GV67, point 5)", () => {
   });
 });
 
-/** The migrations stay as they are: this card adds none. */
+/** Card GV67 added no migration: the log it opens holds those there are, and no other. */
 it("adds no migration", () => {
   const db = openSqlite(":memory:");
   expect(migrate(db)).toHaveLength(MIGRATIONS.length);
-  // Card GV59d3 added the marks of a store.
-  expect(Math.max(...MIGRATIONS.map((m) => m.id))).toBe(23);
+  const last = db.prepare("SELECT max(id) AS id FROM schema_migrations").get();
+  expect(last?.id).toBe(Math.max(...MIGRATIONS.map((m) => m.id)));
   db.close();
 });

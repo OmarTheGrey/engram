@@ -20,6 +20,8 @@ import { checkLogInChild } from "@engram/cli/tui/log-check";
 import {
   type Adapter,
   catchUpTextIndex,
+  type Db,
+  fillApprovals,
   type MemoryItem,
   MIGRATIONS,
   migrate,
@@ -112,6 +114,20 @@ function openedOnce(w: World, log: Log): Prepared {
   };
 }
 
+/** `fill` on the world's log with the approval queue's tables as its migration leaves them: empty, all its events to go over. */
+function unfilled(w: World, fill: (db: Db) => unknown): Prepared {
+  const ws = opened(w);
+  const { db } = ws.deps;
+  db.exec("DELETE FROM approval_events");
+  db.exec("DELETE FROM former_contents");
+  db.exec("DELETE FROM approval_fill");
+  db.exec("UPDATE projection_head SET approvals = NULL");
+  db.exec(
+    "INSERT INTO approval_fill (k, item_id, seq, upto) SELECT 0, '', -1, max(seq) FROM events",
+  );
+  return { call: async () => fill(db), close: () => ws.close() };
+}
+
 /** The work beside a call, by its entry's name: each opens what it needs and hands back one round of it. */
 const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>> = {
   "sync before a read": (w) => {
@@ -189,14 +205,32 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     db.exec("DELETE FROM item_text_rows");
     return { call: async () => catchUpTextIndex(db), close: () => ws.close() };
   },
+  "approval tables filled at open": (w) =>
+    unfilled(w, (db) => {
+      const end = performance.now() + 150;
+      return fillApprovals(db, { more: () => performance.now() < end });
+    }),
+  "approval tables filled at open#whole": (w) => unfilled(w, (db) => fillApprovals(db)),
+  "approval tables filled beside a server": (w) =>
+    unfilled(w, (db) => fillApprovals(db, { pages: 1, rows: 100 })),
   "migrations at open": (w) => {
     // The world's log with its last migration undone: what that made is dropped, and its record.
     const at = String(w.values.db);
     const db = at.startsWith("postgres") ? openPostgres(at) : openSqlite(at);
     const last = MIGRATIONS.at(-1) as (typeof MIGRATIONS)[number];
     const made = [...JSON.stringify(last.up).matchAll(/CREATE TABLE (\w+)/g)].map((m) => m[1]);
-    if (/ALTER|DROP|UPDATE/.test(JSON.stringify(last.up)))
+    // A column it added goes with it, and what it then wrote in it; nothing else may change what was there.
+    const text = JSON.stringify(last.up);
+    const added = [...text.matchAll(/ALTER TABLE (\w+) ADD COLUMN (\w+)/g)];
+    const rest = added.reduce(
+      (t, [whole, table, column]) =>
+        t.replaceAll(whole, "").replaceAll(`UPDATE ${table} SET ${column} `, ""),
+      text,
+    );
+    if (/ALTER|DROP|UPDATE/.test(rest))
       throw new Error(`migration ${last.id} changes what was there: say here how it is undone`);
+    for (const c of new Set(added.map(([, table, column]) => `${table} DROP COLUMN ${column}`)))
+      db.exec(`ALTER TABLE ${c}`);
     for (const table of new Set(made)) db.exec(`DROP TABLE ${table}`);
     // Postgres' part of a migration may make functions, which it then makes again.
     if (db.dialect === "postgres")

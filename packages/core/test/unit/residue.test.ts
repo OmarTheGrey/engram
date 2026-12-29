@@ -227,6 +227,10 @@ forEachBackend((backend) => {
           rows("projection_head") +
           // Card GV4: the reach epoch, a projection of the log too.
           rows("reach_epoch") +
+          // Card GV59d2: where the approval queue's events stand, and what items once said.
+          rows("approval_events") +
+          rows("former_contents") +
+          rows("approval_fill") +
           textIndex.reduce((n, t) => n + rows(t), 0),
       );
       // The erasure took the erased item's row with its digest, and its grant
