@@ -177,6 +177,8 @@ export interface ToolContext {
    * that binds nothing beyond the arguments.
    */
   confirmed?: unknown;
+  /** Tells the client how far a long work is, when its call asked (card GV59d6). */
+  say?: ((line: string) => void) | undefined;
 }
 
 /**
@@ -720,7 +722,7 @@ export interface CliRun {
  */
 export async function runCli(
   argv: readonly string[],
-  ctx: Pick<ToolContext, "io">,
+  ctx: Pick<ToolContext, "io" | "say">,
 ): Promise<CliRun> {
   let out = "";
   let err = "";
@@ -731,6 +733,8 @@ export async function runCli(
     err: (t) => {
       err += t;
     },
+    // Never among the command's stderr, which a failure's message is made of.
+    say: ctx.say ?? (() => {}),
     cwd: ctx.io.cwd,
     home: ctx.io.home,
     now: ctx.io.now,

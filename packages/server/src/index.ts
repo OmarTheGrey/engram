@@ -166,6 +166,7 @@ export {
   type ServeAuth,
   unnamedProxyNotice,
 } from "./listen.ts";
+export { LONG_WORK_EVENTS, type LongWork, longWork, type Say } from "./long-work.ts";
 export { openApiDocument } from "./openapi.ts";
 export * from "./operator-key.ts";
 export {

@@ -158,7 +158,7 @@ export function installAgentProfile(
   const listedSet = new Set(names);
 
   const repeatable = new Set<string>();
-  const context = (requestId: string): ToolContext => ({
+  const context = (requestId: string, say?: (line: string) => void): ToolContext => ({
     content,
     authority,
     delegated,
@@ -184,6 +184,7 @@ export function installAgentProfile(
     now: base.now,
     newId: base.newId,
     requestId,
+    say,
     record: (step) => {
       if (steps.length < base.maxSteps) steps.push(step);
       else overflowed = true;
@@ -257,6 +258,7 @@ export function installAgentProfile(
     name: string,
     args: Record<string, unknown>,
     requestId: string,
+    say?: (line: string) => void,
   ): Promise<ToolResult> => {
     const tool = tools.find((t) => t.name === name);
     if (tool === undefined)
@@ -286,7 +288,7 @@ export function installAgentProfile(
         `${name}: a person scope is erased only by a verified actor (card GV50, ADR 0071's amendment of 2026-12-23), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
       );
     const { confirm: token, ...plain } = args;
-    const ctx = context(requestId);
+    const ctx = context(requestId, say);
     let plan: string | undefined;
     // What a plan rests on besides the arguments (card TW12), bound into the token with them.
     let bound: unknown;
@@ -348,17 +350,38 @@ export function installAgentProfile(
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: agentToolList(options),
   }));
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) =>
-    asCall(
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const { name, _meta } = request.params;
+    // Card GV59d6: a client that gave a progress token is told at once what
+    // the call does, before it holds the process. The first line is the same
+    // whatever the log holds, so it says nothing of what the actor may not read.
+    const progressToken = _meta?.progressToken;
+    let said = 0;
+    const say =
+      progressToken === undefined
+        ? undefined
+        : (message: string) => {
+            const params = { progressToken, progress: ++said, message };
+            void extra
+              .sendNotification({ method: "notifications/progress", params })
+              .catch(() => undefined);
+          };
+    if (say !== undefined && tools.some((t) => t.name === name)) {
+      say(`${name}: working`);
+      // Over HTTP a notification leaves in a later turn, which the call may not give for seconds.
+      await new Promise((done) => setImmediate(done));
+    }
+    return asCall(
       await call(
-        request.params.name,
+        name,
         (request.params.arguments ?? {}) as Record<string, unknown>,
         String(extra.requestId),
+        say,
       ),
       listedSet,
       delegated,
-    ),
-  );
+    );
+  });
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({
     resources: registry.resources.map(({ read: _read, ...r }) => r),
   }));

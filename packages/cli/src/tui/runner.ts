@@ -74,6 +74,7 @@ export async function runCommand(argv: readonly string[], io: Io): Promise<RunRe
     err: (s) => {
       err += s;
     },
+    say: () => {},
     transport: (fetch) => teeCalls(calls)(io.transport ? io.transport(fetch) : fetch),
     otherView: (text) => {
       other = text;

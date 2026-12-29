@@ -174,6 +174,7 @@ import { type Options, parse } from "./parse.ts";
 import { OPTIONS, type OptionSpec } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkNumber, checkTime, loadPolicy, MEMORY_DB, UsageError } from "./setup.ts";
+import { tell } from "./telling.ts";
 import { twinAnswerShown } from "./twin-label.ts";
 
 export { parse, UnknownOptionError } from "./parse.ts";
@@ -514,6 +515,12 @@ export interface PlaneCommand<O extends Options, P extends Prepared, Req, Res> {
   /** The registry's parse config for the command. */
   options: O;
   allowPositionals: boolean;
+  /**
+   * For a command that may read much of a long log: its name and what it is
+   * doing, said on stderr before the call (card GV59d6, telling.ts). It says
+   * no count: the answer is one actor's.
+   */
+  long?: { name: string; doing: string };
   /** The flag checks and everything that needs no workspace; throws the CLI's UsageError. */
   prepare(values: Values<O>, positionals: string[], io: Io): P;
   /** The request the one call sends, for the actor (undefined when the command has none). */
@@ -551,6 +558,8 @@ export async function runPlane<O extends Options, P extends Prepared, Req, Res>(
   const p = c.prepare(values, positionals, io);
   const { conn, actor } = open(p);
   try {
+    if (c.long !== undefined && conn.workspace !== null)
+      tell(io, conn.workspace.deps.db, c.long.name, c.long.doing, false);
     const answer = await c.call(conn, c.request(p, actor));
     const printed = await c.print(p, actor, answer, conn);
     // The TUI's other view (card E8.15c): the same answer printed in the other
@@ -2922,6 +2931,7 @@ export const RETAIN = plane({
  * with its reason. Exit 0 when clean, 1 on any finding or when refused.
  */
 export const LINT = plane({
+  long: { name: "lint", doing: "running the lints over the scope" },
   options: OPTIONS.lint,
   allowPositionals: false,
   prepare(values, _positionals, io) {
@@ -4645,6 +4655,7 @@ export function whoCanReadCommand(args: string[], io: Io): Promise<number> {
  * --portable.
  */
 export const EXPORT = plane({
+  long: { name: "export", doing: "gathering your items and their events" },
   options: OPTIONS.export,
   allowPositionals: false,
   prepare(values, _positionals, io) {
@@ -4981,6 +4992,8 @@ export async function importCommand(args: string[], io: Io): Promise<number> {
   );
   const { conn } = session(clock.io, values, { requireStore: true }, () => importer);
   try {
+    if (conn.workspace !== null)
+      tell(io, conn.workspace.deps.db, "import", `writing ${plural(planned.length, "row")}`, false);
     const report = await importRows(
       conn.client,
       importing,

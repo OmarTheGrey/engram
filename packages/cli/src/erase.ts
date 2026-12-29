@@ -107,6 +107,7 @@ import {
 } from "./setup.ts";
 import { checkpointSigner, publicKeyText, signatureCheck } from "./signing.ts";
 import { openStore } from "./store.ts";
+import { tell } from "./telling.ts";
 
 const readText = (io: Io, flag: string, path: string) => {
   try {
@@ -358,6 +359,7 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
     // chain verified and the wrapped keys' digests read before the plane
     // offboards; then the statement, signed and placed here, then the reclaim.
     let statement = undefined as ReceiptStatement | undefined;
+    tell(io, db, "erase", "checking the hash chain, then erasing");
     const erasure = await eraseWorkspace(ws, actor, {
       person,
       roles,
@@ -554,6 +556,7 @@ export async function verifyReceiptCommand(args: string[], io: Io): Promise<numb
               : { ...s, adapter: wrap(s.adapter, db) };
           })
         : stores;
+    tell(io, db, "verify-receipt", "checking the hash chain, then the receipt against the log");
     const v = await verifyErasureReceipt(db, envelope, {
       ...(keyProvider === undefined ? {} : { keyProvider }),
       policy,

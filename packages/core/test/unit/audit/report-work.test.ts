@@ -16,7 +16,9 @@ import {
   auditPredicate,
   auditStatement,
   auditStatementOf,
+  signAuditStatement,
   statementBytes,
+  verifyAuditReport,
 } from "../../../src/audit/report.ts";
 import { parseEvent } from "../../../src/crypto/sealed.ts";
 import type { Db } from "../../../src/db/db.ts";
@@ -197,6 +199,29 @@ forEachBackend((backend) => {
         expect(oracle.runs).toBe(0);
         auditStatement(db, { ...o, declared: [dana] });
         expect(oracle.runs).toBe(1);
+      }
+    });
+
+    // Card GV59d6: the check of a report, which verified the chain and then read every event again.
+    test("is checked against the log with each event's body read once, those since the report too", async () => {
+      for (const n of [5, 25]) {
+        const inner = backend.open();
+        const { policy, plane } = await logOf(inner, n);
+        const o = { ...WINDOW, at: ISSUED, policy, ...pinned };
+        const reports = [{}, { viewer: dana }, { declared: [dana] }].map((asked) => ({
+          asked,
+          envelope: signAuditStatement(auditStatement(inner, { ...o, ...asked }), signer),
+        }));
+        for (const grown of [false, true]) {
+          if (grown) await plane.read(dana, { at: at(9000) });
+          const events = Number(inner.prepare("SELECT count(*) AS n FROM events").get()?.n);
+          for (const { asked, envelope } of reports) {
+            const { db, bodies } = countingBodies(inner);
+            const v = verifyAuditReport(db, envelope, { policy, ...pinned, ...asked });
+            expect(v.verdict, JSON.stringify(v.checks)).toBe("OK");
+            expect(bodies(), JSON.stringify(asked)).toBe(events);
+          }
+        }
       }
     });
 

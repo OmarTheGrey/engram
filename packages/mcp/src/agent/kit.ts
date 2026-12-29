@@ -91,6 +91,13 @@ export interface ToolContext {
    * (ADR 0067); absent outside an MCP session.
    */
   ask?(message: string, field: string): Promise<"accept" | "decline" | "cancel" | "unsupported">;
+  /**
+   * Tells the client how far the call is (card GV59d6): a progress
+   * notification, sent at once even while the call holds the process; absent
+   * when the call gave no progress token. A tool that answers one actor says
+   * nothing by it that counts what others hold.
+   */
+  say?: ((line: string) => void) | undefined;
 }
 
 /**

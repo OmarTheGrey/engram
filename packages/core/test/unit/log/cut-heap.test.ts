@@ -7,6 +7,10 @@
 // 64 million characters of JSON over its rollup and seal, against a heap of 54
 // MB. The control is the same process and heap with one file for the range,
 // which ends out of memory, as every cut of a long log did before the card.
+// Since card GV59d6 a rollup keeps its file's rows as bytes outside the heap (at
+// most CUT_LIMITS.chars of them), so the control's two cuts are made even as one
+// file each, and it is reading such a file back, as its verification must, that
+// ends it.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +31,7 @@ import {
 import type { Actor } from "../../../src/actor.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
+import { appendEvent } from "../../../src/events.ts";
 import { keepChain } from "../../../src/log/chain.ts";
 import { decompressCut, type SegmentFile, verifyCutFiles } from "../../../src/log/cut.ts";
 import { rollupReads } from "../../../src/log/rollup.ts";
@@ -126,11 +131,14 @@ describe("a cut in a small heap (card GV68)", () => {
     expect(r.status).not.toBe(0);
     expect(r.stdout).toBe("");
     expect(r.stderr).toContain("heap out of memory");
-    // Nothing was written: the cut is one transaction.
+    // Each cut is one transaction: those made stand, whole. Whether the seal,
+    // the larger, is made before the heap ends is near its bound either way.
     const db = openSqlite(r.path);
     try {
-      expect(verifyChain(db).counts.rollups).toBe(0);
-      expect(verifyChain(db).first_break).toBeNull();
+      const made = verifyChain(db);
+      expect(made.first_break).toBeNull();
+      expect(made.counts.rollups).toBe(1);
+      expect(made.counts.seals).toBeLessThanOrEqual(1);
     } finally {
       db.close();
     }
@@ -140,56 +148,73 @@ describe("a cut in a small heap (card GV68)", () => {
 // The review's finding 3: a page was five hundred rows whatever they held, so
 // wide entries were half a gigabyte in memory at once.
 describe("wide entries in a small heap (card GV68's review, finding 3)", () => {
-  test("120 items of half a million characters are sealed, verified and rebuilt from in a heap smaller than they are", async () => {
-    const wide = join(dir, "wide.sqlite");
-    const WIDE = 120;
-    const CHARS = 500_000;
-    const db = openSqlite(wide);
-    try {
-      migrate(db);
-      keepChain(db, seededKeeper(69));
-      let n = 0;
-      const plane = createPlane({
-        db,
-        adapter: createFakeAdapter(),
-        policy: testPolicy({}),
-        newId: () => id(550_000 + ++n),
-      });
-      for (let i = 1; i <= WIDE; i++) {
-        const w = await plane.write(
-          DANA,
-          item(i, {
-            scope: "team:core",
-            owner: DANA.id,
-            // Long words, so the text index the check rebuilds has few of them.
-            content: `note ${i} ${`${"w".repeat(999)} `.repeat(CHARS / 1000)}`,
-          }),
-          AT,
-        );
-        expect(w.event.decision).toBe("allow");
+  // Retired too (the review of card GV59d6): a page of small events then names
+  // every one of the wide items.
+  test.each([
+    ["", false],
+    [", each then retired,", true],
+  ])(
+    "120 items of half a million characters%s are sealed, verified and rebuilt from in a heap smaller than they are",
+    async (_, retired) => {
+      const wide = join(dir, `wide-${retired}.sqlite`);
+      const WIDE = 120;
+      const CHARS = 500_000;
+      const db = openSqlite(wide);
+      try {
+        migrate(db);
+        keepChain(db, seededKeeper(69));
+        let n = 0;
+        const plane = createPlane({
+          db,
+          adapter: createFakeAdapter(),
+          policy: testPolicy({}),
+          newId: () => id(550_000 + ++n),
+        });
+        for (let i = 1; i <= WIDE; i++) {
+          const w = await plane.write(
+            DANA,
+            item(i, {
+              scope: "team:core",
+              owner: DANA.id,
+              // Long words, so the text index the check rebuilds has few of them.
+              content: `note ${i} ${`${"w".repeat(999)} `.repeat(CHARS / 1000)}`,
+            }),
+            AT,
+          );
+          expect(w.event.decision).toBe("allow");
+        }
+        await plane.read(DANA, { at: AT, text: "note" });
+        if (retired)
+          for (let i = 1; i <= WIDE; i++)
+            appendEvent(db, {
+              ...{ id: id(560_000 + i), ts: AT, op: "retire", actor: DANA.id, item_id: id(i) },
+              ...{ scope_from: "team:core", scope_to: null, decision: "allow", reason: "retired" },
+              ...{ policy_id: "engram/test/retire", schema_version: 1 },
+            });
+        db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      } finally {
+        db.close();
       }
-      await plane.read(DANA, { at: AT, text: "note" });
-      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    } finally {
-      db.close();
-    }
-    const r = runOn(wide, "wide", SMALL_HEAP, 1000, "", String(2 ** 21), "1000000");
-    expect(r.status, r.stderr.slice(-2000)).toBe(0);
-    const did = JSON.parse(r.stdout);
-    expect(did).toMatchObject({
-      moved: 1,
-      held: WIDE + 1,
-      first_break: null,
-      files_ok: true,
-      projection: "OK",
-      // Its projection is wider than the snapshot allowed here, so none was saved.
-      from: "events",
-      replayed: WIDE + 1,
-    });
-    expect(did.segments).toBeGreaterThan(20);
-    expect(did.raw_bytes).toBeGreaterThan(WIDE * CHARS);
-    expect(did.heap_limit).toBeLessThan(WIDE * CHARS);
-  }, 240_000);
+      const events = WIDE + 1 + (retired ? WIDE : 0);
+      const r = runOn(wide, "wide", SMALL_HEAP, 1000, "", String(2 ** 21), "1000000");
+      expect(r.status, r.stderr.slice(-2000)).toBe(0);
+      const did = JSON.parse(r.stdout);
+      expect(did).toMatchObject({
+        moved: 1,
+        held: events,
+        first_break: null,
+        files_ok: true,
+        projection: "OK",
+        // Its projection is wider than the snapshot allowed here, so none was saved.
+        from: "events",
+        replayed: events,
+      });
+      expect(did.segments).toBeGreaterThan(20);
+      expect(did.raw_bytes).toBeGreaterThan(WIDE * CHARS);
+      expect(did.heap_limit).toBeLessThan(WIDE * CHARS);
+    },
+    240_000,
+  );
 });
 
 describe("a run killed (card GV68)", () => {

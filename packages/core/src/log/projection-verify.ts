@@ -153,8 +153,8 @@ function page(
  * asked their sizes first, so a page of wide items ends at a number of
  * characters (db/pages.ts).
  */
-function* rowsOf(db: Db, spec: TableSpec): Generator<Row> {
-  const columns = [...spec.keys, ...spec.columns];
+function* rowsOf(db: Db, spec: TableSpec, more: readonly string[] = []): Generator<Row> {
+  const columns = [...spec.keys, ...spec.columns, ...more];
   let after: (string | null)[] | null = null;
   for (;;) {
     let limit = PAGE_ROWS;
@@ -201,50 +201,82 @@ function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDif
       want.set(p, ids);
     }
   }
-  // The postings the log holds, and the items each lists.
-  let held: string[];
-  let listed: (posting: string) => string[];
+  let rows = 0;
+  let first: ProjectionDifference | null = null;
+  let at = "";
+  // The first item by id, and of its postings the first by theirs, in whatever
+  // order the two sides are met.
+  const differs = (itemId: string, posting: string, stored: string, rebuilt: string) => {
+    const held = first?.row.slice("item_text ".length);
+    if (held !== undefined && (itemId > held || (itemId === held && posting >= at))) return;
+    at = posting;
+    first = {
+      table: "item_text",
+      row: `item_text ${itemId}`,
+      column: "postings",
+      stored,
+      rebuilt,
+    };
+  };
+  const NONE: ReadonlySet<string> = new Set();
+  /** One posting the log holds against the rebuilt items', which are then done with. */
+  const compare = (posting: string, stored: ReadonlySet<string>) => {
+    const rebuilt = want.get(posting) ?? NONE;
+    rows += stored.size;
+    for (const id of stored) if (!rebuilt.has(id)) differs(id, posting, "a posting more", "none");
+    for (const id of rebuilt)
+      if (!stored.has(id)) differs(id, posting, "a posting missing", "present");
+    want.delete(posting);
+  };
   if (db.dialect === "sqlite") {
     db.exec(
       "CREATE VIRTUAL TABLE IF NOT EXISTS temp.engram_verify_vocab USING fts5vocab(main, item_text, 'row')",
     );
-    held = db
+    const held = db
       .prepare("SELECT term FROM temp.engram_verify_vocab ORDER BY term")
       .all()
       .map((r) => String(r.term));
-    const q = db.prepare(
+    const listed = db.prepare(
       "SELECT r.item_id FROM item_text JOIN item_text_rows r ON r.n = item_text.rowid WHERE item_text MATCH ?",
     );
-    listed = (p) => q.all(`"${p}"`).map((r) => String(r.item_id));
-  } else {
-    held = db
-      .prepare("SELECT DISTINCT posting FROM item_text")
-      .all()
-      .map((r) => String(r.posting));
-    const q = db.prepare("SELECT item_id FROM item_text WHERE posting = ?");
-    listed = (p) => q.all(p).map((r) => String(r.item_id));
-  }
-  let rows = 0;
-  let first: ProjectionDifference | null = null;
-  const differs = (itemId: string, stored: string, rebuilt: string) => {
-    if (first === null || itemId < first.row.slice("item_text ".length))
-      first = {
-        table: "item_text",
-        row: `item_text ${itemId}`,
-        column: "postings",
-        stored,
-        rebuilt,
-      };
-  };
-  for (const p of [...new Set([...held, ...want.keys()])].sort()) {
-    const stored = new Set(listed(p));
-    const rebuilt = want.get(p) ?? new Set<string>();
-    rows += stored.size;
-    for (const id of stored) if (!rebuilt.has(id)) differs(id, "a posting more", "none");
-    for (const id of rebuilt) if (!stored.has(id)) differs(id, "a posting missing", "present");
-  }
-  if (db.dialect === "sqlite") db.exec("DROP TABLE IF EXISTS temp.engram_verify_vocab");
+    for (const p of held) compare(p, new Set(listed.all(`"${p}"`).map((r) => String(r.item_id))));
+    db.exec("DROP TABLE IF EXISTS temp.engram_verify_vocab");
+  } else for (const [p, stored] of heldPostings(db)) compare(p, stored);
+  for (const p of [...want.keys()]) compare(p, NONE);
   return { rows, first };
+}
+
+/** Postings of the text index one statement reads on Postgres. */
+const POSTINGS = 5_000;
+
+/**
+ * Every posting the log holds on Postgres with the items it lists, by the
+ * index's key a page at a time (card GV59d6): a statement a posting was an
+ * exchange with the server for each word of each partition.
+ */
+function* heldPostings(db: Db): Generator<[string, Set<string>]> {
+  const page = db.prepare(
+    `SELECT posting, item_id FROM item_text WHERE (posting, item_id) > (?, ?)
+     ORDER BY posting, item_id LIMIT ${POSTINGS}`,
+  );
+  let posting: string | undefined;
+  let items = new Set<string>();
+  for (let last = ["", ""]; ; ) {
+    const rows = page.all(...last);
+    for (const r of rows) {
+      const p = String(r.posting);
+      if (p !== posting) {
+        if (posting !== undefined) yield [posting, items];
+        posting = p;
+        items = new Set();
+      }
+      items.add(String(r.item_id));
+    }
+    if (rows.length < POSTINGS) break;
+    const end = rows.at(-1) as Row;
+    last = [String(end.posting), String(end.item_id)];
+  }
+  if (posting !== undefined) yield [posting, items];
 }
 
 /**
@@ -344,7 +376,8 @@ export function compareProjection(db: Db): ProjectionReport {
     let unfilled = 0;
     for (const spec of TABLES) {
       counted[spec.table] = 0;
-      const a = rowsOf(db, spec);
+      // An item's stored digest is read with its row, and compared below by its own rule.
+      const a = rowsOf(db, spec, spec === ITEMS ? ["content_digest"] : []);
       const b = rowsOf(copy, spec);
       let x = a.next();
       let y = b.next();
@@ -391,10 +424,7 @@ export function compareProjection(db: Db): ProjectionReport {
           }
         if (first === null && spec === ITEMS) {
           // The digest: the stored one, if any, against the rebuilt content's.
-          const stored = db
-            .prepare("SELECT content_digest FROM items WHERE id = ?")
-            .get(String(s.id));
-          const held = text(stored?.content_digest);
+          const held = text(s.content_digest);
           if (held === null) unfilled++;
           else {
             const want = storedDigest(db, firstKey, JSON.parse(String(r.body)) as MemoryItem);

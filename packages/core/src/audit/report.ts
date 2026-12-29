@@ -68,7 +68,7 @@ import {
   type Verdict,
   type VerifyOptions,
   type VerifyProgress,
-  verifyChain,
+  verifyChainWalk,
   verifyWalker,
 } from "../log/verify.ts";
 import { OFFBOARD_REPORT_ID } from "../plane/commit.ts";
@@ -994,11 +994,20 @@ export function verifyAuditReport(
       `the statement names counting rule ${String(p.counting)}, which this plane does not know (it counts by 1 to ${AUDIT_COUNTING})`,
     );
 
-  const chain = verifyChain(db, {
-    ...(options.verify === undefined ? {} : { verify: options.verify }),
-    ...(options.pin === undefined ? {} : { pin: options.pin }),
-    ...(options.held === undefined ? {} : { held: options.held }),
-  });
+  // The events the report counts are taken from the walk that verifies them
+  // (card GV59d6, as the export's are), to the seq the report states, which is
+  // checked against the chain below before they are used.
+  const counted = new CountedEvents(db);
+  const last = p.log.head.seq;
+  const { report: chain } = verifyChainWalk(
+    db,
+    { ...chainOptions(options), ...(options.held === undefined ? {} : { held: options.held }) },
+    {
+      visit: (v) => {
+        if (v.seq <= last) counted.take(v.seq, v.body);
+      },
+    },
+  );
   const genesis = readGenesis(db);
   if (chain.first_break !== null || !genesis)
     return fail(
@@ -1050,7 +1059,8 @@ export function verifyAuditReport(
         }
       : undefined;
   try {
-    history = eventsTo(db, head.seq).events();
+    // Before the chain began, no entry holds an event: those are read by themselves.
+    history = counted.events(eventsTo(db, Math.min(genesis.start - 1, head.seq)));
     recomputed = auditStatementOf(
       auditPredicate({
         events: history,

@@ -109,8 +109,11 @@ const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 export const hasZstd = (): boolean => typeof zstdCompressSync === "function";
 
 /** `text` compressed: zstd at ZSTD_LEVEL with its content checksum, else gzip with a normalised header. */
-export function compressCut(text: string, codec: CutCodec = hasZstd() ? "zstd" : "gzip") {
-  const input = Buffer.from(text, "utf8");
+export function compressCut(text: string, codec?: CutCodec) {
+  return compressBytes(Buffer.from(text, "utf8"), codec);
+}
+
+function compressBytes(input: Buffer, codec: CutCodec = hasZstd() ? "zstd" : "gzip") {
   if (codec === "zstd") {
     const bytes = zstdCompressSync(input, {
       params: {
@@ -219,11 +222,28 @@ export interface CutFile {
   readonly bytes: Uint8Array;
 }
 
+/** An explanation row a rollup moved, as its file holds it. */
+type ExplanationRow = RollupFile["explanations"][number];
+
 /** The leaf of an explanation row a rollup moved. */
-export const explanationLeaf = (row: RollupFile["explanations"][number]): string =>
-  leafHash(
-    chainCanonical({ read_id: row.read_id, rank: row.rank, item_id: row.item_id, body: row.body }),
-  );
+export const explanationLeaf = (row: ExplanationRow): string => explanationTexts(row).leaf;
+
+/**
+ * An explanation row's leaf and its text in the file, its strings escaped once
+ * for both (card GV59d6: a rollup writes ten of these a read): the leaf is
+ * over the row in the chain's canonical form, its members by name, and the
+ * file holds them as they were always written.
+ */
+export function explanationTexts(row: ExplanationRow): { leaf: string; text: string } {
+  const read = JSON.stringify(row.read_id);
+  const rank = chainCanonical(row.rank);
+  const item = JSON.stringify(row.item_id);
+  const body = JSON.stringify(row.body);
+  return {
+    leaf: leafHash(`{"body":${body},"item_id":${item},"rank":${rank},"read_id":${read}}`),
+    text: `{"read_id":${read},"rank":${rank},"item_id":${item},"body":${body}}`,
+  };
+}
 
 /** One file's verdict. */
 export interface CutFileReport {
@@ -917,6 +937,61 @@ export const fileCheckpoint = (c: {
   key: c.key,
   signature: c.signature,
 });
+
+/** Characters a JsonList gathers before it turns them into bytes. */
+const LIST_TEXT = 2 ** 20;
+
+/**
+ * A JSON list taken a member's text at a time and kept as the bytes a file
+ * holds (card GV59d6): a rollup's hundred thousand rows are then a few
+ * buffers, not as many strings, while the rest of the cut runs beside them.
+ */
+export class JsonList {
+  readonly #bytes: Buffer[] = [];
+  #text = "";
+  length = 0;
+
+  push(text: string): void {
+    this.#text += this.length === 0 ? text : `,${text}`;
+    this.length++;
+    if (this.#text.length >= LIST_TEXT) this.#settle();
+  }
+
+  #settle(): void {
+    if (this.#text !== "") this.#bytes.push(Buffer.from(this.#text, "utf8"));
+    this.#text = "";
+  }
+
+  /** The members' bytes, commas between them; the list keeps none after. */
+  take(): Buffer[] {
+    this.#settle();
+    return this.#bytes.splice(0);
+  }
+}
+
+/**
+ * encodeCutFile of a rollup whose events and explanation rows are given as
+ * their JSON texts (card GV59d6): the same bytes, each row written once.
+ */
+export function encodeRollupFile(
+  doc: Omit<RollupFile, "events" | "explanations">,
+  events: JsonList,
+  explanations: JsonList,
+  codec?: CutCodec,
+) {
+  // The members before and after the two lists, in the order a RollupFile is written.
+  const { checkpoint, ...before } = doc;
+  const head = JSON.stringify(before).slice(0, -1);
+  const tail = JSON.stringify({ checkpoint }).slice(1);
+  const input = Buffer.concat([
+    Buffer.from(`${head},"events":[`, "utf8"),
+    ...events.take(),
+    Buffer.from('],"explanations":[', "utf8"),
+    ...explanations.take(),
+    Buffer.from(`],${tail}`, "utf8"),
+  ]);
+  return compressBytes(input, codec);
+}
 
 /** `doc` as a cut file's bytes. */
 export function encodeCutFile(doc: RollupFile | SegmentFile, codec?: CutCodec) {

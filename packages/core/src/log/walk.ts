@@ -36,6 +36,7 @@ import type { Db, Row } from "../db/db.ts";
 import { PAGE_ROWS, pageOf } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { ERASURE_ID } from "../events.ts";
+import { passOver } from "../progress.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import {
   ATTESTATION_KEY,
@@ -420,7 +421,8 @@ export class ChainWalker {
   /** The segment whose boundary is being read. */
   private sealing: Held | null = null;
   private atCut: Frontier = { size: 0, nodes: [] };
-  private since = new CompactRange(0);
+  /** The leaves since the last cut; none are kept before the first, whose file proves nothing of an earlier tree. */
+  private since: CompactRange | null = null;
 
   constructor(db: Db, options: WalkOptions = {}) {
     this.db = db;
@@ -595,7 +597,7 @@ export class ChainWalker {
   /** One entry's leaf and hash taken into what the walk keeps of the tree. */
   private push(leaf: string, hash: string, seq: number | null): void {
     this.tree.push(leaf);
-    this.since.push(leaf);
+    this.since?.push(leaf);
     this.hash = hash;
     const size = this.tree.size;
     if (this.sizes.has(size)) this.marks.set(size, { root: this.tree.root(), hash });
@@ -639,10 +641,13 @@ export class ChainWalker {
 
   /** Every entry after the last one read, a page at a time. */
   private advance(): void {
+    const { db } = this;
+    const told = passOver(db, "chain entries checked", () => readHead(db)?.size ?? 0);
     for (;;) {
-      const rows = chainPage(this.db, this.pos + 1, Number.MAX_SAFE_INTEGER);
+      const rows = chainPage(db, this.pos + 1, Number.MAX_SAFE_INTEGER);
       if (rows.length === 0) return;
       this.readPage(rows);
+      told(this.tree.size);
     }
   }
 
@@ -1123,7 +1128,8 @@ export class ChainWalker {
       point: { size: pos + 1, root: this.tree.root() },
       hash: this.hash,
     };
-    this.last = { ...cut, before, start, consistency: consistencyFrom(this.atCut, this.since) };
+    const consistency = this.since === null ? [] : consistencyFrom(this.atCut, this.since);
+    this.last = { ...cut, before, start, consistency };
     this.cuts.push(cut);
     this.atCut = this.tree.frontier();
     this.since = new CompactRange(pos + 1);

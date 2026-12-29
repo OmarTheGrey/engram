@@ -68,7 +68,8 @@ import {
 } from "node:zlib";
 import { storedDigest } from "../crypto/digest-key.ts";
 import type { Db, Row } from "../db/db.ts";
-import { restoreTextRow, type TextRow, textRows } from "../plane/text-index.ts";
+import { restoreTextRows, textRows } from "../plane/text-index.ts";
+import { putRows } from "../projection-rows.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import {
   CHAIN_SEED,
@@ -682,27 +683,21 @@ export function chooseSnapshot(db: Db, key: string | null, chain?: ChainWitness)
  * not open and this one can is filled, as a full replay fills it.
  */
 export function restoreProjection(db: Db, payload: ProjectionSnapshot): void {
-  const cols = SNAPSHOT_ITEM_COLUMNS;
-  const insert = db.prepare(
-    `INSERT INTO items (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+  // Each table's rows in as few statements as Postgres takes (card GV59d6).
+  const into = (table: string, columns: string, rows: readonly Cell[][]) =>
+    putRows(db, `INSERT INTO ${table} (${columns}) VALUES `, rows);
+  into("items", SNAPSHOT_ITEM_COLUMNS.join(", "), payload.items);
+  into("item_grants", "item_id, pos, holder, class, expires", payload.grants);
+  into("item_counts", "scope, class, status, sensitivity, category, n", payload.counts);
+  into("read_counts", "item_id, n", payload.reads);
+  const bodies = new Map(
+    payload.items.map((r) => [String(r[0]), JSON.parse(String(r[2])) as MemoryItem]),
   );
-  const bodies = new Map<string, MemoryItem>();
-  for (const r of payload.items) {
-    insert.run(...r);
-    bodies.set(String(r[0]), JSON.parse(String(r[2])) as MemoryItem);
-  }
-  const grant = db.prepare(
-    "INSERT INTO item_grants (item_id, pos, holder, class, expires) VALUES (?, ?, ?, ?, ?)",
+  restoreTextRows(
+    db,
+    payload.text.map(([n, item_id, scope, sealed]) => ({ n, item_id, scope, sealed })),
+    bodies,
   );
-  for (const g of payload.grants) grant.run(...g);
-  const count = db.prepare(
-    "INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES (?, ?, ?, ?, ?, ?)",
-  );
-  for (const c of payload.counts) count.run(...c);
-  const read = db.prepare("INSERT INTO read_counts (item_id, n) VALUES (?, ?)");
-  for (const r of payload.reads) read.run(...r);
-  for (const [n, item_id, scope, sealed] of payload.text)
-    restoreTextRow(db, { n, item_id, scope, sealed } satisfies TextRow, bodies.get(item_id));
   let head = payload.head;
   if (head !== null && head[6] > 0) {
     // Digests the cut's handle could not open, filled where this one can.
