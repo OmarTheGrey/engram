@@ -254,7 +254,7 @@ const projected = (r: Row): ProjectedRow => ({
 
 /** What a replay may hold before it writes its rows. */
 export interface HeldBounds {
-  /** Events read at a time; what is held is looked at between two such pages. */
+  /** Events read at a time; how many items and reads are held is looked at between two such pages. */
   events: number;
   items: number;
   /** Characters of the items' bodies, unless one alone holds more. */
@@ -265,7 +265,7 @@ export interface HeldBounds {
 export const HELD: Readonly<HeldBounds> = {
   events: PAGE_ROWS,
   items: 4_000,
-  chars: 2 ** 23,
+  chars: 2 ** 21,
   reads: 50_000,
 };
 
@@ -368,17 +368,24 @@ export class RowsHeld implements ProjectionRows {
   ahead(ids: Iterable<string>): void {
     if (
       this.#items.size >= this.#bounds.items ||
-      this.#chars >= this.#bounds.chars ||
+      this.wide() ||
       this.#reads.size >= this.#bounds.reads
     )
       this.write();
-    const missing = [...new Set(ids)].map(wellFormed).filter((id) => !this.#items.has(id));
+    const missing = [...new Set(ids)]
+      .map(wellFormed)
+      .filter((id) => id !== "" && !this.#items.has(id));
     if (missing.length === 0) return;
     for (const r of this.#db
       .prepare(itemsByIdsSql(this.#db, ITEM_COLUMNS))
       .all(JSON.stringify(missing)))
       this.#take(String(r.id), r);
     for (const id of missing) if (!this.#items.has(id)) this.#take(id, undefined);
+  }
+
+  /** Whether the bodies held are as many characters as may be: looked at before each event. */
+  wide(): boolean {
+    return this.#chars >= this.#bounds.chars;
   }
 
   #take(id: string, r: Row | undefined): HeldItem {

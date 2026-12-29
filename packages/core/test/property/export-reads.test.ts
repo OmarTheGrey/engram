@@ -11,7 +11,7 @@ import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
-import { allEvents, currentItems } from "../../src/events.ts";
+import { allEvents, currentItems, rebuild } from "../../src/events.ts";
 import { exportReason } from "../../src/plane/export.ts";
 import { accessTime } from "../../src/plane/read.ts";
 import { withholdLookup } from "../../src/plane/withheld.ts";
@@ -52,7 +52,11 @@ const arbCase = fc.record({
   odd: fc.boolean(),
 });
 
-/** The ids of the log's first two items made two that differ by a surrogate with no pair, by hand: one in SQL. */
+/**
+ * The ids of the log's first two items made, by hand and in every event on
+ * them, two that differ by a surrogate with no pair: one in SQL, so the
+ * projection made again holds one row for both.
+ */
 function oddIds(db: Db): void {
   const ids = db
     .prepare("SELECT id FROM items ORDER BY id LIMIT 2")
@@ -60,20 +64,15 @@ function oddIds(db: Db): void {
     .map((r) => String(r.id));
   const odd = ["\\ud800", "\\udc00"];
   for (const [n, was] of ids.entries()) {
-    // The first keeps its row; the second is an item the first's lineage may name.
-    const to = `odd ${odd[n]}`;
-    const change = (table: string, key: string) => {
-      for (const r of db.prepare(`SELECT ${key} AS k, body FROM ${table}`).all()) {
-        const text = String(r.body).replaceAll(was, to);
-        if (text !== r.body)
-          db.prepare(`UPDATE ${table} SET body = ? WHERE ${key} = ?`).run(text, r.k as string);
-      }
-    };
-    change("events", "seq");
-    change("items", "id");
+    // Not in a read, whose ids Postgres refuses as JSON, before the card and after it.
+    for (const r of db.prepare("SELECT seq, body FROM events WHERE op <> 'read'").all()) {
+      const text = String(r.body).replaceAll(was, `odd ${odd[n]}`);
+      if (text !== r.body)
+        db.prepare("UPDATE events SET body = ? WHERE seq = ?").run(text, Number(r.seq));
+    }
     db.prepare("UPDATE events SET item_id = ? WHERE item_id = ?").run("odd \ufffd", was);
-    if (n === 0) db.prepare("UPDATE items SET id = ? WHERE id = ?").run("odd \ufffd", was);
   }
+  rebuild(db, { snapshots: false });
 }
 
 /** Makes the case's log; a call the plane refuses is part of it. */

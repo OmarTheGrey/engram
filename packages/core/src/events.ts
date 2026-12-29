@@ -894,15 +894,25 @@ function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBoun
   const sizes = log.prepare(
     `SELECT seq, octet_length(body) AS n FROM events WHERE seq > ? ORDER BY seq LIMIT ${bounds.events}`,
   );
-  const page = log.prepare("SELECT seq, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq");
+  const page = log.prepare(
+    "SELECT seq, item_id, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq",
+  );
   for (let from = after; ; ) {
     const asked = sizes.all(from);
     if (asked.length === 0) break;
     const last = Number((asked[pageOf(asked.map((r) => Number(r.n))) - 1] as Row).seq);
     const rows = page.all(from, last);
-    const events = rows.map((r) => JSON.parse(String(r.body)) as MemoryEvent);
-    held.ahead(events.flatMap((e) => (e.item_id ? [e.item_id] : [])));
-    for (const stored of events) {
+    // The items the page names, by its column: one a body names otherwise is read when it is met.
+    const named = rows.map((r) => (r.item_id === null ? "" : String(r.item_id)));
+    held.ahead(named);
+    for (const [i, r] of rows.entries()) {
+      if (held.wide()) {
+        held.write();
+        held.ahead(named.slice(i));
+      }
+      const stored = JSON.parse(String(r.body)) as MemoryEvent;
+      // Its text is let go of, so a page of wide events is not held twice over.
+      r.body = null;
       const plain = stored.item ? plainContent(db, stored.item) : undefined;
       if (oddItem(stored)) {
         // Only in a log edited by hand: projected as an append would, and

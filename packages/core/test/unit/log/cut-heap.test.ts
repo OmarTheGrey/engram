@@ -7,6 +7,10 @@
 // 64 million characters of JSON over its rollup and seal, against a heap of 54
 // MB. The control is the same process and heap with one file for the range,
 // which ends out of memory, as every cut of a long log did before the card.
+// Since card GV59d6 a rollup keeps its file's rows as bytes outside the heap (at
+// most CUT_LIMITS.chars of them), so the control's two cuts are made even as one
+// file each, and it is reading such a file back, as its verification must, that
+// ends it.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -126,10 +130,10 @@ describe("a cut in a small heap (card GV68)", () => {
     expect(r.status).not.toBe(0);
     expect(r.stdout).toBe("");
     expect(r.stderr).toContain("heap out of memory");
-    // Nothing was written: the cut is one transaction.
+    // Each cut is one transaction: the two made stand, whole.
     const db = openSqlite(r.path);
     try {
-      expect(verifyChain(db).counts.rollups).toBe(0);
+      expect(verifyChain(db).counts).toMatchObject({ rollups: 1, seals: 1 });
       expect(verifyChain(db).first_break).toBeNull();
     } finally {
       db.close();
