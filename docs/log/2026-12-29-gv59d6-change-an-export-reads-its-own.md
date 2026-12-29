@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Both read and parsed every event of the log, so a person's export grew with what everyone else did.
 
-**Result.** @EXPORT@ The answers are byte for byte what the whole log gives, for each person of generated logs with grants, promotions, reads and an offboarding, on both backends, and thirty more items and reads of another person add no row to what an export reads.
+**Result.** A portable export of the baseline's person went from 2.8 to 1.1 seconds, the subject export from 2.5 to 1.5. The answers are byte for byte what the whole log gives, for each person of generated logs with grants, promotions, reads and an offboarding, on both backends, and thirty more items and reads of another person add no row to what an export reads.
 
 **Consequence.** The subject access report still goes over every item, since any may derive from the subject's: an index of lineages would end that, and needs a migration.

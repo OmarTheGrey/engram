@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** The baseline's rebuild took seven minutes on Postgres for 100,000 events, against seven seconds on SQLite.
 
-**Result.** On the same log Postgres is asked 534 times in place of 110,548 and answers in seven seconds; SQLite runs 30,622 statements in place of 350,293, in about half the time. The rule that projects an event is the same code an append runs. The rows are those of the replay before, kept as a frozen copy, over generated, hand edited, sealed, shredded and erased logs on both backends.
+**Result.** On the same log Postgres is asked 534 times in place of 110,548 and answers in seven seconds; SQLite runs 30,622 statements in place of 350,293, in about half the time. The projecting code is an append's. The rows are those of the replay before, kept as a frozen copy, over generated, hand edited, sealed, shredded and erased logs on both backends.
 
 **Consequence.** A table added to the projection is written through `ProjectionRows`, or by a statement that reads no table a replay may still hold.
