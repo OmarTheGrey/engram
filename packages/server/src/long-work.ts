@@ -62,9 +62,7 @@ export function longWork(
     return () => {};
   }
   if (events <= LONG_WORK_EVENTS) return () => {};
-  say(
-    `${work.name}: ${work.doing}${work.counts ? ` (${grouped(events)} events)` : ""}; this takes a while on a long log`,
-  );
+  say(`${work.name}: ${work.doing}${work.counts ? ` (${grouped(events)} events)` : ""}`);
   if (!work.counts) return () => {};
   let every = TELL_EVERY_MS;
   let next = clock() + every;

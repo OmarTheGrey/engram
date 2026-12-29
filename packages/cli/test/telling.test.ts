@@ -48,10 +48,8 @@ describe("what a long work says (card GV59d6)", () => {
     for (const c of commands) {
       const r = await cli(c);
       const name = c.slice(0, c.indexOf("--db")).join(" ");
-      expect(r.err).toMatch(
-        new RegExp(`^engram ${name}: .+ \\(20,006 events\\); this takes a while`),
-      );
-      expect(r.out).not.toContain("this takes a while");
+      expect(r.err).toMatch(new RegExp(`^engram ${name}: .+ \\(20,006 events\\)\n`));
+      expect(r.out).not.toMatch(/^engram [a-z -]+: (checking|rebuilding|gathering)/m);
       const json = await cli([...c, "--json"]);
       expect(() => JSON.parse(json.out)).not.toThrow();
     }
@@ -61,9 +59,9 @@ describe("what a long work says (card GV59d6)", () => {
     const { db, lengthen } = await logs();
     lengthen();
     const r = await cli(["export", "--as", "person:dana", "--db", db]);
-    expect(r.err).toMatch(/^engram export: gathering your items and their events; this takes/m);
+    expect(r.err).toMatch(/^engram export: gathering your items and their events$/m);
     expect(r.err).not.toMatch(/20,006|of \d/);
-    expect(r.out).not.toContain("this takes a while");
+    expect(r.out).not.toMatch(/^engram [a-z -]+: (checking|rebuilding|gathering)/m);
   });
 
   it("says how far it is after a second, then ever less often, and nothing once ended", () => {
@@ -90,9 +88,7 @@ describe("what a long work says (card GV59d6)", () => {
     told(1);
     expect(asked, "a pass no one hears asks nothing").toBe(0);
     const end = start();
-    expect(lines).toEqual([
-      "engram log verify: checking (100,000 events); this takes a while on a long log",
-    ]);
+    expect(lines).toEqual(["engram log verify: checking (100,000 events)"]);
     for (now = 0; now <= 40_000; now += 250) told(now);
     expect(asked).toBe(1);
     expect(lines.slice(1)).toEqual(
@@ -164,7 +160,7 @@ describe("what a long work says (card GV59d6)", () => {
     // Without a token nothing is told, and no answer holds a word of it.
     expect(after.slice(answer + 1).map((m) => m.id)).toEqual([3]);
     for (const m of after.filter((x) => x.id !== undefined))
-      expect(JSON.stringify(m.result)).not.toContain("takes a while");
+      expect(JSON.stringify(m.result)).not.toMatch(/working|checking the hash/);
     expect(after[answer]?.result?.structuredContent?.verdict).toBe("FAILED");
   }, 60_000);
 });
