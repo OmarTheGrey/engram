@@ -249,9 +249,10 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
 export function verifyChainWalk(
   db: Db,
   options: VerifyOptions = {},
+  walking: Pick<WalkOptions, "visit"> = {},
 ): { report: ChainReport; walk: ChainWalk } {
   return consistently(db, () => {
-    const { report, walker } = verifyWalker(db, options);
+    const { report, walker } = verifyWalker(db, options, walking);
     return { report, walk: walker.walked() };
   });
 }
