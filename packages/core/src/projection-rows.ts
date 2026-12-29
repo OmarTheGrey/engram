@@ -1,0 +1,553 @@
+// Where the projection rule reads and writes its rows (card GV59d6). The rule
+// itself is events.ts project: one event, in seq order, onto the items, their
+// grants, counts and read counts, the text index, the reach epoch and the
+// head. What differs is when its rows reach the database:
+//
+// - rowsNow: at once, a statement each, which is what an append does. Its
+//   transaction holds one event.
+// - RowsHeld: a replay's (rebuild, an open that finds the projection lost, the
+//   check that rebuilds a copy). A replay projects every event in one
+//   transaction, and nothing reads its rows until that transaction ends, so
+//   what the events do to a row is worked out in memory and the row is written
+//   once, many to a statement. On Postgres a statement whose answer is needed
+//   is an exchange with the server, and each event needed the head; and a row
+//   changed by every event of one transaction leaves a version behind each
+//   time, which the server walks past at the next, so the time grew with the
+//   square of the log: seven minutes for 100,000 events against seven seconds
+//   on SQLite.
+//
+// The rows are the same either way, those of the text index's numbering on
+// SQLite among them (test/property/replay-rows.test.ts, against the replay as
+// it was). What is held is bounded (HELD): at any of its bounds the rows are
+// written and forgotten, so a replay's memory does not grow with the log.
+import { refillDigests } from "./crypto/digest-key.ts";
+import type { Db, Param, Row } from "./db/db.ts";
+import { PAGE_ROWS } from "./db/pages.ts";
+import { itemsByIdsSql, valueList } from "./db/values.ts";
+import { indexVersion, reindex, unindex } from "./plane/text-index.ts";
+import type { MemoryItem } from "./schema.ts";
+
+/** The one row of `projection_head`, as project and logHead read it. */
+export interface ProjectionHead {
+  /** The last event projected; -1 before any. */
+  seq: number;
+  /** Its id; empty before any. */
+  id: string;
+  /** The highest ts of any event, compared as instants. */
+  max: string | undefined;
+  /** Whether any event was an allowed withhold or pause (card TW11). */
+  withheld: boolean;
+  /** The projected items in all. */
+  items: number;
+  /** The digest key the content digests are keyed under; null: plain digests. */
+  key: string | null;
+  /** Projected items whose digest this log does not hold yet (null): filled by a handle that opens them. */
+  unkeyed: number;
+}
+
+/** A projected item as its row holds it, and whether the row holds no content digest yet. */
+export interface ProjectedRow {
+  item: MemoryItem;
+  unkeyed: boolean;
+}
+
+/** The items row of a new version, beside what its body says. */
+export interface VersionColumns {
+  seq: number;
+  ttlExpires: string | null;
+  digest: string | null;
+  retiredBy: string | null;
+}
+
+/** Rows the projection's digests are filled for at a time (refillDigests). */
+const REFILL = 500;
+
+/** The head row's statement (storedHead); a guard prefetches it (card GV21). */
+export const STORED_HEAD_SQL =
+  "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0";
+
+/** The head row as stored, or undefined when the log has none (an empty or emptied log). */
+export function storedHead(db: Db): ProjectionHead | undefined {
+  const row = db.prepare(STORED_HEAD_SQL).get();
+  if (!row) return undefined;
+  return {
+    seq: Number(row.seq),
+    id: String(row.event_id),
+    max: row.max_ts === null || row.max_ts === undefined ? undefined : String(row.max_ts),
+    withheld: Number(row.withheld) === 1,
+    items: Number(row.items),
+    key: row.digest_key === null || row.digest_key === undefined ? null : String(row.digest_key),
+    unkeyed: Number(row.unkeyed ?? 0),
+  };
+}
+
+export function writeHead(db: Db, head: ProjectionHead): void {
+  db.prepare(
+    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed)
+     VALUES (0, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id,
+       max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items,
+       digest_key = excluded.digest_key, unkeyed = excluded.unkeyed`,
+  ).run(
+    head.seq,
+    head.id,
+    head.max ?? null,
+    head.withheld ? 1 : 0,
+    head.items,
+    head.key,
+    head.unkeyed,
+  );
+}
+
+export function writeReachEpoch(db: Db, seq: number): void {
+  db.prepare(
+    "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
+  ).run(seq);
+}
+
+/** The key of `item`'s count: its scope, class, status, stated level and stated category ('' for a label absent; card GV10's fix pass, migration 21). */
+const countKey = (item: MemoryItem) => [
+  item.scope,
+  item.class,
+  item.status,
+  item.sensitivity ?? "",
+  item.category ?? "",
+];
+
+/** The items row of a new version, its cells in ITEM_COLUMNS' order. */
+const itemCells = (after: MemoryItem, c: VersionColumns): Param[] => [
+  after.id,
+  after.status,
+  JSON.stringify(after),
+  after.store_ref?.adapter ?? null,
+  after.store_ref?.key ?? null,
+  c.seq,
+  after.scope,
+  after.owner,
+  after.class,
+  after.valid_from,
+  after.valid_to,
+  c.ttlExpires,
+  c.digest,
+  c.retiredBy,
+  // Card GV9: the stated label, as the body holds it.
+  after.sensitivity ?? null,
+  after.category ?? null,
+];
+
+const ITEM_COLUMNS = [
+  ...["id", "status", "body", "store_adapter", "store_key", "seq", "scope", "owner", "class"],
+  ...["valid_from", "valid_to", "ttl_expires", "content_digest", "retired_by"],
+  ...["sensitivity", "category"],
+] as const;
+/** Cells by their place in ITEM_COLUMNS: those a retirement changes, and the digest. */
+const [STATUS, BODY, SEQ, RETIRED_BY, DIGEST] = [1, 2, 5, 13, 12] as const;
+
+const PUT_ITEMS = `INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class,
+     valid_from, valid_to, ttl_expires, content_digest, retired_by, sensitivity, category)
+   VALUES `;
+const OVER_ITEMS = `
+   ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body,
+     store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq,
+     scope = excluded.scope, owner = excluded.owner, class = excluded.class,
+     valid_from = excluded.valid_from, valid_to = excluded.valid_to,
+     ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest,
+     retired_by = excluded.retired_by, sensitivity = excluded.sensitivity,
+     category = excluded.category`;
+const PUT_GRANTS = "INSERT INTO item_grants (item_id, pos, holder, class, expires) VALUES ";
+const PUT_COUNTS =
+  "INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES ";
+const OVER_COUNTS = `
+   ON CONFLICT (scope, class, status, sensitivity, category) DO UPDATE SET n = item_counts.n + excluded.n`;
+const DROP_COUNT =
+  "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND sensitivity = ? AND category = ? AND n <= 0";
+
+const tuple = (n: number) => `(${Array.from({ length: n }, () => "?").join(", ")})`;
+
+const grantCells = (item: MemoryItem): Param[][] =>
+  item.grants.map((g, pos) => [item.id, pos, g.to, g.class ?? null, g.expires ?? null]);
+
+/** Where project() reads and writes the projection's rows. */
+export interface ProjectionRows {
+  /** Rows the projection holds as if every row given were written. */
+  head(): ProjectionHead | undefined;
+  keepHead(head: ProjectionHead): void;
+  epoch(seq: number): void;
+  row(id: string): ProjectedRow | undefined;
+  /** The item `id`, which was `before`, erased: its row, its grants and its words. */
+  erase(id: string, before: MemoryItem): void;
+  /** `after`, a new version of its item: every column, its grants and its words. */
+  version(before: MemoryItem | undefined, after: MemoryItem, columns: VersionColumns): void;
+  /** `after`, retired by `by`: its content, columns and grants stay as they were. */
+  retire(after: MemoryItem, seq: number, by: string | null): void;
+  /** Adds `delta` to the count `item` is in; a count reaching zero is deleted. */
+  count(item: MemoryItem, delta: number): void;
+  /** Counts one read's returned ids, an id it names twice counted twice. */
+  reads(ids: readonly unknown[]): void;
+  /** Fills some of the `unkeyed` digests the projection lacks where this handle can; how many. */
+  refill(key: string | null, unkeyed: number): number;
+  /** Has every row given so far in the database. */
+  write(): void;
+}
+
+/** The rows written as they are given: an append's. */
+export function rowsNow(db: Db): ProjectionRows {
+  return {
+    head: () => storedHead(db),
+    keepHead: (head) => writeHead(db, head),
+    epoch: (seq) => writeReachEpoch(db, seq),
+    row(id) {
+      const r = db.prepare("SELECT body, content_digest FROM items WHERE id = ?").get(id);
+      return r && projected(r);
+    },
+    erase(id, before) {
+      db.prepare("DELETE FROM items WHERE id = ?").run(id);
+      // Card GV5: its words leave the text index in this transaction.
+      unindex(db, before);
+      if (before.grants.length > 0) db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(id);
+    },
+    version(before, after, columns) {
+      db.prepare(`${PUT_ITEMS}${tuple(ITEM_COLUMNS.length)}${OVER_ITEMS}`).run(
+        ...itemCells(after, columns),
+      );
+      if ((before?.grants.length ?? 0) > 0)
+        db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(after.id);
+      const insert = db.prepare(`${PUT_GRANTS}${tuple(5)}`);
+      for (const g of grantCells(after)) insert.run(...g);
+      // Card GV5: the text index's row, as stored (no word of sealed content).
+      indexVersion(db, before, after);
+    },
+    retire(after, seq, by) {
+      db.prepare("UPDATE items SET status = ?, body = ?, seq = ?, retired_by = ? WHERE id = ?").run(
+        after.status,
+        JSON.stringify(after),
+        seq,
+        by,
+        after.id,
+      );
+    },
+    count(item, delta) {
+      const key = countKey(item);
+      db.prepare(`${PUT_COUNTS}${tuple(6)}${OVER_COUNTS}`).run(...key, delta);
+      if (delta < 0) db.prepare(DROP_COUNT).run(...key);
+    },
+    reads(ids) {
+      if (ids.length === 0) return;
+      // One statement for the read (review of card GV3, its speed work), the
+      // list one parameter (db/values.ts), grouped by id; `WHERE true` keeps
+      // SQLite from reading ON CONFLICT as a join's.
+      db.prepare(
+        `INSERT INTO read_counts (item_id, n)
+         SELECT v.value, count(*) FROM ${valueList(db)} AS v WHERE true GROUP BY v.value
+         ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
+      ).run(JSON.stringify(ids));
+    },
+    refill: (key, unkeyed) => refillDigests(db, key, REFILL, unkeyed),
+    write: () => {},
+  };
+}
+
+const projected = (r: Row): ProjectedRow => ({
+  item: JSON.parse(String(r.body)) as MemoryItem,
+  unkeyed: r.content_digest === null || r.content_digest === undefined,
+});
+
+/** What a replay may hold before it writes its rows. */
+export interface HeldBounds {
+  /** Events read at a time; what is held is looked at between two such pages. */
+  events: number;
+  items: number;
+  /** Characters of the items' bodies, unless one alone holds more. */
+  chars: number;
+  /** Items whose reads are counted. */
+  reads: number;
+}
+export const HELD: Readonly<HeldBounds> = {
+  events: PAGE_ROWS,
+  items: 4_000,
+  chars: 2 ** 23,
+  reads: 50_000,
+};
+
+/** Rows one statement carries to Postgres, and the characters of their cells, unless one row alone holds more. */
+const BULK_ROWS = 250;
+const BULK_CHARS = 4_000_000;
+
+/** One item a replay has met: its row in the database, and as the events since leave it. */
+interface HeldItem {
+  id: string;
+  /** The item the database's row holds; undefined for none. */
+  stored: MemoryItem | undefined;
+  /** The item now; undefined for none. */
+  item: MemoryItem | undefined;
+  cells: Param[];
+  changed: boolean;
+  /** Whether the database's row has to go before one is written: it was erased since. */
+  erased: boolean;
+  /** Whether a version was written or erased since, so its grants and words are not the database's. */
+  versioned: boolean;
+}
+
+/**
+ * Runs `head (cells), (cells) ... tail` over `rows`: on SQLite, where a
+ * statement is a call, one a row; on Postgres as few as BULK_ROWS and
+ * BULK_CHARS allow, each cell a parameter of its own, so it is stored as the
+ * same cell alone is.
+ */
+export function putRows(db: Db, head: string, rows: readonly Param[][], tail = ""): void {
+  if (rows.length === 0) return;
+  const one = tuple(rows[0]?.length ?? 0);
+  if (db.dialect === "sqlite") {
+    const put = db.prepare(`${head}${one}${tail}`);
+    for (const r of rows) put.run(...r);
+    return;
+  }
+  let some: Param[][] = [];
+  let chars = 0;
+  const send = () => {
+    if (some.length > 0)
+      db.prepare(`${head}${some.map(() => one).join(", ")}${tail}`).run(...some.flat());
+    // Asked for an answer, so no exchange carries two of them (text-index.ts settle).
+    if (chars > 0) db.prepare("SELECT 1 AS settled").get();
+    some = [];
+    chars = 0;
+  };
+  for (const r of rows) {
+    const size = r.reduce<number>((n, c) => n + (typeof c === "string" ? c.length : 8), 0);
+    if (some.length >= BULK_ROWS || (some.length > 0 && chars + size > BULK_CHARS)) send();
+    some.push(r);
+    chars += size;
+  }
+  send();
+}
+
+/** Deletes the rows of `table` whose `column` is one of `ids`, some at a time. */
+export function dropRows(db: Db, table: string, column: string, ids: readonly string[]): void {
+  for (let at = 0; at < ids.length; at += BULK_ROWS) {
+    const some = ids.slice(at, at + BULK_ROWS);
+    db.prepare(`DELETE FROM ${table} WHERE ${column} IN ${tuple(some.length)}`).run(...some);
+  }
+}
+
+/** The rows of a replay, held until they are many (see the top of this file). */
+export class RowsHeld implements ProjectionRows {
+  readonly #db: Db;
+  #head: ProjectionHead | undefined;
+  #headChanged = false;
+  #epoch: number | undefined;
+  /** In the order each row was made, as the database would hold them. */
+  readonly #items = new Map<string, HeldItem>();
+  #chars = 0;
+  readonly #counts = new Map<string, { key: string[]; delta: number; fell: boolean }>();
+  readonly #reads = new Map<string, number>();
+  readonly #bounds: HeldBounds;
+
+  constructor(db: Db, bounds: HeldBounds = HELD) {
+    this.#db = db;
+    this.#bounds = bounds;
+    this.#head = storedHead(db);
+  }
+
+  head(): ProjectionHead | undefined {
+    return this.#head;
+  }
+
+  keepHead(head: ProjectionHead): void {
+    this.#head = head;
+    this.#headChanged = true;
+  }
+
+  epoch(seq: number): void {
+    this.#epoch = seq;
+  }
+
+  /**
+   * The rows the next events name, read ahead in one statement; what is held
+   * is written first when it is much.
+   */
+  ahead(ids: Iterable<string>): void {
+    if (
+      this.#items.size >= this.#bounds.items ||
+      this.#chars >= this.#bounds.chars ||
+      this.#reads.size >= this.#bounds.reads
+    )
+      this.write();
+    const missing = [...new Set(ids)].map(keyOf).filter((id) => !this.#items.has(id));
+    if (missing.length === 0) return;
+    for (const r of this.#db
+      .prepare(itemsByIdsSql(this.#db, ITEM_COLUMNS))
+      .all(JSON.stringify(missing)))
+      this.#take(String(r.id), r);
+    for (const id of missing) if (!this.#items.has(id)) this.#take(id, undefined);
+  }
+
+  #take(id: string, r: Row | undefined): HeldItem {
+    const item = r && projected(r).item;
+    const held: HeldItem = {
+      ...{ id, stored: item, item },
+      cells: r === undefined ? [] : ITEM_COLUMNS.map((c) => (r[c] ?? null) as Param),
+      ...{ changed: false, erased: false, versioned: false },
+    };
+    this.#chars += r === undefined ? 0 : String(r.body).length;
+    this.#items.set(id, held);
+    return held;
+  }
+
+  #held(id: string): HeldItem {
+    const key = keyOf(id);
+    if (!this.#items.has(key)) this.ahead([key]);
+    return this.#items.get(key) as HeldItem;
+  }
+
+  row(id: string): ProjectedRow | undefined {
+    const h = this.#held(id);
+    return h.item && { item: h.item, unkeyed: h.cells[DIGEST] === null };
+  }
+
+  erase(id: string, before: MemoryItem): void {
+    const h = this.#held(id);
+    // The index numbers its rows on SQLite in the order they are written, and
+    // a statement there is a call: its rows are never held.
+    if (this.#db.dialect === "sqlite") unindex(this.#db, before);
+    h.item = undefined;
+    h.cells = [];
+    h.changed = true;
+    h.versioned = true;
+    h.erased = h.stored !== undefined;
+  }
+
+  version(before: MemoryItem | undefined, after: MemoryItem, columns: VersionColumns): void {
+    const h = this.#held(after.id);
+    if (this.#db.dialect === "sqlite") indexVersion(this.#db, before, after);
+    if (h.item === undefined) {
+      // A row made again after an erasure comes after those made meanwhile.
+      this.#items.delete(h.id);
+      this.#items.set(h.id, h);
+    }
+    h.item = after;
+    h.cells = itemCells(after, columns);
+    h.changed = true;
+    h.versioned = true;
+    this.#chars += String(h.cells[BODY]).length;
+  }
+
+  retire(after: MemoryItem, seq: number, by: string | null): void {
+    const h = this.#held(after.id);
+    h.item = after;
+    h.cells[STATUS] = after.status;
+    h.cells[BODY] = JSON.stringify(after);
+    h.cells[SEQ] = seq;
+    h.cells[RETIRED_BY] = by;
+    h.changed = true;
+  }
+
+  count(item: MemoryItem, delta: number): void {
+    const key = countKey(item);
+    const name = JSON.stringify(key);
+    const c = this.#counts.get(name) ?? { key, delta: 0, fell: false };
+    c.delta += delta;
+    c.fell ||= delta < 0;
+    this.#counts.set(name, c);
+  }
+
+  reads(ids: readonly unknown[]): void {
+    if (!ids.every((id) => typeof id === "string")) {
+      // A read edited by hand to name what is no id: counted as an append counts it.
+      this.write();
+      rowsNow(this.#db).reads(ids);
+      return;
+    }
+    for (const id of ids) this.#reads.set(id, (this.#reads.get(id) ?? 0) + 1);
+  }
+
+  /** The head as the database holds it, after an event was projected beside what is held. */
+  again(): void {
+    this.#head = storedHead(this.#db);
+  }
+
+  /** Nothing yet: a digest this handle can make was made with its row, and `write` asks once for the rest. */
+  refill(): number {
+    return 0;
+  }
+
+  write(): void {
+    const db = this.#db;
+    const changed = [...this.#items.values()].filter((h) => h.changed);
+    const versioned = changed.filter((h) => h.versioned);
+    dropRows(
+      db,
+      "items",
+      "id",
+      changed.filter((h) => h.erased).map((h) => h.id),
+    );
+    putRows(
+      db,
+      PUT_ITEMS,
+      changed.filter((h) => h.item !== undefined).map((h) => h.cells),
+      OVER_ITEMS,
+    );
+    dropRows(
+      db,
+      "item_grants",
+      "item_id",
+      versioned.filter((h) => (h.stored?.grants.length ?? 0) > 0).map((h) => h.id),
+    );
+    putRows(
+      db,
+      PUT_GRANTS,
+      versioned.flatMap((h) => (h.item === undefined ? [] : grantCells(h.item))),
+    );
+    if (db.dialect === "postgres")
+      reindex(
+        db,
+        versioned.map((h) => ({ before: h.stored, after: h.item })),
+      );
+    const counts = [...this.#counts.values()];
+    putRows(
+      db,
+      PUT_COUNTS,
+      counts.filter((c) => c.delta !== 0).map((c) => [...c.key, c.delta]),
+      OVER_COUNTS,
+    );
+    for (const c of counts) if (c.fell && c.delta < 0) db.prepare(DROP_COUNT).run(...c.key);
+    this.#putReads();
+    if (this.#epoch !== undefined) writeReachEpoch(db, this.#epoch);
+    this.#items.clear();
+    this.#chars = 0;
+    this.#counts.clear();
+    this.#epoch = undefined;
+    const head = this.#head;
+    if (head === undefined || !this.#headChanged) return;
+    if (head.unkeyed > 0)
+      this.#head = {
+        ...head,
+        unkeyed: head.unkeyed - refillDigests(db, head.key, REFILL, head.unkeyed),
+      };
+    writeHead(db, this.#head as ProjectionHead);
+    this.#headChanged = false;
+  }
+
+  /** The reads counted, each id read back from JSON as the list of one read's is (rowsNow). */
+  #putReads(): void {
+    const db = this.#db;
+    const all = [...this.#reads];
+    this.#reads.clear();
+    const [from, id, n] =
+      db.dialect === "postgres"
+        ? [
+            "jsonb_array_elements(CAST(? AS text)::jsonb) AS v(value)",
+            "v.value ->> 0",
+            "CAST(v.value ->> 1 AS bigint)",
+          ]
+        : ["json_each(?) AS v", "json_extract(v.value, '$[0]')", "json_extract(v.value, '$[1]')"];
+    for (let at = 0; at < all.length; at += 5_000)
+      db.prepare(
+        `INSERT INTO read_counts (item_id, n)
+         SELECT ${id}, sum(${n}) FROM ${from} WHERE true GROUP BY 1
+         ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
+      ).run(JSON.stringify(all.slice(at, at + 5_000)));
+  }
+}
+
+/** An id as both databases keep it: a surrogate with no pair is stored as U+FFFD. */
+const keyOf = (id: string) => id.toWellFormed();

@@ -3,12 +3,11 @@
 // transaction; rebuild() recomputes it from the log alone, and the replay test
 // requires the two to agree; both go through applyEvent, the one projection
 // rule. Nothing here reads the clock: callers supply ids and timestamps.
-import { contentDigest, projectionKey, refillDigests, storedDigest } from "./crypto/digest-key.ts";
+import { contentDigest, projectionKey, storedDigest } from "./crypto/digest-key.ts";
 import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { noteAppended } from "./db/landed.ts";
-import { PAGE_ROWS, pageOf } from "./db/pages.ts";
-import { valueList } from "./db/values.ts";
+import { pageOf } from "./db/pages.ts";
 import { linkEvent } from "./log/chain.ts";
 import {
   type ChainWitness,
@@ -17,10 +16,21 @@ import {
   type SnapshotRefusal,
   snapshotTable,
 } from "./log/snapshot.ts";
-import { clearTextIndex, indexVersion, unindex } from "./plane/text-index.ts";
+import { clearTextIndex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { stampedPolicy } from "./policy-stamp.ts";
+import {
+  HELD,
+  type HeldBounds,
+  type ProjectionHead,
+  type ProjectionRows,
+  RowsHeld,
+  rowsNow,
+  storedHead,
+  writeHead,
+  writeReachEpoch,
+} from "./projection-rows.ts";
 import { reasonContext, withTail } from "./reason-context.ts";
 import {
   eventVersion,
@@ -34,6 +44,8 @@ import {
   UNLABELLED_VERSION,
 } from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
+
+export { type ProjectionHead, STORED_HEAD_SQL, storedHead } from "./projection-rows.ts";
 
 export type EventInput = Omit<MemoryEvent, "seq">;
 
@@ -182,24 +194,6 @@ export function applyEvent(
 // keep its id (an erasure redacts content, not ids), and an id an erasure
 // left in a store may be adopted again, whose utility counts those reads.
 
-/** The one row of `projection_head`, as project and logHead read it. */
-export interface ProjectionHead {
-  /** The last event projected; -1 before any. */
-  seq: number;
-  /** Its id; empty before any. */
-  id: string;
-  /** The highest ts of any event, compared as instants. */
-  max: string | undefined;
-  /** Whether any event was an allowed withhold or pause (card TW11). */
-  withheld: boolean;
-  /** The projected items in all. */
-  items: number;
-  /** The digest key the content digests are keyed under; null: plain digests. */
-  key: string | null;
-  /** Projected items whose digest this log does not hold yet (null): filled by a handle that opens them. */
-  unkeyed: number;
-}
-
 const EMPTY_HEAD: ProjectionHead = {
   seq: -1,
   id: "",
@@ -209,10 +203,6 @@ const EMPTY_HEAD: ProjectionHead = {
   key: null,
   unkeyed: 0,
 };
-
-/** The head row's statement (storedHead); a guard prefetches it (card GV21). */
-export const STORED_HEAD_SQL =
-  "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0";
 
 /** The next seq's statement (appendEvent); a guard prefetches it (card GV21). */
 export const NEXT_SEQ_SQL = "SELECT coalesce(max(seq) + 1, 0) AS seq FROM events";
@@ -229,21 +219,6 @@ export function knownHead(db: Db): number | undefined {
 }
 export function noteHead(db: Db, seq: number): void {
   lastKnown.set(db, seq);
-}
-
-/** The head row as stored, or undefined when the log has none (an empty or emptied log). */
-export function storedHead(db: Db): ProjectionHead | undefined {
-  const row = db.prepare(STORED_HEAD_SQL).get();
-  if (!row) return undefined;
-  return {
-    seq: Number(row.seq),
-    id: String(row.event_id),
-    max: row.max_ts === null || row.max_ts === undefined ? undefined : String(row.max_ts),
-    withheld: Number(row.withheld) === 1,
-    items: Number(row.items),
-    key: row.digest_key === null || row.digest_key === undefined ? null : String(row.digest_key),
-    unkeyed: Number(row.unkeyed ?? 0),
-  };
 }
 
 /** Whether the event is an allowed withhold or pause (card TW11), after which reads read the withhold rows. */
@@ -310,12 +285,6 @@ export const REACH_CHANGING: Readonly<Record<MemoryEvent["op"], boolean>> = {
 /** Whether `event` moves the reach epoch: allowed, of an op REACH_CHANGING classes as changing reach. */
 export function changesReach(event: Pick<MemoryEvent, "op" | "decision">): boolean {
   return event.decision === "allow" && REACH_CHANGING[event.op] === true;
-}
-
-function writeReachEpoch(db: Db, seq: number): void {
-  db.prepare(
-    "INSERT INTO reach_epoch (k, seq) VALUES (0, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq",
-  ).run(seq);
 }
 
 /**
@@ -431,66 +400,9 @@ function countedHead(db: Db, upTo: number, key: string | null, log: Db): Project
   return { ...head, items: Number(n?.n ?? 0), unkeyed: Number(u?.n ?? 0) };
 }
 
-function writeHead(db: Db, head: ProjectionHead): void {
-  db.prepare(
-    `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed)
-     VALUES (0, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id,
-       max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items,
-       digest_key = excluded.digest_key, unkeyed = excluded.unkeyed`,
-  ).run(
-    head.seq,
-    head.id,
-    head.max ?? null,
-    head.withheld ? 1 : 0,
-    head.items,
-    head.key,
-    head.unkeyed,
-  );
-}
-
-/**
- * Adds `delta` to the count of `item`'s scope, class, status, stated level and
- * stated category ('' for a label absent; the last two since card GV10's fix
- * pass, migration 21); a count reaching zero is deleted.
- */
-function count(db: Db, item: MemoryItem, delta: number): void {
-  const key = [item.scope, item.class, item.status, item.sensitivity ?? "", item.category ?? ""];
-  db.prepare(
-    `INSERT INTO item_counts (scope, class, status, sensitivity, category, n) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (scope, class, status, sensitivity, category) DO UPDATE SET n = item_counts.n + excluded.n`,
-  ).run(...key, delta);
-  if (delta < 0)
-    db.prepare(
-      "DELETE FROM item_counts WHERE scope = ? AND class = ? AND status = ? AND sensitivity = ? AND category = ? AND n <= 0",
-    ).run(...key);
-}
-
 /** The expiry of the item's own ttl (valid_from plus ttl), or null; the rule's ttl is the policy's. */
 export function ownTtlExpiry(item: Pick<MemoryItem, "valid_from" | "ttl">): string | null {
   return item.ttl === null ? null : addSeconds(item.valid_from, item.ttl);
-}
-
-/** The projected item's row: its body, and whether it holds no content digest yet. */
-function storedRow(db: Db, id: string): { item: MemoryItem; unkeyed: boolean } | undefined {
-  const row = db.prepare("SELECT body, content_digest FROM items WHERE id = ?").get(id);
-  return row
-    ? {
-        item: JSON.parse(String(row.body)) as MemoryItem,
-        unkeyed: row.content_digest === null || row.content_digest === undefined,
-      }
-    : undefined;
-}
-
-/** The grant rows of `item`, replacing any it had. */
-function writeGrants(db: Db, item: MemoryItem, had: boolean): void {
-  if (had) db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(item.id);
-  const insert = db.prepare(
-    "INSERT INTO item_grants (item_id, pos, holder, class, expires) VALUES (?, ?, ?, ?, ?)",
-  );
-  item.grants.forEach((g, pos) => {
-    insert.run(item.id, pos, g.to, g.class ?? null, g.expires ?? null);
-  });
 }
 
 /**
@@ -502,6 +414,7 @@ function writeGrants(db: Db, item: MemoryItem, had: boolean): void {
  */
 function projectItem(
   db: Db,
+  rows: ProjectionRows,
   event: MemoryEvent,
   plain: MemoryItem["content"] | undefined,
   key: string | null,
@@ -513,17 +426,13 @@ function projectItem(
   // reads no row: a refusal that names an item then costs what one naming an
   // id the log never held does (card GV59d2).
   if (event.decision !== "allow") return none;
-  const row = storedRow(db, event.item_id);
+  const row = rows.row(event.item_id);
   const before = row?.item;
   const was = row?.unkeyed === true ? 1 : 0;
   if (erases(event)) {
     if (!before) return none;
-    db.prepare("DELETE FROM items WHERE id = ?").run(event.item_id);
-    // Card GV5: its words leave the text index in this transaction.
-    unindex(db, before);
-    if (before.grants.length > 0)
-      db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(event.item_id);
-    count(db, before, -1);
+    rows.erase(event.item_id, before);
+    rows.count(before, -1);
     return { items: -1, unkeyed: -was };
   }
   const after = applyEvent(before, event);
@@ -541,50 +450,14 @@ function projectItem(
         : key === null
           ? contentDigest(undefined, plain)
           : ((k) => (k === undefined ? null : contentDigest(k, plain)))(projectionKey(db, key));
-    db.prepare(
-      `INSERT INTO items (id, status, body, store_adapter, store_key, seq, scope, owner, class,
-         valid_from, valid_to, ttl_expires, content_digest, retired_by, sensitivity, category)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET status = excluded.status, body = excluded.body,
-         store_adapter = excluded.store_adapter, store_key = excluded.store_key, seq = excluded.seq,
-         scope = excluded.scope, owner = excluded.owner, class = excluded.class,
-         valid_from = excluded.valid_from, valid_to = excluded.valid_to,
-         ttl_expires = excluded.ttl_expires, content_digest = excluded.content_digest,
-         retired_by = excluded.retired_by, sensitivity = excluded.sensitivity,
-         category = excluded.category`,
-    ).run(
-      after.id,
-      after.status,
-      JSON.stringify(after),
-      after.store_ref?.adapter ?? null,
-      after.store_ref?.key ?? null,
-      event.seq,
-      after.scope,
-      after.owner,
-      after.class,
-      after.valid_from,
-      after.valid_to,
-      ownTtlExpiry(after),
-      digest,
-      retiredBy,
-      // Card GV9: the stated label, as the body holds it.
-      after.sensitivity ?? null,
-      after.category ?? null,
-    );
-    writeGrants(db, after, (before?.grants.length ?? 0) > 0);
-    // Card GV5: the text index's row, as stored (no word of sealed content).
-    indexVersion(db, before, after);
+    rows.version(before, after, {
+      ...{ seq: event.seq, ttlExpires: ownTtlExpiry(after), digest, retiredBy },
+    });
     unkeyed = (digest === null ? 1 : 0) - was;
   } else {
     // A retirement: the status, body and seq change; the content, its
     // digest, the columns and the grants stay as they were.
-    db.prepare("UPDATE items SET status = ?, body = ?, seq = ?, retired_by = ? WHERE id = ?").run(
-      after.status,
-      JSON.stringify(after),
-      event.seq,
-      retiredBy,
-      after.id,
-    );
+    rows.retire(after, event.seq, retiredBy);
   }
   const same =
     before !== undefined &&
@@ -594,60 +467,49 @@ function projectItem(
     (before.sensitivity ?? "") === (after.sensitivity ?? "") &&
     (before.category ?? "") === (after.category ?? "");
   if (!same) {
-    if (before) count(db, before, -1);
-    count(db, after, 1);
+    if (before) rows.count(before, -1);
+    rows.count(after, 1);
   }
   return { items: before ? 0 : 1, unkeyed };
-}
-
-/**
- * Adds a read event's returned ids to `read_counts`: one statement for the
- * read (review of card GV3, its speed work), an id the event names twice
- * counted twice, the ids one parameter.
- */
-function countReads(db: Db, ids: readonly string[]): void {
-  if (ids.length === 0) return;
-  // The list as one parameter (db/values.ts), grouped by id; `WHERE true`
-  // keeps SQLite from reading ON CONFLICT as a join's.
-  db.prepare(
-    `INSERT INTO read_counts (item_id, n)
-     SELECT v.value, count(*) FROM ${valueList(db)} AS v WHERE true GROUP BY v.value
-     ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n`,
-  ).run(JSON.stringify(ids));
 }
 
 /**
  * Projects `stored` (the event as stored) into the item projection and the
  * indexed projection's side tables, in the caller's transaction. `plain` is
  * the event's item content as its writer gave it, or undefined when it does
- * not open on this handle.
+ * not open on this handle. `rows` is where the rows go (projection-rows.ts):
+ * the database at once, or a replay's.
  */
 function project(
   db: Db,
   stored: MemoryEvent,
   plain: MemoryItem["content"] | undefined,
   log: Db = db,
+  rows: ProjectionRows = rowsNow(db),
 ): void {
-  let head = storedHead(db) ?? EMPTY_HEAD;
+  let head = rows.head() ?? EMPTY_HEAD;
   // A head row left behind by rows written outside appendEvent is counted again.
   const behind = head.seq !== stored.seq - 1;
-  if (behind) head = countedHead(db, stored.seq - 1, head.key, log);
+  if (behind) {
+    rows.write();
+    head = countedHead(db, stored.seq - 1, head.key, log);
+  }
   // The reach epoch (card GV4) moves to an event that can change reach, and
   // to any event after rows written outside appendEvent, which may have; a
   // log's first event writes its row in any case (-1 when it changes none),
   // so the row is missing only from an empty log.
   if (behind || changesReach(stored)) {
-    writeReachEpoch(db, stored.seq);
+    rows.epoch(stored.seq);
     reachMoved(db, behind ? "behind" : "event");
-  } else if (stored.seq === 0) writeReachEpoch(db, -1);
-  const delta = projectItem(db, stored, plain, head.key);
-  if (stored.op === "read" && Array.isArray(stored.item_ids)) countReads(db, stored.item_ids);
+  } else if (stored.seq === 0) rows.epoch(-1);
+  const delta = projectItem(db, rows, stored, plain, head.key);
+  if (stored.op === "read" && Array.isArray(stored.item_ids)) rows.reads(stored.item_ids);
   // A handle that opens what earlier handles could not fills their digests,
   // a batch at a time, under this append's lock (review of card GV3,
   // finding 3); with none missing this reads nothing.
   let unkeyed = head.unkeyed + delta.unkeyed;
-  if (unkeyed > 0) unkeyed -= refillDigests(db, head.key, BATCH, unkeyed);
-  writeHead(db, { ...headAfter(head, stored), items: head.items + delta.items, unkeyed });
+  if (unkeyed > 0) unkeyed -= rows.refill(head.key, unkeyed);
+  rows.keepHead({ ...headAfter(head, stored), items: head.items + delta.items, unkeyed });
 }
 
 /**
@@ -885,6 +747,8 @@ export interface RebuildOptions {
   snapshots?: boolean;
   /** A full walk of the chain (log/verify.ts walkChain), so a snapshot's root is recomputed too. */
   chain?: ChainWitness;
+  /** Smaller bounds than HELD on what the replay holds before it writes (card GV59d6), for a test. */
+  held?: Partial<HeldBounds>;
 }
 
 /**
@@ -919,13 +783,13 @@ function rebuildLocked(db: Db, options: RebuildOptions): RebuildReport {
   let replayed: number;
   if (choice.chosen !== null) {
     restoreProjection(db, choice.chosen.payload);
-    replayed = replayInto(db, choice.chosen.payload.seq);
+    replayed = replayInto(db, choice.chosen.payload.seq, db, options.held);
     // A cut with no epoch row (restoreProjection kept the row, and its
     // generation): the seq as the events give it.
     if (choice.chosen.payload.epoch === null) fillReachEpoch(db);
   } else {
     if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
-    replayed = replayInto(db, -1);
+    replayed = replayInto(db, -1, db, options.held);
     fillReachEpoch(db);
   }
   const s = choice.chosen?.row;
@@ -995,12 +859,31 @@ export function projectInto(copy: Db, log: Db, key: string | null): void {
   });
 }
 
-/** Projects every event of `log` after `after`, as stored, a batch at a time; returns how many. */
-function replayInto(db: Db, after: number, log: Db = db): number {
+/** Whether an event carries an item no Engram appends: another item's than it names, or one its row's columns cannot hold. */
+function oddItem(event: MemoryEvent): boolean {
+  const i = event.item;
+  if (!i) return false;
+  const texts = [i.status, i.scope, i.owner, i.class, i.valid_from];
+  return (
+    i.id !== event.item_id ||
+    !texts.every((t) => typeof t === "string") ||
+    !Array.isArray(i.grants) ||
+    !i.grants.every((g) => typeof g?.to === "string")
+  );
+}
+
+/**
+ * Projects every event of `log` after `after`, as stored, a batch at a time;
+ * returns how many. The rows are held and written many at a time (card
+ * GV59d6, projection-rows.ts RowsHeld).
+ */
+function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBounds> = {}): number {
   let n = 0;
+  const bounds = { ...HELD, ...given };
+  const held = new RowsHeld(db, bounds);
   // A page ends at a number of characters too (db/pages.ts), so wide events are not read hundreds at once.
   const sizes = log.prepare(
-    `SELECT seq, octet_length(body) AS n FROM events WHERE seq > ? ORDER BY seq LIMIT ${PAGE_ROWS}`,
+    `SELECT seq, octet_length(body) AS n FROM events WHERE seq > ? ORDER BY seq LIMIT ${bounds.events}`,
   );
   const page = log.prepare("SELECT seq, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq");
   for (let from = after; ; ) {
@@ -1008,13 +891,22 @@ function replayInto(db: Db, after: number, log: Db = db): number {
     if (asked.length === 0) break;
     const last = Number((asked[pageOf(asked.map((r) => Number(r.n))) - 1] as Row).seq);
     const rows = page.all(from, last);
-    for (const r of rows) {
-      const stored = JSON.parse(String(r.body)) as MemoryEvent;
-      project(db, stored, stored.item ? plainContent(db, stored.item) : undefined, log);
+    const events = rows.map((r) => JSON.parse(String(r.body)) as MemoryEvent);
+    held.ahead(events.flatMap((e) => (e.item_id ? [e.item_id] : [])));
+    for (const stored of events) {
+      const plain = stored.item ? plainContent(db, stored.item) : undefined;
+      if (oddItem(stored)) {
+        // Only in a log edited by hand: projected as an append would, and
+        // failing where an append would, beside what is held.
+        held.write();
+        project(db, stored, plain, log);
+        held.again();
+      } else project(db, stored, plain, log, held);
       n++;
     }
     from = last;
   }
+  held.write();
   return n;
 }
 

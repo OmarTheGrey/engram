@@ -318,6 +318,11 @@ export const isSealedContent = (content: unknown): boolean => sealedContentText(
 /** A posting as one FTS5 query string (a posting is letters and numbers only, so quoting suffices). */
 const ftsString = (posting: string) => `"${posting}"`;
 
+/** Whether two versions of an item have one index row: their partition and stored content are the same. */
+const sameWords = (before: MemoryItem, after: MemoryItem): boolean =>
+  partitionOf(before) === partitionOf(after) &&
+  JSON.stringify(before.content) === JSON.stringify(after.content);
+
 /**
  * Keeps the index row of the item `after` (as stored, possibly sealed),
  * whose projected state before this event was `before` (as stored too), in
@@ -328,12 +333,7 @@ const ftsString = (posting: string) => `"${posting}"`;
  * first: a new item costs two statements, a changed one three.
  */
 export function indexVersion(db: Db, before: MemoryItem | undefined, after: MemoryItem): void {
-  if (
-    before !== undefined &&
-    partitionOf(before) === partitionOf(after) &&
-    JSON.stringify(before.content) === JSON.stringify(after.content)
-  )
-    return;
+  if (before !== undefined && sameWords(before, after)) return;
   const sealed = isSealedContent(after.content);
   const postings = sealed ? [] : postingsOf(after, after.content);
   // Words were indexed for the version before only when it was in the clear.
@@ -679,7 +679,7 @@ export function fillTextIndex(db: Db): void {
   for (let after = ""; ; ) {
     const rows = page.all(after);
     const items = rows.map((r) => JSON.parse(String(r.body)) as MemoryItem);
-    if (db.dialect === "postgres") insertBatch(db, items);
+    if (db.dialect === "postgres") insertBatch(db, items.map(indexed));
     else for (const i of items) indexVersion(db, undefined, i);
     if (rows.length < BATCH) break;
     after = String(rows[rows.length - 1]?.id);
@@ -695,16 +695,34 @@ export function fillTextIndex(db: Db): void {
  */
 export const FILL_BYTES = 4_000_000;
 
+/** An item's row of the text index, and its postings. */
+interface Indexed {
+  id: string;
+  scope: string;
+  sealed: number;
+  postings: string[];
+}
+
+const indexed = (i: MemoryItem): Indexed => {
+  const sealed = isSealedContent(i.content);
+  return {
+    ...{ id: i.id, scope: i.scope, sealed: sealed ? 1 : 0 },
+    postings: sealed ? [] : postingsOf(i, i.content),
+  };
+};
+
 /**
  * The rows and postings indexVersion writes for new items, in as few
  * statements as FILL_BYTES allows (card GV67): on Postgres each statement is
  * an exchange with the server, and a log's first build made two of them an
  * item. The bytes are counted before any string is built. An item over the
- * limit by itself is written alone, by indexVersion, as every item was.
+ * limit by itself is written alone, as every item was. An id or a scope
+ * holding a surrogate with no pair is sent as the parameter of a statement of
+ * its own would store it, U+FFFD for it, which jsonb refuses (card GV59d6).
  */
-function insertBatch(db: Db, items: readonly MemoryItem[]): void {
-  let rows: { id: string; scope: string; sealed: number }[] = [];
-  let postings: { id: string; postings: string[] }[] = [];
+function insertBatch(db: Db, items: Iterable<Indexed>): void {
+  let rows: Omit<Indexed, "postings">[] = [];
+  let postings: Pick<Indexed, "id" | "postings">[] = [];
   let bytes = 0;
   const flush = () => {
     if (rows.length > 0)
@@ -725,23 +743,65 @@ function insertBatch(db: Db, items: readonly MemoryItem[]): void {
     settle(db);
   };
   for (const i of items) {
-    const sealed = isSealedContent(i.content);
-    const own = sealed ? [] : postingsOf(i, i.content);
+    const id = i.id.toWellFormed();
     // Each posting with its quotes and comma.
-    const size = own.reduce((n, p) => n + Buffer.byteLength(p, "utf8") + 3, 0);
+    const size = i.postings.reduce((n, p) => n + Buffer.byteLength(p, "utf8") + 3, 0);
     if (size > FILL_BYTES) {
-      indexVersion(db, undefined, i);
+      insertRow(db, i);
       settle(db);
       continue;
     }
-    if (bytes + size > FILL_BYTES) flush();
-    rows.push({ id: i.id, scope: i.scope, sealed: sealed ? 1 : 0 });
-    if (own.length > 0) postings.push({ id: i.id, postings: own });
+    if (bytes + size > FILL_BYTES || rows.length >= FILL_ROWS) flush();
+    rows.push({ id, scope: i.scope.toWellFormed(), sealed: i.sealed });
+    if (i.postings.length > 0) postings.push({ id, postings: i.postings });
     bytes += size;
   }
-  flush();
+  if (rows.length > 0) flush();
 }
 
+/** The most items one statement of a fill carries: a batch's, where items are read a batch at a time. */
+const FILL_ROWS = 500;
+
+/** One item's row and postings, new, on Postgres. */
+function insertRow(db: Db, i: Indexed): void {
+  db.prepare("INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?, ?, ?)").run(
+    i.id,
+    i.scope,
+    i.sealed,
+  );
+  if (i.postings.length > 0)
+    db.prepare(
+      `INSERT INTO item_text (posting, item_id)
+       SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)`,
+    ).run(i.id, JSON.stringify(i.postings));
+}
+
+/**
+ * indexVersion and unindex for many items at once, on Postgres (card GV59d6,
+ * a replay's rows): each item as the index holds it (`before`) and as it is to
+ * hold it (`after`), undefined for not at all. The rows and postings after it
+ * are those the two leave one by one.
+ */
+export function reindex(
+  db: Db,
+  changes: readonly { before: MemoryItem | undefined; after: MemoryItem | undefined }[],
+): void {
+  const moved = changes.filter(
+    ({ before, after }) => before === undefined || after === undefined || !sameWords(before, after),
+  );
+  const gone = moved.flatMap(({ before }) => (before === undefined ? [] : [before.id]));
+  for (let at = 0; at < gone.length; at += FILL_ROWS) {
+    const some = gone.slice(at, at + FILL_ROWS);
+    db.prepare(`DELETE FROM item_text WHERE item_id IN (${marks(some.length)})`).run(...some);
+    db.prepare(`DELETE FROM item_text_rows WHERE item_id IN (${marks(some.length)})`).run(...some);
+  }
+  insertBatch(
+    db,
+    (function* () {
+      for (const { after } of moved) if (after !== undefined) yield indexed(after);
+    })(),
+  );
+}
 /**
  * Whether the index is behind the projection (card GV67): the first or the
  * last projected item by id has no row. Two seeks a side of two keys, so an
@@ -842,34 +902,39 @@ export function textRows(db: Db): TextRow[] {
 }
 
 /**
- * Puts one text index row back, with its item's postings made from the item
- * as stored (`item`, the projection's body), in the caller's transaction
- * (card GV19's load): the row as it was, under its number on SQLite, and no
- * word for a sealed one, so the index equals the one appendEvent kept.
+ * Puts text index rows back, each with its item's postings made from the item
+ * as stored (`items`, the projection's bodies), in the caller's transaction
+ * (card GV19's load): each row as it was, under its number on SQLite, and no
+ * word for a sealed one, so the index equals the one appendEvent kept. On
+ * Postgres many at a time (card GV59d6).
  */
-export function restoreTextRow(db: Db, row: TextRow, item: MemoryItem | undefined): void {
-  const postings = row.sealed === 1 || item === undefined ? [] : postingsOf(item, item.content);
+export function restoreTextRows(
+  db: Db,
+  rows: readonly TextRow[],
+  items: ReadonlyMap<string, MemoryItem>,
+): void {
+  const words = (row: TextRow) => {
+    const item = items.get(row.item_id);
+    return row.sealed === 1 || item === undefined ? [] : postingsOf(item, item.content);
+  };
   if (db.dialect === "postgres") {
-    db.prepare("INSERT INTO item_text_rows (item_id, scope, sealed) VALUES (?, ?, ?)").run(
-      row.item_id,
-      row.scope,
-      row.sealed,
+    insertBatch(
+      db,
+      (function* () {
+        for (const r of rows)
+          yield { id: r.item_id, scope: r.scope, sealed: r.sealed, postings: words(r) };
+      })(),
     );
-    if (postings.length > 0)
-      db.prepare(
-        `INSERT INTO item_text (posting, item_id)
-         SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)`,
-      ).run(row.item_id, JSON.stringify(postings));
     return;
   }
-  db.prepare("INSERT INTO item_text_rows (n, item_id, scope, sealed) VALUES (?, ?, ?, ?)").run(
-    row.n,
-    row.item_id,
-    row.scope,
-    row.sealed,
+  const put = db.prepare(
+    "INSERT INTO item_text_rows (n, item_id, scope, sealed) VALUES (?, ?, ?, ?)",
   );
-  if (row.sealed !== 1)
-    db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)").run(row.n, postings.join(" "));
+  const index = db.prepare("INSERT INTO item_text (rowid, terms) VALUES (?, ?)");
+  for (const r of rows) {
+    put.run(r.n, r.item_id, r.scope, r.sealed);
+    if (r.sealed !== 1) index.run(r.n, words(r).join(" "));
+  }
 }
 
 /** What engram doctor reports of the index (card GV5). */
