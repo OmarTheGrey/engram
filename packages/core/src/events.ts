@@ -896,15 +896,18 @@ function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBoun
     `SELECT seq, octet_length(body) AS n FROM events WHERE seq > ? ORDER BY seq LIMIT ${bounds.events}`,
   );
   const page = log.prepare(
-    "SELECT seq, item_id, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq",
+    "SELECT seq, item_id, decision, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq",
   );
   for (let from = after; ; ) {
     const asked = sizes.all(from);
     if (asked.length === 0) break;
     const last = Number((asked[pageOf(asked.map((r) => Number(r.n))) - 1] as Row).seq);
     const rows = page.all(from, last);
-    // The items the page names, by its column: one a body names otherwise is read when it is met.
-    const named = rows.map((r) => (r.item_id === null ? "" : String(r.item_id)));
+    // The items the page's allowed events name, by its columns (no other reads a row, projectItem):
+    // one a body names otherwise is read when it is met.
+    const named = rows.map((r) =>
+      r.item_id === null || r.decision !== "allow" ? "" : String(r.item_id),
+    );
     held.page();
     for (const [i, r] of rows.entries()) {
       held.ready(named, i);
