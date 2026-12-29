@@ -66,6 +66,8 @@ describe("each surface, as it is used", () => {
     expect(r.missing?.rows_visited).toContain("node:sqlite gives no count");
     const { causes = {}, wall_ms = 0 } = r.breakdown ?? {};
     expect(Object.keys(causes)).toEqual(expect.arrayContaining(["Node's start", "module loading"]));
+    // Of the built form too, whose functions are named as the source has them.
+    expect(r.breakdown?.under.map((u) => u.at).join("\n")).toMatch(/packages\/\w+\/src\/\S+\.ts:/);
     const whole = Object.values(causes).reduce((a, b) => a + b, 0);
     expect(Math.abs(whole - wall_ms)).toBeLessThan(wall_ms / 10);
     if (windows) {

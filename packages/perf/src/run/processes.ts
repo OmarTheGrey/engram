@@ -1,5 +1,5 @@
 // The processes the harness starts (card GV59b): each `engram` as a person's
-// shell or an agent's harness starts one, node on the CLI's own main file,
+// shell or an agent's harness starts one, node on the CLI's own launcher,
 // in the world's own environment and in no part of the environment of whoever
 // runs the harness; and, for the runs that count or profile and for a server
 // that must be told to stop, with ./probe.mjs loaded first.
@@ -13,7 +13,8 @@ import { REPO } from "../world.ts";
 import type { Profiled } from "./profile.ts";
 import type { Counts } from "./samples.ts";
 
-export const MAIN = join(REPO, "packages/cli/src/main.ts");
+/** What `engram` is: the launcher (ADR 0075), which starts the built form when it is current and else the source. */
+export const MAIN = join(REPO, "packages/cli/bin/engram.mjs");
 const PROBE = pathToFileURL(join(import.meta.dirname, "probe.mjs")).href;
 
 /** What the system needs to run a program at all; nothing that names a log, a server, a key or a person. */

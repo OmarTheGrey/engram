@@ -14,8 +14,10 @@
 //
 // Time with nothing on the stack is waiting: for a file, a socket, a timer or
 // a child process, which a profile of one thread cannot tell apart.
-import { relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { SourceMap } from "node:module";
+import { dirname, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPO } from "../world.ts";
 import type { Breakdown } from "./samples.ts";
 
@@ -23,6 +25,7 @@ export interface Frame {
   functionName: string;
   url: string;
   lineNumber: number;
+  columnNumber?: number;
 }
 export interface Profile {
   nodes: readonly { id: number; callFrame: Frame; children?: readonly number[] }[];
@@ -117,12 +120,37 @@ const most = (of: Map<string, number>, n: number) =>
     .slice(0, n)
     .map(([at, us]) => ({ at, ms: us / 1000 }));
 
+const BUILT = /\/packages\/cli\/dist\/[^/]+\/[^/]+\.mjs$/;
+const maps = new Map<string, SourceMap | undefined>();
+/** A function of the CLI's built form as its source has it, by the build's own source map: the rules above go by the source's names. */
+function sourced(f: Frame): Frame {
+  // A module's own top level stays one: many sources' are in it.
+  if (!BUILT.test(f.url) || (f.functionName === "" && f.lineNumber === 0 && !f.columnNumber))
+    return f;
+  const file = fileURLToPath(f.url);
+  if (!maps.has(file))
+    maps.set(
+      file,
+      existsSync(`${file}.map`)
+        ? new SourceMap(JSON.parse(readFileSync(`${file}.map`, "utf8")))
+        : undefined,
+    );
+  const at = maps.get(file)?.findEntry(f.lineNumber, f.columnNumber ?? 0);
+  if (at === undefined || !("originalSource" in at)) return f;
+  return {
+    // Node gives the name too, which its types leave out.
+    functionName: (at as { name?: string }).name ?? f.functionName,
+    url: pathToFileURL(resolve(dirname(file), at.originalSource)).href,
+    lineNumber: at.originalLine,
+  };
+}
+
 /** The breakdown of one process's profile. Its causes add up to the profile's length. */
 export function breakdown(profile: Profile): Breakdown {
   const parent = new Map<number, number>();
   const frames = new Map<number, Frame>();
   for (const n of profile.nodes) {
-    frames.set(n.id, n.callFrame);
+    frames.set(n.id, sourced(n.callFrame));
     for (const c of n.children ?? []) parent.set(c, n.id);
   }
   const stacks = new Map<number, { cause: string; self: string; under: Set<string> }>();

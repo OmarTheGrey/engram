@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import type { Browser } from "playwright";
+import { builtForm } from "../../../cli/bin/built.mjs";
 import { loadFigures, quietBy } from "../../../core/bench/guard.ts";
 import { headCommit } from "../../../core/bench/guard-surfaces.ts";
 import { OpenLoopClient } from "../../../core/bench/open-loop.ts";
@@ -64,6 +65,9 @@ export function identity(): Record<string, unknown> {
     product: digest(packages.map((p) => `packages/${p}/src`)),
     harness: digest(["packages/perf/src"]),
     // The product beside its source: its presets, the console as it was built, and what it is built on.
+    // Which form the launcher starts: one started from source takes seconds more.
+    launcher: digest(["packages/cli/bin"]),
+    built: builtForm("all").state,
     policies: digest(["packages/core/policies"]),
     console: digest(["packages/ui/dist"], /\.(js|css|html)$/),
     // Built apart, and only by one who times its pages.
