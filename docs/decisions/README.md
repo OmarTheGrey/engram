@@ -82,6 +82,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0074 | The gateway: an OpenAI-shaped endpoint of its own that guards each question before a model is asked | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-13 (card GV36); supersedes nothing; carries out ADR 0073 decision 17; amends ADR 0060 (the CLI tools' description budget) |
 | 0075 | The built form of the CLI, used only while it is current, and the hook's short path | accepted under the lead's instruction of 2026-12-03 (card GV59c, after one review); supersedes nothing; amends ADR 0014 (who records a block, and the short path) |
 | 0076 | A guard on the text index asks its reach about its hits alone | accepted (card GV59d1); supersedes nothing; for such a guard replaces card GV4's principal snapshot, which keeps serving plain reads |
+| 0077 | A store is asked what changed before a read: by its files' bytes up to 1,000 files, by what the system says of them beyond, with every file read again within ten minutes by a server and within a day by commands | accepted under the lead's instruction of 2026-12-03 (card GV59d3, after one review); supersedes nothing; adds two optional methods to ADR 0013's contract |
 | 0078 | The approval queue is read by index, and stays a projection of the events | accepted 2026-12-29 (card GV59d2); supersedes nothing; ADR 0053 stands |
 
 ---

@@ -31,6 +31,7 @@ import {
 } from "@engram/core";
 import { createKit } from "@engram/kit";
 import { createEngramExtension } from "@engram/pi-extension";
+import { registerFullCheck } from "@engram/pi-package/src/full-check.ts";
 import { registerInterview } from "@engram/pi-package/src/interview.ts";
 import { registerVoice } from "@engram/pi-package/src/voice.ts";
 import {
@@ -78,7 +79,8 @@ export function opened(w: World, log: Log = "main", more: Partial<WorkspaceOptio
 async function store(name: string, w: World): Promise<[Adapter, () => void]> {
   const nothing = () => undefined;
   const memfs = join(w.dir, "out", "memfs");
-  if (name === "fake") return [createFakeAdapter(), nothing];
+  if (name === "fake")
+    return [createFakeAdapter({ survey: { stamps: new Map(), reads: [] } }), nothing];
   if (name === "files")
     return [createFilesAdapter({ root: String(w.values.mem), owner: "dana" }), nothing];
   if (name === "mem0")
@@ -273,6 +275,7 @@ async function pi(
   const deps = { plane: ws.plane, db, actor: DANA, mirror: () => undefined, now };
   registerInterview(host as never, { ...deps, newId: () => uuidv7() });
   registerVoice(host as never, deps);
+  registerFullCheck(host as never, { workspace: ws, actor: DANA, mirror: () => undefined, now });
   // The mails a voice is learned from are words the person typed in the session.
   const typed = (SAMPLES as { text: string }[]).map((s) => ({
     type: "message",

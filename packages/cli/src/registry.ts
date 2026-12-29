@@ -523,6 +523,14 @@ const READ_OPTIONS = {
     control: "text",
     card: "E8.15a",
   }),
+  "full-check": flag({
+    type: "boolean",
+    label: "Check every file",
+    help: "read every file of the store before the read, whatever its stamp says",
+    control: "toggle",
+    advanced: true,
+    card: "GV59d3",
+  }),
   purpose: flag({
     type: "string",
     label: "Purpose",
@@ -2700,6 +2708,8 @@ const PLANE_ENV = [
   "ENGRAM_DB_URL",
   // Card OKP: the operator key file, read by every workspace the opener opens.
   "ENGRAM_OPERATOR_KEY",
+  // Card GV59d3: off, and the opener's stores read every file before every read.
+  "ENGRAM_STORE_STAMPS",
   "ENGRAM_SERVER_URL",
   "ENGRAM_TOKEN",
   "ENGRAM_OTLP_URL",
@@ -2710,6 +2720,7 @@ const PLANE_ENV = [
 const SERVE_ENV = [
   "ENGRAM_DB_URL",
   "ENGRAM_OPERATOR_KEY",
+  "ENGRAM_STORE_STAMPS",
   "ENGRAM_OTLP_URL",
   "ENGRAM_EXPORT_JSONL",
   ...HOME_ENV,
@@ -2777,6 +2788,10 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --purpose <purpose>         one of the policy's purposes.list (card GV10), on a read or a",
       "                              read by id: your clearance for it, which its reach caps; an",
       "                              item above it is out of your reach, never counted",
+      "  --full-check                read every file of the store first, on a read or a read by id,",
+      "                              whatever its stamp says; without it, the files that may have",
+      "                              changed and a share of the rest ($ENGRAM_STORE_STAMPS=off",
+      "                              reads every file before every read)",
     ],
     listedIn: [],
     exitCodes: [{ code: 0, when: "done" }, PLANE_EXITS.error, PLANE_EXITS.usage],

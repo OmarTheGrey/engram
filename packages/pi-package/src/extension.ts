@@ -15,6 +15,7 @@ import { CONFIG_DIR_NAME, type ExtensionAPI, getAgentDir } from "@earendil-works
 import { createEngramExtension, ENGRAM_EVENT, uuidv7 } from "@engram/pi-extension";
 import { MEMORY_DB, openWorkspace } from "@engram/server";
 import { loadSessionProfiles, packageConfig, protectedPaths, sessionGuard } from "./config.ts";
+import { registerFullCheck } from "./full-check.ts";
 import { registerInterview } from "./interview.ts";
 import { registerVoice } from "./voice.ts";
 
@@ -74,6 +75,13 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
   registerVoice(pi, {
     plane: workspace.plane,
     db,
+    actor: config.actor,
+    mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
+    now: () => new Date().toISOString(),
+  });
+  // Card GV59d3: every file of the store read again, when the person asks.
+  registerFullCheck(pi, {
+    workspace,
     actor: config.actor,
     mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
     now: () => new Date().toISOString(),

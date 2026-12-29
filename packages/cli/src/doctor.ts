@@ -75,6 +75,7 @@ import {
   inspectDigestKey,
   inspectDurability,
   inspectLease,
+  inspectMissedEdits,
   inspectOperatorKeys,
   inspectTextIndex,
   LEASE_CHECK_MS,
@@ -83,6 +84,7 @@ import {
   OPERATOR_KEY_ENV,
   openCredentials,
   operatorKeyPath,
+  STORE_STAMPS_ENV,
   unnamedProxyNotice,
 } from "@engram/server";
 import type { BuiltState } from "../bin/built.mjs";
@@ -269,6 +271,24 @@ export function checkTextIndex(target: DbTarget): CheckResult {
   return [
     "warn",
     `disagrees with the projection: ${plural(state.missing, "projected item")} without a row, ${plural(state.stray, "row")} of no projected item; engram log verify --projection names the first item whose row or postings differ from the events, and engram log rebuild repairs it`,
+  ];
+}
+
+/**
+ * Card GV59d3 (ADR 0077): how many edits of a store's files their stamps had
+ * not shown when a full check or a recheck read them. Each was adopted then,
+ * so this says how far stamps can be believed here, never that something is
+ * waiting; a count above none is a warning naming the way to believe none.
+ */
+export function checkStoreStamps(target: DbTarget): CheckResult {
+  const missed = inspectMissedEdits(target);
+  if (missed === undefined)
+    return ["skip", "no log yet, or one with nothing remembered of a store"];
+  if (missed === 0)
+    return ["ok", "no edit of a store's file was found that its stamp had not shown"];
+  return [
+    "warn",
+    `${plural(missed, "edit")} of a store's file ${missed === 1 ? "was" : "were"} found by reading it again, its stamp unmoved, and adopted then; ${STORE_STAMPS_ENV}=off reads every file before every read`,
   ];
 }
 
@@ -1134,6 +1154,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   await check("log", () => checkLog(target));
   await check("digest key", () => checkDigestKey(target));
   await check("text index", () => checkTextIndex(target));
+  await check("store stamps", () => checkStoreStamps(target));
   await check("writer lease", () => checkLease(target));
   await check("durability", () => checkDurabilityMode(target, durability));
   await check("operator key", () => {

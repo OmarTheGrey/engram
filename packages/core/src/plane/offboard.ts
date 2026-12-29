@@ -208,6 +208,7 @@ import {
 import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
 import { recordedFailure, storeDelete, storeWrite } from "./store-change.ts";
+import { dropStoreMarks } from "./store-marks.ts";
 import { mergeTextIndex } from "./text-index.ts";
 
 export const HANDOVER_ID = "engram/offboard/handover";
@@ -828,6 +829,9 @@ async function run(
     // projection held them, so an erasure deletes every one, in this
     // transaction; the next cut saves a new one.
     if (erased.length > 0 || redactedSeqs.length > 0) dropSnapshots(db);
+    // Card GV59d3: what the plane remembers of its stores names items by id,
+    // so an erasure forgets all of it; the next read checks the store whole.
+    dropStoreMarks(db);
     return { erased, redactedEvents, explanationRows };
   });
   const ids = new Set(erased.map((i) => i.id));
@@ -1194,6 +1198,8 @@ async function run(
     // report (card TW40, side-tables.ts): a crash before it keeps them, with
     // the frozen scope, until a rerun completes.
     const sideRows = sweepPersonRows(db, person);
+    // And what a pass over a store made while this ran remembered (card GV59d3).
+    dropStoreMarks(db);
     let versions: number[] | null = null;
     if (shredNow) {
       if (dataKeyState(db, person).state === "none")

@@ -44,11 +44,12 @@ import {
   type ReceiptStatement,
   readGenesis,
   reclaimSqlite,
+  rememberStore,
   type SignatureCheck,
   verifyChain,
   wrappedKeyDigests,
 } from "@engram/core";
-import { NoStoreError, type Workspace } from "./workspace.ts";
+import { NoStoreError, storeOwner, type Workspace } from "./workspace.ts";
 
 /**
  * A store's identity as a receipt binds it: its kind and its canonical root
@@ -255,10 +256,18 @@ export async function eraseWorkspace(
     options.place?.(made);
     statement = made;
   };
-  const { reclaimed, reclaimError, receiptError } = afterErasure({
-    receipt: issue,
-    ...(options.reclaim ? { reclaim: () => reclaimSqlite(db) } : {}),
-  });
+  const { receiptError } = afterErasure({ receipt: issue });
+  // Card GV59d3: what the plane remembers of the store went with the erasure,
+  // and is made again before the log's file is compacted. Made by the next
+  // read instead, its rows would leave bytes there that the receipt's check
+  // cannot vouch for. Without it that read makes them, so a failure is no error.
+  if (options.reclaim)
+    await rememberStore(deps, storeOwner(store.owner), store.scope, options.now()).catch(
+      () => false,
+    );
+  const { reclaimed, reclaimError } = afterErasure(
+    options.reclaim ? { reclaim: () => reclaimSqlite(db) } : {},
+  );
   return {
     report,
     statement,

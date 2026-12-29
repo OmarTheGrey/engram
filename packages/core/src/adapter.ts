@@ -99,6 +99,73 @@ export interface Adapter {
    * file is not a new version (ADR 0013 amendments, round 2).
    */
   derivedFields?(item: MemoryItem): readonly (keyof MemoryItem)[];
+  /**
+   * What the store holds now, told without reading its records (card GV59d3,
+   * ADR 0077): every unit `list` would read, in `list`'s order, each with a
+   * stamp that changes when its records may have. Undefined, now or as a
+   * method, from a store that cannot say or was not asked to: the plane then
+   * lists it whole, as before. A caller that asks while another survey runs
+   * is answered by one that began after it asked. A wrapper that changes
+   * `list` changes this alike, or drops it.
+   */
+  survey?(): Promise<StoreSurvey | undefined>;
+  /**
+   * `search`'s own rule over one record's content (card GV59d3): with
+   * `survey`, `search(query, scopes)` is every record of those scopes this
+   * accepts, in the survey's order. It reads nothing but its arguments.
+   */
+  matches?(content: MemoryItem["content"], query: string): boolean;
+}
+
+/**
+ * The smallest part of a store it can stamp by itself, such as a file: it
+ * holds no record, one, or many (the MCP memory file is one unit).
+ */
+export interface StoreUnit {
+  /** Names the unit in this store, once. Opaque to the plane, which keeps it only as a keyed digest. */
+  key: string;
+  /**
+   * Equal to an earlier stamp of the unit only when, as far as the store can
+   * tell, its records are the ones they were (ADR 0077 names what a file
+   * system cannot tell). Null: in doubt, so the unit is read. It holds
+   * nothing a person wrote.
+   */
+  stamp: string | null;
+}
+
+/** A unit read whole: its records, and the stamp they are good for (null: read it again next time). */
+export interface StoreUnitRead extends StoreUnit {
+  items: readonly MemoryItem[];
+}
+
+/** What `Adapter.survey` answers. */
+export interface StoreSurvey {
+  /**
+   * What the records depend on besides the stamps: the store's canonical
+   * place, this machine, the adapter's options and the version of its reader.
+   * Two surveys with another basis share no stamp. The plane keeps a keyed
+   * digest of it only.
+   */
+  readonly basis: string;
+  readonly units: readonly StoreUnit[];
+  /**
+   * The stamps are made from the units' own bytes: equal stamps are equal
+   * records, with nothing a stamp could miss, so no unit is read again to
+   * check it. Such a stamp would let its reader confirm a guess at what a unit
+   * holds, so the plane keeps a keyed digest of it.
+   */
+  readonly certain?: true;
+  /**
+   * The records of the units under `keys`, of every scope, read now, in the
+   * order asked for; a unit gone since is left out. A unit the store cannot
+   * read has no records and no stamp, and `diagnostics` says why, as the
+   * adapter's own `diagnostics` does after a `list`; given with the answer,
+   * so another reader's call never changes what this one is told.
+   */
+  read(keys: readonly string[]): Promise<{
+    units: readonly StoreUnitRead[];
+    diagnostics: readonly StoreDiagnostic[];
+  }>;
 }
 
 /** An entry the store skipped, by key, and why. */

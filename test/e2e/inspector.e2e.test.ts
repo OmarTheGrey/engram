@@ -211,6 +211,21 @@ describe.skipIf(skip !== undefined)("the inspector on the fixture workspace", ()
     expect(await page.getByTestId("timeline-row").count()).toBe(visible.length);
   });
 
+  // Card GV59d3: the store's full check on demand.
+  it("reads every file of the store when asked, once, and says so", async () => {
+    const asked: unknown[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/api/v1/read")) asked.push(r.postDataJSON());
+    });
+    await page.getByTestId("full-check").click();
+    await expect
+      .poll(() => page.getByTestId("full-check-found").textContent())
+      .toContain("read every file of its store");
+    expect(asked).toEqual([{ actor: expect.anything(), full_check: true }]);
+    await page.getByTestId("timeline-row").first().waitFor();
+    expect(await page.getByTestId("lane").count()).toBe(2);
+  });
+
   it("fetched nothing but its own server, with no error on the page", () => {
     expect(outside).toEqual([]);
     expect(failures).toEqual([]);

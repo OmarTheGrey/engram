@@ -140,6 +140,23 @@ conformance("files, sealed (erasure.mode shred)", async () => {
   };
 });
 
+conformance("files, sealed, that say what changed", async () => {
+  const db = openSqlite(":memory:");
+  migrate(db);
+  useSealing(db, fakeKeyProvider(), true);
+  const sealed = sealFilesAdapter(
+    createFilesAdapter({ root: await tempDir(), owner: "x", check: "stamps" }),
+    db,
+  );
+  return {
+    ...sealed,
+    write: (item: MemoryItem) => {
+      ensureScopeKey(db, item.scope, at(0));
+      return sealed.write(item);
+    },
+  };
+});
+
 describe("the sealing wrapper", () => {
   test("marks the store as sealing, and a spread copy keeps the mark", async () => {
     const { adapter } = await setup();

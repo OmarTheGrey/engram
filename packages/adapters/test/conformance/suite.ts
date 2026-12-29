@@ -17,6 +17,9 @@
 // promises: a store claiming native validity keeps every window it is given,
 // hides nothing for being outside it and derives none of it, and a claim of
 // native graph is refused while the contract has no method to show a graph.
+// A store that says what changed in it (card GV59d3, ADR 0077, `survey`) says
+// of its units exactly what `list` does of its records, in the same order, and
+// its stamps move with every change; `matches` is its search's own rule.
 // The conditional delete (card CDEL, ADR 0059) removes a record only while it
 // is the expected one, by the digest of the item as read or listed, and never
 // loses a version written while it runs.
@@ -96,6 +99,14 @@ const foreign = (adapter: Adapter, ref: StoreRef): StoreRef => ({
   adapter: `${adapter.name}-other`,
 });
 
+/** What a store says of itself, every unit read (card GV59d3). */
+async function surveyed(adapter: Adapter) {
+  const s = await adapter.survey?.();
+  if (s === undefined) throw new Error("the store offers a survey and gives none");
+  const read = await s.read(s.units.map((u) => u.key));
+  return { ...s, read, items: read.units.flatMap((u) => u.items) };
+}
+
 export type Factory = () => Adapter | Promise<Adapter>;
 
 /**
@@ -106,7 +117,7 @@ export type Factory = () => Adapter | Promise<Adapter>;
 export interface ConformanceCase {
   group: string;
   name: string;
-  needs?: "search" | "history" | "deleteIf";
+  needs?: "search" | "history" | "deleteIf" | "survey";
   claims?: keyof Capabilities;
   run(adapter: Adapter): Promise<void> | void;
 }
@@ -468,6 +479,90 @@ export const CASES: ConformanceCase[] = [
       expect(
         await adapter.search?.(CASES_DATA.scope_filter.query, CASES_DATA.scope_filter.scopes),
       ).toEqual([]);
+    },
+  },
+  {
+    group: "survey (when supported)",
+    name: "every unit read gives every record of every scope, whole and in list's order",
+    needs: "survey",
+    async run(adapter) {
+      expect((await surveyed(adapter)).items).toEqual([]);
+      const written = await writeCorpus(adapter);
+      const { items, units, read } = await surveyed(adapter);
+      expectWritten(items, written);
+      expect(items).toHaveLength(written.size);
+      for (const scope of SCOPES)
+        expect(items.filter((i) => i.scope === scope)).toEqual(await adapter.list(scope));
+      expect(read.units.map((u) => u.key)).toEqual(units.map((u) => u.key));
+      expect(read.diagnostics).toEqual([]);
+    },
+  },
+  {
+    group: "survey (when supported)",
+    name: "a read of some units gives those alone, and leaves out one that is gone",
+    needs: "survey",
+    async run(adapter) {
+      const first = await adapter.write(CORPUS[0] as MemoryItem);
+      await adapter.write(CORPUS[1] as MemoryItem);
+      const s = await adapter.survey?.();
+      const every = await surveyed(adapter);
+      const of = (id: string) => every.read.units.find((u) => u.items.some((i) => i.id === id));
+      const [a, b] = [CORPUS[0], CORPUS[1]].map((i) => of((i as MemoryItem).id)?.key as string);
+      if (a === b) return; // One unit holds every record: there is no part of it to ask for.
+      const one = await s?.read([b as string]);
+      expect(one?.units.map((u) => u.key)).toEqual([b]);
+      await adapter.delete(first);
+      const left = await s?.read([a as string, b as string]);
+      expect(left?.units.flatMap((u) => u.items.map((i) => i.id))).toEqual([CORPUS[1]?.id]);
+    },
+  },
+  {
+    group: "survey (when supported)",
+    name: "a stamp stands while nothing changed, and never through a write or a delete",
+    needs: "survey",
+    async run(adapter) {
+      const refs: StoreRef[] = [];
+      for (const i of CORPUS.slice(0, 3)) refs.push(await adapter.write(i));
+      const first = await surveyed(adapter);
+      const again = await surveyed(adapter);
+      expect(again.units).toEqual(first.units);
+      expect(again.basis).toBe(first.basis);
+      // What a unit read is stamped with is what the survey said of it, or none.
+      const said = new Map(first.units.map((u) => [u.key, u.stamp]));
+      for (const u of first.read.units) expect([null, said.get(u.key)]).toContain(u.stamp);
+      const holder = (s: typeof first, id: string) => {
+        const read = s.read.units.find((u) => u.items.some((i) => i.id === id));
+        return { read, stamp: s.units.find((u) => u.key === read?.key)?.stamp ?? null };
+      };
+      const rewritten = { ...CORPUS[1], confidence: 0.25 } as MemoryItem;
+      const before = holder(first, rewritten.id).stamp;
+      await adapter.write(rewritten);
+      const after = await surveyed(adapter);
+      const now = holder(after, rewritten.id);
+      // Null is a unit in doubt, read every time: it hides nothing.
+      if (before !== null) expect(now.stamp).not.toBe(before);
+      expect(now.read?.items.map((i) => i.confidence)).toContain(0.25);
+      await adapter.delete(refs[0] as StoreRef);
+      const gone = await surveyed(adapter);
+      expect(gone.items.map((i) => i.id)).not.toContain(CORPUS[0]?.id);
+      expect(gone.units).not.toEqual(after.units);
+    },
+  },
+  {
+    group: "survey (when supported)",
+    name: "matches is the search's own rule over one content",
+    needs: "survey",
+    async run(adapter) {
+      if (!adapter.search) return;
+      await writeCorpus(adapter);
+      const { items } = await surveyed(adapter);
+      const { scope_filter, unique_phrase, lexical_recall } = CASES_DATA;
+      const queries = [scope_filter, unique_phrase, lexical_recall].map((c) => c.query);
+      for (const query of [...queries, queries[0]?.toUpperCase() as string, "", "zz-in-no-item"])
+        expect(
+          items.filter((i) => adapter.matches?.(i.content, query)),
+          JSON.stringify(query),
+        ).toEqual(await adapter.search(query, SCOPES));
     },
   },
   {

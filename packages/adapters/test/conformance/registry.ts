@@ -14,6 +14,7 @@ import { createFilesAdapter } from "../../src/files/index.ts";
 import { createLettaAdapter } from "../../src/letta/index.ts";
 import { createMcpMemoryAdapter } from "../../src/mcp-memory/index.ts";
 import { createMem0Adapter } from "../../src/mem0/index.ts";
+import type { StampSeams } from "../../src/stamps.ts";
 import { createValidityAdapter } from "./validity.ts";
 
 export interface RegisteredAdapter {
@@ -65,8 +66,18 @@ export async function freshLettaRepo(): Promise<string> {
   return dir;
 }
 
+/** Stamps by what the system says of a file whatever the store's size, on a clock an hour on, so what a case just wrote has settled. */
+export const SETTLED: StampSeams = { contentFiles: -1, now: () => Date.now() + 3_600_000 };
+
 export const ADAPTERS: RegisteredAdapter[] = [
   { name: "fake", factory: () => createFakeAdapter(), lexical: true },
+  {
+    // Card GV59d3: every store that can say what changed in it, as the
+    // product's opener asks it to, under the same contract.
+    name: "fake that says what changed",
+    factory: () => createFakeAdapter({ survey: { stamps: new Map(), reads: [] } }),
+    lexical: true,
+  },
   {
     name: "fake without search, history or a conditional delete",
     factory: () => createFakeAdapter({ search: false, history: false, deleteIf: false }),
@@ -108,11 +119,47 @@ export const ADAPTERS: RegisteredAdapter[] = [
     lexical: true,
   },
   {
+    name: "files that say what changed, by their bytes",
+    factory: () =>
+      createFilesAdapter({
+        root: freshDir("engram-files-conformance-"),
+        owner: "omar",
+        check: "stamps",
+      }),
+    lexical: true,
+  },
+  {
+    name: "files that say what changed, by the system's times",
+    factory: () =>
+      createFilesAdapter({
+        root: freshDir("engram-files-conformance-"),
+        owner: "omar",
+        check: "stamps",
+        stampSeams: SETTLED,
+      }),
+    lexical: true,
+  },
+  {
+    name: "files of which no stamp is believed",
+    factory: () =>
+      createFilesAdapter({
+        root: freshDir("engram-files-conformance-"),
+        owner: "omar",
+        check: "read",
+      }),
+    lexical: true,
+  },
+  {
     // A MemFS repository on local disk (card A2, ADR 0028), one commit per
     // write; its search is exact term matching over engram/, so it opts
     // into full recall.
     name: "letta",
     factory: async () => createLettaAdapter({ root: await freshLettaRepo() }),
+    lexical: true,
+  },
+  {
+    name: "letta that says what changed",
+    factory: async () => createLettaAdapter({ root: await freshLettaRepo(), check: "stamps" }),
     lexical: true,
   },
   {
@@ -125,6 +172,16 @@ export const ADAPTERS: RegisteredAdapter[] = [
       createMcpMemoryAdapter({
         file: join(freshDir("engram-mcp-memory-conformance-"), "memory.jsonl"),
         owner: "omar",
+      }),
+    lexical: true,
+  },
+  {
+    name: "mcp-memory that says what changed",
+    factory: () =>
+      createMcpMemoryAdapter({
+        file: join(freshDir("engram-mcp-memory-conformance-"), "memory.jsonl"),
+        owner: "omar",
+        check: "stamps",
       }),
     lexical: true,
   },

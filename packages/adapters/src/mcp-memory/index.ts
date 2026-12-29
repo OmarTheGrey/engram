@@ -75,14 +75,18 @@ import {
   ForeignRefError,
   type StoreDiagnostic,
   type StoreRef,
+  type StoreSurvey,
 } from "../contract.ts";
-import { atomicWrite, isMissing, isRecord } from "../fs-safe.ts";
+import { atomicWrite, isMissing, isRecord, present } from "../fs-safe.ts";
 import { createStoreLock, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
+import { contentStamp, joined, placeOf, type StoreCheck } from "../stamps.ts";
 
 /** The server's own stale bound for `<file>.lock` (30 s), so both judge a lock alike. */
 export const MCP_MEMORY_LOCK_STALE_MS = 30_000;
 /** The entity type of an item the plane wrote. */
 export const ENGRAM_ENTITY_TYPE = "engram";
+/** The version of this adapter's reader (card GV59d3): raise it when a file read before could now give other items. */
+const READER = "mcp-memory/1";
 const NAME_PREFIX = "engram:";
 
 export interface McpMemoryAdapterOptions {
@@ -98,6 +102,11 @@ export interface McpMemoryAdapterOptions {
   importConfidence?: number;
   /** How long a write or delete waits for any one other writer holding the lock, in ms. Default 10 000. */
   lockWaitMs?: number;
+  /**
+   * Whether the adapter tells what changed (card GV59d3, ../stamps.ts): the
+   * file is one unit, stamped by its bytes. Default `list`: it does not.
+   */
+  check?: StoreCheck;
   /** Test seams for the lock, never set in production (../lock.ts). */
   lockSeams?: LockSeams;
 }
@@ -370,8 +379,11 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
     return { text, kind: "kept" };
   }
 
-  async function loadGraph(): Promise<Graph & { mode: number | undefined }> {
-    const read = await readBytes();
+  const loadGraph = async () => graphOf(await readBytes());
+
+  function graphOf(
+    read: Awaited<ReturnType<typeof readBytes>>,
+  ): Graph & { mode: number | undefined } {
     const diagnostics: StoreDiagnostic[] = [];
     const split = splitLines(read?.bytes ?? Buffer.alloc(0));
     const lines = split.lines.map(
@@ -490,6 +502,54 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
     lastDiagnostics = graph.diagnostics;
     return itemsOf(graph);
   }
+
+  /**
+   * Adapter.survey (card GV59d3): the file is one unit, stamped by its bytes
+   * (one file is read and hashed in far less than its lines are parsed in), and
+   * reading it gives every record it holds. A file that is no regular file is
+   * a unit in doubt, whose read refuses it as `list` does.
+   */
+  const survey = joined(async (): Promise<StoreSurvey> => {
+    const told = options.check === "stamps";
+    const stamp = async () => {
+      const read = await readBytes().catch(() => undefined);
+      return read === undefined ? null : contentStamp(read.bytes);
+    };
+    return {
+      ...(told ? { certain: true as const } : {}),
+      basis: JSON.stringify([
+        READER,
+        placeOf(file),
+        options.owner,
+        options.importValidFrom ?? null,
+        confidence,
+      ]),
+      units: (await present(file)) ? [{ key: base, stamp: told ? await stamp() : null }] : [],
+      async read(keys) {
+        if (!keys.includes(base)) return { units: [], diagnostics: [] };
+        const read = await readBytes();
+        if (read === undefined) return { units: [], diagnostics: [] };
+        const graph = graphOf(read);
+        return {
+          units: [
+            {
+              key: base,
+              stamp: told ? contentStamp(read.bytes) : null,
+              items: itemsOf(graph),
+            },
+          ],
+          diagnostics: graph.diagnostics,
+        };
+      },
+    };
+  });
+
+  /** Search's rule over a content alone (Adapter.matches). */
+  const matches = (content: MemoryItem["content"], query: string): boolean => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const text = (typeof content === "string" ? content : JSON.stringify(content)).toLowerCase();
+    return terms.every((t) => text.includes(t));
+  };
 
   /** Rewrites the file from `lines`, atomically, keeping its permission bits, as the server saves it. */
   async function save(lines: Line[], graph: Graph & { mode: number | undefined }): Promise<void> {
@@ -662,18 +722,16 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
         }),
       );
     },
+    ...((options.check ?? "list") === "list" ? {} : { survey }),
+    matches,
     async list(scope) {
       return (await all()).filter((i) => i.scope === scope);
     },
     async search(query, scopeFilter) {
       if (scopeFilter.length === 0) return [];
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-      return (await all()).filter((i) => {
-        const text = (
-          typeof i.content === "string" ? i.content : JSON.stringify(i.content)
-        ).toLowerCase();
-        return scopeFilter.includes(i.scope) && terms.every((t) => text.includes(t));
-      });
+      return (await all()).filter(
+        (i) => scopeFilter.includes(i.scope) && matches(i.content, query),
+      );
     },
   };
   return adapter;

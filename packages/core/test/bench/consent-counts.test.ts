@@ -163,7 +163,9 @@ const EXPECTED: Record<string, { main: number; branch: number; now: number }> = 
   // Card GV19: one more, the DELETE of every projection snapshot an erasure leaves stale.
   // Card GV69: two more, the erase events of the person scope read for the records an
   // earlier offboarding left in a store, and the scope's marks for one it completes.
-  offboarding: { main: 35, branch: 39, now: 73 },
+  // Card GV59d3: six more, with the erasure and again at the report: the
+  // DELETE of every store mark, and the count of erasures read and moved.
+  offboarding: { main: 35, branch: 39, now: 79 },
 };
 
 async function countOf(scenario: Scenario): Promise<QueryCounts> {

@@ -173,7 +173,9 @@ describe("card GV71: the opener's wrapper has every method its store has", () =>
   for (const store of ["files", "letta"] as const)
     test(`over the ${store} store`, () => {
       const root = temp(`${store}-root`);
-      const plain = openStore({ store, root, owner: "dana" }, (p) => p).adapter;
+      // Asked what changed in it, as the opener asks its store (card GV59d3).
+      const flags = { store, root, owner: "dana", storeCheck: "stamps" as const };
+      const plain = openStore(flags, (p) => p).adapter;
       expect(methods(plain)).toContain("deleteIf");
       expect(methods(shredWorkspace(store, root).deps.adapter)).toEqual(methods(plain));
     });

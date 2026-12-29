@@ -24,10 +24,12 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  CONTENT_FILES,
   createFilesAdapter,
   createMcpMemoryAdapter,
   deferLettaAdapter,
   NotMemfsRepositoryError,
+  type StoreCheck,
   sealFilesAdapter,
   sealLettaAdapter,
 } from "@engram/adapters";
@@ -61,6 +63,7 @@ import {
   MIGRATIONS,
   markSealingStore,
   migrate,
+  missedEdits,
   type OperatorKeyReport,
   openPostgres,
   openProjection,
@@ -81,11 +84,13 @@ import {
   recordPolicyNow,
   shredding,
   stampHandle,
+  storeMarksTable,
   syncBeforeRead,
   type TextIndexState,
   takeWriterLease,
   textIndexState,
   useSealing,
+  type WholeCheck,
   type WriterLease,
 } from "@engram/core";
 import { attested, attestingDb, backgroundAttestation, outsideRequest } from "./attest.ts";
@@ -169,6 +174,15 @@ export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undef
  */
 export function inspectTextIndex(target: DbTarget): TextIndexState | undefined {
   return readOnly(target, textIndexState);
+}
+
+/**
+ * What doctor says of a log's store marks (card GV59d3): how many edits a
+ * file's stamp had not shown when a recheck found them, by SELECT queries
+ * only; undefined when there is no Engram log, or one with no marks' table yet.
+ */
+export function inspectMissedEdits(target: DbTarget): number | undefined {
+  return readOnly(target, (db) => (storeMarksTable(db) ? missedEdits(db) : undefined));
 }
 
 /**
@@ -527,6 +541,12 @@ export interface StoreFlags {
    * repository there, and makes no setup commit. Default false.
    */
   readOnlyStore?: boolean;
+  /**
+   * How the store is asked what changed in it (card GV59d3, ADR 0077).
+   * Absent here, `list`: it is listed whole before every read. openWorkspace
+   * asks for `stamps` (storeCheckOf).
+   */
+  storeCheck?: StoreCheck;
 }
 
 /** The stores a workspace opens. */
@@ -557,12 +577,13 @@ export function openStore(flags: StoreFlags, resolvePath: (p: string) => string)
   if (flags.root === undefined) throw new UsageError(`the ${name} store needs --root ${folder}`);
   if (flags.owner === undefined) throw new UsageError(`the ${name} store needs --owner <id>`);
   const root = resolvePath(flags.root);
+  const check = flags.storeCheck ?? "list";
   if (name === "letta") {
     if (flags.importValidFrom !== undefined)
       throw new UsageError("--import-valid-from applies to the files and mcp-memory stores only");
     let adapter: Adapter;
     try {
-      adapter = deferLettaAdapter({ root, create: flags.readOnlyStore !== true });
+      adapter = deferLettaAdapter({ root, create: flags.readOnlyStore !== true, check });
     } catch (e) {
       if (e instanceof NotMemfsRepositoryError) throw new UsageError(e.message);
       throw e;
@@ -574,6 +595,7 @@ export function openStore(flags: StoreFlags, resolvePath: (p: string) => string)
       file: root,
       owner: flags.owner,
       importValidFrom: flags.importValidFrom,
+      check,
     });
     return { name, root, adapter, owner: flags.owner, scope: `person:${flags.owner}` };
   }
@@ -581,9 +603,42 @@ export function openStore(flags: StoreFlags, resolvePath: (p: string) => string)
     root,
     owner: flags.owner,
     importValidFrom: flags.importValidFrom,
+    check,
   });
   return { name, root, adapter, owner: flags.owner, scope: `person:${flags.owner}` };
 }
+
+/** The operator's word that no file's stamp is to be believed: `off` reads every file before every read (card GV59d3). */
+export const STORE_STAMPS_ENV = "ENGRAM_STORE_STAMPS";
+
+/**
+ * How the opener asks a store what changed in it: as the caller says, else by
+ * its files' stamps, unless ENGRAM_STORE_STAMPS is `off`. The opener is the
+ * product's surfaces' alone, as for the text index (card GV67): a benchmark
+ * or a registered condition builds its store itself and lists it whole, and
+ * condition C7's tools (engram mcp --tools c7) name `list`. So does a server
+ * under responses.noninterference: a read whose time tells that a file of
+ * another's store changed since the last one is what that option refuses.
+ */
+function storeCheckOf(o: Pick<WorkspaceOptions, "storeCheck" | "responses" | "env">): StoreCheck {
+  const said = o.env[STORE_STAMPS_ENV];
+  const byOperator =
+    said === undefined || said === "" || said === "on"
+      ? "stamps"
+      : said === "off"
+        ? "read"
+        : undefined;
+  if (byOperator !== undefined)
+    return o.storeCheck ?? (o.responses?.noninterference === true ? "list" : byOperator);
+  throw new UsageError(`${STORE_STAMPS_ENV} is ${JSON.stringify(said)}: give on or off`);
+}
+
+/**
+ * How long a server lets a file go unread at most, whatever its stamp says
+ * (ADR 0077): its background passes read again each part of the store whose
+ * last reading would otherwise be older than this at the next pass.
+ */
+export const RECHECK_MS = 10 * 60_000;
 
 /**
  * What a server serves (createApp): the Plane over one log, policy and store,
@@ -610,6 +665,8 @@ export interface Workspace {
    * of its last pass; absent, it states none.
    */
   adoption?: BackgroundAdoption;
+  /** WorkspaceOptions.say. */
+  say?: (line: string) => void;
   /** How the served answers are shaped (card GV31); absent, every route answers as its table says. */
   responses?: ResponseOptions;
   /**
@@ -816,6 +873,8 @@ export function backgroundAdoption(
         reader: owner,
         now: now(),
         store: { deps: workspace.deps, scope: store.scope, owner },
+        check: { kind: "older", ms: Math.max(0, RECHECK_MS - interval) },
+        idle: true,
       }),
     )
       .then(() => {
@@ -923,7 +982,25 @@ export function workspaceOf(
   return adoption === undefined ? workspace : { ...workspace, adoption };
 }
 
+/** The line a one-shot command says before it reads every file of a large store (card GV59d3); undefined for a small one. */
+export function wholeCheckWords({ units, why }: WholeCheck): string | undefined {
+  if (units <= CONTENT_FILES) return undefined;
+  const because =
+    why === "due"
+      ? ", as it does once a day"
+      : why === "first"
+        ? ", since nothing is remembered of it yet"
+        : "";
+  return `engram: reading every file of the store (${String(units).replace(/\B(?=(\d{3})+$)/g, ",")})${because}; this takes a while on a large store`;
+}
+
 export interface WorkspaceOptions extends StoreFlags {
+  /**
+   * Where a line for the person waiting goes, said before long work starts
+   * and never after (card GV59d3: a whole check of a large store): a command's
+   * stderr, which no answer uses. Absent, nothing is said.
+   */
+  say?: (line: string) => void;
   /** --db: a SQLite path, :memory: or a postgres:// URL; else ENGRAM_DB_URL, else the default. */
   db?: string;
   /** --policy: a preset name or a policy file. */
@@ -1160,6 +1237,8 @@ export function sealedOnFirstUse(inner: Adapter, db: () => Db, wrap: SealingWrap
     ...(inner.derivedFields
       ? { derivedFields: (item: Item) => s().derivedFields?.(item) ?? [] }
       : {}),
+    ...(inner.survey ? { survey: async () => s().survey?.() } : {}),
+    ...(inner.matches ? { matches: inner.matches } : {}),
   });
 }
 
@@ -1182,7 +1261,9 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   // --owner alone names an actor (explain, retain); a store needs --root or --store.
   const wantsStore =
     options.requireStore === true || options.store !== undefined || options.root !== undefined;
-  const opened = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
+  const opened = wantsStore
+    ? openStore({ ...options, storeCheck: storeCheckOf(options) }, (p) => resolve(options.cwd, p))
+    : null;
   // Card GV34: the key file an audience resolves from, opened now, so a bad
   // file is a usage error before the log is touched.
   let audienceDirectory = options.audienceDirectory;
@@ -1469,6 +1550,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     viewer: options.viewer ?? null,
     ...(adoption === undefined ? {} : { adoption }),
     ...(options.responses === undefined ? {} : { responses: options.responses }),
+    ...(options.say === undefined ? {} : { say: options.say }),
     // Card GV53: the mode the log's connection commits under, which GET /viewer states.
     get durability() {
       restateDurability?.();

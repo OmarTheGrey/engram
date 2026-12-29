@@ -47,6 +47,7 @@ import {
   recordDigest,
   type StoreRef,
   sealForStore,
+  unopenedRecord,
 } from "@engram/core";
 
 /** How a sealing wrapper searches: `opened` opens one of the store's records. */
@@ -63,6 +64,8 @@ export function sealAdapter(inner: Adapter, db: Db, search?: SealedSearch): Adap
   const diagnostics = inner.diagnostics?.bind(inner);
   const derivedFields = inner.derivedFields?.bind(inner);
   const deleteIf = inner.deleteIf?.bind(inner);
+  const survey = inner.survey?.bind(inner);
+  const matches = inner.matches?.bind(inner);
   const adapter: Adapter = {
     name: inner.name,
     capabilities: inner.capabilities,
@@ -97,6 +100,35 @@ export function sealAdapter(inner: Adapter, db: Db, search?: SealedSearch): Adap
       : {}),
     ...(diagnostics ? { diagnostics } : {}),
     ...(derivedFields ? { derivedFields } : {}),
+    // Card GV59d3: the inner store's own survey, its stamps of the sealed
+    // files, each record it reads opened. A record that does not open is
+    // returned sealed, as `list` returns it, and with no stamp: what opens
+    // turns on a key, which no stamp tells.
+    ...(survey
+      ? {
+          survey: async () => {
+            const s = await survey();
+            if (s === undefined) return undefined;
+            return {
+              basis: s.basis,
+              units: s.units,
+              read: async (keys: readonly string[]) => {
+                const { units, diagnostics } = await s.read(keys);
+                return {
+                  diagnostics,
+                  units: units.map((u) => {
+                    const items = u.items.map(opened);
+                    const doubt = items.some((i) => unopenedRecord(db, i));
+                    return { ...u, items, ...(doubt ? { stamp: null } : {}) };
+                  }),
+                };
+              },
+            };
+          },
+        }
+      : {}),
+    // By the opened content, as each wrapper's search matches it.
+    ...(matches ? { matches } : {}),
   };
   return markSealingStore(adapter);
 }

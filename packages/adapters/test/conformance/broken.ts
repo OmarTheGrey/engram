@@ -8,7 +8,7 @@
 // claiming a capability they do not keep.
 import { isDeepStrictEqual } from "node:util";
 import { type MemoryItem, recordDigest } from "@engram/core";
-import type { Adapter, StoreRef } from "../../src/contract.ts";
+import type { Adapter, StoreRef, StoreSurvey } from "../../src/contract.ts";
 import { createFakeAdapter } from "../../src/fake/index.ts";
 import { createValidityAdapter } from "./validity.ts";
 
@@ -43,6 +43,24 @@ const outsideNow = (item: MemoryItem) => {
 
 /** A conditional delete case (card CDEL), by its `runCases` label. */
 const conditional = (name: string) => `conditional delete (when supported): ${name}`;
+
+/** A case of a store that says what changed (card GV59d3), by its `runCases` label. */
+const survey = (name: string) => `survey (when supported): ${name}`;
+
+/** The fake saying what changed in it. */
+const telling = () => createFakeAdapter({ survey: { stamps: new Map(), reads: [] } });
+
+/** That fake, what it says changed first. */
+const brokenSurvey = (change: (s: StoreSurvey) => StoreSurvey) =>
+  broken(
+    (inner) => ({
+      survey: async () => {
+        const s = await inner.survey?.();
+        return s && change(s);
+      },
+    }),
+    telling,
+  );
 
 /** A capability-honesty case, by its `runCases` label. */
 const honesty = (name: string) => `capability honesty: ${name}`;
@@ -300,6 +318,36 @@ export const BROKEN_ADAPTERS: BrokenAdapter[] = [
     fails: [
       conditional("a capability claiming an atomic conditional delete has a deleteIf method"),
     ],
+  },
+  {
+    // Card GV59d3: an edit its stamp does not show is one the plane reads late.
+    name: "keeps a unit's stamp through a write",
+    factory: brokenSurvey((s) => ({
+      ...s,
+      units: s.units.map((u) => ({ ...u, stamp: "always" })),
+    })),
+    fails: [survey("a stamp stands while nothing changed, and never through a write or a delete")],
+  },
+  {
+    name: "leaves a record out of what it says changed",
+    factory: brokenSurvey((s) => ({ ...s, units: s.units.slice(1) })),
+    fails: [survey("every unit read gives every record of every scope, whole and in list's order")],
+  },
+  {
+    name: "gives every unit for a read of some",
+    factory: brokenSurvey((s) => ({ ...s, read: () => s.read(s.units.map((u) => u.key)) })),
+    fails: [survey("a read of some units gives those alone, and leaves out one that is gone")],
+  },
+  {
+    name: "matches by another rule than its search",
+    factory: broken(
+      () => ({
+        matches: (content, query) =>
+          (typeof content === "string" ? content : JSON.stringify(content)).includes(query),
+      }),
+      telling,
+    ),
+    fails: [survey("matches is the search's own rule over one content")],
   },
   {
     name: "claims native validity and keeps the first window it was given",

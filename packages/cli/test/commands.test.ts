@@ -111,6 +111,10 @@ read --item options:
   --purpose <purpose>         one of the policy's purposes.list (card GV10), on a read or a
                               read by id: your clearance for it, which its reach caps; an
                               item above it is out of your reach, never counted
+  --full-check                read every file of the store first, on a read or a read by id,
+                              whatever its stamp says; without it, the files that may have
+                              changed and a share of the rest ($ENGRAM_STORE_STAMPS=off
+                              reads every file before every read)
 
 guard options:
   <question>                  as you would ask it; to ask the one word stats, which is the

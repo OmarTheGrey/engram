@@ -37,9 +37,24 @@ export {
   ADOPT_ERASED_ID,
   ADOPT_REKEYED_ID,
   ADOPT_RETRACT_ID,
+  type AdoptOptions,
   type AdoptReport,
   adoptStoreItems,
+  rememberStore,
 } from "./plane/adopt.ts";
+
+import type { StoreView } from "./plane/store-marks.ts";
+
+export {
+  CHECKUP_UNITS,
+  missedEdits,
+  STORE_MARKS_TABLE,
+  type StoreCheckup,
+  type StoreView,
+  storeMarksTable,
+  WHOLE_AFTER_MS,
+  type WholeCheck,
+} from "./plane/store-marks.ts";
 
 import {
   type ExpiryReport,
@@ -448,6 +463,13 @@ export interface ReadQuery {
    * byte for byte what it was before the card.
    */
   purpose?: string;
+  /**
+   * The store as the adoption before this read found it (card GV59d3,
+   * syncBeforeRead's `view`), so the read's text is matched without reading
+   * the store again. It changes no answer; absent, or of another store, the
+   * read looks at the store itself.
+   */
+  store?: StoreView;
 }
 
 /**

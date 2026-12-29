@@ -70,13 +70,16 @@ import {
   recordDigest,
   type StoreDiagnostic,
 } from "@engram/core";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stringify as stringifyYaml } from "yaml";
 import {
   type Adapter,
   type ConditionalDeleteOutcome,
   ForeignRefError,
   type StoreRef,
+  type StoreSurvey,
+  type StoreUnitRead,
 } from "../contract.ts";
+import { readFrontmatter } from "../frontmatter.ts";
 import {
   atomicWrite,
   isMissing,
@@ -90,6 +93,18 @@ import {
   sleep,
 } from "../fs-safe.ts";
 import { createStoreLock, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
+import {
+  atOnce,
+  contentStamp,
+  contentStamps,
+  joined,
+  keepsChangeTimes,
+  perFolder,
+  placeOf,
+  Stamper,
+  type StampSeams,
+  type StoreCheck,
+} from "../stamps.ts";
 import { GIT_TIMEOUT_MS, type GitOptions, type GitResult, git, gitFailure, runGit } from "./git.ts";
 
 export { GitMissingError, gitVersion } from "./git.ts";
@@ -113,6 +128,10 @@ export interface LettaAdapterOptions {
    * start time) starts it again. Default 10 000.
    */
   lockWaitMs?: number;
+  /** Whether the adapter tells what changed (card GV59d3, ../stamps.ts), by the files of engram/. Default `list`: it does not. */
+  check?: StoreCheck;
+  /** Test seams of the stamps, never set in production. */
+  stampSeams?: StampSeams;
   /** Test seams for the lock, never set in production (../lock.ts). */
   lockSeams?: LockSeams;
   /**
@@ -190,6 +209,8 @@ export class NotMemfsRepositoryError extends NotDeletableError {
   }
 }
 
+/** The version of this adapter's reader (card GV59d3): raise it when a file read before could now give another item. */
+const READER = "letta/1";
 const DIR = "engram";
 const INDEX = "MEMORY.md";
 const INDEX_KEY = `${DIR}/${INDEX}`;
@@ -261,10 +282,13 @@ function titleOf(item: MemoryItem): string {
  * every item. The sealing wrapper (./sealed.ts) matches opened content by it.
  */
 export function matchesLettaQuery(item: MemoryItem, query: string): boolean {
+  return lettaContentMatches(item.content, query);
+}
+
+/** matchesLettaQuery's rule over a content alone (Adapter.matches, card GV59d3). */
+export function lettaContentMatches(content: MemoryItem["content"], query: string): boolean {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = (
-    typeof item.content === "string" ? item.content : JSON.stringify(item.content)
-  ).toLowerCase();
+  const text = (typeof content === "string" ? content : JSON.stringify(content)).toLowerCase();
   return terms.every((t) => text.includes(t));
 }
 
@@ -479,7 +503,7 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     if (close < 0) throw new Error(`letta adapter: ${key} has no frontmatter`);
     let meta: unknown;
     try {
-      meta = parseYaml(text.slice(4, close + 1));
+      meta = readFrontmatter(text.slice(4, close + 1));
     } catch (e) {
       throw new Error(`letta adapter: ${key} has unreadable frontmatter: ${(e as Error).message}`);
     }
@@ -517,28 +541,102 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     return bytes === undefined ? undefined : parseItem(bytes.toString("utf8"), id);
   }
 
-  /** Every readable item in engram/; the others are skipped and recorded for `diagnostics()`. */
-  async function all(): Promise<MemoryItem[]> {
-    const items: MemoryItem[] = [];
-    const skipped: StoreDiagnostic[] = [];
+  /** The item files of engram/ by name: the order of `list`, `search` and `survey`. */
+  async function itemFiles(): Promise<Dirent[]> {
     let entries: Dirent[] = [];
     if (await checkDir()) entries = await readdir(dir, { withFileTypes: true });
-    const files = entries
+    return entries
       .filter((e) => FILE_RE.test(e.name))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of files) {
-      const key = `${DIR}/${entry.name}`;
+  }
+
+  /** The item in the file `name` of engram/, `regular` as the folder's entry says; undefined when it is gone. */
+  async function loadFile(
+    name: string,
+    regular: boolean,
+  ): Promise<{ item: MemoryItem; bytes: Buffer } | undefined> {
+    const key = `${DIR}/${name}`;
+    if (!regular) throw new UnsafeLettaPathError(key, NOT_REGULAR);
+    const bytes = await readRegular(join(dir, name), key);
+    if (bytes === undefined) return undefined;
+    return { item: parseItem(bytes.toString("utf8"), name.slice(0, -3)), bytes };
+  }
+
+  /** Every readable item in engram/; the others are skipped and recorded for `diagnostics()`. */
+  async function all(): Promise<MemoryItem[]> {
+    const read = await atOnce(await itemFiles(), async (entry) => {
       try {
-        if (!entry.isFile()) throw new UnsafeLettaPathError(key, NOT_REGULAR);
-        const bytes = await readRegular(join(dir, entry.name), key);
-        if (bytes) items.push(parseItem(bytes.toString("utf8"), entry.name.slice(0, -3)));
+        return { item: (await loadFile(entry.name, entry.isFile()))?.item };
       } catch (e) {
-        skipped.push({ key, reason: (e as Error).message });
+        return { skipped: { key: `${DIR}/${entry.name}`, reason: (e as Error).message } };
       }
-    }
+    });
+    const items: MemoryItem[] = [];
+    const skipped: StoreDiagnostic[] = [];
+    for (const r of read)
+      if (r.skipped !== undefined) skipped.push(r.skipped);
+      else if (r.item !== undefined) items.push(r.item);
     lastDiagnostics = skipped;
     return items;
   }
+
+  const base = join(dir, "x").slice(0, -1);
+  const folder = perFolder(dir, () => placeOf(root));
+  const trusted = perFolder(dir, options.stampSeams?.trusted ?? keepsChangeTimes);
+
+  /** Adapter.survey (card GV59d3): each item file of engram/ with its stamp, and the files asked for read. */
+  const survey = joined(async (): Promise<StoreSurvey> => {
+    const files = (await itemFiles()).map((e) => ({
+      key: e.name,
+      path: base + e.name,
+      regular: e.isFile(),
+    }));
+    const asked = options.check === "stamps";
+    const byBytes = asked ? await contentStamps(files, options.stampSeams) : undefined;
+    const stamps =
+      asked && byBytes === undefined
+        ? new Stamper(dir, { ...options.stampSeams, trusted })
+        : undefined;
+    const given = byBytes ?? (await stamps?.all(files.map((f) => f.path)));
+    const irregular = new Set(files.filter((f) => !f.regular).map((f) => f.key));
+    return {
+      ...(byBytes === undefined ? {} : { certain: true as const }),
+      basis: JSON.stringify([READER, folder()]),
+      units: files.map((f, i) => ({ key: f.key, stamp: (f.regular && given?.[i]) || null })),
+      async read(keys) {
+        const read = await atOnce(
+          keys,
+          async (key): Promise<StoreUnitRead | StoreDiagnostic | null> => {
+            const path = base + key;
+            const began = stamps?.now() ?? 0;
+            const before = stamps?.of(path) ?? null;
+            try {
+              const loaded = await loadFile(key, !irregular.has(key));
+              if (loaded === undefined) return null;
+              const stamp =
+                byBytes === undefined
+                  ? (stamps?.good(path, before, began) ?? null)
+                  : contentStamp(loaded.bytes);
+              return { key, stamp, items: [loaded.item] };
+            } catch (e) {
+              return { key, reason: (e as Error).message };
+            }
+          },
+        );
+        const units: StoreUnitRead[] = [];
+        const diagnostics: StoreDiagnostic[] = [];
+        for (const r of read) {
+          if (r === null) continue;
+          if ("items" in r) units.push(r);
+          else {
+            diagnostics.push({ key: `${DIR}/${r.key}`, reason: r.reason });
+            units.push({ key: r.key, stamp: null, items: [] });
+          }
+        }
+        return { units, diagnostics };
+      },
+    };
+  });
 
   /**
    * Refuses to commit while HEAD is detached or an operation (rebase, merge,
@@ -861,6 +959,8 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
         return "changed";
       });
     },
+    ...((options.check ?? "list") === "list" ? {} : { survey }),
+    matches: lettaContentMatches,
     async list(scope) {
       return (await all()).filter((i) => i.scope === scope);
     },

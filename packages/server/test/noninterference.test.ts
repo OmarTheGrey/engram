@@ -374,6 +374,7 @@ const SETTINGS: Record<string, readonly (Setup | "option")[] | string> = {
   guardStats: ["plain"],
   statsAllowed: ["plain", "keys"],
   observeGuard: ["plain"],
+  say: "a line on the operator's stderr before a one-shot command reads a whole store (card GV59d3): never in an answer, and a server, which reads its store in the background, is given none",
   annotate:
     "the decision export's span attributes (card GV1's stage timings), the operator's surface: the route passes them to the export and never to the answer, so no answer reads it",
   waitedMs:

@@ -1894,6 +1894,8 @@ export interface components {
             at?: string;
             /** @description Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none. */
             purpose?: string;
+            /** @description Read every file of the store again before this read, whatever its stamp says (card GV59d3, ADR 0077), as the server does by itself at least every ten minutes. It changes no answer but by an edit a stamp could not show. Absent or false: only the files whose stamps say they may have changed. Nothing with no store. */
+            full_check?: boolean;
         };
         ReadResponse: {
             items: components["schemas"]["MemoryItem"][];
@@ -1913,6 +1915,8 @@ export interface components {
             at?: string;
             /** @description Why the read is made (card GV10): one of the policy's purposes.list (refused, 400, otherwise, and under a policy that lists none). It selects the actor's clearance entries for that purpose, which the purpose's reach caps: it can only lower what the actor reaches. Recorded in the read event's reason. Absent: the clearance of a read declaring none. */
             purpose?: string;
+            /** @description Read every file of the store again before this read, whatever its stamp says (card GV59d3, ADR 0077), as the server does by itself at least every ten minutes. It changes no answer but by an edit a stamp could not show. Absent or false: only the files whose stamps say they may have changed. Nothing with no store. */
+            full_check?: boolean;
         };
         GuardRequest: {
             actor: components["schemas"]["Actor"];

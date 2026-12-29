@@ -106,6 +106,8 @@ import { EVENTS_AFTER_SQL, guardReads, HEAD_ROW_SQL, notePartitions } from "./pr
 import { confirmUnderLock, resolvePrincipal, StaleSnapshotError } from "./principal.ts";
 import { formatReadReason, shownReadReason, type Viewing } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
+import { storeHits } from "./store-hits.ts";
+import type { StoreView } from "./store-marks.ts";
 import {
   type Fetched,
   type FetchedRow,
@@ -142,11 +144,13 @@ function withContents(reach: Reach, items: readonly MemoryItem[]) {
  * cannot reach never compete with it for a capped hit list (finding N1).
  */
 export async function matching(
-  { adapter }: PlaneDeps,
+  deps: PlaneDeps,
   reach: Reach,
   scopes: readonly string[],
   text: string | undefined,
+  store?: { view?: StoreView | undefined; at: string },
 ): Promise<Match | undefined> {
+  const { adapter } = deps;
   const query = text ?? "";
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return undefined;
@@ -155,7 +159,14 @@ export async function matching(
     return { order: [...share.keys()], share };
   }
   const inScope = new Set(reach.items.filter((i) => scopes.includes(i.scope)).map((i) => i.id));
-  const hits = scopes.length === 0 ? [] : await adapter.search(query, [...scopes]);
+  // Card GV59d3: over a store that says what changed, its rule over the plane's
+  // own copies (store-hits.ts); the same hits in the same order.
+  const hits =
+    scopes.length === 0
+      ? []
+      : adapter.survey === undefined
+        ? await adapter.search(query, [...scopes])
+        : await storeHits(deps, reach, scopes, inScope, query, store?.view, store?.at);
   // A hit whose store record no longer holds the projected content (an edit
   // adoption denied while the plane kept the version it approved; review fix
   // pass 2 of PR #58, N-1) matched text the plane never admitted: that item
@@ -866,7 +877,8 @@ export async function prepareRead(
   const prepared = prepareReadSync(deps, actor, query, only, hooks, snapshots);
   const { core, indexed, reach, scopes } = prepared;
   if (core || indexed || reach === undefined) return prepared;
-  return { ...prepared, searched: await matching(deps, reach, scopes, query.text) };
+  const store = { view: query.store, at: query.at };
+  return { ...prepared, searched: await matching(deps, reach, scopes, query.text, store) };
 }
 
 /**
