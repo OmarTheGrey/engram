@@ -219,11 +219,28 @@ export interface CutFile {
   readonly bytes: Uint8Array;
 }
 
+/** An explanation row a rollup moved, as its file holds it. */
+type ExplanationRow = RollupFile["explanations"][number];
+
 /** The leaf of an explanation row a rollup moved. */
-export const explanationLeaf = (row: RollupFile["explanations"][number]): string =>
-  leafHash(
-    chainCanonical({ read_id: row.read_id, rank: row.rank, item_id: row.item_id, body: row.body }),
-  );
+export const explanationLeaf = (row: ExplanationRow): string => explanationTexts(row).leaf;
+
+/**
+ * An explanation row's leaf and its text in the file, its strings escaped once
+ * for both (card GV59d6: a rollup writes ten of these a read): the leaf is
+ * over the row in the chain's canonical form, its members by name, and the
+ * file holds them as they were always written.
+ */
+export function explanationTexts(row: ExplanationRow): { leaf: string; text: string } {
+  const read = JSON.stringify(row.read_id);
+  const rank = chainCanonical(row.rank);
+  const item = JSON.stringify(row.item_id);
+  const body = JSON.stringify(row.body);
+  return {
+    leaf: leafHash(`{"body":${body},"item_id":${item},"rank":${rank},"read_id":${read}}`),
+    text: `{"read_id":${read},"rank":${rank},"item_id":${item},"body":${body}}`,
+  };
+}
 
 /** One file's verdict. */
 export interface CutFileReport {
@@ -917,6 +934,26 @@ export const fileCheckpoint = (c: {
   key: c.key,
   signature: c.signature,
 });
+
+/**
+ * encodeCutFile of a rollup whose events and explanation rows are given as
+ * their JSON texts (card GV59d6): the same bytes, each row written once.
+ */
+export function encodeRollupFile(
+  doc: Omit<RollupFile, "events" | "explanations">,
+  events: readonly string[],
+  explanations: readonly string[],
+  codec?: CutCodec,
+) {
+  // The members before and after the two lists, in the order a RollupFile is written.
+  const { checkpoint, ...before } = doc;
+  const head = JSON.stringify(before).slice(0, -1);
+  const tail = JSON.stringify({ checkpoint }).slice(1);
+  return compressCut(
+    `${head},"events":[${events.join(",")}],"explanations":[${explanations.join(",")}],${tail}`,
+    codec,
+  );
+}
 
 /** `doc` as a cut file's bytes. */
 export function encodeCutFile(doc: RollupFile | SegmentFile, codec?: CutCodec) {

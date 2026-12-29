@@ -63,8 +63,8 @@ import {
 } from "./chain.ts";
 import {
   CUT_FILE_VERSION,
-  encodeCutFile,
-  explanationLeaf,
+  encodeRollupFile,
+  explanationTexts,
   fileCheckpoint,
   ROLLUP_FORMAT,
   type RollupFile,
@@ -135,13 +135,17 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
     () => {
       const from = (lastCutEnd(db, "rollup") ?? -1) + 1;
       const through = options.through ?? Number.MAX_SAFE_INTEGER;
+      // Bytes first, which a row's header tells: no text has fewer bytes than
+      // characters, so its characters are counted, by reading it, only where they may be too many.
       const big = db
         .prepare(
           `SELECT e.seq FROM events e WHERE e.op = 'read' AND e.seq >= ? AND e.seq <= ?
-             AND length(e.body) + coalesce((SELECT sum(length(x.body)) FROM explanations x
-               WHERE x.read_id = e.id), 0) > ? ORDER BY e.seq LIMIT 1`,
+             AND CASE WHEN octet_length(e.body) + coalesce((SELECT sum(octet_length(x.body))
+                 FROM explanations x WHERE x.read_id = e.id), 0) > ?
+               THEN length(e.body) + coalesce((SELECT sum(length(x.body)) FROM explanations x
+                 WHERE x.read_id = e.id), 0) ELSE 0 END > ? ORDER BY e.seq LIMIT 1`,
         )
-        .get(from, through, limits.alone);
+        .get(from, through, limits.alone, limits.alone);
       if (big !== undefined) {
         const seq = Number(big.seq);
         throw new CutRefused(
@@ -270,8 +274,10 @@ function rollupPart(
   const { log, walker } = context;
   const n = walker.counts.rollups + 1;
   const kept = { asks: 0, granted: 0, named: 0 };
-  const events: RollupFile["events"] = [];
-  const explanations: RollupFile["explanations"] = [];
+  // The file's rows as it holds them, and the chain positions of the first and last event.
+  const events: string[] = [];
+  const explanations: string[] = [];
+  let ends: { first: number; last: number } | undefined;
   const leaves = new TreeBuilder();
   const stubs = new TreeBuilder();
   const rows = new TreeBuilder();
@@ -303,7 +309,9 @@ function rollupPart(
       data: String(e.entry.data),
       body: e.text,
     };
-    const size = [event, ...e.rows].reduce((a, r) => a + JSON.stringify(r).length + 1, 0);
+    const text = JSON.stringify(event);
+    const texts = e.rows.map(explanationTexts);
+    const size = texts.reduce((a, r) => a + r.text.length + 1, text.length + 1);
     // No room for this one: the file ends before it, and the next begins with it.
     if (events.length > 0 && (events.length >= limits.events || chars + size > limits.chars)) {
       through = e.seq - 1;
@@ -315,25 +323,22 @@ function rollupPart(
     const stub = stubOf(e.body, n, leaf);
     leaves.push(leaf);
     stubs.push(leafHash(chainCanonical(stub)));
-    events.push(event);
-    for (const x of e.rows) {
-      rows.push(explanationLeaf(x));
-      explanations.push(x);
+    events.push(text);
+    ends = { first: ends?.first ?? event.pos, last: event.pos };
+    for (const x of texts) {
+      rows.push(x.leaf);
+      explanations.push(x.text);
     }
     update.run(JSON.stringify(stub), e.seq);
     drop.run(String(e.body.id));
   }
-  if (events.length === 0) return { cut: { ...nothing(from, through), kept }, more: false };
+  if (ends === undefined) return { cut: { ...nothing(from, through), kept }, more: false };
   const saving = more
     ? { payload: null, skipped: SAVED_WITH_LAST }
     : projectionAtCut(db, options.maxSnapshotChars);
   // A part that others follow is read again as it now stands (log/run.ts); the
   // run's last is checked by the walk of the whole log.
-  if (
-    more &&
-    !walker.relink((events[0] as { pos: number }).pos, (events.at(-1) as { pos: number }).pos, n)
-  )
-    throw rangeChanged(walker);
+  if (more && !walker.relink(ends.first, ends.last, n)) throw rangeChanged(walker);
   const prev = walker.cuts.at(-1)?.point ?? null;
   const boundary: RollupBoundary = {
     kind: "rollup",
@@ -363,7 +368,7 @@ function rollupPart(
           head: checkpoint.head,
           at: options.at,
         });
-  const doc: RollupFile = {
+  const doc: Omit<RollupFile, "events" | "explanations"> = {
     format: ROLLUP_FORMAT,
     version: CUT_FILE_VERSION,
     log,
@@ -377,11 +382,9 @@ function rollupPart(
     consistency: cut.consistency,
     pos: cut.pos,
     boundary: chainCanonical(boundary),
-    events,
-    explanations,
     checkpoint: fileCheckpoint(checkpoint),
   };
-  const { bytes, codec, raw } = encodeCutFile(doc, options.codec);
+  const { bytes, codec, raw } = encodeRollupFile(doc, events, explanations, options.codec);
   const file = cutFileName(log, "rollup", n, codec);
   const sha256 = sha256Hex(bytes);
   db.prepare(
