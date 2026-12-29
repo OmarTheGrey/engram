@@ -1142,10 +1142,11 @@ const LINK_MAKER = costly(
  * drive (`New-PSDrive`, its aliases `ndr` and `mount`, `subst`, `net use`,
  * `New-SmbMapping`, `mountvol`, `pushd` to a share, which cmd gives the
  * first free letter), a share of this machine (`net share`, `New-SmbShare`),
- * a mount (`mount --bind`) or zsh's `hash -d`.
+ * a mount (`mount --bind`) or zsh's `hash -d`. All but the cmdlets are read
+ * only where a command stands, since `mount` and `net use` are also words.
  */
 const FOLDER_NAMER =
-  /new-psdrive|new-smb(?:global)?mapping|new-smbshare|mapnetworkdrive|definedosdevice|(?:^|[\s;&|("'])(?:(?:ndr|subst(?:\.exe)?|mountvol(?:\.exe)?|bindfs|hash\s{1,9}-d|net1?(?:\.exe)?\s{1,9}(?:use|share))(?![\w-])|(?:pushd|push-location)\s{1,9}["']?[\\/]{2})|(?:^|[;&|(\n]|\bsudo)\s{0,9}mount\s/i;
+  /new-psdrive|new-smb(?:global)?mapping|new-smbshare|mapnetworkdrive|definedosdevice|(?:^|[;&|({\n"'\x60]|\b(?:sudo|doas|call|env|time|exec|command)\s|\/[ck]\s)\s{0,9}(?:[^\s;&|({"']{0,200}[\\/])?(?:(?:ndr|subst|mountvol|mount|bindfs|hash\s{1,9}-d|net1?(?:\.exe)?["']?\s{1,9}(?:use|share))(?:\.exe)?["']?(?=\s)|(?:pushd|push-location)\s{1,9}["']?[\\/]{2})/i;
 
 /** Whether a command gives a folder a name of its own; an escape inside a name is left out. */
 export const namesFolder = (command: string) => {

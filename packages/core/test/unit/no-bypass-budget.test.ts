@@ -50,6 +50,7 @@ const SHAPES: Record<string, (n: number) => string> = {
   "cmd's parts": (n) => `set a=${fill("xy", n / 2)}& echo ${fill("%a:x=yy%", n / 2)}`,
   "method calls": (n) => `$a='xy'; ${fill("$a.Replace('x','yy') ", n)}`,
   "folders by a tilde": (n) => `cd a; cat ${fill("~-/x ", n)}`,
+  "a long path before a glob": (n) => `cat /${fill("a/", n)}*`,
   "device paths": (n) => `cat ${fill("//?/GLOBALROOT/Device/HarddiskVolume1/x/ ", n)}`,
   "one device path": (n) => `cat //?/${fill("a:/", n)}`,
   "names with dots": (n) => `cat x/${fill("a. . ./", n)}`,

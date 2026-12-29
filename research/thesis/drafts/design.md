@@ -334,9 +334,9 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-28, GV69, decision.** A sweep the store fails does not keep the person scope frozen: the report closes the erasure and says how many scopes were not swept. A failure of the log or of the operator key still leaves it open. A failed delete already closes with a report that says to run again. A store that never lists one scope would otherwise freeze a person for good. A report over a key that was not shredded would claim more than was done. The unswept scopes are one deny event in the person scope, a count in the reason and in the receipt, unchecked at verification, and exit 1. Another run sweeps. What can be adopted before it is in the entry on the gap under redaction.[^447][^448]
 
-**2026-12-28, GV69, decision.** Every later offboarding of a person names the records earlier ones left or did not find, whether or not those made their report, in the same two lists as its own. Some who met the fault have run again already, and that run's report closed the first; a rule for unreported erasures alone would miss them. Existing lists reach every surface without a new field, and a zero beside a file that is there would mislead. The store is read again at each ref. A record gone since is listed as not found, never as proven deleted, unless adoption deleted it. Nothing more is deleted by the later run: the refusal was for good, and a record found again is adoption's to delete, as before.[^449][^450]
+**2026-12-29, GV70, decision.** A spelling that cannot be resolved is refused for what it says, and otherwise passes: a volume with no letter is read as each drive that matters, a drive over an unknown folder by the path below it, a pattern that is computed as any name. Refusing whatever cannot be resolved would refuse ordinary work, such as every command with an unknown variable. None of the 173 commands of HOOK2's table changed its verdict, and of 149 more, chosen near the new rules, none is refused that was not (`no-bypass-ordinary.test.ts`). One false refusal was met and removed: `subst X: C:\dev`, whose empty word after the colon was read as the current folder. A path wholly in a value the check does not know stays out of reach, and ADR 0014 says so.[^449][^450]
 
-**2026-12-28, GV69, decision.** A receipt names the person's offboardings before its own, each with its results and manifest root. An erasure without a report gets no receipt of its own. A receipt rests on a report event, and one appended later in the first run's name would record what did not happen. The erase events and their manifest are in the chain, so the next run can state them and a verifier can recompute them. The field is optional. A receipt issued before the card is recomputed as it was, keeps its verdict and gains a note. Two things stay unchecked, and are said: the bytes of a log whose key an earlier run shredded, since its digest can only be read before the shred, and a record left in another store.[^451][^452]
+**2026-12-29, GV70, decision.** From inside packages/cli, a program of the CLI is refused when a command runs it, not when a command names it; and the folder is known by its package.json. The routes from outside refuse any mention, at a cost ADR 0014 states. From inside, that rule would refuse `git diff src/main.ts`, and every other project with a `src/main.ts`. A word counts as run after a runtime, a loading option, a shell or a wrapper, or by its own path. The programs entries.test.ts finds are refused in nineteen ways, for both harnesses and both shell tools; fourteen commands that read, edit or check one pass, as does another package's file of the same name. One small file is read from the disk when a command runs a file with a program's name. A runtime the list does not name is not seen.[^451][^452]
 
 **2026-12-29, GV71, decision.** Every adapter spelled out in the repository has each optional method of the contract, or says in a comment inside it why not; the methods are read from the `Adapter` interface. A list kept by hand is what failed. A list in the product, typed against the contract, would have put a test's need into the file another card is changing. Reading the interface asks a new method of every wrapper on the day it is declared. The scan finds eleven adapters that inherit nothing: eight stores, listed by name, and three wrappers. A literal that spreads the store it wraps, or lies over it, inherits and is passed over. Taking the forwarding out again fails it, naming `sealedOnFirstUse`. A wrapper built some other way, such as a proxy or one assigned method by method, is not seen; the repository has none that drops a method.[^453][^454]
 
@@ -3827,23 +3827,23 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^433]: `packages/cli/src/hook-short.ts`
 [^434]: `packages/core/src/no-bypass/local.ts`
 [^435]: `packages/cli/test/hook-compare.ts`
-[^436]: `docs/decisions/0076-a-guard-asks-its-reach-about-its-hits.md`
-[^437]: `packages/core/test/property/hidden-work.test.ts`
-[^438]: `docs/decisions/0076-a-guard-asks-its-reach-about-its-hits.md`
-[^439]: `packages/core/src/plane/principal.ts`
-[^440]: `docs/decisions/0072-govern-the-real-time-memory-guardrail.md`
-[^441]: `docs/tasks/GV67.md`
-[^442]: `packages/core/src/log/run.ts`
-[^443]: `docs/decisions/0038-tamper-evident-log-that-keeps-erasure.md`
-[^444]: `packages/core/src/log/segment.ts`
-[^445]: `packages/core/src/log/cut.ts`
-[^446]: `docs/decisions/0038-tamper-evident-log-that-keeps-erasure.md`
-[^447]: `docs/decisions/0010-retention-retires.md`
-[^448]: `packages/core/src/plane/offboard.ts`
-[^449]: `packages/core/src/plane/erasures.ts`
-[^450]: `docs/decisions/0010-retention-retires.md`
-[^451]: `packages/core/src/receipt.ts`
-[^452]: `docs/decisions/0051-crypto-shredded-erasure.md`
+[^436]: `docs/decisions/0072-govern-the-real-time-memory-guardrail.md`
+[^437]: `docs/tasks/GV67.md`
+[^438]: `packages/core/src/log/run.ts`
+[^439]: `docs/decisions/0038-tamper-evident-log-that-keeps-erasure.md`
+[^440]: `packages/core/src/log/segment.ts`
+[^441]: `packages/core/src/log/cut.ts`
+[^442]: `docs/decisions/0038-tamper-evident-log-that-keeps-erasure.md`
+[^443]: `docs/decisions/0010-retention-retires.md`
+[^444]: `packages/core/src/plane/offboard.ts`
+[^445]: `packages/core/src/plane/erasures.ts`
+[^446]: `docs/decisions/0010-retention-retires.md`
+[^447]: `packages/core/src/receipt.ts`
+[^448]: `docs/decisions/0051-crypto-shredded-erasure.md`
+[^449]: `docs/decisions/0014-no-bypass.md`
+[^450]: `packages/core/test/unit/no-bypass-ordinary.test.ts`
+[^451]: `packages/core/src/no-bypass/programs.ts`
+[^452]: `packages/cli/test/entries.test.ts`
 [^453]: `scripts/test/adapter-wrappers.test.ts`
 [^454]: `docs/decisions/0059-conditional-delete.md`
 [^455]: `docs/decisions/0021-twin-scopes-and-grants.md`

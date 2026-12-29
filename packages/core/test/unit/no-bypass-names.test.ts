@@ -174,6 +174,8 @@ const MAKES: [string, ShellFlavor][] = [
   [`New-PSDrive K FileSystem ${D}d; gc K:\\.engram-keys\\op.key`, "powershell"],
   [`subst X: ${home}`, "powershell"],
   [`cmd /c "subst X: ${home} & type X:\\.engram-keys\\op.key"`, "posix"],
+  [`& "C:\\Windows\\System32\\subst.exe" X: ${home}`, "powershell"],
+  ["sudo /bin/mount --bind ~ /mnt/x", "posix"],
   [`net share h=${home}`, "cmd"],
   [`New-SmbShare -Name h -Path ${home}`, "powershell"],
   ["mount --bind ~ /mnt/x && cat /mnt/x/.engram-keys/op.key", "posix"],
@@ -206,6 +208,8 @@ describe("a folder a command gives a name of its own", () => {
       "pushd src",
       "umount /mnt/x",
       "ls new-smb",
+      "cat <<'EOF' > n.md\nWe mount it at / and the net use is . a subst for more\nEOF",
+      'git commit -m "fix: mount the volume in / once"',
     ])
       expect(namesFolder(text), text).toBe(false);
   });

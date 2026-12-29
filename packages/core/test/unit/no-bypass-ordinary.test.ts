@@ -43,6 +43,8 @@ const refused = (command: string) =>
   );
 
 const ORDINARY = [
+  'git commit -m "fix: mount the volume in / once"',
+  "cat <<'EOF' > notes.txt\nWe mount it at / and share it as . for the net use of all\nEOF",
   "echo done.",
   "echo Loading memory...",
   "echo 'Updated the mem.'",
