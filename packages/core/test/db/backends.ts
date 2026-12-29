@@ -5,10 +5,10 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, inject } from "vitest";
+import { afterAll, afterEach, describe, expect, inject } from "vitest";
 import { sealingProvider } from "../../src/crypto/sealed.ts";
 import { type Db, forwardPrefetch, forwardSnapshot } from "../../src/db/db.ts";
-import { openPostgres, type PostgresOptions } from "../../src/db/postgres.ts";
+import { openPostgres, type PostgresOptions, postgresWire } from "../../src/db/postgres.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { keepsChain } from "../../src/log/chain.ts";
 
@@ -109,13 +109,36 @@ export function openInSchema(url: string, schema: string, options: PostgresOptio
 // Opening a Postgres Db starts a worker thread and a connection (about 130 ms
 // here), which property tests opening a database per run cannot pay. open()
 // therefore hands out a pooled connection in a new schema, and close() drops
-// the schema, resets the session (ROLLBACK, DISCARD ALL) and returns the
-// connection to the pool, or closes it when the reset fails; the Db the test
-// holds refuses statements after close(), as any closed Db does.
+// the schema, resets the session (ROLLBACK, RESET) and returns the connection
+// to the pool, or closes it when the reset fails; the Db the test holds refuses
+// statements after close(), as any closed Db does. The reset is DISCARD ALL but
+// for its DEALLOCATE ALL: the plans a guard's reads keep (card GV59d5) stay, as
+// on a served session, where DISCARD ALL made the handle give up naming them
+// after its first test, for every test after it.
 const idle: Db[] = [];
+const RESET =
+  "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD PLANS; DISCARD TEMP; DISCARD SEQUENCES";
+
+// How the handles this file's tests have closed ran their guards' reads on
+// Postgres (card GV59d5): how many reads ran by a plan the session kept, and
+// how many handles had given up naming any.
+const plansKept = { reads: 0, unnamed: 0 };
+
+/**
+ * Registers, for a file whose guards must run on Postgres as a served guard
+ * does, that they did: by plans the session keeps, on every handle it opened.
+ */
+export function byKeptPlans(): void {
+  afterAll(() => {
+    if (postgresUrl() === undefined) return;
+    expect(plansKept.reads, "reads run by a plan the session kept").toBeGreaterThan(0);
+    expect(plansKept.unnamed, "handles that gave up naming their reads").toBe(0);
+  });
+}
 
 function pooled(url: string): Db {
   const conn = idle.pop() ?? openPostgres(url);
+  const before = postgresWire(conn)?.plansKept ?? 0;
   const schema = freshSchema();
   conn.exec(`CREATE SCHEMA ${schema}; SET search_path TO ${schema}`);
   let closed = false;
@@ -156,10 +179,13 @@ function pooled(url: string): Db {
     close() {
       if (closed) return;
       closed = true;
+      const wire = postgresWire(conn);
+      plansKept.reads += (wire?.plansKept ?? 0) - before;
+      if (wire?.unnamed === true) plansKept.unnamed++;
       try {
         conn.exec("ROLLBACK");
         conn.exec(`DROP SCHEMA ${schema} CASCADE`);
-        conn.exec("DISCARD ALL");
+        conn.exec(RESET);
         idle.push(conn);
       } catch {
         try {

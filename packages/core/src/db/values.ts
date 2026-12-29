@@ -17,6 +17,15 @@ export function valueList(db: Pick<Db, "dialect">): string {
 }
 
 /**
+ * Values as one parameter, a JSON array. A lone surrogate, which an actor's id
+ * may hold, is written as the mark every other parameter's encoding gives it,
+ * so it is sought as it is stored; as JSON it would be an escape Postgres has
+ * no text for (stored-json.ts).
+ */
+export const valuesParam = (values: readonly string[]) =>
+  JSON.stringify(values.map((v) => v.toWellFormed()));
+
+/**
  * The statement reading `columns` of the rows of `table` whose `key` (an
  * indexed column) a JSON array (one parameter) lists: numbers for a seq, text
  * otherwise. A column may be an expression named with AS. On Postgres each value is a lateral seek, as itemsByIdsSql

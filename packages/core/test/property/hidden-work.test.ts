@@ -20,7 +20,9 @@
 //   person who granted it nothing, and by the asker of its own items, one and
 //   many.
 // A guard's statements, prepares, transactions, rows, bodies opened and
-// hashes, how wide the rows are that say anything of a withhold, its answer, and on Postgres its round trips, are equal on both, for
+// hashes, how wide the rows are that say anything of a withhold, its answer,
+// and on Postgres its round trips and how many of its reads ran by a kept plan
+// (card GV59d5), are equal on both, for
 // an asker's first guard and the next, for a question with words and one with
 // none.
 //
@@ -420,9 +422,17 @@ async function asked(log: Log, c: Case) {
   if (log.ahead !== undefined)
     for (const name of ["first, sent ahead", "next, sent ahead"]) {
       const before = postgresWire(log.db)?.roundTrips ?? 0;
+      const kept = postgresWire(log.db)?.plansKept ?? 0;
       const g = await log.ahead.guard(sam, query);
       const trips = (postgresWire(log.db)?.roundTrips ?? 0) - before;
-      out.push({ name, shown: shown(g), trips });
+      // By plans the session keeps (card GV59d5), as a served guard's are.
+      expect(postgresWire(log.db)?.unnamed).toBe(false);
+      out.push({
+        name,
+        shown: shown(g),
+        trips,
+        kept: (postgresWire(log.db)?.plansKept ?? 0) - kept,
+      });
     }
   return out;
 }

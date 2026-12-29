@@ -47,7 +47,7 @@ import { setPrincipalSnapshots } from "../../src/plane/principal.ts";
 import { readCounts, readGuard } from "../../src/plane/read-reason.ts";
 import { createPlane, type PlaneDeps } from "../../src/plane.ts";
 import type { Grant, MemoryItem, Policy } from "../../src/schema.ts";
-import { type Backend, forEachBackend } from "../db/backends.ts";
+import { type Backend, byKeptPlans, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 
 const RUNS = Number(process.env.ENGRAM_DEADLINE_RUNS ?? 80);
@@ -654,3 +654,6 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
     });
   });
 });
+
+// Card GV59d5: on Postgres as a served guard runs, its reads by plans the session keeps.
+byKeptPlans();

@@ -32,7 +32,7 @@ import type { Actor } from "../actor.ts";
 import { parseItem, sealingProvider } from "../crypto/sealed.ts";
 import type { Db, Param, Row } from "../db/db.ts";
 import { storedField, storedJson } from "../db/stored-json.ts";
-import { valueList } from "../db/values.ts";
+import { valueList, valuesParam } from "../db/values.ts";
 import {
   clearCond,
   clearedKey,
@@ -192,13 +192,7 @@ function mayHold(db: Pick<Db, "dialect">, words: readonly string[]): Sql {
   };
 }
 
-/**
- * Values as one parameter, a JSON array. A lone surrogate, which an actor's id
- * may hold, is written as the mark every other parameter's encoding gives it,
- * so it is sought as it is stored; as JSON it would be an escape Postgres has
- * no text for (db/stored-json.ts).
- */
-const list = (values: readonly string[]) => JSON.stringify(values.map((v) => v.toWellFormed()));
+const list = valuesParam;
 
 /** What every statement of one guard is made for. */
 interface Asking {
