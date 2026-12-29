@@ -650,7 +650,8 @@ export function coldRows(
 export function snapshotLine(s: GuardStatsResponse): string {
   const p = s.snapshot;
   if (p === null) return "The server keeps no principal snapshot counts.";
-  if (p.hit_rate === null) return "No read or guard has resolved its reach yet.";
+  if (p.hit_rate === null)
+    return "No read has resolved its reach yet; a guard on the text index resolves none.";
   return `${(100 * p.hit_rate).toFixed(1)}% of reach resolutions served from a snapshot (${p.hits} hits, ${p.builds} built, ${p.carried} carried, ${p.refused} refused under the lock).`;
 }
 

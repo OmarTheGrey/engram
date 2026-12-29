@@ -588,7 +588,7 @@ export const GuardStatsResponse = z.strictObject({
     .strictObject({
       hits: z.int().nonnegative().meta({
         description:
-          "Reads and guards whose reach was served from a principal snapshot (card GV4).",
+          "Reads whose reach was served from a principal snapshot (card GV4), and guards on a server started with --retrieval store. A guard on the text index resolves no reach and is in none of these counts (card GV59d1).",
       }),
       builds: z.int().nonnegative().meta({ description: "Snapshots built from the projection." }),
       carried: z.int().nonnegative().meta({
@@ -606,7 +606,7 @@ export const GuardStatsResponse = z.strictObject({
     .nullable()
     .meta({
       description:
-        "The principal snapshot's counts on this server's log handle since it opened (card GV4; card GV52's row 10, the console's latency panel): every reader's reads and guards together, never per actor, scope or item; null when the server keeps no handle counts. Like the rest of the statistics, the operator's, and refused under responses.noninterference.",
+        "The principal snapshot's counts on this server's log handle since it opened (card GV4; card GV52's row 10, the console's latency panel): every reader's together, never per actor, scope or item; null when the server keeps no handle counts. Like the rest of the statistics, the operator's, and refused under responses.noninterference.",
     }),
   notes: z.array(z.string()),
   slo: SloReport.optional(),

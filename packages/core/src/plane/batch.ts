@@ -11,7 +11,7 @@
 //
 // 1. Before any lock, each guard is made ready as a single guard is
 //    (prepareRead: its reach from the asker's principal snapshot, card GV4,
-//    and the store's hits); a guard that fails here is refused alone.
+//    and the store's hits; nothing on the text index, card GV59d1); a guard that fails here is refused alone.
 // 2. All of them are decided in one read snapshot (Db.snapshot, ADR 0024's
 //    amendment of 2026-12-24), outside the lock: one view of the log, so one
 //    reach epoch for the batch, and the snapshot's head seq is read in it.

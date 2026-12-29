@@ -144,6 +144,7 @@ import {
   unopenedRecord,
 } from "../crypto/sealed.ts";
 import { DbConnectionLostError } from "../db/db.ts";
+import { releasePages } from "../db/held-pages.ts";
 import { logUnavailable } from "../db/unavailable.ts";
 import {
   appendEvent,
@@ -1329,5 +1330,8 @@ export async function offboard(
     // the offboarding ends, whatever it decided, so none holds what it erased
     // (each erase event drops them too, events.ts onReachMove).
     forgetPrincipalSnapshots(deps.db);
+    // Card GV59d1: and every connection of this process lets go of the pages
+    // of the log it had read (db/held-pages.ts).
+    releasePages();
   }
 }

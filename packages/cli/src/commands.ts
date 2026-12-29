@@ -1149,7 +1149,7 @@ function guardStatsLines(g: GuardStatsAnswer, where: string): string[] {
     ...(g.snapshot === undefined || g.snapshot === null
       ? []
       : [
-          `principal snapshot (card GV4): hit rate ${g.snapshot.hit_rate === null ? "-" : g.snapshot.hit_rate.toFixed(3)}, ${g.snapshot.hits} reads and guards served from one, ${g.snapshot.builds} built, ${g.snapshot.carried} carried forward, ${g.snapshot.refused} refused under the lock`,
+          `principal snapshot (card GV4): hit rate ${g.snapshot.hit_rate === null ? "-" : g.snapshot.hit_rate.toFixed(3)}, ${g.snapshot.hits} reads served from one (a guard on the text index uses none), ${g.snapshot.builds} built, ${g.snapshot.carried} carried forward, ${g.snapshot.refused} refused under the lock`,
         ]),
   );
   const a = g.adoption;

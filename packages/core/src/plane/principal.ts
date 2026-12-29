@@ -1,6 +1,11 @@
 // The principal snapshot (card GV4; ADR 0072 decisions 5, 7 and 11; ADR 0073
-// decision 10; the plan's section 5, stage 1, "Resolve", and rule 6). A read's
-// and a guard's first stage resolves the asker's reach: the readable scopes
+// decision 10; the plan's section 5, stage 1, "Resolve", and rule 6). Since
+// card GV59d1 (ADR 0076) it serves plain reads, and guards on a plane without
+// the text index: a guard on the index asks its reach about its hits alone,
+// under the lock, and keeps nothing (hits.ts reachByHits), since any write
+// drops every snapshot here and most guards on a log in use then read their
+// whole reach again. What follows is of the reads it still serves. A read's
+// and such a guard's first stage resolves the asker's reach: the readable scopes
 // it is a member of and the reach they and the grants matching its id give
 // over the projection (card GV3's union of index seeks: the items of those
 // scopes by their columns, the items a matching grant names whole, so each
@@ -830,23 +835,6 @@ export function resolvePrincipal(
     keep(c, snapshot);
   } else drop(c, key);
   return { reach: reachFrom(db, policy, actor, snapshot.seq, snapshot.items, clear), scopes };
-}
-
-/**
- * Card GV21: whether this handle holds a built snapshot for the actor under
- * the policy (and clearance), read from memory alone, no statement. A guard on
- * a backend that pays a round trip per statement then resolves its reach
- * under the log's lock (plane/read.ts), where the key it reads is the head's.
- */
-export function holdsSnapshot(db: Db, policy: Policy, actor: Actor, clear?: ClearSql): boolean {
-  const c = cacheOf(db);
-  if (!c.on || projectionOverride(db)?.reach !== undefined) return false;
-  const key =
-    clear === undefined
-      ? principalKey(policy, actor)
-      : JSON.stringify([principalKey(policy, actor), clear.partitions]);
-  const held = c.map.get(key);
-  return held !== undefined && !held.shell;
 }
 
 /**

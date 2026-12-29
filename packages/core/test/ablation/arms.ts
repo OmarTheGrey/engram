@@ -1,7 +1,7 @@
 // The ablations' arms (card PC17; the pre-registration's E9, table T11): the
 // guard with each of six mechanisms off in turn, each arm against the full
 // system it differs from in that mechanism alone, but for the index, whose arm
-// loses card GV4's principal snapshot with it.
+// also loses the guard's asking of its reach about its hits alone (card GV59d1).
 //
 // TEST CODE ONLY, with the filter-after-rank build beside it: no file of any
 // package's sources reaches this folder (packages/bench/test/ablation-unreachable.test.ts).
@@ -17,9 +17,10 @@
 //
 // - index (card GV3): the projection's reads replaced by the scans the plane
 //   made before the card (test/helpers/projection.ts UNINDEXED, through the
-//   test-only seam of projection-seam.ts). Card GV4's principal snapshot,
-//   which holds rows the index gave, is off with it (plane/principal.ts). The
-//   text index (card GV5) stays: it is the fetch, not the projection.
+//   test-only seam of projection-seam.ts). Card GV59d1's asking of the reach
+//   about the hits alone (plane/hits.ts), which needs those reads, is off
+//   with it, so the guard lists all its asker reaches. The text index (card
+//   GV5) stays: it is the fetch, not the projection.
 // - snapshot (card GV6): the batch is decided in a transaction, under the
 //   log's write lock, in place of the read snapshot, then committed as before:
 //   two takings of the lock a batch, where the full system takes one.

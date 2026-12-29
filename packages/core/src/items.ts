@@ -37,6 +37,7 @@ import { reachable, readableScope } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
 import {
+  type HitLookup,
   type Match,
   projectionOverride,
   type Reach,
@@ -100,7 +101,7 @@ function granted(db: Db, n: number): string {
  * index entries and pages the database visits to find and drop them do (the
  * measure card GV8 states for a withheld item in a reached scope).
  */
-function clearCond(
+export function clearCond(
   db: Db,
   alias: string,
   clear: ClearSql | undefined,
@@ -119,7 +120,7 @@ function clearCond(
  * its scope's level, class, stated level and stated category joined by |,
  * '' for a label absent, as policy/clearance.ts keys them.
  */
-function clearedKey(db: Db, p: string): string {
+export function clearedKey(db: Db, p: string): string {
   const level =
     db.dialect === "postgres"
       ? `split_part(${p}scope, ':', 1)`
@@ -517,24 +518,7 @@ export function reachableCount(db: Db, policy: Policy, actor: Actor, clear?: Cle
   const scopes = readableScopes(policy, actor);
   const holders = grantHolders(policy, actor);
   const viaGrant = clearCond(db, "i", clear);
-  const inScopes =
-    scopes.length === 0
-      ? "0"
-      : clear === undefined
-        ? `(SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}))`
-        : `((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}) AND ${clearedKey(db, "")}) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (${marks(scopes.length)}) AND NOT ${clearedKey(db, "")}))`;
-  const inScopeParams =
-    scopes.length === 0
-      ? []
-      : clear === undefined
-        ? scopes
-        : [
-            ...scopes,
-            JSON.stringify(clear.partitions),
-            clear.owner,
-            ...scopes,
-            JSON.stringify(clear.partitions),
-          ];
+  const inScopes = scopesCount(db, scopes, clear);
   const grantWhere =
     scopes.length > 0
       ? ` WHERE i.scope NOT IN (${marks(scopes.length)})`
@@ -547,13 +531,37 @@ export function reachableCount(db: Db, policy: Policy, actor: Actor, clear?: Cle
       : `(SELECT count(DISTINCT i.id) FROM ${granted(db, holders.length)}${grantWhere}${viaGrant.sql})`;
   if (scopes.length === 0 && holders.length === 0) return 0;
   const row = db
-    .prepare(`SELECT ${inScopes} + ${viaGrants} AS n`)
+    .prepare(`SELECT ${inScopes.sql} + ${viaGrants} AS n`)
     .get(
-      ...inScopeParams,
+      ...inScopes.params,
       ...holders,
       ...(holders.length > 0 ? [...scopes, ...viaGrant.params] : []),
     );
   return Number(row?.n ?? 0);
+}
+
+/** The items of the readable member `scopes` as reachableCount counts them: an expression and its parameters. */
+export function scopesCount(
+  db: Db,
+  scopes: readonly string[],
+  clear: ClearSql | undefined,
+): { sql: string; params: string[] } {
+  if (scopes.length === 0) return { sql: "0", params: [] };
+  if (clear === undefined)
+    return {
+      sql: `(SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}))`,
+      params: [...scopes],
+    };
+  return {
+    sql: `((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}) AND ${clearedKey(db, "")}) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (${marks(scopes.length)}) AND NOT ${clearedKey(db, "")}))`,
+    params: [
+      ...scopes,
+      JSON.stringify(clear.partitions),
+      clear.owner,
+      ...scopes,
+      JSON.stringify(clear.partitions),
+    ],
+  };
 }
 
 /**
@@ -562,7 +570,7 @@ export function reachableCount(db: Db, policy: Policy, actor: Actor, clear?: Cle
  * lateral seek of the grant index kept apart, so the planner never hashes the
  * grants, whatever the statistics say (as plane/withhold-table.ts).
  */
-function grantNames(db: Db, id: string): string {
+export function grantNames(db: Db, id: string): string {
   return db.dialect === "postgres"
     ? `EXISTS (SELECT 1 FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS x(holder)
         CROSS JOIN LATERAL (SELECT 1 FROM item_grants WHERE holder = x.holder COLLATE "C" AND item_id = ${id} OFFSET 0) y)`
@@ -574,14 +582,14 @@ function grantNames(db: Db, id: string): string {
  * array of { to, class, expires } (card GV34): a seek of the grants' key for
  * each item returned.
  */
-function grantsOf(db: Db): string {
+export function grantsOf(db: Db): string {
   return db.dialect === "postgres"
     ? "(SELECT json_agg(json_build_object('to', x.holder, 'class', x.class, 'expires', x.expires)) FROM item_grants x WHERE x.item_id = i.id)::text"
     : "(SELECT json_group_array(json_object('to', x.holder, 'class', x.class, 'expires', x.expires)) FROM item_grants x WHERE x.item_id = i.id)";
 }
 
 /** An item by its columns and its grants, no body read: what a grant's class and expiry are judged on. */
-function columnsAndGrants(r: Row): MemoryItem {
+export function columnsAndGrants(r: Row): MemoryItem {
   const held = JSON.parse(String(r.grants ?? "[]")) as {
     to: string;
     class: string | null;
@@ -773,7 +781,7 @@ function heardCount(
  * the count is the projection's; where `now` is a list already, the list is
  * narrowed.
  */
-function heardNow(
+export function heardNow(
   db: Db,
   policy: Policy,
   actor: Actor,
@@ -823,14 +831,40 @@ function heardNow(
     };
   }
   const readSet = new Set(reads);
+  const admits = (i: MemoryItem): boolean =>
+    audience.readsAll(i.scope) ? !kept(actor, i) : outside.has(i.id);
   const admitted = (i: MemoryItem | undefined): MemoryItem | undefined =>
-    i !== undefined && (audience.readsAll(i.scope) ? !kept(actor, i) : outside.has(i.id))
-      ? i
-      : undefined;
+    i !== undefined && admits(i) ? i : undefined;
   const own = ownedAbove(db, policy, actor, audience, clear);
+  const heardHits = (hits: HitLookup): HitLookup => ({
+    ...hits,
+    get: (id) => admitted(hits.get(id)),
+    some: (ids) => hits.some(ids).filter(admits),
+    // By their columns, but for one a facet withhold could cover (card
+    // GV49), which is judged whole.
+    among: (rows) => {
+      const near = hits.among(rows);
+      const whole = held === undefined ? undefined : now.whole(wantedWhole(near, actor, held));
+      return near.filter((i) => admits(whole?.get(i.id) ?? i));
+    },
+    byContent: (within, examined) => {
+      const found = hits.byContent(within, examined);
+      return {
+        items: [
+          ...found.items.filter((i) => audience.readsAll(i.scope) && !kept(actor, i)),
+          ...[...outside.values()].filter((i) => !within.includes(i.scope)),
+          ...hits.some(own.map((o) => o.id)).filter(admits),
+        ],
+        late: found.late,
+      };
+    },
+  });
   const size = heardCount(db, policy, actor, heard, outside.size, own, clear);
+  const hits = now.hits;
   return {
     ...rest,
+    // Card GV59d1: a guard on the text index, narrowed the same way.
+    ...(hits === undefined ? {} : { hits: heardHits(hits) }),
     get live() {
       return now.live.filter((i) => admitted(i) !== undefined);
     },

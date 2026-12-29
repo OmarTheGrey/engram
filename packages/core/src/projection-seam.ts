@@ -65,6 +65,36 @@ export interface ReachLookup {
 }
 
 /**
+ * A lookup that holds no reach at all (card GV59d1, plane/hits.ts reachByHits):
+ * a guard on the text index asks it about what its index gave, for what the
+ * index cannot give, and for what it returns.
+ */
+export interface HitLookup extends ReachLookup {
+  /** Those of `rows`, which the index gave and no withhold keeps, that are reached, each with its true owner. */
+  among(rows: readonly MemoryItem[]): readonly MemoryItem[];
+  /** Those of `ids` that are reached and not withheld, whole, in one statement. */
+  some(ids: readonly string[]): readonly MemoryItem[];
+  /**
+   * What a guard matches over its content, whole, asking the index about
+   * `scopes`: their sealed items, the asker's own above its clearance, and the
+   * items granted outside them that may hold a word. `late`: with `examined`,
+   * a deadline's bound, granted items were left unexamined.
+   */
+  byContent(
+    scopes: readonly string[],
+    examined: number | undefined,
+  ): { items: readonly MemoryItem[]; late: boolean };
+  /** The items of `items` not yet whole, whole, and what the ids their lineages name may be judged by. */
+  returned(items: readonly MemoryItem[]): Returned;
+}
+
+/** HitLookup.returned's answer: `named` gives an id a lineage names, if it is reached and not withheld. */
+export interface Returned {
+  whole: ReadonlyMap<string, MemoryItem>;
+  named(id: string): MemoryItem | undefined;
+}
+
+/**
  * What a guard on the text index asks the index about when it names an
  * audience (card GV34): the readable scopes every recipient reads, the
  * clearance every one of them holds, and the items in those scopes that a
@@ -91,6 +121,8 @@ export interface ReachNow {
    * reader; a caller that has it need never ask for `live`.
    */
   lookup?: ReachLookup;
+  /** The lookup of a reach asked about a guard's hits alone (card GV59d1), which has no `live`. */
+  hits?: HitLookup;
   /** For a guard naming an audience (card GV34), on the projection's indexes: what the text index is asked about. */
   index?: HeardIndex;
   /** The items under `ids` whole, as the projection holds them now. */

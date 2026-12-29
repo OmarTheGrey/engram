@@ -171,9 +171,10 @@ describe("engram guard stats", () => {
       expect(r.out).toMatch(
         /deadlines \(card GV7\): 0 guards with one, 0 cut short, 0 of 0 timed answered later than the deadline plus 5 ms, miss rate -/,
       );
-      // Card GV24 (card GV52's row 10): the principal snapshot's hit rate.
+      // Card GV24 (card GV52's row 10): the principal snapshot's hit rate. Only
+      // guards ran here, on the text index, and they use none (card GV59d1).
       expect(r.out).toMatch(
-        /principal snapshot \(card GV4\): hit rate \d\.\d{3}, \d+ reads and guards served from one/,
+        /principal snapshot \(card GV4\): hit rate -, 0 reads served from one \(a guard on the text index uses none\)/,
       );
       for (const needle of namesIn(db)) expect(r.out, needle).not.toContain(needle);
       const j = await cli(["guard", "stats", "--server", s.url, "--json"]);

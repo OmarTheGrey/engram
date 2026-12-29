@@ -3300,13 +3300,13 @@
     "guard": {
       "grants": {
         "max": 655,
-        "median": 327.0,
-        "total": 1185110
+        "median": 334.0,
+        "total": 1326416
       },
       "items": {
-        "max": 3010,
-        "median": 2329.0,
-        "total": 7220528
+        "max": 1699,
+        "median": 831.0,
+        "total": 2899782
       },
       "postings": {
         "max": 809,
@@ -3314,14 +3314,14 @@
         "total": 333027
       },
       "rows": {
-        "max": 1529,
-        "median": 866.0,
-        "total": 2774365
+        "max": 730,
+        "median": 294.0,
+        "total": 960573
       },
       "statements": {
-        "max": 39,
-        "median": 39.0,
-        "total": 123214
+        "max": 35,
+        "median": 35.0,
+        "total": 110955
       }
     },
     "prefilter": {

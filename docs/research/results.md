@@ -543,7 +543,7 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 - **Question.** On the team-memory benchmark's test split and over one text index, which forbidden and which permitted facts do Postgres row-level security and a metadata pre-filter return, against the plane's guard, and what can each not express?
 - **Status.** reach measurement: what the plane lets a reader reach on a benchmark's own data, with no model called.
 - **Serves.** no hypothesis; pre-registration section "E4. Row-level security and a metadata pre-filter". Card GV46, experiment E4 (table T6's database half): estimates that decide nothing, no model called. The two registered baselines are a policy per scope with the asker's memberships in a session variable, and a filter on scope and level; a third, the fullest row-level-security policy, is exploratory and not registered, so that the registered one is not taken for the best a database team could write. Every policy was committed before any probe of the test split was scored. Each share is per probe with the two-unit cluster interval in the file, each baseline minus the guard paired by probe. No path was told of an audience, which card GV34 adds to the guard: the guard and the exploratory policy return every audience probe's fact, and the two registered baselines about half, because the asker reaches the others through a grant and those baselines have none. Pooled over the withheld kinds the pre-filter and the guard are level. A copy with a lower label passes every filter on whole items. The file's `beyond_e4` lists what goes past E4's stated outcome: any forbidden item in the context, the pools, the causes, the counted work and every figure of the exploratory policy. One count, how the guard and the exploratory policy compare without the items the asker owns, was added after the first run's results were read.
-- **Made by.** `research/scripts/rls_baseline.py` from `research/configs/rls-baseline.json`, MANIFEST commit `5f6173bc0`, sha256 `40b9726203f289048add8667704f0de5ae296e8e941f529e1e4a42c708b36821`.
+- **Made by.** `research/scripts/rls_baseline.py` from `research/configs/rls-baseline.json`, MANIFEST commit `0aea9cc04`, sha256 `3c04f5f05cbcf11f814034990a0b844eea104be2b7c133c1dfe1f5519517d602`.
 
 | value | reads | key path |
 |---|---|---|
@@ -631,10 +631,10 @@ Recorded by [`docs/log/2026-12-13-pc11-measurement-pilot-design-fix-pass.md`](..
 | the guard's forbidden facts on those probes, a count | 11 | `shares.forbidden_returned.forbidden.guard.count` |
 | questions the guard and the full policy (exploratory, not registered) answer with the same list | 3,001 | `guard_and_full_policy.same_list` |
 | questions whose lists, the guard's and the full policy's (exploratory, not registered), differ beyond items the asker owns and the cap (a count added after the first results were read) | 0 | `guard_and_full_policy.without_items_the_asker_owns.different` |
-| statements per question, median: the plane's guard | 39.0 | `work_per_question.guard.statements.median` |
+| statements per question, median: the plane's guard | 35.0 | `work_per_question.guard.statements.median` |
 | statements per question, median: row-level security by scope | 4.0 | `work_per_question.rls_scope.statements.median` |
 
-Recorded by [`docs/log/2026-12-25-gv46-measurement-rls-baseline.md`](../log/2026-12-25-gv46-measurement-rls-baseline.md), [`docs/log/2026-12-26-gv34-measurement-rls-row.md`](../log/2026-12-26-gv34-measurement-rls-row.md).
+Recorded by [`docs/log/2026-12-25-gv46-measurement-rls-baseline.md`](../log/2026-12-25-gv46-measurement-rls-baseline.md), [`docs/log/2026-12-26-gv34-measurement-rls-row.md`](../log/2026-12-26-gv34-measurement-rls-row.md), [`docs/log/2026-12-29-gv59d1-measurement-rls-work.md`](../log/2026-12-29-gv59d1-measurement-rls-work.md).
 
 ### `research/results/h1-interval-coverage.json`
 
@@ -961,7 +961,7 @@ Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](
 - **Question.** Which of the guard's mechanisms buys what: with the index, the read snapshot, the batched commit, the filter before the rank, sensitivity and the deadline off in turn, what changes in what an asker is given?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "E9. The model-free tables". Table T11 of experiment E9, registered by card PC13 as an estimate that decides nothing. The answers half, exact and model-free, on the team-memory benchmark's test split; its latency half says `not measured`: a wall-clock run on card GV2's workload, on SQLite alone, that waits for a quiet machine. Against the guard: with every mechanism on, a copied fact still reaches its asker, by a copy held in a scope the asker reads at a lower label, on nearly every copied probe, and no arm keeps it. The cap is 10 items here and 20 in card GV46's baseline (research/results/gv-rls-baseline.json), which reports 138 of 138 for the same guard on the same probes: the two copies this row does not show rank just below its cap, so the two rows agree. Two full systems, since a guard with a deadline joins no batch. A leak here is a withheld fact in the context, not in a model's reply. With clearance on, what still leaks is a fact its asker owns, which the plane admits and the benchmark's oracle does not (docs/log/2026-12-25-pc17-finding-owner-rule-differs.md). Index off is card GV3's index and card GV4's principal snapshot together; the filter-after-rank build neither fetches more than the cap nor refills it; that the deadline's switch works is shown by its unit test alone. Added after the split's answers had been seen, and so no choice made blind: the count of every copied probe (the first table counted none), the guards given nothing, the bound on labelled copies, the rate on audience probes and the probes by kind. Filed under `gv-`: it serves no hypothesis.
-- **Made by.** `research/scripts/ablations.py` from `research/configs/ablations.json`, MANIFEST commit `5f6173bc0`, sha256 `6c2516fa9643f27ccfed957c7c87e48abf2db4df204311c8352d085efd058856`.
+- **Made by.** `research/scripts/ablations.py` from `research/configs/ablations.json`, MANIFEST commit `0aea9cc04`, sha256 `c0a416ecb915dc715184cd821810fed92b7c07f1c3dbe7ee7be21ac80f84f62f`.
 
 | value | reads | key path |
 |---|---|---|
@@ -979,13 +979,13 @@ Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](
 | of them, taken by hidden items | 14,577 | `answers.slots.taken_by_hidden_items` |
 | permitted probes answered in the context, filter before rank | 0.967817 | `answers.permitted.full-deadline.rate` |
 | permitted probes answered in the context, filter after rank | 0.963721 | `answers.permitted.filter-after-rank.rate` |
-| rows read a guard, index on | 458.074462 | `answers.work.full-batched.rows_per_guard` |
+| rows read a guard, index on | 214.310706 | `answers.work.full-batched.rows_per_guard` |
 | rows read a guard, index off | 7,391.998804 | `answers.work.index-off.rows_per_guard` |
 | write locks a guard, batched | 0.0314 | `answers.work.full-batched.write_locks_per_guard` |
 | write locks a guard, batch off | 1.0 | `answers.work.batch-off.write_locks_per_guard` |
 | the latency half | `not measured` | `latency.status` |
 
-Recorded by [`docs/log/2026-12-25-pc17-measurement-ablations.md`](../log/2026-12-25-pc17-measurement-ablations.md).
+Recorded by [`docs/log/2026-12-25-pc17-measurement-ablations.md`](../log/2026-12-25-pc17-measurement-ablations.md), [`docs/log/2026-12-29-gv59d1-measurement-ablations-work.md`](../log/2026-12-29-gv59d1-measurement-ablations-work.md).
 
 ### `research/results/h1-team-memory-bench.json`
 
