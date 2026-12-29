@@ -123,7 +123,11 @@ export async function visit(
   try {
     await page.goto(`${url}/${hash}`);
     await quiet(page);
-    for (const s of steps) await act(page, s);
+    for (const s of steps) {
+      // What the page was told before it was signed in to is no answer to what follows.
+      answers = [];
+      await act(page, s);
+    }
     // A page draws once its own code and what it reads have come: until then it says so.
     const says = entry.answer.says;
     for (let i = 0; says !== undefined && i < 100; i++) {
