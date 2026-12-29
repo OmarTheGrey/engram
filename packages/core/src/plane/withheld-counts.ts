@@ -49,6 +49,8 @@
 // trusted as a reader of the decision export is. The answer names no item,
 // actor or scope: purposes and categories are the policy's own words.
 import { InvalidCallError } from "../actor.ts";
+import type { Db } from "../db/db.ts";
+import { storedJson } from "../db/stored-json.ts";
 import {
   clearanceOn,
   clearanceReaders,
@@ -63,13 +65,52 @@ export const WITHHELD_MINIMUM = 5;
 /** The steps counts are told in, and what a minimum is a multiple of. */
 export const WITHHELD_STEP = 5;
 
+/**
+ * What the counts read of the log's events (card GV59d4): the reason of each
+ * read that may be a guard, taken out in the database, so no body is parsed
+ * and no other event leaves it. A guard's reason holds `; guard`
+ * (read-reason.ts), and a reason is never sealed (crypto/sealed.ts seals an
+ * item's content and a lint's evidence alone).
+ */
+export function guardReasons(db: Db): Pick<MemoryEvent, "op" | "reason">[] {
+  // On Postgres a body with no backslash has none before a quote either, so its
+  // one `"reason":"` is the key and the next quote ends it: the text between is
+  // the reason, at a fifth of a cast's cost over a long log. Any other body is
+  // returned and read here (db/stored-json.ts, rule (b)).
+  const key = '"reason":"';
+  const [reason, at, taken] =
+    db.dialect === "postgres"
+      ? [
+          `split_part(split_part(body, '${key}', 2), '"', 1)`,
+          "strpos",
+          `strpos(body, '\\') = 0 AND body NOT LIKE '%${key}%${key}%' AND body LIKE '%${key}%'`,
+        ]
+      : [`json_extract(${storedJson(db, "body")}, '$.reason')`, "instr", "1 = 1"];
+  return db
+    .prepare(
+      `SELECT CASE WHEN ${taken} THEN ${reason} END AS reason, CASE WHEN ${taken} THEN NULL ELSE body END AS body FROM events WHERE op = 'read' AND ${at}(body, '; guard') > 0 ORDER BY seq`,
+    )
+    .all()
+    .map((r) => ({
+      op: "read" as const,
+      reason:
+        r.body === null || r.body === undefined
+          ? String(r.reason)
+          : (JSON.parse(String(r.body)) as MemoryEvent).reason,
+    }));
+}
+
 /** What withheldCounts reads. */
 export interface WithheldInput {
   /** The log's events, as the log keeps them. */
   events: readonly Pick<MemoryEvent, "op" | "reason">[];
   policy: Policy;
-  /** The projected items: only their status and label columns are read. */
-  items: readonly (Labelled & Pick<MemoryItem, "status">)[];
+  /**
+   * The projected items: only their status and label columns are read. `n`,
+   * how many items an entry stands for (card GV59d4: the projection counts
+   * them by exactly those columns, items.ts labelledCounts); one when absent.
+   */
+  items: readonly (Labelled & Pick<MemoryItem, "status"> & { n?: number })[];
   /** At least WITHHELD_MINIMUM and a multiple of WITHHELD_STEP; WITHHELD_MINIMUM by default. */
   minimum?: number;
   /** Totals of guards the same reader is told elsewhere, exactly (POST /guard/stats' guards). */
@@ -140,7 +181,7 @@ export function withheldCounts(input: WithheldInput): WithheldCounts {
     ? input.items.flatMap((i) => {
         if (i.status !== "active") return [];
         const r = clearanceReaders(policy, i);
-        return r === undefined ? [] : [r];
+        return r === undefined ? [] : [{ ...r, n: i.n ?? 1 }];
       })
     : [];
   const rows = purposes.map((purpose): WithheldRow => {
@@ -152,12 +193,12 @@ export function withheldCounts(input: WithheldInput): WithheldCounts {
       let undeclared = 0;
       for (const r of readers) {
         if (!r.declared) {
-          undeclared++;
+          undeclared += r.n;
           continue;
         }
         const stopped = purpose !== null && r.stopped.includes(purpose);
         const reached = open ? r.entries.length > 0 : r.entries.some((e) => e.purpose === purpose);
-        if (stopped || !reached) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
+        if (stopped || !reached) counts.set(r.category, (counts.get(r.category) ?? 0) + r.n);
       }
       cut = [
         ...categories.map((category) => ({

@@ -53,24 +53,30 @@
 // against another checkpoint needs the log, not the report alone.
 import { createHash } from "node:crypto";
 import type { Actor } from "../actor.ts";
-import { parseEvent } from "../crypto/sealed.ts";
-import type { Db } from "../db/db.ts";
-import { dogfoodReport, parseEventRows, printableRules } from "../dogfood.ts";
+import { openEvent, parseEvent } from "../crypto/sealed.ts";
+import type { Db, Row } from "../db/db.ts";
+import { checkedEvent, dogfoodReport, printableRules, reportPolicySha256 } from "../dogfood.ts";
 import { applyEvent, erases } from "../events.ts";
 import { type ChainHead, chainCanonical, readGenesis, readHead } from "../log/chain.ts";
 import { isCopy, readFacetCommitments } from "../log/facet-commit.ts";
 import {
+  type ChainReport,
   type Checkpoint,
   type CheckpointSigner,
   type SignatureCheck,
+  SteppedVerify,
   type Verdict,
+  type VerifyOptions,
+  type VerifyProgress,
   verifyChain,
+  verifyWalker,
 } from "../log/verify.ts";
 import { OFFBOARD_REPORT_ID } from "../plane/commit.ts";
 import { withholdRowsAt } from "../plane/withheld.ts";
 import { clearanceOn, cleared } from "../policy/clearance.ts";
 import {
   covers,
+  facetOfContent,
   inForce,
   ownRead,
   type RebuiltWithholdRow,
@@ -435,14 +441,15 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
   }
   const seqs = [...counted].sort((a, b) => a - b);
 
-  // The policy's hash and the oracle, from the dogfood report over the whole
-  // history to the head, with the actors declared to it.
+  // The oracle, from the dogfood report over the whole history to the head,
+  // with the actors declared to it. Its replay judges every event, so it runs
+  // only when its count is stated (card GV59d4): a statement for a viewer, or
+  // one no actor was declared to, took it for the policy's hash alone.
   const declared = input.declared ?? [];
-  const judged = dogfoodReport(history, policy, declared);
   let oracle: AuditPredicate["oracle"] = null;
   if (viewer === undefined && declared.length > 0) {
     const v = { read: 0, grant_change: 0, total: 0 };
-    for (const found of judged.violations) {
+    for (const found of dogfoodReport(history, policy, declared).violations) {
       if (!counted.has(found.seq)) continue;
       v[found.kind]++;
       v.total++;
@@ -472,7 +479,7 @@ export function auditPredicate(input: AuditInput): AuditPredicate {
       checkpoint,
       head_signed: headSigned,
     },
-    policy_sha256: judged.report.policy_sha256,
+    policy_sha256: reportPolicySha256(policy),
     schema_version: UNLABELLED_VERSION,
     reach: viewer === undefined ? { whole_log: true } : shapeOf(viewer),
     ...(viewer !== undefined && counting > 1 ? { counting } : {}),
@@ -541,8 +548,72 @@ function checkpointRow(row: Record<string, unknown> | undefined): AuditCheckpoin
 
 const CHECKPOINT_COLUMNS = "n, size, root, head, at, key, signature";
 
-function eventsTo(db: Db, seq: number): MemoryEvent[] {
-  const rows = db.prepare("SELECT seq, body FROM events WHERE seq <= ? ORDER BY seq").all(seq);
+/**
+ * A stored event as a statement checks it: opened. An event with nothing
+ * sealed is the stored one itself (openEvent), so it is not written out and
+ * parsed again (card GV59d4); an opened one still is, so what is checked is
+ * always what JSON holds. One that does not open is checked as stored.
+ */
+function openedBody(db: Db, stored: MemoryEvent): unknown {
+  try {
+    const opened = openEvent(db, stored);
+    return opened === stored ? stored : JSON.parse(JSON.stringify(opened));
+  } catch {
+    return stored;
+  }
+}
+
+/** The events a statement counts, taken in seq order; `events` refuses when one is not an event this plane writes. */
+class CountedEvents {
+  readonly #db: Db;
+  readonly #keep: (e: MemoryEvent) => MemoryEvent;
+  readonly #events: MemoryEvent[] = [];
+  readonly #bad: number[] = [];
+
+  constructor(db: Db, keep: (e: MemoryEvent) => MemoryEvent = (e) => e) {
+    this.#db = db;
+    this.#keep = keep;
+  }
+
+  take(seq: number, stored: MemoryEvent): void {
+    const event = checkedEvent(seq, openedBody(this.#db, stored));
+    if (event !== undefined) this.#events.push(this.#keep(event));
+    else this.#bad.push(seq);
+  }
+
+  /** The rows `sql` reads, each parsed and taken. */
+  read(sql: string, ...params: number[]): this {
+    return this.rows(this.#db.prepare(sql).all(...params));
+  }
+
+  /** Each of `rows` parsed and taken; a body that is no JSON is no event. */
+  rows(rows: readonly Row[]): this {
+    for (const r of rows) {
+      let stored: MemoryEvent;
+      try {
+        stored = JSON.parse(String(r.body)) as MemoryEvent;
+      } catch {
+        this.#bad.push(Number(r.seq));
+        continue;
+      }
+      this.take(Number(r.seq), stored);
+    }
+    return this;
+  }
+
+  /** The events taken, after those of `before` when it is given. */
+  events(before?: CountedEvents): MemoryEvent[] {
+    const bad = before === undefined ? this.#bad : [...before.#bad, ...this.#bad];
+    if (bad.length > 0)
+      throw new Error(
+        `audit: ${bad.length} event rows to the head are not events this plane writes (first seq ${bad[0]})`,
+      );
+    return before === undefined ? this.#events : [...before.#events, ...this.#events];
+  }
+}
+
+/** The events of the log up to `seq`, as a statement counts them. */
+function eventsTo(db: Db, seq: number): CountedEvents {
   // Each row opened as every reader of the log sees it (crypto/sealed.ts):
   // under erasure.mode shred a person scope's content is stored sealed, which
   // the event schema refuses as stored (card GV31's kit found the statement
@@ -551,19 +622,10 @@ function eventsTo(db: Db, seq: number): MemoryEvent[] {
   // the counts alone (decision, operation, rule): nothing is written back,
   // no content enters the statement, and a scope whose key an offboarding
   // shredded opens to REDACTED, never to its words.
-  const opened = rows.map((r) => {
-    try {
-      return { seq: r.seq, body: JSON.stringify(parseEvent(db, r.body)) };
-    } catch {
-      return { seq: r.seq, body: r.body };
-    }
-  });
-  const { events, bad } = parseEventRows(opened);
-  if (bad.length > 0)
-    throw new Error(
-      `audit: ${bad.length} event rows to the head are not events this plane writes (first seq ${bad[0]})`,
-    );
-  return events;
+  return new CountedEvents(db).read(
+    "SELECT seq, body FROM events WHERE seq <= ? ORDER BY seq",
+    seq,
+  );
 }
 
 export interface AuditExportOptions {
@@ -577,12 +639,129 @@ export interface AuditExportOptions {
   /** Checks the stored checkpoints' signatures, under `pin`. */
   verify?: SignatureCheck;
   pin?: string;
+  /**
+   * The verification already taken in steps under the same `verify` and `pin`
+   * (card GV59d4, AuditSteps): finished here, in the statement's own
+   * transaction. For an answer that is shown and not signed.
+   */
+  steps?: AuditSteps;
+}
+
+/** Events one page of a stepped count reads. */
+const COUNT_PAGE = 500;
+
+/**
+ * What a viewer's counts take of an event, for a count taken in steps, which
+ * keeps the events from one request to the next: no word of an item (of its
+ * content the facet alone, which a withhold may name), and of a read neither its
+ * reason nor what it returned.
+ */
+function countable(e: MemoryEvent): MemoryEvent {
+  const { item_ids: _ids, ...rest } = e;
+  const kept = e.op === "read" ? { ...rest, reason: "" } : rest;
+  if (!e.item) return kept;
+  const facet = facetOfContent(e.item.content);
+  const content = facet === undefined ? "" : { facet };
+  return { ...kept, item: { ...e.item, content } as MemoryItem };
+}
+
+/** How far a statement taken in steps is: the chain's entries verified, and then the events counted. */
+export interface AuditStepped extends VerifyProgress {
+  counted: number;
+  done: boolean;
 }
 
 /**
- * The statement of the window of `db` at its current head. Refuses (throws)
- * unless the chain verifies under `options.verify` and `options.pin` first:
- * a report is never issued over a log that fails.
+ * A statement for a viewer taken in steps, so a surface answers while it runs:
+ * its verification (log/verify.ts SteppedVerify), then the reading of the
+ * events its counts are of, so the last step, which judges both in one
+ * transaction, has only what was appended since to read.
+ */
+export class AuditSteps {
+  readonly #db: Db;
+  readonly #verify: SteppedVerify;
+  #verified: VerifyProgress | undefined;
+  #counted: CountedEvents | undefined;
+  /** The last event read for the counts, how many were, and the log's last when that began. */
+  #last = -1;
+  #read = 0;
+  #from = -1;
+
+  constructor(db: Db, options: Pick<AuditExportOptions, "verify" | "pin">) {
+    this.#db = db;
+    this.#verify = new SteppedVerify(db, chainOptions(options));
+  }
+
+  /** Reads at least one page, of the chain and then of the events, then more until `enough`. */
+  step(enough: () => boolean): AuditStepped {
+    if (this.#verified === undefined) {
+      const { done, ...at } = this.#verify.step(enough);
+      if (!done) return { ...at, counted: 0, done: false };
+      this.#verified = at;
+      this.#from = Number(
+        this.#db.prepare("SELECT coalesce(max(seq), -1) AS seq FROM events").get()?.seq,
+      );
+      if (enough()) return { ...at, counted: 0, done: false };
+    }
+    let more = this.#page();
+    while (more && !enough()) more = this.#page();
+    return { ...this.#verified, counted: this.#read, done: !more };
+  }
+
+  /** Reads the next page of events; whether it was a full one. */
+  #page(): boolean {
+    this.#counted ??= new CountedEvents(this.#db, countable);
+    const rows = this.#db
+      .prepare(`SELECT seq, body FROM events WHERE seq > ? ORDER BY seq LIMIT ${COUNT_PAGE}`)
+      .all(this.#last);
+    this.#counted.rows(rows);
+    this.#read += rows.length;
+    this.#last = Number(rows.at(-1)?.seq ?? this.#last);
+    return rows.length === COUNT_PAGE;
+  }
+
+  /** The chain's report, or null when only a whole verification can say; in the caller's transaction. */
+  finish(): ChainReport | null {
+    return this.#verify.finish();
+  }
+
+  /**
+   * The events of the log as the caller's transaction reads it, or null when
+   * they must be read again: an erasure since the reading began rewrote events
+   * that may have been read before it.
+   */
+  events(): MemoryEvent[] | null {
+    while (this.#page());
+    const events = (this.#counted as CountedEvents).events();
+    return events.some((e) => e.seq > this.#from && erases(e)) ? null : events;
+  }
+}
+
+const chainOptions = (o: Pick<AuditExportOptions, "verify" | "pin">): VerifyOptions => ({
+  ...(o.verify === undefined ? {} : { verify: o.verify }),
+  ...(o.pin === undefined ? {} : { pin: o.pin }),
+});
+
+/**
+ * No statement is issued: the log's chain does not verify. It carries the
+ * first break, so a surface that tells its caller of one verifies the log
+ * once, here, and not again before it (card GV59d4).
+ */
+export class AuditChainError extends Error {
+  override readonly name = "AuditChainError";
+  readonly check: string | undefined;
+  readonly detail: string | undefined;
+  constructor(check: string | undefined, detail: string | undefined) {
+    super(`audit export: the log does not verify (${check}: ${detail}); no report is written`);
+    this.check = check;
+    this.detail = detail;
+  }
+}
+
+/**
+ * The statement of the window of `db` at its current head. Refuses (throws
+ * AuditChainError) unless the chain verifies under `options.verify` and
+ * `options.pin` first: a report is never issued over a log that fails.
  */
 export function auditStatement(db: Db, options: AuditExportOptions): AuditStatement {
   // One transaction: the chain check, the head, the checkpoint and the events
@@ -592,22 +771,28 @@ export function auditStatement(db: Db, options: AuditExportOptions): AuditStatem
 }
 
 function exportedStatement(db: Db, options: AuditExportOptions): AuditStatement {
-  const chain = verifyChain(db, {
-    ...(options.verify === undefined ? {} : { verify: options.verify }),
-    ...(options.pin === undefined ? {} : { pin: options.pin }),
-  });
+  // The events are counted from the walk that verifies them (card GV59d4), so
+  // their bodies are read and parsed once; those of a chain verified in steps
+  // were read in steps after it, for a viewer's counts alone (AuditSteps).
+  const counted = new CountedEvents(db);
+  const stepped = options.steps?.finish() ?? null;
+  const chain =
+    stepped ??
+    verifyWalker(db, chainOptions(options), { visit: (e) => counted.take(e.seq, e.body) }).report;
   const genesis = readGenesis(db);
   const head = readHead(db);
   if (chain.first_break !== null || !genesis || !head)
-    throw new Error(
-      `audit export: the log does not verify (${chain.first_break?.check}: ${chain.first_break?.detail}); no report is written`,
-    );
+    throw new AuditChainError(chain.first_break?.check, chain.first_break?.detail);
   const checkpoint = checkpointRow(
     db.prepare(`SELECT ${CHECKPOINT_COLUMNS} FROM chain_checkpoints ORDER BY n DESC LIMIT 1`).get(),
   );
   return auditStatementOf(
     auditPredicate({
-      events: eventsTo(db, head.seq),
+      events:
+        stepped === null
+          ? counted.events(eventsTo(db, genesis.start - 1))
+          : ((options.viewer === undefined ? null : options.steps?.events()) ??
+            eventsTo(db, head.seq).events()),
       start: genesis.start,
       log: genesis.log,
       head,
@@ -865,7 +1050,7 @@ export function verifyAuditReport(
         }
       : undefined;
   try {
-    history = eventsTo(db, head.seq);
+    history = eventsTo(db, head.seq).events();
     recomputed = auditStatementOf(
       auditPredicate({
         events: history,

@@ -82,10 +82,10 @@ export interface LintContext {
   policy: Policy;
   /** The time validity and ttl are judged at; injected, never read from a clock. */
   at: string;
-  /** Every projected item, in any scope and status, by id. */
+  /** The linted scope's projected items and those their refs and lineages name, in any scope and status, by id. */
   items: ReadonlyMap<string, MemoryItem>;
   /** For each retired item, the op and policy id of the allowed event that retired it last. */
-  retiredBy: ReadonlyMap<string, { op: string; policy_id: string }>;
+  retiredBy: Pick<ReadonlyMap<string, { op: string; policy_id: string }>, "get">;
   /**
    * Whether a finding may name or describe an item, or a lint take it as its
    * subject; one it may not counts as absent. Plane.lint's default reach is

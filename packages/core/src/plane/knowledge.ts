@@ -41,25 +41,28 @@
 // the other ways to settle one.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
+import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
-import { allEvents, currentItems } from "../events.ts";
-import { itemById } from "../items.ts";
+import { valueList } from "../db/values.ts";
+import { consistently, itemById, readableScopes } from "../items.ts";
 import { proposeSupersession, type SupersessionProposal } from "../lint/supersession.ts";
 import type { PlaneDeps, WriteResult } from "../plane.ts";
 import { Id, type MemoryEvent, type MemoryItem, type Policy, type Provenance } from "../schema.ts";
 import { closedVersion } from "../supersede.ts";
 import { disclosedItem, type EventView, itemVisibleTo, visibleEvents } from "../visible.ts";
 import {
+  answerIds,
   conflictOther,
   FINDING_STALE_ID,
-  findingsOf,
+  findingNow,
   keptProvenance,
   type OpenFinding,
-  openFindings,
+  openFindingsNow,
   shownAnswer,
   UnknownFindingError,
-  viewAt,
 } from "./findings.ts";
+import { type Asker, asking, everyReached, reachedView, viewOver } from "./reached.ts";
+import { accessTime } from "./read.ts";
 import { readByIdTarget } from "./read-reason.ts";
 import { plannedWrite } from "./write.ts";
 
@@ -124,11 +127,49 @@ export interface SourceLineage {
   items: LineageItem[];
 }
 
-/** The items the viewer is shown now, disclosed, in the projection's order. */
-function shownItems(db: Db, viewer: Actor, view: EventView): MemoryItem[] {
-  return currentItems(db)
-    .filter((i) => itemVisibleTo(viewer, i, view))
-    .map((i) => disclosedItem(viewer, i, view));
+/**
+ * The items the viewer is shown now, disclosed, in the projection's order, and
+ * the view that judged them: from the items it reaches (card GV59d4), since
+ * the read filter admits no other.
+ */
+function shownItems(asker: Asker): { items: MemoryItem[]; view: EventView } {
+  const reached = everyReached(asker);
+  const view = viewOver(asker, reached);
+  return {
+    view,
+    items: reached
+      .filter((i) => itemVisibleTo(asker.actor, i, view))
+      .map((i) => disclosedItem(asker.actor, i, view)),
+  };
+}
+
+/**
+ * The events a source's lineage is told from (card GV59d4), in log order: the
+ * versions the items `ids` were given in scopes the asker reads, which are the
+ * only ones the timeline shows with their item, and the asker's own reads,
+ * which are the only reads it shows.
+ */
+function lineageEvents(asker: Asker, ids: readonly string[]): MemoryEvent[] {
+  const { db, policy, actor } = asker;
+  const scopes = JSON.stringify(readableScopes(policy, actor));
+  const values = valueList(db);
+  // The scopes are in the statement, so a version an item had elsewhere, which
+  // the asker is not told of, returns no row.
+  const which = `decision = 'allow' AND (scope_from IN ${values} OR scope_to IN ${values})`;
+  const versions = db
+    .prepare(
+      db.dialect === "postgres"
+        ? `SELECT e.seq, e.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+            CROSS JOIN LATERAL (SELECT * FROM events WHERE item_id = t.value COLLATE "C" OFFSET 0) e WHERE ${which}`
+        : `SELECT seq, body FROM events WHERE item_id IN ${values} AND ${which}`,
+    )
+    .all(JSON.stringify([...ids]), scopes, scopes);
+  const reads = db
+    .prepare("SELECT seq, body FROM events WHERE actor = ? AND op = 'read' ORDER BY seq")
+    .all(actor.id);
+  return [...versions, ...reads]
+    .sort((a, b) => Number(a.seq) - Number(b.seq))
+    .map((r) => parseEvent(db, r.body));
 }
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -162,51 +203,51 @@ export function lineageOf(
   const derived = items
     .filter((i) => i.provenance.ref === ref)
     .sort((a, b) => byText(a.valid_from, b.valid_from) || byText(a.id, b.id));
-  const reads = events.filter((e) => e.op === "read" && e.actor === viewer.id);
+  // Each event and each item is gone over once, whatever the source holds
+  // (card GV59d4): a source of 800 items read 3,600 times took a second.
+  const of = new Map(
+    derived.map((i) => [
+      i.id,
+      { versions: [] as LineageVersion[], by: [] as string[], reads: [] as LineageRead[] },
+    ]),
+  );
+  for (const i of items)
+    for (const id of new Set(i.lineage)) if (id !== i.id) of.get(id)?.by.push(i.id);
+  for (const e of events) {
+    if (e.decision === "allow" && e.item)
+      of.get(e.item.id)?.versions.push({
+        event_id: e.id,
+        seq: e.seq,
+        ts: e.ts,
+        op: e.op,
+        actor: e.actor,
+        version: e.item.version,
+        status: e.item.status,
+        ref: e.item.provenance.ref,
+        hash: e.item.provenance.hash,
+        valid_from: e.item.valid_from,
+        valid_to: e.item.valid_to,
+      });
+    if (e.op !== "read" || e.actor !== viewer.id) continue;
+    const by_id = readByIdTarget(e) !== null;
+    const returned = e.item_ids ?? [];
+    for (const [at, id] of returned.entries())
+      if (returned.indexOf(id) === at)
+        of.get(id)?.reads.push({ event_id: e.id, seq: e.seq, ts: e.ts, rank: at + 1, by_id });
+  }
   return {
     ref,
     hashes: distinct(derived.map((i) => i.provenance.hash)),
-    items: derived.map((item) => ({
-      item,
-      versions: events.flatMap((e): LineageVersion[] =>
-        e.decision === "allow" && e.item?.id === item.id
-          ? [
-              {
-                event_id: e.id,
-                seq: e.seq,
-                ts: e.ts,
-                op: e.op,
-                actor: e.actor,
-                version: e.item.version,
-                status: e.item.status,
-                ref: e.item.provenance.ref,
-                hash: e.item.provenance.hash,
-                valid_from: e.item.valid_from,
-                valid_to: e.item.valid_to,
-              },
-            ]
-          : [],
-      ),
-      supersedes: [...item.lineage],
-      superseded_by: items
-        .filter((i) => i.id !== item.id && i.lineage.includes(item.id))
-        .map((i) => i.id)
-        .sort(byText),
-      reads: reads.flatMap((e): LineageRead[] => {
-        const rank = (e.item_ids ?? []).indexOf(item.id);
-        return rank < 0
-          ? []
-          : [
-              {
-                event_id: e.id,
-                seq: e.seq,
-                ts: e.ts,
-                rank: rank + 1,
-                by_id: readByIdTarget(e) !== null,
-              },
-            ];
-      }),
-    })),
+    items: derived.map((item) => {
+      const { versions, by, reads } = of.get(item.id) as NonNullable<ReturnType<typeof of.get>>;
+      return {
+        item,
+        versions,
+        supersedes: [...item.lineage],
+        superseded_by: by.sort(byText),
+        reads,
+      };
+    }),
   };
 }
 
@@ -217,13 +258,21 @@ export function listSources(
   at: string,
 ): SourceSummary[] {
   checkCall(actor, at, "sources");
-  return sourcesOf(shownItems(deps.db, actor, viewAt(deps.db, deps.policy, at)));
+  const { db, policy } = deps;
+  return sourcesOf(
+    consistently(db, () => shownItems(asking({ db, policy, actor, at: accessTime(db, at) })).items),
+  );
 }
 
 /**
  * The lineage of source `ref` as `actor` is shown it at `at` (what POST
  * /knowledge/lineage answers): an unknown ref and a ref only items out of
  * the actor's sight cite answer alike, with no items. Appends nothing.
+ *
+ * Its cost has a part that grows (card GV59d4's review): which of the actor's
+ * own reads returned an item of the source is told by each read's event alone,
+ * so every read the actor made is read, one seek each by the actor's index.
+ * They are the actor's own, so the cost tells it nothing of anyone else.
  */
 export function sourceLineage(
   deps: { db: Db; policy: Policy },
@@ -237,13 +286,12 @@ export function sourceLineage(
       "lineage: name the source's ref, a document's path or a provenance ref",
     );
   const { db, policy } = deps;
-  const view = viewAt(db, policy, at);
-  return lineageOf(
-    actor,
-    ref,
-    shownItems(db, actor, view),
-    visibleEvents(actor, allEvents(db), view),
-  );
+  return consistently(db, () => {
+    const asker = asking({ db, policy, actor, at: accessTime(db, at) });
+    const { items, view } = shownItems(asker);
+    const derived = items.filter((i) => i.provenance.ref === ref).map((i) => i.id);
+    return lineageOf(actor, ref, items, visibleEvents(actor, lineageEvents(asker, derived), view));
+  });
 }
 
 /** One side of a conflict: its id, and the item when the read filter returns it to the viewer. */
@@ -304,8 +352,10 @@ export function listConflicts(
   at: string,
 ): OpenConflict[] {
   checkCall(actor, at, "conflicts");
-  const view = viewAt(deps.db, deps.policy, at);
-  return conflictsOf(actor, openFindings(actor, allEvents(deps.db), view), view);
+  return consistently(deps.db, () => {
+    const { findings, view } = openFindingsNow(deps.db, deps.policy, actor, at);
+    return conflictsOf(actor, findings, view);
+  });
 }
 
 /** How a conflict is settled here (card E9.3); card E8.7's actions on the flagged item are the others. */
@@ -356,10 +406,12 @@ export async function resolveConflict(
       `resolve: invalid resolution: ${parsed.error.issues.map((i) => `${i.path.join(".") || "resolution"}: ${i.message}`).join("; ")}`,
     );
   const { db, policy } = deps;
-  const view = viewAt(db, policy, at);
-  const open = openFindings(actor, allEvents(db), view).find((f) => f.id === findingId);
+  const { open, listed } = consistently(db, () => {
+    const { findings, view } = openFindingsNow(db, policy, actor, at);
+    const open = findings.find((f) => f.id === findingId);
+    return { open, listed: open && conflictsOf(actor, [open], view)[0] };
+  });
   if (open === undefined) throw new UnknownFindingError(findingId);
-  const [listed] = conflictsOf(actor, [open], view);
   if (listed === undefined)
     throw new InvalidCallError(
       `resolve: finding ${findingId} is a ${open.lint_id} finding, not a conflict between two items; resolve it with POST /findings/resolve`,
@@ -379,8 +431,8 @@ export async function resolveConflict(
     // 0055's amendment), so no version needs checking here; what can still
     // change is the access time, which a later write moves on (accessTime),
     // and with it what the read filter returns and whether L6 proposes a close.
-    const slot = viewAt(db, policy, at);
-    const finding = findingsOf(allEvents(db)).find((f) => f.id === findingId);
+    const slot = reachedView(db, policy, actor, at);
+    const finding = findingNow(db, findingId)?.finding;
     const flagged = finding && itemById(db, finding.item_id);
     if (finding === undefined || flagged === undefined) throw new UnknownFindingError(findingId);
     const other =
@@ -423,6 +475,6 @@ export async function resolveConflict(
     resolution: parsed.data.kind,
     // Null when nothing was written: a stale refusal or the gate's deny.
     proposal: written.event.decision === "allow" ? (close ?? null) : null,
-    ...shownAnswer(actor, written, viewAt(db, policy, at)),
+    ...shownAnswer(actor, written, reachedView(db, policy, actor, at, answerIds(written))),
   };
 }

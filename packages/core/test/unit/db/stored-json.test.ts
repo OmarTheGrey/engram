@@ -87,12 +87,20 @@ test("a fixed value holds nothing the form changes, as every facet does", () => 
     expect(fixedValue(`a${v}b`), v).toBe(false);
 });
 
-test("what JavaScript reads of a text is the three fields, and null of no object", () => {
+test("what JavaScript reads of a text is the fields statements take, and null of no object", () => {
   expect(shallow('{"confidence":0.5,"lineage":[],"content":{"facet":"tone","x":1}}')).toBe(
     '{"confidence":0.5,"lineage":[],"content":{"facet":"tone"}}',
   );
   expect(shallow('{"confidence":1,"content":"text"}')).toBe('{"confidence":1,"content":{}}');
   expect(shallow('{"content":{"facet":3}}')).toBe('{"content":{}}');
+  // An event's: its reason, and of its item what is taken of one.
+  expect(
+    shallow(
+      '{"op":"write","reason":"r","item":{"id":"i","content":{"facet":"tone","x":[[1]]},"grants":[{"to":"person:eve"}]}}',
+    ),
+  ).toBe(
+    '{"content":{},"reason":"r","item":{"content":{"facet":"tone"},"grants":[{"to":"person:eve"}]}}',
+  );
   for (const t of ["", "{", "null", "3"]) expect(shallow(t)).toBeNull();
 });
 

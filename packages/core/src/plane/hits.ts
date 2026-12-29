@@ -54,7 +54,7 @@ import type { MemoryItem, Policy } from "../schema.ts";
 import { FACETS } from "../twin/facets.ts";
 import { type FetchFilter, instantKey, instantKeySql, ownTtl } from "./text-index.ts";
 
-interface Sql {
+export interface Sql {
   sql: string;
   params: Param[];
 }
@@ -98,7 +98,7 @@ const eachOf = (db: Pick<Db, "dialect">): string =>
     : "json_each(?) AS asked";
 
 /** The withholds a statement judges its items by. */
-interface Held {
+export interface Held {
   /** The common tables `held` and `facets_held`, to follow WITH. */
   with: Sql;
   /** That no withhold keeps the item `i` from the asker: an AND to follow a WHERE, with no parameter. */
@@ -121,7 +121,7 @@ interface Held {
  * only where its owner keeps one back, and compared with a fixed value, which
  * is exact whatever the body holds (db/stored-json.ts).
  */
-function heldOf(db: Pick<Db, "dialect">, actor: string, at: string, persons: Sql): Held {
+export function heldOf(db: Pick<Db, "dialect">, actor: string, at: string, persons: Sql): Held {
   const rows =
     db.dialect === "postgres"
       ? `(${persons.sql}) keeper CROSS JOIN LATERAL (SELECT person, target, item_id, facet, until FROM withholds WHERE person = keeper.person COLLATE "C" OFFSET 0) w`

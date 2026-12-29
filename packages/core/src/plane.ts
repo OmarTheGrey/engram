@@ -132,6 +132,7 @@ export {
   viewAsRows,
 } from "./plane/view-as.ts";
 export {
+  guardReasons,
   WITHHELD_MINIMUM,
   WITHHELD_STEP,
   type WithheldCounts,

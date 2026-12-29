@@ -51,8 +51,15 @@ import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
-import { allEvents, appendEvent, currentItems, erases } from "../events.ts";
-import { type DetFinding, isDeterministicLint, type LintContext, lintScope } from "../lint/det.ts";
+import { appendEvent, erases } from "../events.ts";
+import { itemsById, projectedInScope } from "../items.ts";
+import {
+  type DetFinding,
+  isDeterministicLint,
+  type LintContext,
+  lintScope,
+  refItemId,
+} from "../lint/det.ts";
 import {
   isModelLint,
   type ModelJudgment,
@@ -177,22 +184,62 @@ function withoutErased<F extends { item_id: string | null; message: string; evid
   );
 }
 
-/** The event that last retired each retired item, from the log. */
-function retirements(
-  events: readonly MemoryEvent[],
-): Map<string, { op: string; policy_id: string }> {
-  const by = new Map<string, { op: string; policy_id: string }>();
-  for (const e of events)
-    if ((e.op === "retire" || e.op === "evict") && e.decision === "allow" && e.item_id !== null)
-      by.set(e.item_id, { op: e.op, policy_id: e.policy_id });
-  return by;
+/**
+ * The items a lint of `scope` reads, by id: every item of the scope, by the
+ * scope index, and the items their provenance refs and lineages name, by their
+ * key (card GV59d4). No lint asks about any other, and each picks the scope's
+ * own out by their scope.
+ */
+function lintedItems(db: Db, scope: string): Map<string, MemoryItem> {
+  const items = new Map(projectedInScope(db, scope).map((i) => [i.id, i]));
+  const named = [...items.values()].flatMap((i) => {
+    const ref = refItemId(i.provenance.ref);
+    return ref === null ? i.lineage : [ref, ...i.lineage];
+  });
+  const elsewhere = itemsById(
+    db,
+    named.filter((id) => !items.has(id)),
+  );
+  for (const [id, item] of elsewhere) items.set(id, item);
+  return items;
 }
 
-/** What the lints read, as `actor` at `at`: the projection, the retirements and the actor's reach. */
+/**
+ * The event that last retired a retired item, as the log stood at `head`: one
+ * seek of the item's events, made when a lint asks (card GV59d4), where the
+ * whole log was read for it. Asked about an item that is not retired it asks
+ * nothing, since no lint reads the answer then.
+ */
+function retirements(
+  db: Db,
+  items: ReadonlyMap<string, MemoryItem>,
+  head: number,
+): LintContext["retiredBy"] {
+  const asked = new Map<string, { op: string; policy_id: string } | undefined>();
+  const last = (id: string) => {
+    const row = db
+      .prepare(
+        "SELECT op, body FROM events WHERE item_id = ? AND seq <= ? AND decision = 'allow' AND op IN ('retire', 'evict') ORDER BY seq DESC LIMIT 1",
+      )
+      .get(id, head);
+    if (row === undefined) return undefined;
+    return { op: String(row.op), policy_id: parseEvent(db, row.body).policy_id };
+  };
+  return {
+    get: (id) => {
+      if (items.get(id)?.status !== "retired") return undefined;
+      if (!asked.has(id)) asked.set(id, last(id));
+      return asked.get(id);
+    },
+  };
+}
+
+/** What the lints of `scope` read, as `actor` at `at`: its items and those they name, their retirements and the actor's reach. */
 function lintContext(
   deps: Pick<PlaneDeps, "db" | "policy">,
   actor: Actor,
   at: string,
+  scope: string,
   reach: LintReach,
 ): LintContext {
   const { db, policy } = deps;
@@ -201,11 +248,14 @@ function lintContext(
   const withheld = withholdLookup(db, at, policy);
   const held = (item: MemoryItem) => withheld?.(actor, item) === true;
   const canAccess = (item: MemoryItem) => readableAt(policy, actor, item, at) && !held(item);
+  // Read before the items, so an item retired since is given no rule it did not have.
+  const head = logHead(db);
+  const items = lintedItems(db, scope);
   return {
     policy,
     at,
-    items: new Map<string, MemoryItem>(currentItems(db).map((i) => [i.id, i])),
-    retiredBy: retirements(allEvents(db)),
+    items,
+    retiredBy: retirements(db, items, head),
     canReach:
       reach === "scope-registered"
         ? canAccess
@@ -265,7 +315,7 @@ export function planModelLints(
   const reach = lintReach(options, "planModelLints");
   if (!readableScope(deps.policy, actor, scope)) return [];
   return modelLintUnits(
-    lintContext(deps, actor, at, reach),
+    lintContext(deps, actor, at, scope, reach),
     scope,
     deps.policy.lints.enabled,
     setup,
@@ -332,7 +382,7 @@ async function run(
   // The head before the snapshot: an erasure committed after it, on any
   // handle, drops the findings that name what it erased (review of PR #50).
   const head = logHead(db);
-  const ctx = lintContext(deps, actor, at, reach);
+  const ctx = lintContext(deps, actor, at, scope, reach);
   const found: (DetFinding & { tier: LintFinding["tier"]; usage?: ModelUsage })[] = lintScope(
     ctx,
     scope,

@@ -80,7 +80,7 @@ export function grantHolders(policy: Policy, actor: Actor): string[] {
  * scanning the items (review of card GV3, finding 2). SQLite seeks both as
  * written.
  */
-function granted(db: Db, n: number): string {
+export function granted(db: Db, n: number): string {
   if (db.dialect === "postgres")
     return `(VALUES ${Array.from({ length: n }, () => "(?)").join(", ")}) AS h(holder)
       CROSS JOIN LATERAL (SELECT item_id FROM item_grants WHERE holder = h.holder OFFSET 0) g
@@ -201,6 +201,33 @@ export function partitionsIn(
     seen.set(JSON.stringify([p.scope, p.class, p.sensitivity ?? "", p.category ?? ""]), p);
   }
   return [...seen.values()];
+}
+
+/**
+ * The active items counted by scope, class and stated label (card GV59d4): a
+ * row of `item_counts` for each partition that holds any, never an item. For
+ * a count over every item that judges those columns alone.
+ */
+export function labelledCounts(
+  db: Db,
+): (Pick<MemoryItem, "scope" | "class" | "owner" | "status"> &
+  Partial<Pick<MemoryItem, "sensitivity" | "category">> & { n: number })[] {
+  return db
+    .prepare(
+      "SELECT scope, class, sensitivity, category, n FROM item_counts WHERE status = 'active' ORDER BY scope, class, sensitivity, category",
+    )
+    .all()
+    .map((r) => ({
+      scope: String(r.scope),
+      class: String(r.class) as MemoryClass,
+      owner: "",
+      status: "active" as const,
+      ...(r.sensitivity === "" || r.sensitivity === null
+        ? {}
+        : { sensitivity: String(r.sensitivity) as NonNullable<MemoryItem["sensitivity"]> }),
+      ...(r.category === "" || r.category === null ? {} : { category: String(r.category) }),
+      n: Number(r.n),
+    }));
 }
 
 /**

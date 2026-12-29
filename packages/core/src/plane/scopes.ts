@@ -20,12 +20,12 @@
 // head when that is later than the time asked for (accessTime, card RV5) and
 // validity windows at the time asked for, as Plane.read judges them.
 import { type Actor, checkCall } from "../actor.ts";
-import { appendEvent, currentItems } from "../events.ts";
+import { appendEvent } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { evaluateRead, readableScope, readRuleId } from "../policy/evaluate.ts";
 import { type MemoryEvent, UNLABELLED_VERSION } from "../schema.ts";
+import { asking, grantedReached, keptFrom } from "./reached.ts";
 import { accessTime } from "./read.ts";
-import { withholdLookup } from "./withheld.ts";
 
 /** How the actor sees a listed scope. */
 export type ScopeAccess = "membership" | "grant";
@@ -75,12 +75,14 @@ export async function listScopes(deps: PlaneDeps, actor: Actor, requested: strin
     const granted = new Set<string>();
     // A scope reached only through grants on items a withhold keeps from the
     // actor (card TW11) is one a read would not show it.
-    const withheld = withholdLookup(db, at, policy);
-    for (const item of currentItems(db)) {
-      if (readable.includes(item.scope)) continue;
+    const asker = asking({ db, policy, actor, at });
+    const withheld = keptFrom(asker);
+    // The items a grant names for the actor elsewhere, by the grant index
+    // (card GV59d4), where every item was read before.
+    for (const item of grantedReached(asker)) {
       // As a read with no `valid_at` judges it: access at `at`, validity at the time asked for.
       const decision = evaluateRead(policy, actor, item, at, requested);
-      if (decision.admitted && decision.check === "grant" && withheld?.(actor, item) !== true)
+      if (decision.admitted && decision.check === "grant" && !withheld(actor, item))
         granted.add(item.scope);
     }
     const scopes: VisibleScope[] = [
