@@ -238,9 +238,10 @@ function globPattern(name: string): Glob | undefined {
  * a program (card GV59c's review): `src/main.ts`, `src/start.ts`,
  * `src/tui/log-check.ts`, `bin/engram.mjs` and what was built of them,
  * `dist/<build>/`. packages/cli/test/entries.test.ts finds those files and
- * fails for one no route names. The cost: any other folder named `cli` beside
- * the cwd, and any other `cli` with a file of one of these names, is refused
- * too.
+ * fails for one no route names; from inside the folder, where a word says
+ * less, programs.ts asks what is run (card GV70). The cost: any other folder
+ * named `cli` beside the cwd, and any other `cli` with a file of one of these
+ * names, is refused too.
  *
  * Letta Code's CLI, whose command is `letta`, is also reached as its npm
  * package `@letta-ai/letta-code` (`npx @letta-ai/letta-code`, `pnpm dlx`,

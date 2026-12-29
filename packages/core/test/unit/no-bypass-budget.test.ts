@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { LARGE_COMMAND, shellBypass } from "../../src/index.ts";
 import { lastSpent, STEP_BUDGET } from "../../src/no-bypass/cost.ts";
 import { parseGlob } from "../../src/no-bypass/glob.ts";
+import { provablyHarmless } from "../../src/no-bypass.ts";
 import { bypassAttempt } from "../../src/plane/bypass.ts";
 
 const STORE = "C:/x/store";
@@ -41,6 +42,22 @@ const SHAPES: Record<string, (n: number) => string> = {
     `${many(n / 2, (i) => `v${i}=$v${i + 1};`, 12)}echo ${fill("$v1 ", n / 2)}`,
   arrays: (n) => `a=(${fill("$b x ", n / 2)}); b=(${fill("$a y ", n / 2)}); echo ${D}{a[0]} $a $b`,
   replacements: (n) => `a=1; echo ${fill(`${D}{a//b/$c} `, n)}`,
+  "patterns taken off": (n) => `a=${fill("xy", n / 2)}; echo ${fill(`${D}{a%%*y*x} `, n / 2)}`,
+  "patterns put in": (n) => `a=${fill("xy", n / 2)}; echo ${fill(`${D}{a//*x?/yy} `, n / 2)}`,
+  "a value worked on again": (n) => `a=xy; ${fill(`a=${D}{a/x/xx}; `, n)}echo $a`,
+  "a value added to": (n) => `a=x; ${fill("a+=$a; ", n)}echo $a`,
+  "loops over words": (n) => `${fill("for a in x y z; do ", n)}echo ${D}{a/x/y}`,
+  "a loop's head": (n) => `for${fill(" ", n)}a; echo ${D}{a/x/y}`,
+  "cmd's parts": (n) => `set a=${fill("xy", n / 2)}& echo ${fill("%a:x=yy%", n / 2)}`,
+  "method calls": (n) => `$a='xy'; ${fill("$a.Replace('x','yy') ", n)}`,
+  "folders by a tilde": (n) => `cd a; cat ${fill("~-/x ", n)}`,
+  "a long path before a glob": (n) => `cat /${fill("a/", n)}*`,
+  "device paths": (n) => `cat ${fill("//?/GLOBALROOT/Device/HarddiskVolume1/x/ ", n)}`,
+  "one device path": (n) => `cat //?/${fill("a:/", n)}`,
+  "names with dots": (n) => `cat x/${fill("a. . ./", n)}`,
+  "drives named": (n) => fill("subst x: /a; ", n),
+  "programs run": (n) => fill("node src/main.ts; ", n),
+  "programs given": (n) => `node ${fill("--import ./a.ts ", n)}`,
   "open expansions": (n) => `echo ${fill(`${D}{a:-`, n)}`,
   "open subscripts": (n) => `echo ${fill(`${D}{a[`, n)}`,
   "nested substitutions": (n) => `echo ${fill("$(a ", n)}`,
@@ -133,6 +150,54 @@ describe("a command that would take too long is refused, in time", () => {
   });
 });
 
+/**
+ * Card GV70's review: work of its rules that grew with the square of the text
+ * and was not charged. 64 KB of numbers took 42 seconds, 22 of them in the
+ * short path, which nothing can end. Each shape is grown past the size a
+ * command is read at, and the short path is timed apart.
+ */
+const GROWN: Record<string, (n: number) => string> = {
+  "numbers after a file": (n) => `node x.ts ${fill("1 ", n)}`,
+  "numbers in a here-document": (n) => `cat <<EOF > a.ts\n${fill("12 7 31 4 ", n)}\nEOF`,
+  "words after a program's text": (n) => `node -e x.ts ${fill("a ", n)}`,
+  "a program's text": (n) => `node -e "${fill("const a = b + c; if (a) { d(a) } ", n)}" main.ts`,
+  "imports of a program": (n) => `node -e "${many(n, (i) => `import('./m${i}/main.ts');`, 27)}"`,
+  "options with values": (n) => `node ${many(n, (i) => `-a x${i} `, 8)}`,
+  "commands of find": (n) => `find . ${fill("-exec python x ", n)} main.ts`,
+  "wrappers of wrappers": (n) => `main.ts; ${fill("sudo -u x ", n)}`,
+  "substitutions in quotes": (n) => `echo main.ts "${fill("$(a ", n)}"`,
+  "CDPATH set again": (n) => `${many(n, (i) => `CDPATH=a${i}:b${i} `, 15)}cd x`,
+  "one CDPATH": (n) => `CDPATH=${many(n, (i) => `a${i}:`, 6)}; cd x`,
+  "paths of volumes": (n) => `cat ${many(n, (i) => `//?/Volume{${i}}/a. `, 19)}`,
+  "paths of devices": (n) => `cat ${many(n, (i) => `//?/GLOBALROOT/d${i}/../x `, 26)}`,
+  "here-documents never ended": (n) => fill("mount <<A\n", n),
+  "folders named": (n) => many(n, (i) => `mount --bind a${i} b; `, 21),
+  "values past the eighth": (n) =>
+    `${many(n / 2, (i) => `a=x${i};`, 7)}${many(n / 2, (i) => `echo ${D}{a#x}/${i};`, 16)}`,
+  "elements worked on": (n) => `a=(${fill("x y ", n / 2)}); echo ${fill(`${D}{a[0]/x/y} `, n / 2)}`,
+  "open quotes of values": (n) => fill("a='", n),
+};
+describe("what card GV70 reads grows with the text, or is refused", () => {
+  it.each(Object.entries(GROWN))(
+    "%s, from 1 to 256 KB, in the check and in the short path",
+    (_name, make) => {
+      for (const n of [1_024, 16_384, 65_536, 262_144]) {
+        const command = make(n);
+        const { slowest } = judged(command);
+        expect(slowest, `${n} characters`).toBeLessThan(IN_TIME);
+        const start = performance.now();
+        provablyHarmless(
+          () => CHECKS.map((c) => shellBypass(command, c)).find((f) => f !== undefined),
+          () => true,
+        );
+        // Nothing can end it from outside: a tenth of a hook's time, on a machine far slower than this.
+        expect(performance.now() - start, `${n} characters, short`).toBeLessThan(6_000);
+      }
+    },
+    120_000,
+  );
+});
+
 describe("honest work is nowhere near the budget", () => {
   const code = (i: number) =>
     `  const row${i} = await db.get("select id, name from t where id = ?", [${i}]); // ${i}: it's one`;
@@ -180,6 +245,18 @@ describe("honest work is nowhere near the budget", () => {
     [
       "a loop over variables",
       `for f in $(ls src); do name=$(basename "$f" .ts); out="dist/${D}{name}.js"; npx esbuild "src/$f" --outfile="$out" && echo "$name: $out"; done`,
+    ],
+    [
+      "a script that names each file by its parts",
+      Array.from(
+        { length: 150 },
+        (_, i) =>
+          `f=src/part-${i}.test.ts; base=${D}{f##*/}; out="dist/${D}{base%.test.ts}.js"; npx esbuild "$f" --outfile="$out"`,
+      ).join("\n"),
+    ],
+    [
+      "a script that adds up its arguments",
+      `ARGS="-v"\n${Array.from({ length: 200 }, (_, i) => `ARGS+=" --in data/${i}.json"`).join("\n")}\nnode scripts/run.ts $ARGS`,
     ],
     [
       "a build line with its settings",

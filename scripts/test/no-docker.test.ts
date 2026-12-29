@@ -51,6 +51,7 @@ const SELF = join("scripts", "test", "no-docker.test.ts");
 // start a process.
 const COMMAND_DATA = new Set([
   join("packages", "core", "test", "unit", "no-bypass-hook2-precision.test.ts"),
+  join("packages", "core", "test", "unit", "no-bypass-ordinary.test.ts"),
 ]);
 const SPAWNS =
   /(?:from\s*|import\(\s*|require\(\s*)["'](?:node:)?(?:child_process|worker_threads|cluster)["']|["'](?:execa|zx|@lydell\/node-pty|node-pty)["']/;

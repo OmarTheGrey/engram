@@ -171,6 +171,9 @@ describe("this machine by any name", () => {
     expect(hostOf("\\\\?\\UNC\\fileserver\\a", "win32")).toBe("fileserver");
     expect(hostOf("\\\\?\\GLOBALROOT\\Device\\Mup\\fileserver\\a", "win32")).toBe("globalroot");
     expect(hostOf("/net/fileserver/a", "linux")).toBe("fileserver");
+    // A device that holds no file is not asked: a serial port held the check for minutes (card GV70).
+    for (const device of ["\\\\.\\COM3", "\\\\.\\pipe\\x", "\\\\?\\GLOBALROOT\\Device\\Serial0"])
+      expect(hostOf(device, "win32")).toBe("device");
     for (const own of ["C:\\x", "\\\\?\\C:\\x", "\\\\?\\GLOBALROOT\\Device\\HarddiskVolume3\\x"])
       expect(hostOf(own, "win32")).toBeUndefined();
     expect(hostOf("/home/me", "linux")).toBeUndefined();
