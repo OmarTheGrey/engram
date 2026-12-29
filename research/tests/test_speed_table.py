@@ -107,7 +107,7 @@ def test_the_ranking_is_time_lost_an_entry_once_and_frozen_apart(tmp_path: Path)
         ("cli/read", "sqlite"),
         ("hook/claude-code", "sqlite"),
     ]
-    assert govern[1]["time_lost_s"] == pytest.approx(200 * 5000 / 1000)
+    assert govern[1]["time_lost_s"] == pytest.approx(200 * 1500 / 1000)
     assert govern[1]["main_cause"]["cause"] == "module loading"
     assert [r["entry"] for r in result["ranked"]["frozen"]] == ["cli/twin ask"]
     assert result["verdicts"]["govern"] == {"over": 3, "within": 1}
@@ -158,14 +158,14 @@ def test_what_a_word_and_a_partition_add() -> None:
 
 def test_every_entry_has_a_frequency_that_says_why() -> None:
     rules = load_config(CONFIG)["frequency"]["rules"]
-    assert speed_table.frequency(rules, "hook/claude-code")["per_day"] == 5000
+    assert speed_table.frequency(rules, "hook/claude-code")["per_day"] == 1500
     assert speed_table.frequency(rules, "hook/claude-code#blocked")["per_day"] == 50
     assert speed_table.frequency(rules, "cli/anything at all")["match"] == ""
     assert all(r["why"] and r["per_day"] > 0 for r in rules)
 
 
 def test_the_page_has_a_place_for_every_part() -> None:
-    names = "condition ranked ranked-frozen frequency partitions refused rows rows-frozen"
+    names = "condition ranked ranked-frozen frequency partitions refused rows rows-frozen yet took"
     parts = dict.fromkeys(names.split(), "x")
     page = (REPO / "docs/speed.md").read_text(encoding="utf-8")
     filled = speed_table.fill_document(page, parts)
@@ -190,6 +190,15 @@ def test_a_number_from_one_sample_says_so_wherever_it_ranks(tmp_path: Path) -> N
 def test_the_committed_table_and_page_are_what_the_samples_give() -> None:
     """Byte for byte, from the committed samples alone; a stale file is named on stderr."""
     assert speed_table.main(["--check"]) == 0
+
+
+def test_a_run_adopted_says_nothing_of_whose_machine_it_was(tmp_path: Path) -> None:
+    seen = cell("tui/a", [1.0], note="log C:\\Users\\dana\\AppData\\x.db")
+    run = write(tmp_path / "run.jsonl", [seen])
+    target = tmp_path / "samples.jsonl"
+    speed_table.adopt({"samples": str(target)}, run)
+    [kept] = speed_table.read_samples(target)[1]
+    assert kept["note"] == "log C:\\Users\\someone\\AppData\\x.db"
 
 
 def test_the_table_goes_where_it_is_told(tmp_path: Path) -> None:

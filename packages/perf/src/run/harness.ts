@@ -263,6 +263,8 @@ export interface RunOptions {
   /** Stops after this many minutes, between two parts. */
   minutes?: number;
   again?: boolean;
+  /** A rehearsal: each cell asked once, so how long it took is no measure of a run. */
+  quick?: boolean;
   /** The world of a cell that opens no log. */
   size?: Size;
   /** What the terminal's entries were seen to need, when they were looked at already. */
@@ -289,8 +291,9 @@ export async function run(
     {
       ...{ suite: "engram-speed", plan: options.plan, at: new Date().toISOString() },
       ...{ commit: headCommit(), identity: is },
+      ...(options.quick === true ? { quick: true } : {}),
     },
-    options.again,
+    new Set(options.again === true ? cells.map((c) => c.key) : []),
   );
   const mended = samples.identity.harness === is.harness ? {} : { harness: String(is.harness) };
   const wanted = parts(
