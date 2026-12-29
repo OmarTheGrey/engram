@@ -2,12 +2,22 @@
 // percentile is shown only from enough of them, a verdict claims no more than
 // they show, a profile's time is put under the cause its functions are in,
 // and a samples file goes on where a stopped run left it.
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { type decided, enough } from "../src/run/enough.ts";
+import { cleaned, locked } from "../src/run/lock.ts";
 import { breakdown, causeOf, type Frame, ofProcesses, type Profile } from "../src/run/profile.ts";
+import { couldNot, failure, typed } from "../src/run/refusals.ts";
 import { type CellRecord, cellKey, openSamples, parseSamples } from "../src/run/samples.ts";
 import { timesText } from "../src/run/say.ts";
 import { percentile, summary, verdict } from "../src/run/stats.ts";
@@ -138,6 +148,36 @@ describe("a breakdown", () => {
     expect(Object.values(b.causes).reduce((x, y) => x + y)).toBe(b.wall_ms);
   });
 
+  it("leaves out what the profiler took to start, the time before its first sample", () => {
+    const late = { ...profile([work, work]), endTime: 2500, timeDeltas: [500, 1000, 1000] };
+    expect(breakdown(late).wall_ms).toBe(2);
+    const b = ofProcesses(
+      0,
+      [{ born: 0, began: 10, ended: 12.5, pid: 1, ppid: 0, profile: late }],
+      1,
+    );
+    expect(b.wall_ms).toBe(12);
+    expect(Object.values(b.causes).reduce((x, y) => x + y)).toBe(12);
+  });
+
+  it("names the functions each cause was in, and no other cause's", () => {
+    const load = f("load", "node:internal/modules/esm/loader");
+    const scan = f("scan", `${REPO}/core/src/ingest.ts`);
+    const b = breakdown({
+      nodes: [
+        { id: 1, callFrame: f("(root)"), children: [2, 4] },
+        { id: 2, callFrame: f("words", `${REPO}/cli/src/registry.ts`), children: [3] },
+        { id: 3, callFrame: load },
+        { id: 4, callFrame: scan },
+      ],
+      ...{ startTime: 0, endTime: 10_000, samples: [3, 4, 1], timeDeltas: [0, 7000, 3000] },
+    });
+    expect(b.causes).toEqual({ "module loading": 7, "Engram's other code": 3, waiting: 0 });
+    expect(b.by?.["module loading"]?.map((x) => x.ms)).toEqual([7]);
+    expect(b.by?.["module loading"]?.[0]?.at).toContain("registry.ts");
+    expect(b.by?.["Engram's other code"]?.[0]?.at).toContain("ingest.ts");
+  });
+
   it("puts a child's own causes where its parent waited for it, its start among them", () => {
     const parent = { born: 100, began: 110, ended: 130, pid: 1, ppid: 0 };
     const child = { born: 112, began: 115, ended: 120, pid: 2, ppid: 1 };
@@ -159,7 +199,7 @@ const dir = mkdtempSync(join(tmpdir(), "engram-perf-samples-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("a samples file", () => {
-  const header = { identity: { node: "v1", product: "a" } };
+  const header = { suite: "engram-speed", identity: { node: "v1", product: "a" } };
   const at = { size: "middle", backend: "sqlite", store: "files" } as const;
   const cell = (entry: string) =>
     ({
@@ -193,9 +233,34 @@ describe("a samples file", () => {
   it("refuses to go on under other code or on another machine, naming what differs", () => {
     const path = join(dir, "other.jsonl");
     openSamples(path, header).add(cell("a"));
-    const other = { identity: { node: "v1", product: "b" } };
+    const other = { ...header, identity: { node: "v1", product: "b" } };
     expect(() => openSamples(path, other)).toThrow("another product");
     expect(parseSamples(readFileSync(path, "utf8"))).toHaveLength(2);
+  });
+
+  it("is never made of a file that is something else's", () => {
+    for (const [i, text] of [
+      "notes of mine",
+      '{"some":"json"}\n',
+      '{"record":"header","suite":"another"}\n',
+    ].entries()) {
+      const path = join(dir, `theirs-${i}`);
+      writeFileSync(path, text);
+      expect(() => openSamples(path, header), text).toThrow("is no samples file");
+      expect(readFileSync(path, "utf8")).toBe(text);
+    }
+  });
+
+  it("takes a digest its header does not know, and refuses the next one that differs", () => {
+    const path = join(dir, "more.jsonl");
+    openSamples(path, header).add(cell("a"));
+    const more = { ...header, identity: { ...header.identity, policies: "p1" } };
+    const now = openSamples(path, more);
+    expect(now.beyond).toEqual({ policies: "p1" });
+    now.add({ ...cell("b"), beyond: now.beyond });
+    expect(openSamples(path, more).done.size).toBe(2);
+    const other = { ...header, identity: { ...header.identity, policies: "p2" } };
+    expect(() => openSamples(path, other)).toThrow("another policies");
   });
 
   it("is refused when a line in its middle is no record", () => {
@@ -203,6 +268,85 @@ describe("a samples file", () => {
       "line 2",
     );
   });
+});
+
+describe("the work folder", () => {
+  it("is one run's at a time, and a run that died does not keep it", () => {
+    const at = join(dir, "work");
+    const open = locked(at);
+    expect(() => locked(at)).toThrow(`process ${process.pid}`);
+    open();
+    locked(at)();
+    writeFileSync(join(at, "run.lock"), "999999999");
+    locked(at)();
+    expect(existsSync(join(at, "run.lock"))).toBe(false);
+  });
+
+  it("is removed when all in it is the harness's own, and else left as it is", () => {
+    const at = join(dir, "engram-speed");
+    const world = join(at, "0a7a0f6c925fc168");
+    mkdirSync(join(world, "sqlite-middle"), { recursive: true });
+    mkdirSync(join(world, "postgres"), { recursive: true });
+    for (const name of ["scouted.json", "mine.txt"]) writeFileSync(join(world, name), "{}");
+    expect(() => cleaned(at)).toThrow("mine.txt");
+    expect(existsSync(join(world, "scouted.json"))).toBe(true);
+    rmSync(join(world, "mine.txt"));
+    const open = locked(at);
+    expect(() => cleaned(at)).toThrow("process");
+    open();
+    cleaned(at);
+    expect(existsSync(at)).toBe(false);
+    expect(() => cleaned(at)).not.toThrow();
+    expect(() => cleaned(join(dir, "another"))).toThrow("engram-speed");
+  });
+});
+
+describe("a screen that shows a failure", () => {
+  it("is one whose new lines have its mark or an exit that is not 0", () => {
+    const was = " Approve   Reject\n \u2717 denied  one\n";
+    expect(failure(was, was)).toBeUndefined();
+    expect(failure(was, `${was} \u2717 the files store needs --root`)).toContain("needs --root");
+    expect(failure(was, `${was}   exit 2  it did not start`)).toContain("exit 2");
+    expect(failure(was, " Approve   exit 1 on deny or ask\n (exit 1) of the help")).toBeUndefined();
+    // Cut by an overlay's edge it is the one that was there.
+    expect(
+      failure(`${was} \u2717 no store is open: give one`, " \u2717 no store is"),
+    ).toBeUndefined();
+    expect(failure(was, `${was} \u2717 in force  topic "salary"`)).toBeUndefined();
+    // As a Windows console without the marks draws it.
+    const plain = " Approve\n";
+    expect(failure(plain, `${plain} x no change yet: type a grant`, undefined, "")).toContain(
+      "no change yet",
+    );
+    // What the scout saw on the same screen is a hint of a key's.
+    const hint = `${plain}  x retire   w withhold`;
+    expect(failure(plain, hint, undefined, hint)).toBeUndefined();
+    const lint = " ! 2 findings   exit 1  each one a lint event\n";
+    expect(failure(lint, lint, undefined, "")).toBeUndefined();
+    expect(failure(was, `${was} \u2713 allow   exit 0`)).toBeUndefined();
+    // A key's hint is no mark, and what an entry says is right is no failure.
+    expect(failure(was, `${was} a approve  x reject`)).toBeUndefined();
+    expect(failure(was, `${was} \u2717 deny  no grant`, "deny {2}no grant")).toBeUndefined();
+  });
+});
+
+it("a key that says it could not do its work did not", () => {
+  for (const said of [
+    "nothing is running here",
+    "choose a key in the list first: down to it, then R",
+    "Release: not offered on this line (it offers correct)",
+  ])
+    expect(couldNot(said), said).toBe(true);
+  for (const said of ["cancelled: nothing ran", "follow off", "r runs it again"])
+    expect(couldNot(said), said).toBe(false);
+});
+
+it("a key that a field took as a letter did nothing else", () => {
+  const was = " > Query [ y          ]   at [ now ]\n  2 items";
+  expect(typed(was, was.replace("[ y ", "[ yg"), "g")).toBe(true);
+  expect(typed(was, was.replace("2 items", "2 g items"), "g")).toBe(false);
+  expect(typed(was, " > Grants of [ y ]\n  1 grant", "g")).toBe(false);
+  expect(typed(was, was.replace("[ y ", "[ y1"), "\u001b[A")).toBe(false);
 });
 
 it("two screens are alike when only their ids, times and counts differ", () => {

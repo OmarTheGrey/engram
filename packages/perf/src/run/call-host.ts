@@ -11,6 +11,7 @@ import { type Got, wrong } from "../judge.ts";
 import type { World } from "../world.ts";
 import { enough, slow } from "./enough.ts";
 import { gained, last } from "./log.ts";
+import { denied } from "./refusals.ts";
 
 export interface CallOrder {
   entry: Entry;
@@ -36,27 +37,27 @@ export interface CallResult {
   error?: string;
 }
 
-const denied = (answer: unknown): boolean => {
-  const { decision, event, block, isError } = (answer ?? {}) as Record<string, unknown>;
-  return (
-    decision === "deny" ||
-    (event as { decision?: unknown } | undefined)?.decision === "deny" ||
-    block === true ||
-    isError === true
-  );
-};
-
 async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallResult> {
   const { entry, world, log } = order;
   const ops = entry.answer.appends !== undefined;
   const prepared = await prepareCall(entry, world, order.records);
-  /** One call, judged: throws when its answer is not the entry's. */
   let cpu = 0;
-  const once = async (judge = true): Promise<number> => {
+  /**
+   * One call, judged: throws when its answer is not the entry's. A counted
+   * one's probe is begun and ended around the call alone, so that no look at
+   * the log to judge it is counted with it. With `later` it is judged when
+   * that is called: a profile over several calls would hold the judging too.
+   */
+  const once = async (
+    around: { begin?: () => unknown; end?: () => unknown } = {},
+    later?: (() => void)[],
+  ): Promise<number> => {
     await prepared.ready?.();
-    const before = judge && ops ? last(log) : 0;
+    const looks = ops && later === undefined;
+    const before = looks ? last(log) : 0;
     let answer: unknown;
     let thrown = false;
+    around.begin?.();
     const used = process.cpuUsage();
     const from = performance.now();
     try {
@@ -66,32 +67,47 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
       thrown = true;
     }
     const ms = performance.now() - from;
+    around.end?.();
     // The call's own: looking at the log to judge it opens another handle.
     const { user, system } = process.cpuUsage(used);
     cpu = (user + system) / 1000;
-    if (!judge) return ms;
-    const data = prepared.after === undefined ? answer : prepared.after();
-    const got: Got = {
-      ...{ text: JSON.stringify(data) ?? "", data },
-      ...(ops ? { appended: gained(log, before) } : {}),
-    };
-    if ((thrown || denied(answer)) !== entry.refused)
-      throw new Error(
-        `${entry.refused ? "it was not refused" : "it was refused"}: ${got.text.slice(0, 400)}`,
+    const judge = () => {
+      const data = prepared.after === undefined ? answer : prepared.after();
+      const got: Got = {
+        ...{ text: JSON.stringify(data) ?? "", data },
+        ...(looks ? { appended: gained(log, before) } : {}),
+      };
+      if ((thrown || denied(answer)) !== entry.refused)
+        throw new Error(
+          `${entry.refused ? "it was not refused" : "it was refused"}: ${got.text.slice(0, 400)}`,
+        );
+      const { appends, ...answers } = entry.answer;
+      const why = wrong(
+        looks || appends === undefined ? entry : { ...entry, answer: answers },
+        got,
       );
-    const why = wrong(entry, got);
-    if (why !== undefined) throw new Error(`${why}: ${got.text.slice(0, 400)}`);
+      if (why !== undefined) throw new Error(`${why}: ${got.text.slice(0, 400)}`);
+    };
+    if (later === undefined) judge();
+    else later.push(judge);
     return ms;
   };
   const probe = (globalThis as { engramPerf?: Record<string, () => unknown> }).engramPerf;
   try {
     if (order.detail && entry.fresh) {
       // It can be asked once: that call is counted and profiled together.
-      probe?.reset?.();
-      probe?.start?.();
-      const ms = await once(false);
-      const profile = probe?.stop?.();
-      const counts = probe?.report?.();
+      let profile: unknown;
+      let counts: unknown;
+      const ms = await once({
+        begin: () => {
+          probe?.reset?.();
+          probe?.start?.();
+        },
+        end: () => {
+          profile = probe?.stop?.();
+          counts = probe?.report?.();
+        },
+      });
       return {
         ...{ cold_ms: ms, samples_ms: [], cpu_ms: cpu, peak_bytes: 0 },
         counts,
@@ -115,16 +131,21 @@ async function serve(order: CallOrder, go: () => Promise<void>): Promise<CallRes
     let profile: unknown;
     let profiled = 0;
     if (order.detail && probe !== undefined && !entry.fresh) {
-      probe.reset?.();
-      await once(false);
-      counts = probe.report?.();
+      await once({
+        begin: probe.reset,
+        end: () => {
+          counts = probe.report?.();
+        },
+      });
+      const later: (() => void)[] = [];
       probe.start?.();
       const until = performance.now() + 300;
       do {
-        await once(false);
+        await once({}, later);
         profiled++;
       } while (performance.now() < until);
       profile = probe.stop?.();
+      for (const judge of later) judge();
     }
     return {
       ...{

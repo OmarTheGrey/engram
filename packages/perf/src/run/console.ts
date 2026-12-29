@@ -5,7 +5,7 @@
 // itself, to the last change the page made before it was still, so neither
 // the harness nor the browser's own remote control is in a time.
 import { join } from "node:path";
-import type { Browser, BrowserContext, Page } from "playwright";
+import type { Browser, BrowserContext, Page, Response } from "playwright";
 import type { Act, Entry, Server } from "../entry.ts";
 import { fill } from "../world.ts";
 import {
@@ -23,6 +23,7 @@ import { gained, last } from "./log.ts";
 import type { KeptWorld } from "./prepared.ts";
 import { countsOf } from "./processes.ts";
 import type { Profile } from "./profile.ts";
+import { type Answered, refusedBy } from "./refusals.ts";
 import { percentile } from "./stats.ts";
 
 /** What the script keeps in the page. */
@@ -105,6 +106,28 @@ interface Watched {
   waiting: number;
   requests: number;
   errors: string[];
+  /** What the server's API answered since the last act or opening began. */
+  answers: Response[];
+}
+
+/** The page's own words for a refusal, a form's among them that asked no server. */
+const ALERTS = `[...document.querySelectorAll('[role="alert"], .error, [data-decision="deny"]')]
+  .map((e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim()).filter((t) => t !== "")`;
+const alerts = (page: Page) => page.evaluate(ALERTS) as Promise<string[]>;
+
+/** Throws when what was asked of the page was refused, by the server or by the page itself, unless its entry says so. */
+async function held(w: Watched, entry: Entry, before: readonly string[]): Promise<void> {
+  if (entry.refused) return;
+  const answers: Answered[] = [];
+  for (const r of w.answers)
+    answers.push({
+      ...{ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status() },
+      text: await r.text().catch(() => ""),
+    });
+  const right = entry.answer.fails;
+  const why = refusedBy(answers) ?? (await alerts(w.page)).find((text) => !before.includes(text));
+  if (why !== undefined && (right === undefined || !new RegExp(right).test(why)))
+    throw new Error(`it was refused: ${why}`);
 }
 
 async function watched(browser: Browser, width: number): Promise<Watched> {
@@ -112,7 +135,10 @@ async function watched(browser: Browser, width: number): Promise<Watched> {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   await context.addInitScript(CLOCK);
   const page = await context.newPage();
-  const w: Watched = { page, context, waiting: 0, requests: 0, errors: [] };
+  const w: Watched = { page, context, waiting: 0, requests: 0, errors: [], answers: [] };
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/")) w.answers.push(r);
+  });
   page.on("pageerror", (e) => w.errors.push(String(e)));
   page.on("request", () => {
     w.waiting++;
@@ -200,6 +226,8 @@ export async function page(
       for (const p of pages) {
         if (enough()) break;
         const { requests } = p;
+        p.answers.length = 0;
+        const said = kind === "act" ? await alerts(p.page) : [];
         if (kind === "first") {
           await p.context.addInitScript(`window.engramPerf.says = ${JSON.stringify(says ?? null)}`);
           await p.page.goto(`${url}/${hash}`);
@@ -220,6 +248,7 @@ export async function page(
         await still(p);
         const c = await clock(p.page);
         if (p.errors.length > 0) throw new Error(`the page threw: ${p.errors[0]}`);
+        await held(p, entry, said);
         if (kind === "act") {
           const changed = ((await p.page.evaluate(STATE)) as string) !== was;
           if (entry.answer.changes === true && !changed)
@@ -288,6 +317,9 @@ export async function page(
           await still(p);
         }
       }
+      p.answers.length = 0;
+      const said = kind === "act" ? await alerts(p.page) : [];
+      const was = (await p.page.evaluate(STATE)) as string;
       await bench.control.ask(pid, "reset");
       await bench.control.ask(pid, "profile");
       const from = now();
@@ -296,19 +328,31 @@ export async function page(
       else if (act_ !== undefined) await act(p.page, act_);
       await still(p);
       const ms = now() - from;
-      const { requests } = taken.counts ?? {};
-      taken.counts = {
-        ...countsOf([await bench.control.ask(pid, "report")], false),
-        ...(requests === undefined ? {} : { requests }),
-      };
-      taken.breakdown = warmBreakdown(
-        [(await bench.control.ask(pid, "profiled")) as Profile],
-        ms,
-        1,
+      const counted = await bench.control.ask(pid, "report");
+      const profile = (await bench.control.ask(pid, "profiled")) as Profile;
+      // Held to its entry as a timed one is: one that failed counted something else.
+      const wrongly = await (async () => {
+        await held(p, entry, said);
+        if (kind !== "act" && says !== undefined) {
+          const text = await p.page.locator("body").innerText();
+          if (!new RegExp(says).test(text)) throw new Error(`it does not say /${says}/`);
+        } else if (entry.answer.changes === true && (await p.page.evaluate(STATE)) === was)
+          throw new Error("nothing it draws has changed");
+      })().then(
+        () => undefined,
+        (e: unknown) => (e as Error).message.replace(/\s+/g, " ").slice(0, 300),
       );
-      taken.missing = { cost: taken.missing?.cost ?? "" };
-      taken.note +=
-        "; its causes are its server's, and waiting is the browser's part and the still tenth of a second after";
+      if (wrongly === undefined) {
+        const { requests } = taken.counts ?? {};
+        taken.counts = {
+          ...countsOf([counted], false),
+          ...(requests === undefined ? {} : { requests }),
+        };
+        taken.breakdown = warmBreakdown([profile], ms, 1);
+        taken.missing = { cost: taken.missing?.cost ?? "" };
+        taken.note +=
+          "; its causes are its server's, and waiting is the browser's part and the still tenth of a second after";
+      } else taken.missing = { ...taken.missing, breakdown: `the counted run failed: ${wrongly}` };
     }
     if (kind === "act" && !entry.fresh) w.used = false;
     return { taken };

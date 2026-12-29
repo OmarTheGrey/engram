@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
-import { apart, type Cell } from "../src/run/bench.ts";
+import { apart, type Bench, type Cell, detailOf } from "../src/run/bench.ts";
 import { openRig, type Rig, run } from "../src/run/harness.ts";
 import { cellOf, full, parts, placeOf, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type RefusedRecord } from "../src/run/samples.ts";
@@ -143,19 +143,78 @@ describe("each surface, as it is used", () => {
 });
 
 describe("a counted run", () => {
-  it("is not beside others when it holds the log, uses it up, or asks a server", () => {
+  it("is beside others only when it opens no log, so that none waits for another's write", () => {
     const beside = (id: string) => apart(cell(by(id)));
-    expect(["cli/events", "hook/claude-code", "plane/guard"].map(beside)).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect(["cli/log rebuild#full", "cli/grants", "cli/guard#server"].map(beside)).toEqual([
-      false,
-      false,
-      false,
-    ]);
+    expect(beside("cli/--help")).toBe(true);
+    for (const id of ["cli/events", "hook/claude-code", "plane/guard", "cli/log rebuild#full"])
+      expect(beside(id), id).toBe(false);
   });
+
+  it("is held to its entry as a timed one is: one answered wrongly counts nothing", async () => {
+    const got = (text: string) => [
+      { ms: 1, bytes: 1, status: 200, refused: false, got: { text, data: {} } },
+    ];
+    const host = (text: string) => ({
+      ...{ pids: [], tracked: [], ask: async () => got(text), close: async () => undefined },
+    });
+    const w = await rig.world("small", "sqlite");
+    const right = { ...by("http/GET /health"), answer: { says: "well" } };
+    const bench = { control: { ask: async () => ({}) } } as unknown as Bench;
+    const look = (text: string) => {
+      const taken = { until: "", samples_ms: [1] };
+      return detailOf(bench, w, host(text), cell(right), taken).then(() => taken);
+    };
+    expect(await look("all well")).toHaveProperty("counts");
+    await expect(look("all is lost")).rejects.toThrow("does not say /well/");
+  });
+
+  it("of a command that ends well with the wrong answer gives none, and says so", async () => {
+    // Its first run seals what the second finds sealed already.
+    const [r] = await records([
+      cell({ ...by("cli/log seal"), fresh: false }, { want: 1, least: 1, detail: true }),
+    ]);
+    expect(r?.record).toBe("cell");
+    expect((r as CellRecord).counts).toBeUndefined();
+    expect((r as CellRecord).missing?.counts).toContain("the counted run failed");
+  }, 120_000);
+});
+
+describe("an act that was refused is never a time, though the screen changed", () => {
+  const nowhere = (id: string, more: Partial<Entry> = {}) => ({
+    ...cell({ ...by(id), ...more }),
+    store: "none" as const,
+  });
+
+  it("in the terminal: a key answered by a failure's mark", async () => {
+    const [r] = await records([nowhere("tui/key review/approve")]);
+    expect(r?.record, JSON.stringify(r)).toBe("refused");
+    expect((r as RefusedRecord).why).toContain("needs --root");
+    expect((await timed(by("tui/key review/approve"), { want: 1, least: 1 })).store).toBe("files");
+  }, 180_000);
+
+  it.skipIf(!chromium || !built)(
+    "in the console: an answer of 4xx or 5xx, a deny, or a form's own refusal",
+    async () => {
+      const grant = by("console/control App.tsx/form.submit(grant-to)");
+      if (grant.run.by !== "page") throw new Error("it is no page");
+      const steps = (grant.run.steps ?? []).filter((s) => !s.selector.includes("grant-expires"));
+      const all = await records([
+        nowhere("console/control Queue.tsx/queue-approve"),
+        nowhere("console/control App.tsx/form.submit(grant-to)", { run: { ...grant.run, steps } }),
+      ]);
+      expect(all.map((r) => r.record)).toEqual(["refused", "refused"]);
+      const why = all.map((r) => (r as RefusedRecord).why);
+      expect(why[0]).toContain("503");
+      expect(why[1]).toMatch(/503|deny/);
+      await timed(by("console/control Queue.tsx/queue-approve"), { want: 1, least: 1 });
+      await timed(grant, { want: 1, least: 1 });
+    },
+    240_000,
+  );
+});
+
+it("a second run over the same work folder is refused while one has it", async () => {
+  await expect(openRig(join(work, "worlds"))).rejects.toThrow("another run");
 });
 
 describe("what is never a time", () => {

@@ -30,7 +30,12 @@ What a row says:
 - `time_lost_s`: the runs a day the config assumes, times how far the judged time (the
   tightest limit's percentile, or the median where that is not supported) is past its
   limit. It ranks the work and is no measurement of anyone's use;
-- its main cause: the largest part of its profiled run, waiting apart.
+- its main cause: the largest part of its profiled run, waiting among them, and Engram's
+  function that part was in. Where the profile kept its functions by cause, that is read;
+  of an older one a function is named only when it must hold half of the cause, whatever
+  else it called, and else none is;
+- of work over a whole log, which has no limit of its own, whether its first output came
+  within the config's `first_output_ms`: a verdict apart.
 
 A row whose machine was in use says so: each cell's record holds what every other
 process used while it ran, judged again here under the quiet limits. No figure of the
@@ -118,25 +123,28 @@ def is_quiet(limits: Mapping[str, Any], load: Mapping[str, Any]) -> bool:
 
 
 def main_cause(breakdown: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """A profiled run's largest cause but waiting, its share, and Engram's function under it."""
+    """A profiled run's largest cause, its share, and Engram's function that cause was in."""
     if breakdown is None:
         return None
     causes = {k: float(v) for k, v in breakdown["causes"].items()}
-    working = {k: v for k, v in causes.items() if k != "waiting"}
-    if not working or float(breakdown["wall_ms"]) <= 0:
+    whole = sum(causes.values())
+    if whole <= 0:
         return None
-    name = max(sorted(working), key=lambda k: working[k])
+    name = max(sorted(causes), key=lambda k: causes[k])
+    spent = causes[name]
+    out = {"cause": name, "ms": spent, "share": spent / whole, "at": None}
+    if name == "waiting":
+        return out
+    if "by" in breakdown:
+        held = [(u["at"], float(u["ms"])) for u in breakdown["by"].get(name, [])]
+    else:
+        # A function's time holds other causes too: only what they cannot fill is this one's.
+        others = whole - causes.get("waiting", 0.0) - spent
+        held = [(u["at"], float(u["ms"]) - others) for u in breakdown.get("under") or []]
     # The database's own functions are under every statement: who asked for it says more.
-    under = [u for u in breakdown.get("under") or [] if "/core/src/db/" not in u["at"]]
-    # Callers come first and hold what they call: the last that still has most of it says more.
-    near = [u for u in under if float(u["ms"]) >= 0.6 * float(under[0]["ms"])]
-    return {
-        "cause": name,
-        "ms": working[name],
-        "share": working[name] / float(breakdown["wall_ms"]),
-        "waiting_ms": causes.get("waiting", 0.0),
-        "at": near[-1]["at"] if near else None,
-    }
+    # Callers come first and hold what they call: the last that still has half says most.
+    near = [at for at, ms in held if ms >= spent / 2 and "/core/src/db/" not in at]
+    return {**out, "at": near[-1] if near else None}
 
 
 PLACE = ("size", "backend", "store")
@@ -164,6 +172,7 @@ def row(
         "runs_a_day": rule["per_day"],
         "time_lost_s": None if past is None else past * float(rule["per_day"]) / 1000,
         "mended_harness": "harness" in r,
+        "taken_again": "beyond" in r,
         "quiet": is_quiet(quiet, r["load"]),
         "load": r["load"],
         "cost": r.get("cost", {}),
@@ -184,7 +193,9 @@ def row(
     if r["class"] == "whole":
         first = figures(r.get("first_ms") or samples, support) or {}
         at = first.get("p50_ms", first.get("worst_ms"))
-        out["first_output_within"] = at is not None and at <= float(config["first_output_ms"])
+        limit = float(config["first_output_ms"])
+        if at is not None:
+            out["first_output"] = {"ms": at, "verdict": "within" if at <= limit else "over"}
     return out
 
 
@@ -219,6 +230,20 @@ def took(cells: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         }
         for (backend, surface), of in sorted(by.items())
     ]
+
+
+def again(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The cells taken after the run was done, and what others used beside them."""
+
+    def mean(of: Sequence[Mapping[str, Any]]) -> float:
+        return sum(float(r["load"]["other_mean"]) for r in of) / max(1, len(of))
+
+    these = [r for r in rows if r["taken_again"]]
+    return {
+        "cells": len(these),
+        "other_mean_cores": mean(these),
+        "other_mean_cores_of_the_rest": mean([r for r in rows if not r["taken_again"]]),
+    }
 
 
 def ranked(rows: Sequence[Mapping[str, Any]], frozen: bool) -> list[dict[str, Any]]:
@@ -299,7 +324,15 @@ def build(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
             {k: r[k] for k in ("entry", *PLACE, "why")} for r in records if r["record"] == "refused"
         ],
         "not_timed_yet": not_timed(config, records),
+        "taken_again": again(rows),
         "took": took(cells),
+        "budgets": {
+            "classes": {
+                k: {**config["budgets"][k], "limits_ms": limits}
+                for k, limits in config["limits_ms"].items()
+            },
+            "first_output_ms": config["first_output_ms"],
+        },
         "frequency": config["frequency"],
         "limits": config["limits"],
     }
@@ -341,6 +374,14 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
         f"{q['other_mean_cores']:.1f} of its {identity['cores']} cores on average "
         f"over the cells and {q['other_worst_cores']:.1f} in the worst second."
     )
+    late = result["taken_again"]
+    if late["cells"]:
+        state += (
+            f" {late['cells']} cells were taken again once the run was done, by a harness that "
+            f"also looks for a refusal on the screen, beside {late['other_mean_cores']:.1f} cores "
+            f"of other work on average where the rest had "
+            f"{late['other_mean_cores_of_the_rest']:.1f}."
+        )
     condition = (
         f"{state} {identity['cpu']}, {identity['os']}, Node {identity['node']}. Samples "
         f"`{result['samples_sha256'][:12]}`."
@@ -391,7 +432,9 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
                     *(ms(t.get(k)) for k in ("p50_ms", "p95_ms", "p99_ms", "worst_ms")),
                     str(t["n"]) + ("*" if r["mended_harness"] else ""),
                     f"{r['load']['other_mean']:.1f}",
-                    r["verdict"],
+                    f"first output {r['first_output']['verdict']}"
+                    if "first_output" in r
+                    else r["verdict"],
                 ]
             )
         head = [
@@ -444,6 +487,40 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
             for r in result["frequency"]["rules"]
         ],
     )
+    budgets = _table(
+        ["class", "what", "median", "p95", "p99", "beside them"],
+        [
+            [
+                name,
+                b["what"],
+                *(f"{b['limits_ms'][p]:,}" if p in b["limits_ms"] else "" for p in PERCENTILES),
+                b.get("also", ""),
+            ]
+            for name, b in result["budgets"]["classes"].items()
+        ],
+    )
+    whole = sorted(
+        (r for r in result["rows"] if "first_output" in r),
+        key=lambda r: (-r["first_output"]["ms"], r["entry"]),
+    )
+    misses = sum(1 for r in whole if r["first_output"]["verdict"] == "over")
+    first_output = (
+        f"{misses} of the {len(whole)} rows give their first output later than "
+        f"{result['budgets']['first_output_ms']:,} ms.\n\n"
+        + _table(
+            ["entry", "where", "first output", "verdict", "whole"],
+            [
+                [
+                    f"`{r['entry']}`",
+                    _where(r),
+                    ms(r["first_output"]["ms"]),
+                    r["first_output"]["verdict"],
+                    middle(r["time"]),
+                ]
+                for r in whole
+            ],
+        )
+    )
     spent = result["took"]
     long = _table(
         ["backend", "surface", "cells", "minutes", "others' cores", "most", "worst second"],
@@ -471,6 +548,8 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
     )
     return {
         "condition": condition,
+        "budgets": budgets,
+        "first-output": first_output,
         "ranked": rank("govern"),
         "ranked-frozen": rank("frozen"),
         "frequency": assumed,

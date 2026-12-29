@@ -4,9 +4,10 @@
 // make ui and make ui-frozen have built both consoles. Nothing is timed.
 import { join } from "node:path";
 import { listen, openCredentials } from "@engram/server";
-import type { Browser, Page } from "playwright";
+import type { Browser, Page, Response } from "playwright";
 import { opened } from "../src/calls.ts";
 import type { Act, Entry } from "../src/entry.ts";
+import { type Answered, refusedBy } from "../src/run/refusals.ts";
 import { DANA, fill, REPO, type World } from "../src/world.ts";
 import { type asker, clock, gained } from "./world.ts";
 
@@ -18,11 +19,17 @@ export interface Seen {
   appended: Record<string, number>;
   /** Errors the page threw. */
   errors: string[];
+  /** What the server or the page itself refused of the act, or of the opening. */
+  refused?: string;
 }
 
 /** What the page shows and holds: its markup, its fields, its address. */
 const STATE = `document.body.innerHTML + JSON.stringify([...document.querySelectorAll("input,select,textarea")]
   .map((f) => [f.value, f.checked])) + location.href`;
+
+/** The page's own words for a refusal (../src/run/console.ts). */
+const ALERTS = `[...document.querySelectorAll('[role="alert"], .error, [data-decision="deny"]')]
+  .map((e) => (e.textContent ?? "").replace(/\\s+/g, " ").trim()).filter((t) => t !== "")`;
 
 /** A field in the page, as far as a test reads it: this package has no DOM types. */
 interface Field {
@@ -104,6 +111,10 @@ export async function visit(
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
+  let answers: Response[] = [];
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/api/")) answers.push(r);
+  });
   waiting.set(page, 0);
   const count = (by: number) => () => void waiting.set(page, (waiting.get(page) ?? 0) + by);
   page.on("request", count(1));
@@ -120,12 +131,24 @@ export async function visit(
       await page.waitForTimeout(50);
     }
     const was = await page.evaluate(STATE);
+    const before = (await page.evaluate(ALERTS)) as string[];
+    if (last !== undefined) answers = [];
     const { appended } = await gained(w, entry, async () => {
       if (last !== undefined) await act(page, last);
     });
     const now = await page.evaluate(STATE);
     delete appended.read;
+    const said: Answered[] = [];
+    for (const r of answers)
+      said.push({
+        ...{ method: r.request().method(), path: new URL(r.url()).pathname, status: r.status() },
+        text: await r.text().catch(() => ""),
+      });
+    const alerts = (await page.evaluate(ALERTS)) as string[];
+    const refused =
+      refusedBy(said) ?? alerts.find((a) => last !== undefined && !before.includes(a));
     return {
+      ...(refused === undefined ? {} : { refused }),
       text: await page.locator("body").innerText(),
       changed: was !== now,
       appended,

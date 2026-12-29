@@ -60,6 +60,8 @@ export interface Breakdown {
   top: readonly { at: string; ms: number }[];
   /** Engram's own functions by the time beneath them, what they call in it. */
   under: readonly { at: string; ms: number }[];
+  /** The same of each cause apart: the functions its own time was in. */
+  by?: Readonly<Record<string, readonly { at: string; ms: number }[]>>;
 }
 
 export interface CellRecord extends Place {
@@ -73,7 +75,7 @@ export interface CellRecord extends Place {
   until: string;
   /** Each sample's time in ms, in the order taken. */
   samples_ms: readonly number[];
-  /** The first call of each fresh process, for one that is asked warm. */
+  /** The first call of this entry in the process that answers it, for one that is asked warm. */
   cold_ms?: readonly number[];
   /** To the first byte or the first change of the screen, beside each sample. */
   first_ms?: readonly number[];
@@ -91,6 +93,8 @@ export interface CellRecord extends Place {
   note?: string;
   /** The harness's own digest, when it was mended after the run began and is not the header's. */
   harness?: string;
+  /** Digests the header does not hold, since the run began before the harness took them. */
+  beyond?: Readonly<Record<string, unknown>>;
 }
 
 /** A cell with no time: its answer was wrong, or it could not be run. Said, and never a number. */
@@ -154,13 +158,31 @@ export interface Samples {
   done: ReadonlySet<string>;
   /** The identity the file began with. */
   identity: Readonly<Record<string, unknown>>;
+  /** What is known of this run's identity and the header does not say: each new cell carries it. */
+  beyond: Readonly<Record<string, unknown>>;
   add(record: Measured): void;
+}
+
+/** The header of a samples file; a file that begins with none of this harness's is somebody's other file. */
+function headerOf(path: string, text: string, suite: unknown): HeaderRecord {
+  try {
+    const first = JSON.parse(text.split("\n", 1)[0] as string) as Partial<HeaderRecord> | null;
+    if (first?.record === "header" && first.suite === suite && first.identity !== undefined)
+      return first as HeaderRecord;
+  } catch {
+    // Not even JSON.
+  }
+  throw new Error(
+    `${path} is no samples file of this harness, so it is left as it is: name another`,
+  );
 }
 
 /**
  * Opens a samples file to add to. One measured under another identity (other
  * code, another machine) is refused, naming what differs: its cells and the
- * new ones would not be one table. `again` names cells whose refusal is
+ * new ones would not be one table. A digest the header lacks, taken since, is
+ * held against the cells that carry it. A file that is not one of these is
+ * refused and left as it is. `again` names cells whose refusal is
  * forgotten, so that they are tried once more; every other refusal stands.
  */
 export function openSamples(
@@ -169,14 +191,24 @@ export function openSamples(
   again: ReadonlySet<string> = new Set(),
 ): Samples {
   mkdirSync(dirname(path), { recursive: true });
-  const held = existsSync(path) ? parseSamples(readFileSync(path, "utf8")) : [];
-  const first = held[0];
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const [first] = text.trim() === "" ? [] : [headerOf(path, text, header.suite)];
+  const held = first === undefined ? [] : parseSamples(text);
+  const unknown = Object.keys(header.identity).filter(
+    (k) => first !== undefined && !(k in first.identity),
+  );
+  const beyond = Object.fromEntries(unknown.map((k) => [k, header.identity[k]]));
   if (first !== undefined) {
-    if (first.record !== "header") throw new Error(`${path} has no header`);
     // A harness mended for a cell it refused goes on in the same file, and each cell it then takes says so.
-    const other = changed((first as HeaderRecord).identity, header.identity).filter(
-      (k) => k !== "harness",
+    const own = changed(first.identity, header.identity).filter(
+      (k) => k !== "harness" && !unknown.includes(k),
     );
+    const theirs = held.flatMap((r) =>
+      r.record === "cell" && r.beyond !== undefined
+        ? unknown.filter((k) => k in (r.beyond ?? {}) && r.beyond?.[k] !== beyond[k])
+        : [],
+    );
+    const other = [...new Set([...own, ...theirs])];
     if (other.length > 0)
       throw new Error(`${path} was measured with another ${other.join(", ")}: name another file`);
   }
@@ -189,7 +221,8 @@ export function openSamples(
   const done = new Set(kept.map((r) => r.key));
   return {
     done,
-    identity: (first as HeaderRecord | undefined)?.identity ?? header.identity,
+    identity: first?.identity ?? header.identity,
+    beyond,
     add: (r) => {
       appendFileSync(path, `${JSON.stringify(r)}\n`);
       done.add(r.key);

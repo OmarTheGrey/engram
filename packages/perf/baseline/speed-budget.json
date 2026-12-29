@@ -51,6 +51,53 @@
     "whole": {},
     "developer": {}
   },
+  "budgets": {
+    "guard": {
+      "what": "the guard, served and warm: the registered service level",
+      "also": "registered (ADR 0073); never loosened by card GV59"
+    },
+    "hook": {
+      "what": "the hook, per tool call",
+      "also": "150 ms over Node's own start is the aim; 0.5 s at the very most"
+    },
+    "command": {
+      "what": "a CLI command on one item, one actor or one page of results, whole"
+    },
+    "served": {
+      "what": "an HTTP route or an MCP tool",
+      "also": "0.5 s at the largest store"
+    },
+    "start": {
+      "what": "a server, from launch to the first correct answer"
+    },
+    "console-first": {
+      "what": "the console's first page usable"
+    },
+    "console-page": {
+      "what": "each later page of the console"
+    },
+    "console-key": {
+      "what": "each filter, sort or key press of the console"
+    },
+    "tui-first": {
+      "what": "the terminal interface's first screen"
+    },
+    "tui-key": {
+      "what": "each key press of the terminal interface"
+    },
+    "gateway": {
+      "what": "the gateway's own added time to the first token",
+      "also": "reported against a direct call to the same upstream, driven as low as it goes"
+    },
+    "whole": {
+      "what": "work that must read or rewrite everything",
+      "also": "first output within 0.5 s, progress after it, a measured rate, and a proof that the disk, the hash or the data limits it"
+    },
+    "developer": {
+      "what": "a developer command",
+      "also": "measured, and made as fast as possible with every check kept"
+    }
+  },
   "support": {
     "p50": 3,
     "p95": 20,

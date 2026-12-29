@@ -7,20 +7,20 @@ It is an engineering baseline and not a result. No row of `research/results/MANI
 ## The conditions
 
 <!-- speed:condition -->
-A baseline taken on a PC in use, never a quiet run: 0 of 827 cells were within the quiet limits. Other processes used 5.6 of its 32 cores on average over the cells and 16.3 in the worst second. Intel(R) Core(TM) i9-14900HX, win32 10.0.26300, Node v24.14.0. Samples `3e8e99bb870d`. The table's own sha256 is `e9f054c5151790dfef623d59260e555636490de6d53bd2533ad11a482a4b5aa9`.
+A baseline taken on a PC in use, never a quiet run: 0 of 827 cells were within the quiet limits. Other processes used 5.6 of its 32 cores on average over the cells and 16.3 in the worst second. Intel(R) Core(TM) i9-14900HX, win32 10.0.26300, Node v24.14.0. Samples `3e8e99bb870d`. The table's own sha256 is `8bedf6df8484f26112f58070df9bf5dd106e94d3b087d97d47b61f1e6b8cc175`.
 <!-- /speed:condition -->
 
 <!-- speed:yet -->
 248 cells of the plan are not timed yet, the frozen products' entries: the run was stopped before them and goes on from there. They are not left out by plan. By surface: cli 52, console 83, http 45, mcp 38, pi 7, plane 23.
 <!-- /speed:yet -->
 
-The frozen products' entries are to be timed later, when the PC is idle, from a checkout kept at the baseline's own commit (`bc7ead853`), since a samples file takes no more samples once the product's code has changed.
+The frozen products' entries are to be timed later, when the PC is idle. They can be added only from a checkout that has the baseline's product code (the packages as they stood at `1eaaf4626`), which the branch `gv59b-baseline-checkout` keeps with the harness as it is now: over any other the harness refuses this samples file.
 
 It is the reduced baseline. By plan it leaves out:
 
 - the small and the large size;
 - SQLite with no store beside its log, and Postgres with one, for what is timed with the other;
-- the store's files under a key of the terminal, a control of the console, a frozen product, a server's stop, and a tool or a call that asks a route timed with them;
+- the store's files under a key of the terminal, a control of the console, a frozen product, a server's stop, and a tool or a call that asks a route timed with them; a key or a control that is refused with no store has them;
 - the terminal's keys but one an action, at the screen that took longest, with typing, moving and scrolling at three;
 - the console and the terminal on Postgres, and the tools and the acting commands there, whose routes are timed on it;
 - the frozen products on Postgres, and more than one sample of each on SQLite;
@@ -30,13 +30,123 @@ The full one is `make speed FULL=1`.
 
 ## How a time is taken
 
-Each entry is run through the surface a person or an agent uses: a command and a hook as a process of its own, a route over loopback, a tool over a pipe or HTTP, a key in a real pseudoconsole, a page in Chromium, a call in a process of its own. The world holds 10,000 items and 100,000 events; its person reaches 8 per cent of the items, and the store beside the SQLite log holds a file for every item. A sample whose answer is not the entry's is no time: it is refused, with why.
+Each entry is run through the surface a person or an agent uses: a command and a hook as a process of its own, a route over loopback, a tool over a pipe or HTTP, a key in a real pseudoconsole, a page in Chromium, a call in a process of its own. The world holds 10,000 items and 100,000 events; its person reaches 8 per cent of the items, and the store beside the SQLite log holds a file for every item. A sample whose answer is not the entry's is no time: it is refused, with why. A screen that says no has changed as one that says yes has, so a key and a control are held to what they show as well: an answer of 4xx or 5xx, a deny, an alert, the mark of a failure, an exit that is not 0, or a letter that a field took.
 
 - The timed runs carry no counter. Processor time, memory, bytes and processes are read from outside, from the job object Windows keeps for the process tree; the console host Windows gives a console process is one of the processes.
 - Files loaded, statements and rows come from another run with counters, and the causes from one more under a profiler. Those two are slower and are never a time.
 - The world is put back in the same place before and after anything that uses it up.
 - A percentile is shown only when the samples support it: 3 for a median, 20 for the 95th, 100 for the 99th. A row is `within` its budget only when every percentile the budget names is supported; `undecided` when it is not and the median is inside.
 - Rows a statement visited are Postgres' own count and only for a command. SQLite's library gives none, so the statements that walk a table or an index from its start are counted there instead.
+
+## The budgets
+
+Card GV59 sets them, in milliseconds at the middle size, and each row is held to its class's. A class with no number here is reported against what stands beside it.
+
+<!-- speed:budgets -->
+| class | what | median | p95 | p99 | beside them |
+|---|---|---|---|---|---|
+| command | a CLI command on one item, one actor or one page of results, whole |  | 500 |  |  |
+| console-first | the console's first page usable |  | 500 |  |  |
+| console-key | each filter, sort or key press of the console |  | 50 |  |  |
+| console-page | each later page of the console |  | 200 |  |  |
+| developer | a developer command |  |  |  | measured, and made as fast as possible with every check kept |
+| gateway | the gateway's own added time to the first token |  |  |  | reported against a direct call to the same upstream, driven as low as it goes |
+| guard | the guard, served and warm: the registered service level | 10 |  | 50 | registered (ADR 0073); never loosened by card GV59 |
+| hook | the hook, per tool call |  | 500 |  | 150 ms over Node's own start is the aim; 0.5 s at the very most |
+| served | an HTTP route or an MCP tool |  | 100 |  | 0.5 s at the largest store |
+| start | a server, from launch to the first correct answer |  | 500 |  |  |
+| tui-first | the terminal interface's first screen |  | 500 |  |  |
+| tui-key | each key press of the terminal interface |  | 50 |  |  |
+| whole | work that must read or rewrite everything |  |  |  | first output within 0.5 s, progress after it, a measured rate, and a proof that the disk, the hash or the data limits it |
+<!-- /speed:budgets -->
+
+### The first output of whole-log work
+
+Work that must read or rewrite a whole log has no limit on its length. It has one on its first output, and this is that verdict: the median to the first byte, or to the answer of what gives nothing before it.
+
+<!-- speed:first-output -->
+61 of the 77 rows give their first output later than 500 ms.
+
+| entry | where | first output | verdict | whole |
+|---|---|---|---|---|
+| `cli/log rebuild` | postgres, none | 420,375 | over | 420,440 |
+| `cli/log rebuild#fast` | postgres, none | 392,539 | over | 392,611 |
+| `cli/log rebuild#full` | postgres, none | 387,218 | over | 387,275 |
+| `mcp/agent/engram_log_rollup` | sqlite, none | 50,914 | over | 50,914 |
+| `http/POST /audit/export` | postgres, none | 15,910 | over | 15,910 |
+| `task/background adoption#first` | postgres, files | 15,687 | over | 15,687 |
+| `cli/log verify#projection` | postgres, none | 14,199 | over | 14,254 |
+| `mcp/agent/engram_audit_export` | sqlite, none | 13,459 | over | 13,459 |
+| `http/POST /audit/export` | sqlite, files | 13,391 | over | 13,391 |
+| `cli/audit verify` | postgres, none | 13,151 | over | 13,258 |
+| `cli/log rollup` | sqlite, none | 12,352 | over | 52,902 |
+| `task/background adoption#first` | sqlite, files | 12,240 | over | 12,240 |
+| `cli/audit verify` | sqlite, none | 10,913 | over | 11,005 |
+| `cli/audit export` | sqlite, none | 10,818 | over | 10,915 |
+| `task/background adoption` | sqlite, files | 9,813 | over | 9,813 |
+| `task/background adoption` | postgres, files | 9,547 | over | 9,547 |
+| `mcp/agent/engram_audit_verify` | sqlite, none | 9,375 | over | 9,375 |
+| `cli/log verify` | postgres, none | 7,747 | over | 7,817 |
+| `cli/log rebuild#full` | sqlite, none | 6,995 | over | 7,028 |
+| `cli/log rebuild#fast` | sqlite, none | 6,902 | over | 6,931 |
+| `cli/log rebuild` | sqlite, none | 6,738 | over | 6,768 |
+| `cli/log verify#projection` | sqlite, none | 6,628 | over | 6,668 |
+| `cli/log checkpoint` | sqlite, none | 5,735 | over | 5,909 |
+| `cli/log verify#signed` | sqlite, none | 5,704 | over | 5,739 |
+| `cli/log verify` | sqlite, none | 5,646 | over | 5,682 |
+| `mcp/agent/engram_log_rebuild` | sqlite, none | 4,852 | over | 4,852 |
+| `mcp/agent/engram_log_checkpoint` | sqlite, none | 3,968 | over | 3,968 |
+| `mcp/agent/engram_log_verify` | sqlite, none | 3,931 | over | 3,931 |
+| `cli/export#encrypted` | sqlite, none | 3,561 | over | 3,888 |
+| `cli/export --subject` | sqlite, none | 3,208 | over | 3,554 |
+| `cli/lint` | postgres, none | 2,877 | over | 2,961 |
+| `cli/export#recipient` | sqlite, none | 2,614 | over | 2,928 |
+| `cli/export` | sqlite, none | 2,574 | over | 2,873 |
+| `cli/export#portable` | sqlite, none | 2,558 | over | 2,866 |
+| `cli/lint` | sqlite, files | 2,550 | over | 2,622 |
+| `cli/import#claude` | sqlite, files | 2,455 | over | 2,759 |
+| `cli/verify-receipt` | postgres, files | 2,397 | over | 2,434 |
+| `task/text index built at open` | postgres, none | 2,319 | over | 2,319 |
+| `cli/import` | sqlite, files | 2,138 | over | 2,421 |
+| `cli/erase` | sqlite, files | 2,018 | over | 2,047 |
+| `cli/erase#reclaim` | sqlite, files | 1,979 | over | 2,007 |
+| `cli/simulate` | sqlite, none | 1,907 | over | 1,944 |
+| `cli/simulate` | postgres, none | 1,900 | over | 1,932 |
+| `cli/verify-receipt` | sqlite, files | 1,833 | over | 1,855 |
+| `cli/log seal` | sqlite, none | 1,822 | over | 1,870 |
+| `http/POST /export/subject` | postgres, none | 1,656 | over | 1,656 |
+| `mcp/agent/memory_export_subject` | sqlite, none | 1,275 | over | 1,275 |
+| `http/POST /export/subject` | sqlite, files | 1,125 | over | 1,132 |
+| `http/POST /export` | postgres, none | 802 | over | 818 |
+| `plane/export` | postgres, none | 788 | over | 788 |
+| `http/POST /lint` | postgres, none | 787 | over | 787 |
+| `plane/lint` | postgres, none | 778 | over | 778 |
+| `plane/events` | postgres, none | 702 | over | 702 |
+| `plane/export` | sqlite, files | 609 | over | 609 |
+| `mcp/agent/memory_export` | sqlite, none | 603 | over | 603 |
+| `plane/lint` | sqlite, files | 598 | over | 598 |
+| `http/POST /lint` | sqlite, files | 568 | over | 568 |
+| `mcp/agent/memory_lint` | sqlite, none | 567 | over | 567 |
+| `http/POST /export` | sqlite, files | 560 | over | 561 |
+| `task/text index built at open` | sqlite, files | 536 | over | 536 |
+| `plane/events` | sqlite, files | 529 | over | 529 |
+| `mcp/agent/memory_import` | sqlite, files | 448 | within | 448 |
+| `http/POST /erase` | postgres, files | 127 | within | 127 |
+| `http/POST /erase` | sqlite, files | 90.2 | within | 90.2 |
+| `mcp/agent/engram_log_seal` | sqlite, none | 89.2 | within | 89.2 |
+| `mcp/agent/memory_erase` | sqlite, files | 68.1 | within | 68.1 |
+| `mcp/agent/engram_verify_receipt` | sqlite, files | 43.5 | within | 43.5 |
+| `mcp/agent/memory_simulate` | sqlite, none | 37.9 | within | 37.9 |
+| `http/POST /simulate` | postgres, none | 23.8 | within | 23.8 |
+| `plane/simulate` | sqlite, files | 21.7 | within | 21.7 |
+| `mcp/c7/memory_simulate` | sqlite, none | 20.8 | within | 20.8 |
+| `http/POST /simulate` | sqlite, files | 20.4 | within | 20.4 |
+| `pi/memory_simulate` | sqlite, files | 19.7 | within | 19.7 |
+| `plane/simulate` | postgres, none | 19.0 | within | 19.0 |
+| `pi/memory_simulate` | postgres, files | 19.0 | within | 19.0 |
+| `task/migrations at open` | postgres, none | 18.8 | within | 18.8 |
+| `task/migrations at open` | sqlite, files | 2.57 | within | 2.57 |
+<!-- /speed:first-output -->
 
 ## The work, by time lost
 
@@ -47,254 +157,254 @@ Time lost is how far a row is past its budget times how often it runs. Where a n
 |---|---|---|---|---|---|---|---|---|
 | 1 | `http/POST /read` | sqlite, files | 21,953 | 21,853 | 1,000 | 21,852.6 | sweep, adoption and the store, 58 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
 | 2 | `mcp/agent/memory_read` | sqlite, files | 21,465 | 21,365 | 1,000 | 21,364.7 | sweep, adoption and the store, 58 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 3 | `ai-sdk/middleware.transformParams#read` | sqlite, files | 20,151 (one sample) | 20,051 | 1,000 | 20,051.5 | sweep, adoption and the store, 59 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 4 | `task/sync before a read` | sqlite, files | 14,982 (one sample) | 14,882 | 1,000 | 14,881.9 | sweep, adoption and the store, 58 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 5 | `plane/read` | postgres, files | 10,305 (one sample) | 10,205 | 1,000 | 10,204.8 | sweep, adoption and the store, 59 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 6 | `mcp/agent/memory_approve` | sqlite, files | 108,747 (one sample) | 108,647 | 50 | 5,432.4 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
+| 3 | `ai-sdk/middleware.transformParams#read` | sqlite, files | 20,151 (one sample) | 20,051 | 1,000 | 20,051.5 | sweep, adoption and the store, 60 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 4 | `task/sync before a read` | sqlite, files | 14,982 (one sample) | 14,882 | 1,000 | 14,881.9 | sweep, adoption and the store, 59 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 5 | `plane/read` | postgres, files | 10,305 (one sample) | 10,205 | 1,000 | 10,204.8 | sweep, adoption and the store, 60 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 6 | `mcp/agent/memory_approve` | sqlite, files | 108,747 (one sample) | 108,647 | 50 | 5,432.4 | SQL, 42 per cent |  |
 | 7 | `tui/screen review list` | sqlite, none | 24,003 | 23,953 | 200 | 4,790.6 |  |  |
 | 8 | `tui/key promote/queue` | sqlite, none | 23,896 | 23,846 | 200 | 4,769.1 |  |  |
 | 9 | `tui/key review/submit` | sqlite, none | 23,778 | 23,728 | 200 | 4,745.6 |  |  |
-| 10 | `hook/claude-code` |  | 2,379 | 1,948 | 1,500 | 2,922.4 | module loading, 83 per cent | `packages/core/src/no-bypass/cost.ts:52 withinBudget` |
-| 11 | `hook/claude-code#read` |  | 2,375 | 1,875 | 1,500 | 2,812.6 | module loading, 84 per cent | `packages/core/src/no-bypass.ts:696 orUnread` |
-| 12 | `mcp/agent/memory_reject` | sqlite, none | 53,567 (one sample) | 53,467 | 50 | 2,673.4 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 13 | `mcp/agent/memory_promote` | sqlite, files | 51,181 (one sample) | 51,081 | 50 | 2,554.0 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 14 | `cli/read` | sqlite, files | 22,771 | 22,271 | 100 | 2,227.1 | sweep, adoption and the store, 50 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 10 | `hook/claude-code` |  | 2,379 | 1,948 | 1,500 | 2,922.4 | module loading, 84 per cent |  |
+| 11 | `hook/claude-code#read` |  | 2,375 | 1,875 | 1,500 | 2,812.6 | module loading, 85 per cent |  |
+| 12 | `mcp/agent/memory_reject` | sqlite, none | 53,567 (one sample) | 53,467 | 50 | 2,673.4 | SQL, 41 per cent |  |
+| 13 | `mcp/agent/memory_promote` | sqlite, files | 51,181 (one sample) | 51,081 | 50 | 2,554.0 | SQL, 42 per cent |  |
+| 14 | `cli/read` | sqlite, files | 22,771 | 22,271 | 100 | 2,227.1 | sweep, adoption and the store, 50 per cent | `packages/adapters/src/files/index.ts:501 loadEntry` |
 | 15 | `http/POST /approvals` | postgres, none | 35,828 (one sample) | 35,728 | 50 | 1,786.4 | SQL, 63 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 16 | `plane/approvals` | postgres, none | 34,549 (one sample) | 34,449 | 50 | 1,722.5 | SQL, 61 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 17 | `console/page decisions` | sqlite, files | 27,257 (one sample) | 27,057 | 50 | 1,352.9 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 18 | `console/page overview` | sqlite, files | 27,146 (one sample) | 26,946 | 50 | 1,347.3 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 19 | `console/control console/Shell.tsx/refresh` | sqlite, none | 26,869 (one sample) | 26,819 | 50 | 1,341.0 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 20 | `mcp/agent/resource context` | sqlite, none | 26,468 (one sample) | 26,368 | 50 | 1,318.4 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 21 | `hook/claude-code#edit` |  | 2,379 | 1,879 | 700 | 1,315.3 | module loading, 83 per cent | `packages/core/src/no-bypass/paths.ts:154 withCanonicalCache` |
-| 22 | `mcp/agent/memory_context` | sqlite, none | 26,202 (one sample) | 26,102 | 50 | 1,305.1 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 23 | `console/first overview` | sqlite, files | 26,569 (one sample) | 26,069 | 50 | 1,303.4 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 24 | `console/first decisions` | sqlite, none | 26,422 (one sample) | 25,922 | 50 | 1,296.1 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 25 | `mcp/agent/memory_approvals` | sqlite, none | 25,981 (one sample) | 25,881 | 50 | 1,294.0 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 26 | `console/control Queue.tsx/queue-approve` | sqlite, none | 25,737 (one sample) | 25,687 | 50 | 1,284.4 | SQL, 36 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 27 | `console/page queue` | sqlite, files | 25,474 (one sample) | 25,274 | 50 | 1,263.7 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 28 | `console/first queue` | sqlite, none | 25,690 (one sample) | 25,190 | 50 | 1,259.5 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 29 | `console/control Queue.tsx/form.submit(queue-approve)` | sqlite, none | 24,774 (one sample) | 24,724 | 50 | 1,236.2 | SQL, 42 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
+| 16 | `plane/approvals` | postgres, none | 34,549 (one sample) | 34,449 | 50 | 1,722.5 | SQL, 62 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
+| 17 | `console/page decisions` | sqlite, files | 27,257 (one sample) | 27,057 | 50 | 1,352.9 | SQL, 41 per cent |  |
+| 18 | `console/page overview` | sqlite, files | 27,146 (one sample) | 26,946 | 50 | 1,347.3 | SQL, 41 per cent |  |
+| 19 | `console/control console/Shell.tsx/refresh` | sqlite, none | 26,869 (one sample) | 26,819 | 50 | 1,341.0 | SQL, 41 per cent |  |
+| 20 | `mcp/agent/resource context` | sqlite, none | 26,468 (one sample) | 26,368 | 50 | 1,318.4 | SQL, 42 per cent |  |
+| 21 | `hook/claude-code#edit` |  | 2,379 | 1,879 | 700 | 1,315.3 | module loading, 84 per cent |  |
+| 22 | `mcp/agent/memory_context` | sqlite, none | 26,202 (one sample) | 26,102 | 50 | 1,305.1 | SQL, 42 per cent |  |
+| 23 | `console/first overview` | sqlite, files | 26,569 (one sample) | 26,069 | 50 | 1,303.4 | SQL, 41 per cent |  |
+| 24 | `console/first decisions` | sqlite, none | 26,422 (one sample) | 25,922 | 50 | 1,296.1 | SQL, 42 per cent |  |
+| 25 | `mcp/agent/memory_approvals` | sqlite, none | 25,981 (one sample) | 25,881 | 50 | 1,294.0 | SQL, 41 per cent | `packages/core/src/plane/approvals.ts:551 approvals` |
+| 26 | `console/control Queue.tsx/queue-approve` | sqlite, none | 25,737 (one sample) | 25,687 | 50 | 1,284.4 | SQL, 36 per cent |  |
+| 27 | `console/page queue` | sqlite, files | 25,474 (one sample) | 25,274 | 50 | 1,263.7 | SQL, 41 per cent |  |
+| 28 | `console/first queue` | sqlite, none | 25,690 (one sample) | 25,190 | 50 | 1,259.5 | SQL, 42 per cent |  |
+| 29 | `console/control Queue.tsx/form.submit(queue-approve)` | sqlite, none | 24,774 (one sample) | 24,724 | 50 | 1,236.2 | SQL, 42 per cent |  |
 | 30 | `mcp/http/memory_read` | sqlite, files | 22,018 (one sample) | 21,918 | 50 | 1,095.9 | sweep, adoption and the store, 54 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
 | 31 | `mcp/c7/memory_read` | sqlite, files | 20,910 (one sample) | 20,810 | 50 | 1,040.5 | sweep, adoption and the store, 57 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 32 | `kit/recall` | sqlite, files | 20,659 (one sample) | 20,559 | 50 | 1,027.9 | sweep, adoption and the store, 57 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 33 | `hook/claude-code#powershell` |  | 2,402 | 1,902 | 500 | 950.8 | module loading, 84 per cent | `packages/core/src/no-bypass/cost.ts:52 withinBudget` |
-| 34 | `console/page log` | sqlite, files | 15,109 (one sample) | 14,909 | 50 | 745.5 | hash chain, 44 per cent | `packages/core/src/log/walk.ts:469 guarded` |
+| 32 | `kit/recall` | sqlite, files | 20,659 (one sample) | 20,559 | 50 | 1,027.9 | sweep, adoption and the store, 58 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 33 | `hook/claude-code#powershell` |  | 2,402 | 1,902 | 500 | 950.8 | module loading, 85 per cent |  |
+| 34 | `console/page log` | sqlite, files | 15,109 (one sample) | 14,909 | 50 | 745.5 | hash chain, 44 per cent |  |
 | 35 | `http/POST /supersede` | sqlite, files | 14,875 (one sample) | 14,775 | 50 | 738.7 | sweep, adoption and the store, 51 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 36 | `console/first log` | sqlite, none | 14,285 (one sample) | 13,785 | 50 | 689.2 | hash chain, 44 per cent | `packages/core/src/log/walk.ts:469 guarded` |
-| 37 | `console/page workspace` | sqlite, files | 12,860 (one sample) | 12,660 | 50 | 633.0 | sweep, adoption and the store, 45 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 38 | `console/first workspace` | sqlite, files | 13,098 (one sample) | 12,598 | 50 | 629.9 | sweep, adoption and the store, 42 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 39 | `hook/codex` |  | 2,386 | 1,946 | 300 | 583.8 | module loading, 82 per cent | `packages/core/src/no-bypass/cost.ts:52 withinBudget` |
-| 40 | `console/page item` | sqlite, files | 11,867 (one sample) | 11,667 | 50 | 583.4 | sweep, adoption and the store, 49 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 36 | `console/first log` | sqlite, none | 14,285 (one sample) | 13,785 | 50 | 689.2 | hash chain, 44 per cent |  |
+| 37 | `console/page workspace` | sqlite, files | 12,860 (one sample) | 12,660 | 50 | 633.0 | sweep, adoption and the store, 45 per cent | `packages/adapters/src/files/index.ts:501 loadEntry` |
+| 38 | `console/first workspace` | sqlite, files | 13,098 (one sample) | 12,598 | 50 | 629.9 | sweep, adoption and the store, 42 per cent | `packages/adapters/src/files/index.ts:501 loadEntry` |
+| 39 | `hook/codex` |  | 2,386 | 1,946 | 300 | 583.8 | module loading, 83 per cent |  |
+| 40 | `console/page item` | sqlite, files | 11,867 (one sample) | 11,667 | 50 | 583.4 | sweep, adoption and the store, 49 per cent | `packages/adapters/src/files/index.ts:501 loadEntry` |
 | 41 | `http/POST /read#everything` | sqlite, files | 10,858 (one sample) | 10,758 | 50 | 537.9 | sweep, adoption and the store, 59 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
 | 42 | `http/POST /scopes` | sqlite, files | 10,601 (one sample) | 10,501 | 50 | 525.0 | sweep, adoption and the store, 53 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
 | 43 | `http/POST /read/{itemId}` | sqlite, files | 10,581 (one sample) | 10,481 | 50 | 524.0 | sweep, adoption and the store, 58 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
 | 44 | `http/POST /explain-absent` | sqlite, files | 10,318 (one sample) | 10,218 | 50 | 510.9 | sweep, adoption and the store, 56 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 45 | `plane/explainAbsent` | sqlite, files | 10,285 (one sample) | 10,185 | 50 | 509.3 | sweep, adoption and the store, 56 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 46 | `store/files/search` |  | 10,255 (one sample) | 10,155 | 50 | 507.7 | sweep, adoption and the store, 56 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 47 | `task/sync before a read#changed` | sqlite, files | 10,249 (one sample) | 10,149 | 50 | 507.5 | sweep, adoption and the store, 57 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 48 | `store/files/list` |  | 10,134 (one sample) | 10,034 | 50 | 501.7 | sweep, adoption and the store, 58 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 49 | `process/mcp#start` | postgres, none | 2,766 | 2,360 | 200 | 472.0 | module loading, 80 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 50 | `console/first told` | sqlite, none | 9,675 (one sample) | 9,175 | 50 | 458.8 | SQL, 58 per cent | `packages/core/src/plane/disclosures.ts:424 explanationRows` |
-| 51 | `hook/claude-code#write` |  | 2,349 | 1,849 | 200 | 369.8 | module loading, 83 per cent | `packages/core/src/no-bypass/paths.ts:154 withCanonicalCache` |
+| 45 | `plane/explainAbsent` | sqlite, files | 10,285 (one sample) | 10,185 | 50 | 509.3 | sweep, adoption and the store, 57 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 46 | `store/files/search` |  | 10,255 (one sample) | 10,155 | 50 | 507.7 | sweep, adoption and the store, 57 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 47 | `task/sync before a read#changed` | sqlite, files | 10,249 (one sample) | 10,149 | 50 | 507.5 | sweep, adoption and the store, 59 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 48 | `store/files/list` |  | 10,134 (one sample) | 10,034 | 50 | 501.7 | sweep, adoption and the store, 59 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 49 | `process/mcp#start` | postgres, none | 2,766 | 2,360 | 200 | 472.0 | module loading, 81 per cent |  |
+| 50 | `console/first told` | sqlite, none | 9,675 (one sample) | 9,175 | 50 | 458.8 | SQL, 58 per cent | `packages/core/src/plane/disclosures.ts:442 disclosures` |
+| 51 | `hook/claude-code#write` |  | 2,349 | 1,849 | 200 | 369.8 | module loading, 84 per cent |  |
 | 52 | `http/POST /twin/disclosures` | postgres, none | 6,463 | 6,363 | 50 | 318.2 | SQL, 81 per cent | `packages/core/src/plane/disclosures.ts:424 explanationRows` |
 | 53 | `tui/button write.ts/event` | sqlite, files | 1,415 | 1,365 | 200 | 273.0 |  |  |
-| 54 | `console/page told` | sqlite, files | 5,524 | 5,324 | 50 | 266.2 | SQL, 58 per cent | `packages/core/src/plane/disclosures.ts:424 explanationRows` |
-| 55 | `mcp/agent/twin_disclosures` | sqlite, none | 5,305 | 5,205 | 50 | 260.2 | SQL, 66 per cent | `packages/core/src/plane/disclosures.ts:424 explanationRows` |
-| 56 | `hook/claude-code#blocked-write` | sqlite, files | 5,679 | 5,179 | 50 | 259.0 | module loading, 83 per cent | `packages/cli/src/connect.ts:101 connect` |
-| 57 | `cli/events` | postgres, none | 2,992 | 2,492 | 100 | 249.2 | module loading, 57 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 58 | `console/control Told.tsx/told-panel-ask` | sqlite, none | 5,011 | 4,961 | 50 | 248.0 | SQL, 68 per cent | `packages/core/src/plane/disclosures.ts:424 explanationRows` |
-| 59 | `hook/codex#blocked-patch` | postgres, files | 5,180 | 4,680 | 50 | 234.0 | module loading, 81 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 60 | `hook/claude-code#blocked` | postgres, files | 5,156 | 4,656 | 50 | 232.8 | module loading, 82 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 61 | `hook/codex#blocked` | postgres, files | 5,109 | 4,609 | 50 | 230.4 | module loading, 81 per cent | `packages/server/src/workspace.ts:343 openDb` |
+| 54 | `console/page told` | sqlite, files | 5,524 | 5,324 | 50 | 266.2 | SQL, 58 per cent |  |
+| 55 | `mcp/agent/twin_disclosures` | sqlite, none | 5,305 | 5,205 | 50 | 260.2 | SQL, 66 per cent | `packages/core/src/plane/disclosures.ts:442 disclosures` |
+| 56 | `hook/claude-code#blocked-write` | sqlite, files | 5,679 | 5,179 | 50 | 259.0 | module loading, 84 per cent |  |
+| 57 | `cli/events` | postgres, none | 2,992 | 2,492 | 100 | 249.2 | module loading, 57 per cent |  |
+| 58 | `console/control Told.tsx/told-panel-ask` | sqlite, none | 5,011 | 4,961 | 50 | 248.0 | SQL, 68 per cent | `packages/core/src/plane/disclosures.ts:442 disclosures` |
+| 59 | `hook/codex#blocked-patch` | postgres, files | 5,180 | 4,680 | 50 | 234.0 | module loading, 82 per cent |  |
+| 60 | `hook/claude-code#blocked` | postgres, files | 5,156 | 4,656 | 50 | 232.8 | module loading, 82 per cent |  |
+| 61 | `hook/codex#blocked` | postgres, files | 5,109 | 4,609 | 50 | 230.4 | module loading, 82 per cent |  |
 | 62 | `tui/key palette/quit-now` | sqlite, none | 1,085 | 1,035 | 200 | 207.0 |  |  |
-| 63 | `cli/guard` | sqlite, files | 1,941 | 1,924 | 100 | 192.4 | module loading, 84 per cent | `packages/cli/src/connect.ts:101 connect` |
-| 64 | `hook/codex#patch` |  | 2,401 | 1,901 | 100 | 190.1 | module loading, 83 per cent | `packages/core/src/no-bypass/paths.ts:154 withCanonicalCache` |
-| 65 | `hook/claude-code#long` |  | 2,396 | 1,896 | 100 | 189.6 | module loading, 83 per cent | `packages/core/src/no-bypass/cost.ts:52 withinBudget` |
-| 66 | `hook/codex#powershell` |  | 2,370 | 1,870 | 100 | 187.0 | module loading, 82 per cent | `packages/core/src/no-bypass/cost.ts:52 withinBudget` |
+| 63 | `cli/guard` | sqlite, files | 1,941 | 1,924 | 100 | 192.4 | module loading, 85 per cent |  |
+| 64 | `hook/codex#patch` |  | 2,401 | 1,901 | 100 | 190.1 | module loading, 84 per cent |  |
+| 65 | `hook/claude-code#long` |  | 2,396 | 1,896 | 100 | 189.6 | module loading, 84 per cent |  |
+| 66 | `hook/codex#powershell` |  | 2,370 | 1,870 | 100 | 187.0 | module loading, 83 per cent |  |
 | 67 | `cli/review list` | postgres, none | 36,038 (one sample) | 35,538 | 5 | 177.7 | SQL, 58 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 68 | `cli/write` | postgres, files | 2,163 | 1,758 | 100 | 175.8 | module loading, 74 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 69 | `http/POST /promote` | postgres, files | 3,201 | 3,101 | 50 | 155.0 | SQL, 61 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 70 | `cli/explain` | postgres, none | 2,049 | 1,549 | 100 | 154.9 | module loading, 78 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 71 | `console/control App.tsx/form.submit(viewer-id)` | sqlite, none | 3,112 | 3,062 | 50 | 153.1 | SQL, 17 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 72 | `console/control App.tsx/form.submit(grant-to)` | sqlite, none | 3,095 | 3,045 | 50 | 152.2 | SQL, 17 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 73 | `plane/promote` | postgres, files | 3,142 | 3,042 | 50 | 152.1 | SQL, 60 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 74 | `http/POST /approvals/approve` | postgres, files | 2,917 | 2,817 | 50 | 140.9 | SQL, 62 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
-| 75 | `process/mcp#start-c7` | sqlite, files | 27,001 (one sample) | 26,501 | 5 | 132.5 | sweep, adoption and the store, 60 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 76 | `cli/help` |  | 1,818 | 1,318 | 100 | 131.8 | module loading, 89 per cent | `packages/core/src/policy/secrets.ts:657 compileAllow` |
+| 68 | `cli/write` | postgres, files | 2,163 | 1,758 | 100 | 175.8 | module loading, 75 per cent |  |
+| 69 | `http/POST /promote` | postgres, files | 3,201 | 3,101 | 50 | 155.0 | SQL, 61 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 70 | `cli/explain` | postgres, none | 2,049 | 1,549 | 100 | 154.9 | module loading, 79 per cent |  |
+| 71 | `console/control App.tsx/form.submit(viewer-id)` | sqlite, none | 3,112 | 3,062 | 50 | 153.1 | waiting, 61 per cent |  |
+| 72 | `console/control App.tsx/form.submit(grant-to)` | sqlite, none | 3,095 | 3,045 | 50 | 152.2 | waiting, 62 per cent |  |
+| 73 | `plane/promote` | postgres, files | 3,142 | 3,042 | 50 | 152.1 | SQL, 62 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 74 | `http/POST /approvals/approve` | postgres, files | 2,917 | 2,817 | 50 | 140.9 | SQL, 62 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 75 | `process/mcp#start-c7` | sqlite, files | 27,001 (one sample) | 26,501 | 5 | 132.5 | sweep, adoption and the store, 61 per cent | `packages/adapters/src/files/index.ts:501 loadEntry` |
+| 76 | `cli/help` |  | 1,818 | 1,318 | 100 | 131.8 | module loading, 90 per cent |  |
 | 77 | `tui/key surface/accept` | sqlite, none | 707 | 657 | 200 | 131.4 |  |  |
-| 78 | `cli/--help` |  | 1,792 | 1,311 | 100 | 131.1 | module loading, 89 per cent | `packages/core/src/lint/procedural.ts:182 thenOnLine` |
+| 78 | `cli/--help` |  | 1,792 | 1,311 | 100 | 131.1 | module loading, 89 per cent |  |
 | 79 | `tui/button surface.ts/button:run` | sqlite, none | 705 | 655 | 200 | 131.0 |  |  |
-| 80 | `cli/help <command>` |  | 1,792 | 1,292 | 100 | 129.2 | module loading, 90 per cent | `packages/cli/src/registry.ts:5818 commandHelp` |
-| 81 | `mcp/agent/memory_resolve_finding` | sqlite, files | 2,609 | 2,509 | 50 | 125.5 | SQL, 40 per cent | `packages/core/src/plane/findings.ts:345 listFindings` |
+| 80 | `cli/help <command>` |  | 1,792 | 1,292 | 100 | 129.2 | module loading, 90 per cent |  |
+| 81 | `mcp/agent/memory_resolve_finding` | sqlite, files | 2,609 | 2,509 | 50 | 125.5 | SQL, 40 per cent |  |
 | 82 | `tui/key events/json` | sqlite, none | 677 | 627 | 200 | 125.4 |  |  |
-| 83 | `console/control App.tsx/key-form` | sqlite, none | 2,525 | 2,475 | 50 | 123.7 | SQL, 21 per cent | `packages/core/src/plane/attestations.ts:316 eventAttestations` |
+| 83 | `console/control App.tsx/key-form` | sqlite, none | 2,525 | 2,475 | 50 | 123.7 | waiting, 50 per cent |  |
 | 84 | `tui/key surface/rerun` | sqlite, none | 665 | 615 | 200 | 123.0 |  |  |
-| 85 | `mcp/agent/memory_resolve_conflict` | sqlite, files | 2,513 | 2,413 | 50 | 120.6 | SQL, 40 per cent | `packages/core/src/plane/knowledge.ts:301 listConflicts` |
-| 86 | `console/control Knowledge.tsx/source` | sqlite, none | 2,351 | 2,301 | 50 | 115.1 | SQL, 19 per cent | `packages/core/src/plane/knowledge.ts:228 sourceLineage` |
-| 87 | `cli/read#purpose` | sqlite, files | 22,832 (one sample) | 22,332 | 5 | 111.7 | sweep, adoption and the store, 50 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 88 | `cli/read#server` | sqlite, files | 22,376 (one sample) | 21,876 | 5 | 109.4 | module loading, 9 per cent | `packages/cli/src/commands.ts:724 call` |
-| 89 | `hook/record` | postgres, files | 2,646 | 2,146 | 50 | 107.3 | module loading, 82 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 90 | `hook/late` | postgres, files | 2,632 | 2,132 | 50 | 106.6 | module loading, 82 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 91 | `mcp/agent/engram_doctor` | sqlite, none | 2,201 | 2,101 | 50 | 105.1 | keys, 25 per cent | `packages/core/src/crypto/digest-key.ts:492 count` |
+| 85 | `mcp/agent/memory_resolve_conflict` | sqlite, files | 2,513 | 2,413 | 50 | 120.6 | SQL, 40 per cent |  |
+| 86 | `console/control Knowledge.tsx/source` | sqlite, none | 2,351 | 2,301 | 50 | 115.1 | waiting, 70 per cent |  |
+| 87 | `cli/read#purpose` | sqlite, files | 22,832 (one sample) | 22,332 | 5 | 111.7 | sweep, adoption and the store, 50 per cent | `packages/adapters/src/files/index.ts:501 loadEntry` |
+| 88 | `cli/read#server` | sqlite, files | 22,376 (one sample) | 21,876 | 5 | 109.4 | waiting, 90 per cent |  |
+| 89 | `hook/record` | postgres, files | 2,646 | 2,146 | 50 | 107.3 | module loading, 82 per cent |  |
+| 90 | `hook/late` | postgres, files | 2,632 | 2,132 | 50 | 106.6 | module loading, 82 per cent |  |
+| 91 | `mcp/agent/engram_doctor` | sqlite, none | 2,201 | 2,101 | 50 | 105.1 | waiting, 56 per cent |  |
 | 92 | `tui/key first-run/doctor` | sqlite, none | 561 | 511 | 200 | 102.3 |  |  |
 | 93 | `tui/button setup.ts/button:start` | sqlite, none | 522 | 472 | 200 | 94.4 |  |  |
-| 94 | `hook/claude-code#own-tool` |  | 2,374 | 1,874 | 50 | 93.7 | module loading, 84 per cent | `packages/cli/src/hook-guard.ts:129 start` |
-| 95 | `hook/decide` |  | 2,321 | 1,821 | 50 | 91.0 | module loading, 88 per cent | `packages/core/src/no-bypass/cost.ts:52 withinBudget` |
-| 96 | `http/POST /findings/resolve` | postgres, files | 1,730 | 1,630 | 50 | 81.5 | SQL, 59 per cent | `packages/core/src/plane/findings.ts:440 resolveFinding` |
-| 97 | `cli/doctor` | sqlite, files | 16,658 (one sample) | 16,158 | 5 | 80.8 | sweep, adoption and the store, 33 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 98 | `http/POST /knowledge/conflicts/resolve` | postgres, files | 1,704 | 1,604 | 50 | 80.2 | SQL, 59 per cent | `packages/core/src/plane/knowledge.ts:341 resolveConflict` |
-| 99 | `task/terminal log check` | postgres, none | 2,092 | 1,592 | 50 | 79.6 | starting a process, 0 per cent | `packages/cli/src/tui/log-check.ts:45 checkLogInChild` |
-| 100 | `cli/doctor#gateway` | sqlite, files | 16,301 (one sample) | 15,801 | 5 | 79.0 | sweep, adoption and the store, 33 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 101 | `mcp/c7/memory_approve` | sqlite, files | 1,678 | 1,578 | 50 | 78.9 | SQL, 39 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 102 | `cli/doctor#serve` | sqlite, files | 15,895 (one sample) | 15,395 | 5 | 77.0 | sweep, adoption and the store, 33 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 103 | `mcp/c7/memory_approvals` | sqlite, none | 1,633 | 1,533 | 50 | 76.6 | SQL, 41 per cent | `packages/core/src/plane/promote.ts:127 authorsOf` |
-| 104 | `http/POST /approvals/refuse` | postgres, none | 1,622 | 1,522 | 50 | 76.1 | SQL, 70 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 105 | `plane/refuse` | postgres, none | 1,597 | 1,497 | 50 | 74.9 | SQL, 64 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 106 | `console/first item` | sqlite, none | 1,843 | 1,343 | 50 | 67.1 | SQL, 35 per cent | `packages/core/src/plane/attestations.ts:316 eventAttestations` |
-| 107 | `mcp/agent/memory_grants` | sqlite, files | 1,434 | 1,334 | 50 | 66.7 | SQL, 38 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 108 | `cli/supersede#accept` | sqlite, files | 13,541 (one sample) | 13,041 | 5 | 65.2 | sweep, adoption and the store, 45 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 109 | `cli/scopes` | sqlite, files | 13,307 (one sample) | 12,807 | 5 | 64.0 | sweep, adoption and the store, 45 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 110 | `cli/read --item` | sqlite, files | 13,250 (one sample) | 12,750 | 5 | 63.7 | sweep, adoption and the store, 44 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 111 | `console/control console/DataTable.tsx/tr.click(DataTable)` | sqlite, none | 1,321 | 1,271 | 50 | 63.6 | SQL, 34 per cent | `packages/core/src/plane/attestations.ts:316 eventAttestations` |
-| 112 | `cli/supersede` | postgres, files | 12,728 (one sample) | 12,228 | 5 | 61.1 | sweep, adoption and the store, 47 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 113 | `cli/read#everything` | sqlite, files | 12,640 (one sample) | 12,140 | 5 | 60.7 | sweep, adoption and the store, 45 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 114 | `cli/guard#store` | sqlite, files | 12,486 (one sample) | 11,986 | 5 | 59.9 | sweep, adoption and the store, 44 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 115 | `cli/explain --absent` | sqlite, files | 12,275 (one sample) | 11,775 | 5 | 58.9 | sweep, adoption and the store, 45 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
-| 116 | `console/control Knowledge.tsx/conflict-confirm-yes` | sqlite, none | 1,210 | 1,160 | 50 | 58.0 | SQL, 35 per cent | `packages/core/src/plane/knowledge.ts:341 resolveConflict` |
-| 117 | `http/POST /guard/withheld` | postgres, none | 1,086 | 986 | 50 | 49.3 | SQL, 52 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 118 | `mcp/c7/memory_reject` | sqlite, none | 1,049 | 949 | 50 | 47.5 | SQL, 41 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 94 | `hook/claude-code#own-tool` |  | 2,374 | 1,874 | 50 | 93.7 | module loading, 85 per cent |  |
+| 95 | `hook/decide` |  | 2,321 | 1,821 | 50 | 91.0 | module loading, 88 per cent |  |
+| 96 | `http/POST /findings/resolve` | postgres, files | 1,730 | 1,630 | 50 | 81.5 | SQL, 59 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 97 | `cli/doctor` | sqlite, files | 16,658 (one sample) | 16,158 | 5 | 80.8 | waiting, 42 per cent |  |
+| 98 | `http/POST /knowledge/conflicts/resolve` | postgres, files | 1,704 | 1,604 | 50 | 80.2 | SQL, 59 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 99 | `task/terminal log check` | postgres, none | 2,092 | 1,592 | 50 | 79.6 | waiting, 100 per cent |  |
+| 100 | `cli/doctor#gateway` | sqlite, files | 16,301 (one sample) | 15,801 | 5 | 79.0 | waiting, 42 per cent |  |
+| 101 | `mcp/c7/memory_approve` | sqlite, files | 1,678 | 1,578 | 50 | 78.9 | SQL, 39 per cent |  |
+| 102 | `cli/doctor#serve` | sqlite, files | 15,895 (one sample) | 15,395 | 5 | 77.0 | waiting, 42 per cent |  |
+| 103 | `mcp/c7/memory_approvals` | sqlite, none | 1,633 | 1,533 | 50 | 76.6 | SQL, 41 per cent |  |
+| 104 | `http/POST /approvals/refuse` | postgres, none | 1,622 | 1,522 | 50 | 76.1 | SQL, 68 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 105 | `plane/refuse` | postgres, none | 1,597 | 1,497 | 50 | 74.9 | SQL, 68 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 106 | `console/first item` | sqlite, none | 1,843 | 1,343 | 50 | 67.1 | SQL, 35 per cent |  |
+| 107 | `mcp/agent/memory_grants` | sqlite, files | 1,434 | 1,334 | 50 | 66.7 | SQL, 38 per cent |  |
+| 108 | `cli/supersede#accept` | sqlite, files | 13,541 (one sample) | 13,041 | 5 | 65.2 | sweep, adoption and the store, 45 per cent |  |
+| 109 | `cli/scopes` | sqlite, files | 13,307 (one sample) | 12,807 | 5 | 64.0 | sweep, adoption and the store, 45 per cent |  |
+| 110 | `cli/read --item` | sqlite, files | 13,250 (one sample) | 12,750 | 5 | 63.7 | sweep, adoption and the store, 44 per cent |  |
+| 111 | `console/control console/DataTable.tsx/tr.click(DataTable)` | sqlite, none | 1,321 | 1,271 | 50 | 63.6 | SQL, 34 per cent |  |
+| 112 | `cli/supersede` | postgres, files | 12,728 (one sample) | 12,228 | 5 | 61.1 | sweep, adoption and the store, 47 per cent |  |
+| 113 | `cli/read#everything` | sqlite, files | 12,640 (one sample) | 12,140 | 5 | 60.7 | sweep, adoption and the store, 45 per cent |  |
+| 114 | `cli/guard#store` | sqlite, files | 12,486 (one sample) | 11,986 | 5 | 59.9 | sweep, adoption and the store, 44 per cent |  |
+| 115 | `cli/explain --absent` | sqlite, files | 12,275 (one sample) | 11,775 | 5 | 58.9 | sweep, adoption and the store, 45 per cent |  |
+| 116 | `console/control Knowledge.tsx/conflict-confirm-yes` | sqlite, none | 1,210 | 1,160 | 50 | 58.0 | SQL, 35 per cent |  |
+| 117 | `http/POST /guard/withheld` | postgres, none | 1,086 | 986 | 50 | 49.3 | SQL, 52 per cent |  |
+| 118 | `mcp/c7/memory_reject` | sqlite, none | 1,049 | 949 | 50 | 47.5 | SQL, 41 per cent |  |
 | 119 | `console/control Withheld.tsx/withheld-minimum` | sqlite, none | 880 | 830 | 50 | 41.5 |  |  |
-| 120 | `cli/twin disclosures` | postgres, none | 8,551 (one sample) | 8,051 | 5 | 40.3 | SQL, 61 per cent | `packages/core/src/plane/disclosures.ts:424 explanationRows` |
-| 121 | `mcp/agent/memory_withheld_counts` | sqlite, none | 892 | 792 | 50 | 39.6 | SQL, 38 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 122 | `process/gateway#start` | postgres, none | 2,422 | 1,922 | 20 | 38.4 | module loading, 73 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 123 | `process/serve#start` | postgres, none | 2,367 | 1,904 | 20 | 38.1 | module loading, 72 per cent | `packages/server/src/workspace.ts:343 openDb` |
+| 120 | `cli/twin disclosures` | postgres, none | 8,551 (one sample) | 8,051 | 5 | 40.3 | SQL, 62 per cent |  |
+| 121 | `mcp/agent/memory_withheld_counts` | sqlite, none | 892 | 792 | 50 | 39.6 | SQL, 38 per cent |  |
+| 122 | `process/gateway#start` | postgres, none | 2,422 | 1,922 | 20 | 38.4 | module loading, 73 per cent |  |
+| 123 | `process/serve#start` | postgres, none | 2,367 | 1,904 | 20 | 38.1 | module loading, 73 per cent |  |
 | 124 | `console/page withheld` | sqlite, files | 946 | 746 | 50 | 37.3 |  |  |
 | 125 | `http/POST /knowledge/lineage` | postgres, none | 843 | 743 | 50 | 37.1 | SQL, 66 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 126 | `http/POST /events/attestations` | postgres, none | 838 | 738 | 50 | 36.9 | SQL, 62 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 127 | `http/POST /events` | postgres, none | 835 | 735 | 50 | 36.8 | SQL, 60 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 128 | `process/tui#start` | sqlite, files | 2,284 | 1,820 | 20 | 36.4 | module loading, 79 per cent | `packages/cli/src/tui/workspace.ts:283 cheapChecks` |
-| 129 | `http/POST /diff` | postgres, none | 815 | 715 | 50 | 35.8 | SQL, 68 per cent | `packages/core/src/replay.ts:66 snapshotsAt` |
-| 130 | `http/POST /findings` | postgres, none | 788 | 688 | 50 | 34.4 | SQL, 62 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 126 | `http/POST /events/attestations` | postgres, none | 838 | 738 | 50 | 36.9 | SQL, 61 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 127 | `http/POST /events` | postgres, none | 835 | 735 | 50 | 36.8 | SQL, 59 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 128 | `process/tui#start` | sqlite, files | 2,284 | 1,820 | 20 | 36.4 | module loading, 79 per cent |  |
+| 129 | `http/POST /diff` | postgres, none | 815 | 715 | 50 | 35.8 | SQL, 67 per cent | `packages/core/src/diff.ts:370 scopeDiff` |
+| 130 | `http/POST /findings` | postgres, none | 788 | 688 | 50 | 34.4 | SQL, 61 per cent | `packages/core/src/events.ts:791 allEvents` |
 | 131 | `http/POST /knowledge/conflicts` | postgres, none | 782 | 682 | 50 | 34.1 | SQL, 62 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 132 | `pi/before_agent_start` | postgres, none | 42.4 | 32.4 | 1,000 | 32.4 | sweep, adoption and the store, 42 per cent | `packages/pi-extension/src/extension.ts:454 planeCall` |
+| 132 | `pi/before_agent_start` | postgres, none | 42.4 | 32.4 | 1,000 | 32.4 | sweep, adoption and the store, 58 per cent |  |
 | 133 | `tui/key events/plain` | sqlite, none | 206 | 156 | 200 | 31.2 |  |  |
-| 134 | `plane/expireRequests` | postgres, none | 723 | 623 | 50 | 31.2 | SQL, 48 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 135 | `mcp/agent/memory_lineage` | sqlite, none | 662 | 562 | 50 | 28.1 | SQL, 45 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 134 | `plane/expireRequests` | postgres, none | 723 | 623 | 50 | 31.2 | SQL, 65 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 135 | `mcp/agent/memory_lineage` | sqlite, none | 662 | 562 | 50 | 28.1 | SQL, 45 per cent | `packages/core/src/plane/knowledge.ts:228 sourceLineage` |
 | 136 | `console/page knowledge` | sqlite, files | 758 | 558 | 50 | 27.9 |  |  |
-| 137 | `console/first withheld` | sqlite, none | 1,050 | 550 | 50 | 27.5 | SQL, 24 per cent | `packages/core/src/plane/withheld-counts.ts:101 withheldCounts` |
-| 138 | `mcp/agent/memory_guard` | postgres, none | 15.3 | 5.31 | 5,000 | 26.5 | SQL, 78 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 137 | `console/first withheld` | sqlite, none | 1,050 | 550 | 50 | 27.5 | SQL, 24 per cent |  |
+| 138 | `mcp/agent/memory_guard` | postgres, none | 15.3 | 5.31 | 5,000 | 26.5 | SQL, 77 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 139 | `console/control ScopeDiff.tsx/form.submit(scope-diff-scope)` | sqlite, none | 579 | 529 | 50 | 26.5 |  |  |
-| 140 | `mcp/agent/memory_events` | sqlite, none | 610 | 510 | 50 | 25.5 | SQL, 40 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 141 | `mcp/agent/memory_diff` | sqlite, none | 609 | 509 | 50 | 25.4 | SQL, 54 per cent | `packages/core/src/replay.ts:66 snapshotsAt` |
-| 142 | `mcp/agent/memory_findings` | sqlite, none | 600 | 500 | 50 | 25.0 | SQL, 41 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 143 | `mcp/agent/memory_conflicts` | sqlite, none | 587 | 487 | 50 | 24.4 | SQL, 39 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 140 | `mcp/agent/memory_events` | sqlite, none | 610 | 510 | 50 | 25.5 | SQL, 40 per cent |  |
+| 141 | `mcp/agent/memory_diff` | sqlite, none | 609 | 509 | 50 | 25.4 | SQL, 53 per cent | `packages/core/src/diff.ts:370 scopeDiff` |
+| 142 | `mcp/agent/memory_findings` | sqlite, none | 600 | 500 | 50 | 25.0 | SQL, 41 per cent | `packages/core/src/plane/findings.ts:345 listFindings` |
+| 143 | `mcp/agent/memory_conflicts` | sqlite, none | 587 | 487 | 50 | 24.4 | SQL, 39 per cent |  |
 | 144 | `tui/key read/down` | sqlite, files | 148 | 119 | 200 | 23.8 |  |  |
 | 145 | `console/page findings` | sqlite, files | 664 | 464 | 50 | 23.2 |  |  |
 | 146 | `console/page diff` | sqlite, files | 639 | 439 | 50 | 21.9 |  |  |
-| 147 | `cli/promote` | sqlite, files | 4,847 | 4,347 | 5 | 21.7 | module loading, 36 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
+| 147 | `cli/promote` | sqlite, files | 4,847 | 4,347 | 5 | 21.7 | module loading, 37 per cent |  |
 | 148 | `http/POST /guard` | postgres, none | 14.3 | 4.33 | 5,000 | 21.7 | SQL, 81 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 149 | `tui/key read/last` | sqlite, files | 166 (two samples) | 105 | 200 | 21.0 |  |  |
-| 150 | `cli/review approve` | sqlite, files | 4,487 | 3,987 | 5 | 19.9 | module loading, 38 per cent | `packages/core/src/plane/promote.ts:252 promotionDecision` |
+| 150 | `cli/review approve` | sqlite, files | 4,487 | 3,987 | 5 | 19.9 | module loading, 38 per cent |  |
 | 151 | `tui/key read/first` | sqlite, files | 148 (two samples) | 94.8 | 200 | 19.0 |  |  |
 | 152 | `tui/key read/page-up` | sqlite, files | 147 (two samples) | 93.2 | 200 | 18.6 |  |  |
 | 153 | `console/first knowledge` | sqlite, none | 850 | 350 | 50 | 17.5 |  |  |
 | 154 | `tui/key read/page-down` | sqlite, files | 139 (two samples) | 85.8 | 200 | 17.2 |  |  |
-| 155 | `cli/events#attestations` | postgres, none | 3,832 | 3,332 | 5 | 16.7 | module loading, 44 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 156 | `store/sealed letta/write` |  | 423 | 323 | 50 | 16.2 | sweep, adoption and the store, 1 per cent | `packages/adapters/src/letta/git.ts:84 runGit` |
-| 157 | `cli/review reject` | sqlite, files | 3,346 | 2,846 | 5 | 14.2 | module loading, 51 per cent | `packages/core/src/events.ts:791 allEvents` |
+| 155 | `cli/events#attestations` | postgres, none | 3,832 | 3,332 | 5 | 16.7 | module loading, 44 per cent |  |
+| 156 | `store/sealed letta/write` |  | 423 | 323 | 50 | 16.2 | waiting, 98 per cent |  |
+| 157 | `cli/review reject` | sqlite, files | 3,346 | 2,846 | 5 | 14.2 | module loading, 51 per cent |  |
 | 158 | `console/first findings` | sqlite, none | 758 | 258 | 50 | 12.9 |  |  |
-| 159 | `cli/events#after` | postgres, none | 3,002 | 2,502 | 5 | 12.5 | module loading, 55 per cent | `packages/core/src/events.ts:791 allEvents` |
-| 160 | `store/letta/deleteIf` |  | 350 | 250 | 50 | 12.5 | sweep, adoption and the store, 8 per cent | `packages/adapters/src/letta/index.ts:529 headBlobs` |
-| 161 | `store/letta/write` |  | 349 | 249 | 50 | 12.5 | sweep, adoption and the store, 1 per cent | `packages/adapters/src/letta/git.ts:84 runGit` |
-| 162 | `process/mcp#start-http` | postgres, none | 2,941 | 2,441 | 5 | 12.2 | module loading, 76 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 163 | `cli/mcp install#cursor` | sqlite, files | 2,783 | 2,283 | 5 | 11.4 | module loading, 90 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
+| 159 | `cli/events#after` | postgres, none | 3,002 | 2,502 | 5 | 12.5 | module loading, 56 per cent |  |
+| 160 | `store/letta/deleteIf` |  | 350 | 250 | 50 | 12.5 | waiting, 88 per cent |  |
+| 161 | `store/letta/write` |  | 349 | 249 | 50 | 12.5 | waiting, 99 per cent |  |
+| 162 | `process/mcp#start-http` | postgres, none | 2,941 | 2,441 | 5 | 12.2 | module loading, 76 per cent |  |
+| 163 | `cli/mcp install#cursor` | sqlite, files | 2,783 | 2,283 | 5 | 11.4 | module loading, 90 per cent |  |
 | 164 | `console/first diff` | sqlite, none | 718 | 218 | 50 | 10.9 |  |  |
-| 165 | `cli/write#letta` | sqlite | 2,646 | 2,146 | 5 | 10.7 | module loading, 70 per cent | `packages/cli/src/connect.ts:101 connect` |
-| 166 | `cli/mcp install` | sqlite, files | 2,575 | 2,075 | 5 | 10.4 | module loading, 88 per cent | `packages/cli/src/mcp-install.ts:1368 installEngram` |
-| 167 | `cli/mcp install#codex` | sqlite, files | 2,554 | 2,054 | 5 | 10.3 | module loading, 89 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 168 | `cli/mcp install#vscode` | sqlite, files | 2,493 | 1,993 | 5 | 10.0 | module loading, 88 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 169 | `cli/mcp install#generic` | sqlite, files | 2,486 | 1,986 | 5 | 9.9 | module loading, 89 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 170 | `cli/grants` | sqlite, files | 2,478 | 1,978 | 5 | 9.9 | module loading, 70 per cent | `packages/server/src/workspace.ts:1638 closeLog` |
-| 171 | `cli/hook install` | sqlite, files | 2,443 | 1,943 | 5 | 9.7 | module loading, 88 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 172 | `cli/mcp install#gemini` | sqlite, files | 2,441 | 1,941 | 5 | 9.7 | module loading, 89 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 173 | `cli/hook install#codex` | sqlite, files | 2,425 | 1,925 | 5 | 9.6 | module loading, 89 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 174 | `cli/audit ropa` | postgres, none | 2,399 | 1,899 | 5 | 9.5 | module loading, 72 per cent | `packages/cli/src/audit.ts:150 openExisting` |
-| 175 | `process/serve#start-with-keys` | postgres, none | 2,391 | 1,891 | 5 | 9.5 | module loading, 71 per cent | `packages/server/src/workspace.ts:343 openDb` |
-| 176 | `cli/mcp install#devin` | sqlite, files | 2,383 | 1,883 | 5 | 9.4 | module loading, 88 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 177 | `cli/mcp install#opencode` | sqlite, files | 2,362 | 1,862 | 5 | 9.3 | module loading, 90 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 178 | `cli/mcp install#claude-desktop` | sqlite, files | 2,360 | 1,860 | 5 | 9.3 | module loading, 88 per cent | `packages/cli/src/tui/snippets.ts:60 findOnPath` |
-| 179 | `store/letta/history` |  | 278 | 178 | 50 | 8.9 | sweep, adoption and the store, 5 per cent | `packages/adapters/src/letta/index.ts:342 g` |
-| 180 | `process/tui#start-line` | sqlite, files | 2,237 | 1,737 | 5 | 8.7 | module loading, 80 per cent | `packages/cli/src/tui/line.ts:942 lineMode` |
-| 181 | `process/tui#start-first-run` |  | 2,204 | 1,704 | 5 | 8.5 | module loading, 79 per cent | `packages/core/src/policy/load.ts:54 parsePolicy` |
-| 182 | `cli/write#export` | postgres, files | 2,194 | 1,694 | 5 | 8.5 | module loading, 74 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 183 | `cli/guard#batch` | postgres, none | 2,179 | 1,679 | 5 | 8.4 | module loading, 75 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 184 | `cli/explain --absent#guard` | postgres, none | 2,157 | 1,657 | 5 | 8.3 | module loading, 75 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 185 | `cli/guard#audience` | postgres, none | 2,139 | 1,639 | 5 | 8.2 | module loading, 77 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 186 | `cli/policy history` | postgres, none | 2,126 | 1,626 | 5 | 8.1 | module loading, 77 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 187 | `cli/guard#otlp` | postgres, none | 2,121 | 1,621 | 5 | 8.1 | module loading, 76 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 188 | `cli/guard#candidates` | postgres, none | 2,077 | 1,577 | 5 | 7.9 | module loading, 78 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 189 | `cli/read#letta` | sqlite | 2,073 | 1,573 | 5 | 7.9 | module loading, 78 per cent | `packages/cli/src/connect.ts:101 connect` |
-| 190 | `cli/write#mcp-memory` | postgres | 2,070 | 1,570 | 5 | 7.8 | module loading, 77 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 191 | `cli/who-can-read` | sqlite, files | 2,062 | 1,562 | 5 | 7.8 | module loading, 85 per cent | `packages/cli/src/connect.ts:101 connect` |
-| 192 | `cli/operator-key rotate` | sqlite, none | 2,059 | 1,559 | 5 | 7.8 | module loading, 86 per cent | `packages/cli/src/operator-key.ts:71 rotateCommand` |
-| 193 | `cli/guard#deadline` | postgres, none | 2,058 | 1,558 | 5 | 7.8 | module loading, 78 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 194 | `cli/check` | postgres, files | 2,049 | 1,549 | 5 | 7.7 | module loading, 78 per cent | `packages/server/src/workspace.ts:1473 open` |
+| 165 | `cli/write#letta` | sqlite | 2,646 | 2,146 | 5 | 10.7 | module loading, 70 per cent |  |
+| 166 | `cli/mcp install` | sqlite, files | 2,575 | 2,075 | 5 | 10.4 | module loading, 88 per cent |  |
+| 167 | `cli/mcp install#codex` | sqlite, files | 2,554 | 2,054 | 5 | 10.3 | module loading, 89 per cent |  |
+| 168 | `cli/mcp install#vscode` | sqlite, files | 2,493 | 1,993 | 5 | 10.0 | module loading, 89 per cent |  |
+| 169 | `cli/mcp install#generic` | sqlite, files | 2,486 | 1,986 | 5 | 9.9 | module loading, 90 per cent |  |
+| 170 | `cli/grants` | sqlite, files | 2,478 | 1,978 | 5 | 9.9 | module loading, 70 per cent |  |
+| 171 | `cli/hook install` | sqlite, files | 2,443 | 1,943 | 5 | 9.7 | module loading, 89 per cent |  |
+| 172 | `cli/mcp install#gemini` | sqlite, files | 2,441 | 1,941 | 5 | 9.7 | module loading, 89 per cent |  |
+| 173 | `cli/hook install#codex` | sqlite, files | 2,425 | 1,925 | 5 | 9.6 | module loading, 90 per cent |  |
+| 174 | `cli/audit ropa` | postgres, none | 2,399 | 1,899 | 5 | 9.5 | module loading, 73 per cent |  |
+| 175 | `process/serve#start-with-keys` | postgres, none | 2,391 | 1,891 | 5 | 9.5 | module loading, 71 per cent |  |
+| 176 | `cli/mcp install#devin` | sqlite, files | 2,383 | 1,883 | 5 | 9.4 | module loading, 89 per cent |  |
+| 177 | `cli/mcp install#opencode` | sqlite, files | 2,362 | 1,862 | 5 | 9.3 | module loading, 90 per cent |  |
+| 178 | `cli/mcp install#claude-desktop` | sqlite, files | 2,360 | 1,860 | 5 | 9.3 | module loading, 89 per cent |  |
+| 179 | `store/letta/history` |  | 278 | 178 | 50 | 8.9 | waiting, 88 per cent |  |
+| 180 | `process/tui#start-line` | sqlite, files | 2,237 | 1,737 | 5 | 8.7 | module loading, 81 per cent |  |
+| 181 | `process/tui#start-first-run` |  | 2,204 | 1,704 | 5 | 8.5 | module loading, 80 per cent |  |
+| 182 | `cli/write#export` | postgres, files | 2,194 | 1,694 | 5 | 8.5 | module loading, 75 per cent |  |
+| 183 | `cli/guard#batch` | postgres, none | 2,179 | 1,679 | 5 | 8.4 | module loading, 76 per cent |  |
+| 184 | `cli/explain --absent#guard` | postgres, none | 2,157 | 1,657 | 5 | 8.3 | module loading, 76 per cent |  |
+| 185 | `cli/guard#audience` | postgres, none | 2,139 | 1,639 | 5 | 8.2 | module loading, 77 per cent |  |
+| 186 | `cli/policy history` | postgres, none | 2,126 | 1,626 | 5 | 8.1 | module loading, 77 per cent |  |
+| 187 | `cli/guard#otlp` | postgres, none | 2,121 | 1,621 | 5 | 8.1 | module loading, 76 per cent |  |
+| 188 | `cli/guard#candidates` | postgres, none | 2,077 | 1,577 | 5 | 7.9 | module loading, 78 per cent |  |
+| 189 | `cli/read#letta` | sqlite | 2,073 | 1,573 | 5 | 7.9 | module loading, 79 per cent |  |
+| 190 | `cli/write#mcp-memory` | postgres | 2,070 | 1,570 | 5 | 7.8 | module loading, 77 per cent |  |
+| 191 | `cli/who-can-read` | sqlite, files | 2,062 | 1,562 | 5 | 7.8 | module loading, 86 per cent |  |
+| 192 | `cli/operator-key rotate` | sqlite, none | 2,059 | 1,559 | 5 | 7.8 | module loading, 87 per cent |  |
+| 193 | `cli/guard#deadline` | postgres, none | 2,058 | 1,558 | 5 | 7.8 | module loading, 79 per cent |  |
+| 194 | `cli/check` | postgres, files | 2,049 | 1,549 | 5 | 7.7 | module loading, 79 per cent |  |
 | 195 | `tui/wheel read` | sqlite, files | 83.5 | 38.7 | 200 | 7.7 |  |  |
-| 196 | `cli/who-can-read#scope` | postgres, none | 2,040 | 1,540 | 5 | 7.7 | module loading, 79 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 197 | `cli/retain` | postgres, none | 2,039 | 1,539 | 5 | 7.7 | module loading, 79 per cent | `packages/server/src/workspace.ts:1473 open` |
-| 198 | `store/letta/delete` |  | 253 | 153 | 50 | 7.7 | sweep, adoption and the store, 6 per cent | `packages/adapters/src/letta/git.ts:84 runGit` |
-| 199 | `cli/policy test` |  | 1,957 | 1,457 | 5 | 7.3 | module loading, 84 per cent | `packages/cli/src/commands.ts:3068 prepare` |
-| 200 | `cli/discover` |  | 1,933 | 1,433 | 5 | 7.2 | module loading, 82 per cent | `packages/cli/src/discover.ts:156 go` |
-| 201 | `cli/key list` |  | 1,920 | 1,420 | 5 | 7.1 | module loading, 87 per cent | `packages/server/src/keys.ts:197 readKeyFile` |
-| 202 | `cli/write#server` | postgres, files | 1,903 | 1,403 | 5 | 7.0 | module loading, 86 per cent | `packages/cli/src/commands.ts:1426 call` |
-| 203 | `cli/policy diff` |  | 1,900 | 1,400 | 5 | 7.0 | module loading, 85 per cent | `packages/core/src/policy/load.ts:54 parsePolicy` |
-| 204 | `store/sealed letta/delete` |  | 240 | 140 | 50 | 7.0 | sweep, adoption and the store, 6 per cent | `packages/adapters/src/letta/git.ts:84 runGit` |
-| 205 | `cli/policy` |  | 1,885 | 1,385 | 5 | 6.9 | module loading, 87 per cent | `packages/core/src/policy/load.ts:54 parsePolicy` |
-| 206 | `cli/guard#server` | sqlite, files | 1,876 | 1,376 | 5 | 6.9 | module loading, 88 per cent | `packages/cli/src/commands.ts:934 call` |
-| 207 | `cli/read#mcp-memory` | sqlite | 1,875 | 1,375 | 5 | 6.9 | module loading, 83 per cent | `packages/cli/src/connect.ts:101 connect` |
-| 208 | `cli/key revoke` |  | 1,874 | 1,374 | 5 | 6.9 | module loading, 88 per cent | `packages/server/src/keys.ts:278 revokeKey` |
-| 209 | `cli/key create` |  | 1,874 | 1,374 | 5 | 6.9 | module loading, 87 per cent | `packages/server/src/keys.ts:83 scryptHash` |
-| 210 | `cli/operator-key create` | sqlite, none | 1,847 | 1,347 | 5 | 6.7 | module loading, 88 per cent | `packages/server/src/operator-key.ts:215 createOperatorKeyFile` |
-| 211 | `cli/guard stats#slo` | sqlite, files | 1,837 | 1,337 | 5 | 6.7 | module loading, 87 per cent | `packages/cli/src/commands.ts:1232 call` |
-| 212 | `cli/-h` |  | 1,823 | 1,323 | 5 | 6.6 | module loading, 90 per cent | `packages/cli/src/main.ts:81 out` |
-| 213 | `cli/guard stats` | postgres, none | 1,819 | 1,319 | 5 | 6.6 | module loading, 88 per cent | `packages/cli/src/commands.ts:1232 call` |
-| 214 | `cli/(unknown flag)` |  | 1,811 | 1,311 | 5 | 6.6 | module loading, 89 per cent | `packages/cli/src/registry.ts:2617 omit` |
-| 215 | `cli/(unknown command)` |  | 1,804 | 1,304 | 5 | 6.5 | module loading, 88 per cent | `packages/cli/src/registry.ts:5959 commandWords` |
-| 216 | `cli/<command> -h` |  | 1,801 | 1,301 | 5 | 6.5 | module loading, 90 per cent | `packages/core/src/schema.ts:372 withEventVersionRule` |
-| 217 | `cli/(no command)` |  | 1,799 | 1,299 | 5 | 6.5 | module loading, 88 per cent | `packages/core/src/policy/identifiers.ts:171 row` |
-| 218 | `cli/<command> --help` |  | 1,799 | 1,299 | 5 | 6.5 | module loading, 89 per cent | `packages/cli/src/registry.ts:5818 commandHelp` |
+| 196 | `cli/who-can-read#scope` | postgres, none | 2,040 | 1,540 | 5 | 7.7 | module loading, 79 per cent |  |
+| 197 | `cli/retain` | postgres, none | 2,039 | 1,539 | 5 | 7.7 | module loading, 79 per cent |  |
+| 198 | `store/letta/delete` |  | 253 | 153 | 50 | 7.7 | waiting, 90 per cent |  |
+| 199 | `cli/policy test` |  | 1,957 | 1,457 | 5 | 7.3 | module loading, 85 per cent |  |
+| 200 | `cli/discover` |  | 1,933 | 1,433 | 5 | 7.2 | module loading, 82 per cent |  |
+| 201 | `cli/key list` |  | 1,920 | 1,420 | 5 | 7.1 | module loading, 88 per cent |  |
+| 202 | `cli/write#server` | postgres, files | 1,903 | 1,403 | 5 | 7.0 | module loading, 86 per cent |  |
+| 203 | `cli/policy diff` |  | 1,900 | 1,400 | 5 | 7.0 | module loading, 86 per cent |  |
+| 204 | `store/sealed letta/delete` |  | 240 | 140 | 50 | 7.0 | waiting, 86 per cent |  |
+| 205 | `cli/policy` |  | 1,885 | 1,385 | 5 | 6.9 | module loading, 87 per cent |  |
+| 206 | `cli/guard#server` | sqlite, files | 1,876 | 1,376 | 5 | 6.9 | module loading, 89 per cent |  |
+| 207 | `cli/read#mcp-memory` | sqlite | 1,875 | 1,375 | 5 | 6.9 | module loading, 84 per cent |  |
+| 208 | `cli/key revoke` |  | 1,874 | 1,374 | 5 | 6.9 | module loading, 89 per cent |  |
+| 209 | `cli/key create` |  | 1,874 | 1,374 | 5 | 6.9 | module loading, 87 per cent |  |
+| 210 | `cli/operator-key create` | sqlite, none | 1,847 | 1,347 | 5 | 6.7 | module loading, 89 per cent |  |
+| 211 | `cli/guard stats#slo` | sqlite, files | 1,837 | 1,337 | 5 | 6.7 | module loading, 88 per cent |  |
+| 212 | `cli/-h` |  | 1,823 | 1,323 | 5 | 6.6 | module loading, 90 per cent |  |
+| 213 | `cli/guard stats` | postgres, none | 1,819 | 1,319 | 5 | 6.6 | module loading, 88 per cent |  |
+| 214 | `cli/(unknown flag)` |  | 1,811 | 1,311 | 5 | 6.6 | module loading, 90 per cent |  |
+| 215 | `cli/(unknown command)` |  | 1,804 | 1,304 | 5 | 6.5 | module loading, 89 per cent |  |
+| 216 | `cli/<command> -h` |  | 1,801 | 1,301 | 5 | 6.5 | module loading, 90 per cent |  |
+| 217 | `cli/(no command)` |  | 1,799 | 1,299 | 5 | 6.5 | module loading, 89 per cent |  |
+| 218 | `cli/<command> --help` |  | 1,799 | 1,299 | 5 | 6.5 | module loading, 90 per cent |  |
 | 219 | `http/POST /guard#batch` | postgres, none | 130 | 120 | 50 | 6.0 | SQL, 88 per cent | `packages/core/src/plane/read.ts:948 decideRead` |
 | 220 | `http/POST /guard#key-first` | postgres, none | 115 | 105 | 50 | 5.3 |  |  |
 | 221 | `tui/key events/explain` | sqlite, none | 66.9 | 16.9 | 200 | 3.4 |  |  |
-| 222 | `ai-sdk/middleware.transformParams` | postgres, none | 13.2 | 3.17 | 1,000 | 3.2 | SQL, 64 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 222 | `ai-sdk/middleware.transformParams` | postgres, none | 13.2 | 3.17 | 1,000 | 3.2 | SQL, 87 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 223 | `tui/key confirm/yes` | sqlite, none | 64.2 | 14.2 | 200 | 2.8 |  |  |
 | 224 | `console/control App.tsx/grant-remove` | sqlite, none | 104 | 54.1 | 50 | 2.7 |  |  |
-| 225 | `plane/guard` | postgres, none | 12.6 | 2.56 | 1,000 | 2.6 | SQL, 67 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 225 | `plane/guard` | postgres, none | 12.6 | 2.56 | 1,000 | 2.6 | SQL, 91 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 226 | `http/POST /policy/history` | sqlite, files | 136 | 42.1 | 50 | 2.1 | SQL, 99 per cent | `packages/core/src/plane/governance.ts:441 policyHistory` |
 | 227 | `mcp/agent/memory_policy_history` | sqlite, none | 133 | 41.9 | 50 | 2.1 | SQL, 99 per cent | `packages/core/src/plane/governance.ts:441 policyHistory` |
 | 228 | `tui/button who.ts/head` | sqlite, files | 59.9 | 9.93 | 200 | 2.0 |  |  |
 | 229 | `http/POST /knowledge/sources` | postgres, none | 124 | 36.6 | 50 | 1.8 | SQL, 89 per cent | `packages/core/src/events.ts:836 currentItems` |
-| 230 | `plane/changeGrants` | postgres, files | 128 | 27.7 | 50 | 1.4 | sweep, adoption and the store, 24 per cent | `packages/adapters/src/files/index.ts:239 checkKey` |
+| 230 | `plane/changeGrants` | postgres, files | 128 | 27.7 | 50 | 1.4 | waiting, 47 per cent |  |
 | 231 | `mcp/agent/engram_discover` | sqlite, none | 120 | 26.2 | 50 | 1.3 | Engram's other code, 97 per cent | `packages/cli/src/discover.ts:145 walk` |
-| 232 | `store/sealed files/list` |  | 108 | 26.1 | 50 | 1.3 | sweep, adoption and the store, 51 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
+| 232 | `store/sealed files/list` |  | 108 | 26.1 | 50 | 1.3 | sweep, adoption and the store, 62 per cent | `packages/adapters/src/files/index.ts:534 parseFile` |
 | 233 | `http/POST /guard#store` | postgres, none | 24.3 | 14.3 | 50 | 0.7 | SQL, 81 per cent | `packages/core/src/plane/read.ts:617 readOnce` |
-| 234 | `mcp/agent/engram_operator_key_rotate` | sqlite, none | 111 | 11.1 | 50 | 0.6 | keys, 28 per cent | `packages/mcp/src/agent/profile.ts:256 call` |
+| 234 | `mcp/agent/engram_operator_key_rotate` | sqlite, none | 111 | 11.1 | 50 | 0.6 | keys, 28 per cent |  |
 | 235 | `tui/key events/choose-prev` | sqlite, none | 52.4 | 2.38 | 200 | 0.5 |  |  |
 | 236 | `mcp/agent/memory_sources` | sqlite, none | 101 | 8.93 | 50 | 0.4 | SQL, 48 per cent | `packages/core/src/events.ts:836 currentItems` |
 | 237 | `mcp/agent/memory_supersede` | sqlite, none | 98.8 | 7.28 | 50 | 0.4 | SQL, 43 per cent | `packages/core/src/events.ts:836 currentItems` |
-| 238 | `mcp/http/memory_guard` | postgres, none | 16.0 | 5.99 | 50 | 0.3 | SQL, 78 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 238 | `mcp/http/memory_guard` | postgres, none | 16.0 | 5.99 | 50 | 0.3 | SQL, 77 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 239 | `http/POST /guard#jwt` | postgres, none | 15.8 | 5.78 | 50 | 0.3 | SQL, 77 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
-| 240 | `http/POST /guard#export` | postgres, none | 15.4 | 5.37 | 50 | 0.3 | SQL, 83 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 240 | `http/POST /guard#export` | postgres, none | 15.4 | 5.37 | 50 | 0.3 | SQL, 77 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 241 | `http/POST /guard#noninterference` | postgres, none | 15.3 | 5.29 | 50 | 0.3 | SQL, 77 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
-| 242 | `kit/recall#guard` | postgres, none | 15.1 | 5.12 | 50 | 0.3 | SQL, 64 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 242 | `kit/recall#guard` | postgres, none | 15.1 | 5.12 | 50 | 0.3 | SQL, 86 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 243 | `http/POST /guard#key` | postgres, none | 15.0 | 4.99 | 50 | 0.2 | SQL, 77 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 244 | `http/POST /guard#deadline` | postgres, none | 14.3 | 4.27 | 50 | 0.2 | SQL, 85 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 245 | `http/POST /guard#purpose` | postgres, none | 13.7 | 3.69 | 50 | 0.2 | SQL, 81 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
-| 246 | `http/POST /guard#audience` | postgres, none | 11.8 | 1.76 | 50 | 0.1 | SQL, 81 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
+| 246 | `http/POST /guard#audience` | postgres, none | 11.8 | 1.76 | 50 | 0.1 | SQL, 79 per cent | `packages/core/src/plane/read.ts:693 lockedGuard` |
 | 247 | `http/POST /guard#candidates` | postgres, none | 11.8 | 1.75 | 50 | 0.1 | SQL, 89 per cent | `packages/core/src/plane/read.ts:948 decideRead` |
-| 248 | `mcp/noninterference/memory_guard` | sqlite, none | 10.7 | 0.71 | 50 | 0.0 | SQL, 78 per cent | `packages/core/src/plane/read.ts:617 readOnce` |
+| 248 | `mcp/noninterference/memory_guard` | sqlite, none | 10.7 | 0.71 | 50 | 0.0 | SQL, 73 per cent | `packages/core/src/plane/read.ts:617 readOnce` |
 | 249 | `mcp/c7/memory_supersede` | sqlite, none | 95.0 | 0.71 | 50 | 0.0 | SQL, 43 per cent | `packages/core/src/events.ts:836 currentItems` |
-| 250 | `mcp/over a server/memory_guard` | sqlite, none | 10.4 | 0.40 | 50 | 0.0 | SQL, 54 per cent | `packages/core/src/plane/read.ts:637 deps.db.transaction.undefined.waitMs` |
+| 250 | `mcp/over a server/memory_guard` | sqlite, none | 10.4 | 0.40 | 50 | 0.0 | SQL, 54 per cent |  |
 <!-- /speed:ranked -->
 
 The frozen products, listed and not worked on:
@@ -442,11 +552,11 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `cli/-h` |  | command | 1,823 |  |  | 1,827 | 3 | 6.0 | over |
 | `cli/<command> --help` |  | command | 1,799 |  |  | 1,874 | 3 | 6.2 | over |
 | `cli/<command> -h` |  | command | 1,801 |  |  | 1,803 | 3 | 6.5 | over |
-| `cli/audit export` | sqlite, none | whole | 10,915 |  |  | 11,263 | 3 | 6.5 | no limit |
+| `cli/audit export` | sqlite, none | whole | 10,915 |  |  | 11,263 | 3 | 6.5 | first output over |
 | `cli/audit ropa` | sqlite, none | command | 1,884 |  |  | 1,895 | 3 | 6.9 | over |
 | `cli/audit ropa` | postgres, none | command | 2,399 |  |  | 2,431 | 3 | 5.0 | over |
-| `cli/audit verify` | sqlite, none | whole | 11,005 |  |  | 11,021 | 3 | 6.0 | no limit |
-| `cli/audit verify` | postgres, none | whole | 13,258 |  |  | 13,414 | 3 | 4.6 | no limit |
+| `cli/audit verify` | sqlite, none | whole | 11,005 |  |  | 11,021 | 3 | 6.0 | first output over |
+| `cli/audit verify` | postgres, none | whole | 13,258 |  |  | 13,414 | 3 | 4.6 | first output over |
 | `cli/check` | sqlite, files | command | 1,937 |  |  | 1,957 | 3 | 8.2 | over |
 | `cli/check` | postgres, files | command | 2,049 |  |  | 2,051 | 3 | 7.1 | over |
 | `cli/discover` |  | command | 1,933 |  |  | 1,937 | 3 | 6.2 | over |
@@ -456,8 +566,8 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `cli/doctor#gateway` | postgres, none | command | 6,168 |  |  | 6,311 | 3 | 5.2 | over |
 | `cli/doctor#serve` | sqlite, files | command |  |  |  | 15,895 | 1 | 5.6 | over |
 | `cli/doctor#serve` | postgres, none | command | 5,942 |  |  | 5,970 | 3 | 5.5 | over |
-| `cli/erase` | sqlite, files | whole | 2,047 |  |  | 2,063 | 3 | 4.6 | no limit |
-| `cli/erase#reclaim` | sqlite, files | whole | 2,007 |  |  | 2,370 | 3 | 6.7 | no limit |
+| `cli/erase` | sqlite, files | whole | 2,047 |  |  | 2,063 | 3 | 4.6 | first output over |
+| `cli/erase#reclaim` | sqlite, files | whole | 2,007 |  |  | 2,370 | 3 | 6.7 | first output over |
 | `cli/events` | sqlite, none | command | 2,596 |  |  | 2,656 | 3 | 5.1 | over |
 | `cli/events` | postgres, none | command | 2,992 |  |  | 3,017 | 3 | 6.3 | over |
 | `cli/events#after` | sqlite, none | command | 2,619 |  |  | 2,717 | 3 | 6.0 | over |
@@ -470,11 +580,11 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `cli/explain --absent` | postgres, none | command | 2,134 |  |  | 2,140 | 3 | 7.4 | over |
 | `cli/explain --absent#guard` | sqlite, files | command | 1,991 |  |  | 2,008 | 3 | 5.7 | over |
 | `cli/explain --absent#guard` | postgres, none | command | 2,157 |  |  | 2,189 | 3 | 6.9 | over |
-| `cli/export` | sqlite, none | whole | 2,873 |  |  | 2,889 | 3 | 4.9 | no limit |
-| `cli/export --subject` | sqlite, none | whole | 3,554 |  |  | 3,564 | 3 | 4.8 | no limit |
-| `cli/export#encrypted` | sqlite, none | whole | 3,888 |  |  | 3,972 | 3 | 5.4 | no limit |
-| `cli/export#portable` | sqlite, none | whole | 2,866 |  |  | 2,922 | 3 | 4.9 | no limit |
-| `cli/export#recipient` | sqlite, none | whole | 2,928 |  |  | 2,955 | 3 | 6.0 | no limit |
+| `cli/export` | sqlite, none | whole | 2,873 |  |  | 2,889 | 3 | 4.9 | first output over |
+| `cli/export --subject` | sqlite, none | whole | 3,554 |  |  | 3,564 | 3 | 4.8 | first output over |
+| `cli/export#encrypted` | sqlite, none | whole | 3,888 |  |  | 3,972 | 3 | 5.4 | first output over |
+| `cli/export#portable` | sqlite, none | whole | 2,866 |  |  | 2,922 | 3 | 4.9 | first output over |
+| `cli/export#recipient` | sqlite, none | whole | 2,928 |  |  | 2,955 | 3 | 6.0 | first output over |
 | `cli/grants` | sqlite, files | command | 2,478 |  |  | 2,519 | 3 | 6.1 | over |
 | `cli/guard` | sqlite, files | command | 1,941 | 2,424 |  | 2,855 | 20 | 8.9 | over |
 | `cli/guard` | postgres, none | command | 2,052 | 2,121 |  | 2,138 | 20 | 5.4 | over |
@@ -500,27 +610,27 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `cli/help <command>` |  | command | 1,792 |  |  | 1,808 | 3 | 6.1 | over |
 | `cli/hook install` | sqlite, files | command | 2,443 |  |  | 2,457 | 3 | 4.7 | over |
 | `cli/hook install#codex` | sqlite, files | command | 2,425 |  |  | 2,445 | 3 | 5.4 | over |
-| `cli/import` | sqlite, files | whole | 2,421 |  |  | 2,462 | 3 | 4.8 | no limit |
-| `cli/import#claude` | sqlite, files | whole | 2,759 |  |  | 2,773 | 3 | 4.6 | no limit |
+| `cli/import` | sqlite, files | whole | 2,421 |  |  | 2,462 | 3 | 4.8 | first output over |
+| `cli/import#claude` | sqlite, files | whole | 2,759 |  |  | 2,773 | 3 | 4.6 | first output over |
 | `cli/key create` |  | command | 1,874 |  |  | 1,878 | 3 | 5.5 | over |
 | `cli/key list` |  | command | 1,920 |  |  | 1,940 | 3 | 5.7 | over |
 | `cli/key revoke` |  | command | 1,874 |  |  | 1,882 | 3 | 5.8 | over |
-| `cli/lint` | sqlite, files | whole | 2,622 |  |  | 3,258 | 5 | 6.6 | no limit |
-| `cli/lint` | postgres, none | whole | 2,961 |  |  | 2,974 | 3 | 5.4 | no limit |
-| `cli/log checkpoint` | sqlite, none | whole | 5,909 |  |  | 6,320 | 3 | 6.6 | no limit |
-| `cli/log rebuild` | sqlite, none | whole | 6,768 |  |  | 6,819 | 3 | 5.9 | no limit |
-| `cli/log rebuild` | postgres, none | whole | 420,440 |  |  | 441,507 | 3 | 4.7 | no limit |
-| `cli/log rebuild#fast` | sqlite, none | whole | 6,931 |  |  | 7,032 | 3* | 4.3 | no limit |
-| `cli/log rebuild#fast` | postgres, none | whole | 392,611 |  |  | 411,423 | 3 | 4.7 | no limit |
-| `cli/log rebuild#full` | sqlite, none | whole | 7,028 |  |  | 7,247 | 3* | 4.2 | no limit |
-| `cli/log rebuild#full` | postgres, none | whole | 387,275 |  |  | 387,413 | 3 | 5.0 | no limit |
-| `cli/log rollup` | sqlite, none | whole | 52,902 |  |  | 54,986 | 3 | 7.0 | no limit |
-| `cli/log seal` | sqlite, none | whole | 1,870 |  |  | 1,892 | 3 | 6.7 | no limit |
-| `cli/log verify` | sqlite, none | whole | 5,682 |  |  | 5,825 | 3 | 6.3 | no limit |
-| `cli/log verify` | postgres, none | whole | 7,817 |  |  | 7,839 | 3 | 4.8 | no limit |
-| `cli/log verify#projection` | sqlite, none | whole | 6,668 |  |  | 6,869 | 3 | 6.2 | no limit |
-| `cli/log verify#projection` | postgres, none | whole | 14,254 |  |  | 14,504 | 3 | 4.6 | no limit |
-| `cli/log verify#signed` | sqlite, none | whole | 5,739 |  |  | 5,850 | 3 | 6.2 | no limit |
+| `cli/lint` | sqlite, files | whole | 2,622 |  |  | 3,258 | 5 | 6.6 | first output over |
+| `cli/lint` | postgres, none | whole | 2,961 |  |  | 2,974 | 3 | 5.4 | first output over |
+| `cli/log checkpoint` | sqlite, none | whole | 5,909 |  |  | 6,320 | 3 | 6.6 | first output over |
+| `cli/log rebuild` | sqlite, none | whole | 6,768 |  |  | 6,819 | 3 | 5.9 | first output over |
+| `cli/log rebuild` | postgres, none | whole | 420,440 |  |  | 441,507 | 3 | 4.7 | first output over |
+| `cli/log rebuild#fast` | sqlite, none | whole | 6,931 |  |  | 7,032 | 3* | 4.3 | first output over |
+| `cli/log rebuild#fast` | postgres, none | whole | 392,611 |  |  | 411,423 | 3 | 4.7 | first output over |
+| `cli/log rebuild#full` | sqlite, none | whole | 7,028 |  |  | 7,247 | 3* | 4.2 | first output over |
+| `cli/log rebuild#full` | postgres, none | whole | 387,275 |  |  | 387,413 | 3 | 5.0 | first output over |
+| `cli/log rollup` | sqlite, none | whole | 52,902 |  |  | 54,986 | 3 | 7.0 | first output over |
+| `cli/log seal` | sqlite, none | whole | 1,870 |  |  | 1,892 | 3 | 6.7 | first output over |
+| `cli/log verify` | sqlite, none | whole | 5,682 |  |  | 5,825 | 3 | 6.3 | first output over |
+| `cli/log verify` | postgres, none | whole | 7,817 |  |  | 7,839 | 3 | 4.8 | first output over |
+| `cli/log verify#projection` | sqlite, none | whole | 6,668 |  |  | 6,869 | 3 | 6.2 | first output over |
+| `cli/log verify#projection` | postgres, none | whole | 14,254 |  |  | 14,504 | 3 | 4.6 | first output over |
+| `cli/log verify#signed` | sqlite, none | whole | 5,739 |  |  | 5,850 | 3 | 6.2 | first output over |
 | `cli/mcp install` | sqlite, files | command | 2,575 |  |  | 2,578 | 3 | 5.3 | over |
 | `cli/mcp install#claude-desktop` | sqlite, files | command | 2,360 |  |  | 2,434 | 3 | 6.0 | over |
 | `cli/mcp install#codex` | sqlite, files | command | 2,554 |  |  | 2,560 | 3 | 4.5 | over |
@@ -558,15 +668,15 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `cli/review reject` | sqlite, files | command | 3,346 |  |  | 3,377 | 3 | 6.3 | over |
 | `cli/scopes` | sqlite, files | command |  |  |  | 13,307 | 1 | 5.3 | over |
 | `cli/scopes` | postgres, none | command | 2,103 |  |  | 2,133 | 3 | 5.5 | over |
-| `cli/simulate` | sqlite, none | whole | 1,944 |  |  | 1,948 | 5 | 5.6 | no limit |
-| `cli/simulate` | postgres, none | whole | 1,932 |  |  | 1,971 | 3 | 5.7 | no limit |
+| `cli/simulate` | sqlite, none | whole | 1,944 |  |  | 1,948 | 5 | 5.6 | first output over |
+| `cli/simulate` | postgres, none | whole | 1,932 |  |  | 1,971 | 3 | 5.7 | first output over |
 | `cli/supersede` | sqlite, files | command |  |  |  | 12,595 | 1 | 7.7 | over |
 | `cli/supersede` | postgres, files | command |  |  |  | 12,728 | 1 | 6.9 | over |
 | `cli/supersede#accept` | sqlite, files | command |  |  |  | 13,541 | 1 | 7.2 | over |
 | `cli/twin disclosures` | sqlite, files | command | 7,634 |  |  | 7,656 | 3 | 5.1 | over |
 | `cli/twin disclosures` | postgres, none | command |  |  |  | 8,551 | 1 | 5.3 | over |
-| `cli/verify-receipt` | sqlite, files | whole | 1,855 |  |  | 2,228 | 5 | 6.4 | no limit |
-| `cli/verify-receipt` | postgres, files | whole | 2,434 |  |  | 2,518 | 3 | 4.6 | no limit |
+| `cli/verify-receipt` | sqlite, files | whole | 1,855 |  |  | 2,228 | 5 | 6.4 | first output over |
+| `cli/verify-receipt` | postgres, files | whole | 2,434 |  |  | 2,518 | 3 | 4.6 | first output over |
 | `cli/who-can-read` | sqlite, files | command | 2,062 |  |  | 2,500 | 3 | 8.0 | over |
 | `cli/who-can-read` | postgres, none | command | 2,051 |  |  | 2,063 | 3 | 5.3 | over |
 | `cli/who-can-read#scope` | sqlite, files | command | 1,971 |  |  | 1,972 | 3 | 5.9 | over |
@@ -707,14 +817,14 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `http/POST /approvals/approve` | postgres, files | served | 2,917 |  |  | 3,003 | 3 | 4.7 | over |
 | `http/POST /approvals/refuse` | sqlite, files | served | 1,126 |  |  | 1,153 | 3 | 5.9 | over |
 | `http/POST /approvals/refuse` | postgres, none | served | 1,622 |  |  | 1,627 | 3 | 4.8 | over |
-| `http/POST /audit/export` | sqlite, files | whole | 13,391 |  |  | 13,635 | 3 | 5.8 | no limit |
-| `http/POST /audit/export` | postgres, none | whole | 15,910 |  |  | 15,942 | 3 | 4.6 | no limit |
+| `http/POST /audit/export` | sqlite, files | whole | 13,391 |  |  | 13,635 | 3 | 5.8 | first output over |
+| `http/POST /audit/export` | postgres, none | whole | 15,910 |  |  | 15,942 | 3 | 4.6 | first output over |
 | `http/POST /bypass` | sqlite, files | served | 2.42 | 4.05 |  | 11.8 | 40 | 5.9 | within |
 | `http/POST /bypass` | postgres, none | served | 3.98 | 5.78 |  | 14.9 | 20 | 5.1 | within |
 | `http/POST /diff` | sqlite, files | served | 587 |  |  | 598 | 3 | 6.0 | over |
 | `http/POST /diff` | postgres, none | served | 815 |  |  | 848 | 3 | 4.6 | over |
-| `http/POST /erase` | sqlite, files | whole | 90.2 |  |  | 90.9 | 3 | 5.7 | no limit |
-| `http/POST /erase` | postgres, files | whole | 127 |  |  | 160 | 3 | 4.8 | no limit |
+| `http/POST /erase` | sqlite, files | whole | 90.2 |  |  | 90.9 | 3 | 5.7 | first output within |
+| `http/POST /erase` | postgres, files | whole | 127 |  |  | 160 | 3 | 4.8 | first output within |
 | `http/POST /events` | sqlite, files | served | 612 |  |  | 614 | 3 | 6.0 | over |
 | `http/POST /events` | postgres, none | served | 835 |  |  | 855 | 3 | 4.6 | over |
 | `http/POST /events/attestations` | sqlite, files | served | 590 |  |  | 609 | 3 | 6.0 | over |
@@ -723,10 +833,10 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `http/POST /explain-absent` | postgres, none | served | 69.7 | 75.2 |  | 90.3 | 20 | 4.6 | within |
 | `http/POST /explain/{readId}` | sqlite, files | served | 4.43 | 23.3 |  | 29.7 | 40 | 6.0 | within |
 | `http/POST /explain/{readId}` | postgres, none | served | 13.4 | 31.1 |  | 31.1 | 20 | 4.6 | within |
-| `http/POST /export` | sqlite, files | whole | 561 |  |  | 625 | 5 | 6.0 | no limit |
-| `http/POST /export` | postgres, none | whole | 818 |  |  | 841 | 3 | 4.6 | no limit |
-| `http/POST /export/subject` | sqlite, files | whole | 1,132 |  |  | 1,166 | 5 | 6.0 | no limit |
-| `http/POST /export/subject` | postgres, none | whole | 1,656 |  |  | 1,739 | 3 | 4.6 | no limit |
+| `http/POST /export` | sqlite, files | whole | 561 |  |  | 625 | 5 | 6.0 | first output over |
+| `http/POST /export` | postgres, none | whole | 818 |  |  | 841 | 3 | 4.6 | first output over |
+| `http/POST /export/subject` | sqlite, files | whole | 1,132 |  |  | 1,166 | 5 | 6.0 | first output over |
+| `http/POST /export/subject` | postgres, none | whole | 1,656 |  |  | 1,739 | 3 | 4.6 | first output over |
 | `http/POST /findings` | sqlite, files | served | 602 |  |  | 613 | 3 | 5.8 | over |
 | `http/POST /findings` | postgres, none | served | 788 |  |  | 875 | 3 | 4.9 | over |
 | `http/POST /findings/resolve` | sqlite, files | served | 1,339 |  |  | 1,351 | 3 | 5.9 | over |
@@ -779,8 +889,8 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `http/POST /knowledge/lineage` | postgres, none | served | 843 |  |  | 850 | 3 | 4.9 | over |
 | `http/POST /knowledge/sources` | sqlite, files | served | 99.9 | 107 |  | 110 | 40 | 5.8 | over |
 | `http/POST /knowledge/sources` | postgres, none | served | 124 | 137 |  | 140 | 20 | 4.9 | over |
-| `http/POST /lint` | sqlite, files | whole | 568 |  |  | 602 | 5 | 5.8 | no limit |
-| `http/POST /lint` | postgres, none | whole | 787 |  |  | 797 | 3 | 4.9 | no limit |
+| `http/POST /lint` | sqlite, files | whole | 568 |  |  | 602 | 5 | 5.8 | first output over |
+| `http/POST /lint` | postgres, none | whole | 787 |  |  | 797 | 3 | 4.9 | first output over |
 | `http/POST /policy/diff` | sqlite, files | served | 1.04 | 1.25 |  | 1.52 | 40 | 5.8 | within |
 | `http/POST /policy/diff` | postgres, none | served | 1.12 | 1.35 |  | 2.18 | 20 | 4.9 | within |
 | `http/POST /policy/history` | sqlite, files | served | 136 | 142 |  | 146 | 37 | 5.8 | over |
@@ -799,8 +909,8 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `http/POST /retain` | postgres, none | served | 8.64 | 10.3 |  | 17.9 | 20 | 4.6 | within |
 | `http/POST /scopes` | sqlite, files | served |  |  |  | 10,601 | 1 | 6.0 | over |
 | `http/POST /scopes` | postgres, none | served | 65.9 | 80.8 |  | 82.6 | 20 | 4.6 | within |
-| `http/POST /simulate` | sqlite, files | whole | 20.4 |  |  | 22.4 | 5 | 5.8 | no limit |
-| `http/POST /simulate` | postgres, none | whole | 23.8 |  |  | 25.4 | 3 | 4.9 | no limit |
+| `http/POST /simulate` | sqlite, files | whole | 20.4 |  |  | 22.4 | 5 | 5.8 | first output within |
+| `http/POST /simulate` | postgres, none | whole | 23.8 |  |  | 25.4 | 3 | 4.9 | first output within |
 | `http/POST /supersede` | sqlite, files | served |  |  |  | 14,875 | 1 | 5.8 | over |
 | `http/POST /supersede` | postgres, none | served | 121 | 126 |  | 127 | 20 | 4.9 | over |
 | `http/POST /twin/disclosures` | sqlite, files | served | 5,344 |  |  | 5,523 | 3 | 5.9 | over |
@@ -841,9 +951,9 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `kit/remember` | postgres, files | served | 67.4 |  |  | 80.6 | 9 | 5.8 | undecided |
 | `kit/scopes` | sqlite, none | served | 52.3 | 57.7 |  | 66.5 | 40 | 5.1 | within |
 | `kit/scopes` | postgres, none | served | 69.5 |  |  | 75.4 | 8 | 5.1 | undecided |
-| `mcp/agent/engram_audit_export` | sqlite, none | whole | 13,459 |  |  | 14,089 | 3 | 6.4 | no limit |
+| `mcp/agent/engram_audit_export` | sqlite, none | whole | 13,459 |  |  | 14,089 | 3 | 6.4 | first output over |
 | `mcp/agent/engram_audit_ropa` | sqlite, none | served | 3.14 | 3.80 |  | 5.83 | 40 | 6.5 | within |
-| `mcp/agent/engram_audit_verify` | sqlite, none | whole | 9,375 |  |  | 9,560 | 3 | 6.5 | no limit |
+| `mcp/agent/engram_audit_verify` | sqlite, none | whole | 9,375 |  |  | 9,560 | 3 | 6.5 | first output over |
 | `mcp/agent/engram_discover` | sqlite, none | served | 120 | 126 |  | 129 | 40 | 6.5 | over |
 | `mcp/agent/engram_doctor` | sqlite, none | served | 2,201 |  |  | 6,227 | 3 | 6.5 | over |
 | `mcp/agent/engram_gateway_probe` | sqlite, none | gateway | 13.6 | 16.3 |  | 49.7 | 40 | 6.1 | no limit |
@@ -852,15 +962,15 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `mcp/agent/engram_key_create` | sqlite, none | served | 88.5 |  |  | 97.2 | 3 | 6.4 | undecided |
 | `mcp/agent/engram_key_list` | sqlite, none | served | 10.4 | 11.6 |  | 15.7 | 40 | 6.5 | within |
 | `mcp/agent/engram_key_revoke` | sqlite, none | served | 38.2 |  |  | 38.5 | 3 | 6.4 | undecided |
-| `mcp/agent/engram_log_checkpoint` | sqlite, none | whole | 3,968 |  |  | 3,972 | 3 | 6.4 | no limit |
-| `mcp/agent/engram_log_rebuild` | sqlite, none | whole | 4,852 |  |  | 5,007 | 5 | 6.5 | no limit |
-| `mcp/agent/engram_log_rollup` | sqlite, none | whole | 50,914 |  |  | 51,351 | 3 | 6.4 | no limit |
-| `mcp/agent/engram_log_seal` | sqlite, none | whole | 89.2 |  |  | 104 | 3 | 6.0 | no limit |
-| `mcp/agent/engram_log_verify` | sqlite, none | whole | 3,931 |  |  | 4,112 | 5 | 6.5 | no limit |
+| `mcp/agent/engram_log_checkpoint` | sqlite, none | whole | 3,968 |  |  | 3,972 | 3 | 6.4 | first output over |
+| `mcp/agent/engram_log_rebuild` | sqlite, none | whole | 4,852 |  |  | 5,007 | 5 | 6.5 | first output over |
+| `mcp/agent/engram_log_rollup` | sqlite, none | whole | 50,914 |  |  | 51,351 | 3 | 6.4 | first output over |
+| `mcp/agent/engram_log_seal` | sqlite, none | whole | 89.2 |  |  | 104 | 3 | 6.0 | first output within |
+| `mcp/agent/engram_log_verify` | sqlite, none | whole | 3,931 |  |  | 4,112 | 5 | 6.5 | first output over |
 | `mcp/agent/engram_operator_key_create` | sqlite, none | served | 55.9 |  |  | 59.7 | 3 | 6.4 | undecided |
 | `mcp/agent/engram_operator_key_rotate` | sqlite, none | served | 111 |  |  | 113 | 3 | 6.0 | over |
 | `mcp/agent/engram_signing_key_create` | sqlite, none | served | 54.7 |  |  | 55.9 | 3 | 6.4 | undecided |
-| `mcp/agent/engram_verify_receipt` | sqlite, files | whole | 43.5 |  |  | 51.9 | 5 | 6.1 | no limit |
+| `mcp/agent/engram_verify_receipt` | sqlite, files | whole | 43.5 |  |  | 51.9 | 5 | 6.1 | first output within |
 | `mcp/agent/initialize` | sqlite, files | served | 0.20 | 0.33 |  | 0.96 | 40 | 5.4 | within |
 | `mcp/agent/initialize` | postgres, none | served | 0.17 | 0.32 |  | 0.38 | 20 | 4.4 | within |
 | `mcp/agent/memory_approvals` | sqlite, none | served |  |  |  | 25,981 | 1 | 5.4 | over |
@@ -869,20 +979,20 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `mcp/agent/memory_conflicts` | sqlite, none | served | 587 |  |  | 595 | 3 | 5.4 | over |
 | `mcp/agent/memory_context` | sqlite, none | served |  |  |  | 26,202 | 1 | 4.8 | over |
 | `mcp/agent/memory_diff` | sqlite, none | served | 609 |  |  | 629 | 3 | 5.4 | over |
-| `mcp/agent/memory_erase` | sqlite, files | whole | 68.1 |  |  | 70.2 | 3 | 6.0 | no limit |
+| `mcp/agent/memory_erase` | sqlite, files | whole | 68.1 |  |  | 70.2 | 3 | 6.0 | first output within |
 | `mcp/agent/memory_events` | sqlite, none | served | 610 |  |  | 636 | 3 | 4.8 | over |
 | `mcp/agent/memory_explain` | sqlite, none | served | 10.6 | 13.1 |  | 26.6 | 40 | 4.8 | within |
-| `mcp/agent/memory_export` | sqlite, none | whole | 603 |  |  | 653 | 5 | 5.4 | no limit |
-| `mcp/agent/memory_export_subject` | sqlite, none | whole | 1,275 |  |  | 1,322 | 3 | 6.4 | no limit |
+| `mcp/agent/memory_export` | sqlite, none | whole | 603 |  |  | 653 | 5 | 5.4 | first output over |
+| `mcp/agent/memory_export_subject` | sqlite, none | whole | 1,275 |  |  | 1,322 | 3 | 6.4 | first output over |
 | `mcp/agent/memory_findings` | sqlite, none | served | 600 |  |  | 610 | 3 | 5.4 | over |
 | `mcp/agent/memory_get` | sqlite, none | served | 5.21 | 8.14 |  | 8.21 | 40 | 4.8 | within |
 | `mcp/agent/memory_grants` | sqlite, files | served | 1,434 |  |  | 1,441 | 3 | 7.2 | over |
 | `mcp/agent/memory_guard` | sqlite, files | guard | 10.7 | 19.5 | 24.7 | 29.8 | 100 | 5.4 | over |
 | `mcp/agent/memory_guard` | postgres, none | guard | 15.3 | 17.3 | 22.7 | 24.8 | 100 | 4.4 | over |
 | `mcp/agent/memory_guard_stats` | sqlite, none | served | 1.25 | 2.64 |  | 4.76 | 40 | 4.8 | within |
-| `mcp/agent/memory_import` | sqlite, files | whole | 448 |  |  | 467 | 3 | 7.2 | no limit |
+| `mcp/agent/memory_import` | sqlite, files | whole | 448 |  |  | 467 | 3 | 7.2 | first output within |
 | `mcp/agent/memory_lineage` | sqlite, none | served | 662 |  |  | 685 | 3 | 5.4 | over |
-| `mcp/agent/memory_lint` | sqlite, none | whole | 567 |  |  | 573 | 5 | 5.4 | no limit |
+| `mcp/agent/memory_lint` | sqlite, none | whole | 567 |  |  | 573 | 5 | 5.4 | first output over |
 | `mcp/agent/memory_policy` | sqlite, none | served | 0.46 | 0.68 |  | 4.87 | 40 | 5.4 | within |
 | `mcp/agent/memory_policy_diff` | sqlite, none | served | 4.26 | 5.96 |  | 6.75 | 40 | 6.5 | within |
 | `mcp/agent/memory_policy_history` | sqlite, none | served | 133 | 142 |  | 143 | 38 | 5.4 | over |
@@ -894,7 +1004,7 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `mcp/agent/memory_resolve_conflict` | sqlite, files | served | 2,513 |  |  | 2,584 | 3 | 7.2 | over |
 | `mcp/agent/memory_resolve_finding` | sqlite, files | served | 2,609 |  |  | 2,684 | 3 | 7.2 | over |
 | `mcp/agent/memory_retain` | sqlite, none | served | 4.29 | 5.50 |  | 11.6 | 40 | 5.4 | within |
-| `mcp/agent/memory_simulate` | sqlite, none | whole | 37.9 |  |  | 38.9 | 5 | 4.8 | no limit |
+| `mcp/agent/memory_simulate` | sqlite, none | whole | 37.9 |  |  | 38.9 | 5 | 4.8 | first output within |
 | `mcp/agent/memory_sources` | sqlite, none | served | 101 | 109 |  | 113 | 40 | 5.4 | over |
 | `mcp/agent/memory_supersede` | sqlite, none | served | 98.8 | 107 |  | 115 | 40 | 4.8 | over |
 | `mcp/agent/memory_view_as` | sqlite, none | served | 4.62 | 7.57 |  | 14.2 | 40 | 4.8 | within |
@@ -929,7 +1039,7 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `mcp/c7/memory_read` | sqlite, files | served |  |  |  | 20,910 | 1 | 5.8 | over |
 | `mcp/c7/memory_read` | postgres, none | served | 39.2 | 47.8 |  | 48.3 | 20 | 4.7 | within |
 | `mcp/c7/memory_reject` | sqlite, none | served | 1,049 |  |  | 1,108 | 3 | 5.9 | over |
-| `mcp/c7/memory_simulate` | sqlite, none | whole | 20.8 |  |  | 29.5 | 5 | 5.9 | no limit |
+| `mcp/c7/memory_simulate` | sqlite, none | whole | 20.8 |  |  | 29.5 | 5 | 5.9 | first output within |
 | `mcp/c7/memory_supersede` | sqlite, none | served | 95.0 | 101 |  | 103 | 40 | 5.9 | over |
 | `mcp/c7/memory_why_not` | sqlite, none | served | 54.0 | 58.6 |  | 59.2 | 40 | 6.1 | within |
 | `mcp/c7/memory_write` | sqlite, files | served | 60.3 | 75.0 |  | 207 | 40 | 5.8 | within |
@@ -964,8 +1074,8 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `pi/memory_explain` | postgres, none | served | 5.35 | 7.04 |  | 7.38 | 20 | 4.5 | within |
 | `pi/memory_read` | sqlite, none | served | 11.5 | 18.3 |  | 322 | 40 | 4.8 | within |
 | `pi/memory_read` | postgres, none | served | 39.3 |  |  | 47.9 | 9 | 5.0 | undecided |
-| `pi/memory_simulate` | sqlite, files | whole | 19.7 |  |  | 23.3 | 5 | 4.5 | no limit |
-| `pi/memory_simulate` | postgres, files | whole | 19.0 |  |  | 20.0 | 3 | 4.6 | no limit |
+| `pi/memory_simulate` | sqlite, files | whole | 19.7 |  |  | 23.3 | 5 | 4.5 | first output within |
+| `pi/memory_simulate` | postgres, files | whole | 19.0 |  |  | 20.0 | 3 | 4.6 | first output within |
 | `pi/memory_write` | sqlite, files | served | 63.5 | 75.5 |  | 85.8 | 40 | 4.5 | within |
 | `pi/memory_write` | postgres, files | served | 89.0 |  |  | 96.9 | 8 | 4.7 | undecided |
 | `pi/session_before_compact` | sqlite, none | served | 0.01 | 0.04 |  | 0.05 | 40 | 4.6 | within |
@@ -986,22 +1096,22 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `plane/changeGrants` | postgres, files | served | 128 |  |  | 128 | 3 | 5.0 | over |
 | `plane/checkWrite` | sqlite, files | served | 0.27 | 0.51 |  | 1.40 | 40 | 5.7 | within |
 | `plane/checkWrite` | postgres, none | served | 2.65 | 3.42 |  | 3.61 | 20 | 4.9 | within |
-| `plane/events` | sqlite, files | whole | 529 |  |  | 599 | 5 | 4.5 | no limit |
-| `plane/events` | postgres, none | whole | 702 |  |  | 718 | 3 | 7.0 | no limit |
+| `plane/events` | sqlite, files | whole | 529 |  |  | 599 | 5 | 4.5 | first output over |
+| `plane/events` | postgres, none | whole | 702 |  |  | 718 | 3 | 7.0 | first output over |
 | `plane/expireRequests` | sqlite, files | served | 512 |  |  | 561 | 3 | 4.6 | over |
 | `plane/expireRequests` | postgres, none | served | 723 |  |  | 771 | 3 | 7.3 | over |
 | `plane/explain` | sqlite, files | served | 1.66 | 2.50 |  | 3.19 | 40 | 4.2 | within |
 | `plane/explain` | postgres, none | served | 3.88 | 5.10 |  | 6.17 | 20 | 7.1 | within |
 | `plane/explainAbsent` | sqlite, files | served |  |  |  | 10,285 | 1 | 4.7 | over |
 | `plane/explainAbsent` | postgres, none | served | 66.5 | 80.7 |  | 84.5 | 20 | 7.1 | within |
-| `plane/export` | sqlite, files | whole | 609 |  |  | 656 | 5 | 4.4 | no limit |
-| `plane/export` | postgres, none | whole | 788 |  |  | 833 | 3 | 7.1 | no limit |
+| `plane/export` | sqlite, files | whole | 609 |  |  | 656 | 5 | 4.4 | first output over |
+| `plane/export` | postgres, none | whole | 788 |  |  | 833 | 3 | 7.1 | first output over |
 | `plane/guard` | sqlite, files | guard | 7.46 | 11.2 | 14.5 | 18.1 | 100 | 4.5 | within |
 | `plane/guard` | postgres, none | guard | 12.6 | 15.8 | 19.3 | 19.4 | 100 | 5.3 | over |
 | `plane/importAsPerson` | sqlite, files | served | 60.4 | 73.7 |  | 287 | 40 | 4.4 | within |
 | `plane/importAsPerson` | postgres, files | served | 74.6 |  |  | 96.3 | 8 | 4.9 | undecided |
-| `plane/lint` | sqlite, files | whole | 598 |  |  | 676 | 5 | 4.5 | no limit |
-| `plane/lint` | postgres, none | whole | 778 |  |  | 804 | 3 | 7.2 | no limit |
+| `plane/lint` | sqlite, files | whole | 598 |  |  | 676 | 5 | 4.5 | first output over |
+| `plane/lint` | postgres, none | whole | 778 |  |  | 804 | 3 | 7.2 | first output over |
 | `plane/listScopes` | sqlite, files | served | 52.6 | 59.4 |  | 68.3 | 40 | 4.2 | within |
 | `plane/listScopes` | postgres, none | served | 67.4 |  |  | 81.3 | 9 | 5.1 | undecided |
 | `plane/planPersonAct` | sqlite, files | served | 0.06 | 0.14 |  | 0.35 | 40 | 5.1 | within |
@@ -1020,8 +1130,8 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `plane/refuse` | postgres, none | served | 1,597 |  |  | 1,609 | 3 | 7.4 | over |
 | `plane/retain` | sqlite, files | served | 2.57 | 3.50 |  | 3.90 | 40 | 4.9 | within |
 | `plane/retain` | postgres, none | served | 8.52 | 10.1 |  | 11.4 | 20 | 7.2 | within |
-| `plane/simulate` | sqlite, files | whole | 21.7 |  |  | 22.9 | 5 | 4.6 | no limit |
-| `plane/simulate` | postgres, none | whole | 19.0 |  |  | 20.8 | 3 | 7.0 | no limit |
+| `plane/simulate` | sqlite, files | whole | 21.7 |  |  | 22.9 | 5 | 4.6 | first output within |
+| `plane/simulate` | postgres, none | whole | 19.0 |  |  | 20.8 | 3 | 7.0 | first output within |
 | `plane/viewAs` | sqlite, files | served | 4.10 | 6.63 |  | 8.56 | 40 | 4.6 | within |
 | `plane/viewAs` | postgres, none | served | 18.6 |  |  | 20.9 | 10 | 5.0 | undecided |
 | `plane/whoCanRead` | sqlite, files | served | 0.06 | 0.22 |  | 0.45 | 40 | 4.7 | within |
@@ -1103,16 +1213,16 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `store/sealed letta/list` |  | served | 22.8 | 29.9 |  | 32.9 | 40 | 5.3 | within |
 | `store/sealed letta/read` |  | served | 1.79 | 2.83 |  | 3.96 | 40 | 5.2 | within |
 | `store/sealed letta/write` |  | served | 423 |  |  | 440 | 3 | 5.4 | over |
-| `task/background adoption` | sqlite, files | whole | 9,813 |  |  | 9,926 | 3 | 4.6 | no limit |
-| `task/background adoption` | postgres, files | whole | 9,547 |  |  | 9,631 | 3 | 5.4 | no limit |
-| `task/background adoption#first` | sqlite, files | whole | 12,240 |  |  | 12,585 | 3 | 4.8 | no limit |
-| `task/background adoption#first` | postgres, files | whole | 15,687 |  |  | 15,774 | 3 | 5.2 | no limit |
+| `task/background adoption` | sqlite, files | whole | 9,813 |  |  | 9,926 | 3 | 4.6 | first output over |
+| `task/background adoption` | postgres, files | whole | 9,547 |  |  | 9,631 | 3 | 5.4 | first output over |
+| `task/background adoption#first` | sqlite, files | whole | 12,240 |  |  | 12,585 | 3 | 4.8 | first output over |
+| `task/background adoption#first` | postgres, files | whole | 15,687 |  |  | 15,774 | 3 | 5.2 | first output over |
 | `task/decision export` | sqlite, files | served | 0.42 | 0.53 |  | 0.99 | 40 | 4.6 | within |
 | `task/decision export` | postgres, none | served | 0.91 | 1.11 |  | 1.17 | 20 | 4.5 | within |
 | `task/membership watch` | sqlite, files | served | 0.04 | 0.07 |  | 0.11 | 40 | 4.4 | within |
 | `task/membership watch` | postgres, none | served | 0.05 | 0.10 |  | 0.15 | 20 | 4.8 | within |
-| `task/migrations at open` | sqlite, files | whole | 2.57 |  |  | 3.63 | 3 | 4.6 | no limit |
-| `task/migrations at open` | postgres, none | whole | 18.8 |  |  | 19.8 | 3 | 4.7 | no limit |
+| `task/migrations at open` | sqlite, files | whole | 2.57 |  |  | 3.63 | 3 | 4.6 | first output within |
+| `task/migrations at open` | postgres, none | whole | 18.8 |  |  | 19.8 | 3 | 4.7 | first output within |
 | `task/migrations at open#current` | sqlite, files | served | 0.15 |  |  | 0.15 | 3 | 4.4 | undecided |
 | `task/migrations at open#current` | postgres, none | served | 1.45 |  |  | 1.53 | 3 | 4.8 | undecided |
 | `task/policy recorded at open` | sqlite, files | served | 0.10 | 0.23 |  | 0.25 | 40 | 4.5 | within |
@@ -1125,8 +1235,8 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `task/sync before a read#changed` | postgres, files | served |  |  |  | 10,173 | 1 | 6.7 | over |
 | `task/terminal log check` | sqlite, files | command | 1,966 |  |  | 1,995 | 3 | 4.4 | over |
 | `task/terminal log check` | postgres, none | command | 2,092 |  |  | 2,096 | 3 | 4.8 | over |
-| `task/text index built at open` | sqlite, files | whole | 536 |  |  | 548 | 3 | 4.6 | no limit |
-| `task/text index built at open` | postgres, none | whole | 2,319 |  |  | 2,420 | 3 | 4.6 | no limit |
+| `task/text index built at open` | sqlite, files | whole | 536 |  |  | 548 | 3 | 4.6 | first output over |
+| `task/text index built at open` | postgres, none | whole | 2,319 |  |  | 2,420 | 3 | 4.6 | first output over |
 | `task/workspace opened` | sqlite, files | start | 11.7 | 16.6 |  | 18.1 | 20 | 4.4 | within |
 | `task/workspace opened` | postgres, none | start | 184 |  |  | 187 | 3 | 4.5 | undecided |
 | `task/workspace opened#shred` | sqlite, files | start | 12.1 | 19.7 |  | 23.8 | 20 | 4.8 | within |
@@ -1273,4 +1383,4 @@ make speed MINUTES=10              # ten minutes of it
 make speed FULL=1 ESTIMATE=1       # the full one's estimate
 ```
 
-The first run makes the worlds, in the system's temporary folder: minutes for the middle size. A run is refused over a samples file of other code or another machine.
+The first run makes the worlds, in the system's temporary folder: minutes for the middle size, and about 4 GB that stay, with the keys made for them, until `make speed CLEAN=1` removes them. One run at a time has them. A run is refused over a samples file of other code or another machine.

@@ -161,6 +161,12 @@ export function reduced(
   return out;
 }
 
+/** Each key of the terminal and each page and control of the console at its one place: every example of a screen, none standing for its group. */
+export const every = (entries: readonly Entry[], size: Size): Cell[] =>
+  entries
+    .filter((e) => e.run.by === "keys" || e.run.by === "page")
+    .map((e) => cellOf(e, placeOf(e, size, "sqlite"), "reduced"));
+
 /** The same cells asked once each and looked at no further: whether every one of them can be timed. */
 export const quick = (cells: readonly Cell[]): Cell[] =>
   cells.map((c) => ({ ...c, want: 1, least: 1, seconds: 0, detail: false, exact: true }));

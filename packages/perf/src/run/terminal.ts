@@ -21,6 +21,7 @@ import type { Tracked, Usage } from "./meter.ts";
 import type { KeptWorld } from "./prepared.ts";
 import { countsOf, environment, killTree, MAIN, probed, probeFolder } from "./processes.ts";
 import { ofProcesses } from "./profile.ts";
+import { failure } from "./refusals.ts";
 import type { Scouted, Step } from "./scout.ts";
 
 type IPty = {
@@ -170,12 +171,18 @@ async function still(t: Terminal, ms: number): Promise<void> {
   }
 }
 
+/** A session that met another's write as it opened the log: the first run's questions, or the store's own words. */
+class Held extends Error {}
+const HELD = /database is locked|Getting started/;
+
 /** Waits until the screen is what the scout saw, and is still. Its lists may hold a few rows the scout's did not, and the other way. */
 async function shows(t: Terminal, is: string, what: string, limitMs: number): Promise<void> {
   const until = now() + limitMs;
   while (!alike(await t.screen(), is, 0.6)) {
     if (t.code() !== undefined) throw new Error(`it ended before ${what}: ${t.raw().slice(-400)}`);
-    if (now() > until) throw new Error(`the screen never came to ${what}:\n${await t.screen()}`);
+    const screen = await t.screen();
+    if (HELD.test(screen) && !HELD.test(is)) throw new Held(`${what}: ${screen}`);
+    if (now() > until) throw new Error(`the screen never came to ${what}:\n${screen}`);
     await sleep(15);
   }
   await still(t, 60);
@@ -228,8 +235,11 @@ async function press(
   group: string,
   changes: boolean,
   tracked?: Tracked,
+  /** A failure's mark the entry says is right (Answer.fails). */
+  fails?: string,
 ): Promise<Pressed> {
   const was = await t.state();
+  const text = await t.screen();
   const from = now();
   if (step.size !== undefined) t.resize(...step.size);
   else t.send(step.send as string);
@@ -258,6 +268,8 @@ async function press(
   await still(t, 80);
   if (changes && (await t.state()) === was)
     throw new Error(`nothing on the screen changed:\n${await t.screen()}`);
+  const why = failure(text, await t.screen(), fails, step.shows);
+  if (why !== undefined) throw new Error(`the press was refused: ${why}`);
   const settled = t.drawn(from).at(-1) ?? now();
   return { first_ms: (drawing() ?? settled) - from, settled_ms: settled - from };
 }
@@ -314,7 +326,16 @@ export async function keys(
   const out = new Map<Cell, Outcome>();
   const open: Terminal[] = [];
   /** One session of an entry, on its screen. */
-  const come = async (cell: Cell, s: Scouted) => {
+  const come = async (cell: Cell, s: Scouted, tries = 0): ReturnType<typeof there> => {
+    try {
+      return await there(cell, s);
+    } catch (e) {
+      // Nothing is timed yet: it is started again, the others being open by now.
+      if (!(e instanceof Held) || tries === 3) throw e;
+      return come(cell, s, tries + 1);
+    }
+  };
+  const there = async (cell: Cell, s: Scouted) => {
     const { argv } = cell.entry.run as Extract<Entry["run"], { by: "keys" }>;
     const t = await openTerminal(w, [MAIN, ...fill(stored(argv, cell), w.world.values)]);
     open.push(t);
@@ -341,7 +362,8 @@ export async function keys(
       for (; n < each && presses.length < cell.want; n++) {
         const before = await t.state();
         const step = n === 0 ? s.press : { ...s.press, shows: "" };
-        const p = await press(t, step, group, changes && n === 0, tracked);
+        const { fails } = cell.entry.answer;
+        const p = await press(t, step, group, changes && n === 0, tracked, fails);
         // The end of a list, or of what can be scrolled: the rest would be presses that do nothing.
         if (n > 0 && (await t.state()) === before) break;
         presses.push(p);
@@ -520,7 +542,9 @@ export async function terminalLife(
       // Ended by a key, so that the probes write what they saw: its stop is in them.
       const quit = async (more: Record<string, string>) => {
         const t = await openTerminal(w, line, more);
-        while (!(await t.screen()).includes(says) && t.code() === undefined) await sleep(10);
+        while (!(await t.screen()).includes(says))
+          if (t.code() === undefined) await sleep(10);
+          else throw new Error(`the counted run ended: ${t.raw().slice(-400)}`);
         await still(t, 200);
         t.send(entry.id.includes("start-line") ? "quit\r" : "\u0003");
         await sleep(300);
