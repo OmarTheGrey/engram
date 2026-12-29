@@ -291,7 +291,13 @@ export class ExportReads {
 
   /** The projected item of an id, if any, read once. */
   readonly item = (id: string): MemoryItem | undefined => {
-    if (!this.#items.has(id)) this.#items.set(id, itemsById(this.#db, [id]).get(id));
+    if (!this.#items.has(id)) {
+      // Asked for as SQL keeps it, where two ids that differ by a surrogate
+      // with no pair are one, and taken only when it is the one asked for.
+      const stored = id.toWellFormed();
+      const item = itemsById(this.#db, [stored]).get(stored);
+      this.#items.set(id, item?.id === id ? item : undefined);
+    }
     return this.#items.get(id);
   };
 
@@ -304,12 +310,15 @@ export class ExportReads {
       .all(actor.id, actor.id)
       .map((r) => parseItem(this.#db, r.body))
       .filter((item) => exportable(policy, actor, item));
-    for (const item of own) this.#items.set(item.id, item);
-    const ids = own.map((item) => item.id);
+    for (const item of own) {
+      this.#items.set(item.id, item);
+      this.#events.set(item.id, []);
+    }
+    // Each id once as SQL keeps it, or an event of two that are one there is read twice.
+    const ids = [...new Set(own.map((item) => item.id.toWellFormed()))];
     const events: MemoryEvent[] = [];
     for (let at = 0; at < ids.length; at += EVENTS_OF) {
       const some = ids.slice(at, at + EVENTS_OF);
-      for (const id of some) this.#events.set(id, []);
       const rows = this.#db
         .prepare(
           rowsByKeySql(this.#db, "events", { column: "item_id", type: "text" }, ["seq", "body"]),
@@ -330,7 +339,8 @@ export class ExportReads {
     return classesFrom(person, {
       item: this.item,
       events: (id) => {
-        const known = this.#events.get(id) ?? eventsByItem(this.#db, id);
+        const known =
+          this.#events.get(id) ?? eventsByItem(this.#db, id).filter((e) => e.item_id === id);
         this.#events.set(id, known);
         return known;
       },

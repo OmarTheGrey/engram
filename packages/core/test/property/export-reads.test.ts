@@ -49,7 +49,32 @@ const arbCase = fc.record({
   ops: fc.array(arbOp, { minLength: 6, maxLength: 30 }),
   mode: fc.constantFrom("redact" as const, "shred" as const),
   leave: fc.boolean(),
+  odd: fc.boolean(),
 });
+
+/** The ids of the log's first two items made two that differ by a surrogate with no pair, by hand: one in SQL. */
+function oddIds(db: Db): void {
+  const ids = db
+    .prepare("SELECT id FROM items ORDER BY id LIMIT 2")
+    .all()
+    .map((r) => String(r.id));
+  const odd = ["\\ud800", "\\udc00"];
+  for (const [n, was] of ids.entries()) {
+    // The first keeps its row; the second is an item the first's lineage may name.
+    const to = `odd ${odd[n]}`;
+    const change = (table: string, key: string) => {
+      for (const r of db.prepare(`SELECT ${key} AS k, body FROM ${table}`).all()) {
+        const text = String(r.body).replaceAll(was, to);
+        if (text !== r.body)
+          db.prepare(`UPDATE ${table} SET body = ? WHERE ${key} = ?`).run(text, r.k as string);
+      }
+    };
+    change("events", "seq");
+    change("items", "id");
+    db.prepare("UPDATE events SET item_id = ? WHERE item_id = ?").run("odd \ufffd", was);
+    if (n === 0) db.prepare("UPDATE items SET id = ? WHERE id = ?").run("odd \ufffd", was);
+  }
+}
 
 /** Makes the case's log; a call the plane refuses is part of it. */
 async function made(db: Db, c: { ops: Op[]; mode: "redact" | "shred"; leave: boolean }) {
@@ -146,6 +171,7 @@ forEachBackend((backend) => {
           try {
             const { deps, plane } = await made(db, c);
             if (c.leave) seen.erased++;
+            if (c.odd) oddIds(db);
             for (const actor of PEOPLE)
               for (const portable of [false, true]) {
                 const was = whole(deps, actor);

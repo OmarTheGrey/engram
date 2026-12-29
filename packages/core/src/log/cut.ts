@@ -109,8 +109,11 @@ const GZIP_MAGIC = Buffer.from([0x1f, 0x8b]);
 export const hasZstd = (): boolean => typeof zstdCompressSync === "function";
 
 /** `text` compressed: zstd at ZSTD_LEVEL with its content checksum, else gzip with a normalised header. */
-export function compressCut(text: string, codec: CutCodec = hasZstd() ? "zstd" : "gzip") {
-  const input = Buffer.from(text, "utf8");
+export function compressCut(text: string, codec?: CutCodec) {
+  return compressBytes(Buffer.from(text, "utf8"), codec);
+}
+
+function compressBytes(input: Buffer, codec: CutCodec = hasZstd() ? "zstd" : "gzip") {
   if (codec === "zstd") {
     const bytes = zstdCompressSync(input, {
       params: {
@@ -949,19 +952,21 @@ export function encodeRollupFile(
   const { checkpoint, ...before } = doc;
   const head = JSON.stringify(before).slice(0, -1);
   const tail = JSON.stringify({ checkpoint }).slice(1);
-  // Joined once, so the whole text is in memory once beside its rows'.
-  const pieces = [`${head},"events":[`];
-  const list = (rows: readonly string[]) => {
-    for (const [i, row] of rows.entries()) {
-      if (i > 0) pieces.push(",");
-      pieces.push(row);
-    }
-  };
-  list(events);
-  pieces.push('],"explanations":[');
-  list(explanations);
-  pieces.push(`],${tail}`);
-  return compressCut(pieces.join(""), codec);
+  // Written straight into the bytes to compress, so no text of the whole file
+  // is held beside its rows'.
+  function* pieces() {
+    yield `${head},"events":[`;
+    for (const [i, e] of events.entries()) yield i === 0 ? e : `,${e}`;
+    yield '],"explanations":[';
+    for (const [i, x] of explanations.entries()) yield i === 0 ? x : `,${x}`;
+    yield `],${tail}`;
+  }
+  let size = 0;
+  for (const p of pieces()) size += Buffer.byteLength(p, "utf8");
+  const input = Buffer.allocUnsafe(size);
+  let at = 0;
+  for (const p of pieces()) at += input.write(p, at, "utf8");
+  return compressBytes(input, codec);
 }
 
 /** `doc` as a cut file's bytes. */

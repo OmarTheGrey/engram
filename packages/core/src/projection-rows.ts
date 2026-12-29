@@ -372,7 +372,7 @@ export class RowsHeld implements ProjectionRows {
       this.#reads.size >= this.#bounds.reads
     )
       this.write();
-    const missing = [...new Set(ids)].map(keyOf).filter((id) => !this.#items.has(id));
+    const missing = [...new Set(ids)].map(wellFormed).filter((id) => !this.#items.has(id));
     if (missing.length === 0) return;
     for (const r of this.#db
       .prepare(itemsByIdsSql(this.#db, ITEM_COLUMNS))
@@ -394,7 +394,7 @@ export class RowsHeld implements ProjectionRows {
   }
 
   #held(id: string): HeldItem {
-    const key = keyOf(id);
+    const key = wellFormed(id);
     if (!this.#items.has(key)) this.ahead([key]);
     return this.#items.get(key) as HeldItem;
   }
@@ -442,7 +442,8 @@ export class RowsHeld implements ProjectionRows {
   }
 
   count(item: MemoryItem, delta: number): void {
-    const key = countKey(item);
+    // As the database keeps them: two that are one row there are one here.
+    const key = countKey(item).map(wellFormed);
     const name = JSON.stringify(key);
     const c = this.#counts.get(name) ?? { key, delta: 0, fell: false };
     c.delta += delta;
@@ -549,5 +550,5 @@ export class RowsHeld implements ProjectionRows {
   }
 }
 
-/** An id as both databases keep it: a surrogate with no pair is stored as U+FFFD. */
-const keyOf = (id: string) => id.toWellFormed();
+/** A text as both databases keep it: a surrogate with no pair is stored as U+FFFD, so two texts may be one. */
+const wellFormed = (text: string) => text.toWellFormed();

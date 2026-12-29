@@ -184,9 +184,36 @@ const EDITS = {
     body(db, k, (e) => e.item && { item: { ...e.item, grants: undefined } }),
   "an item in no scope": (db: Db, k: number) =>
     body(db, k, (e) => e.item && { item: { ...e.item, scope: null } }),
+  // Two scopes and two ids that differ by a surrogate with no pair: one text in SQL, two in JavaScript.
+  "scopes SQL holds as one": (db: Db) =>
+    each(db, (e, n) => {
+      const scope = `team:${n % 2 ? LOW : HIGH}`;
+      return e.item && { item: { ...e.item, scope, class: "semantic", status: "active" } };
+    }),
+  "ids SQL holds as one": (db: Db) =>
+    each(db, (e, n) => {
+      if (!e.item_id) return null;
+      const to = `item ${n % 2 ? LOW : HIGH}`;
+      return { item_id: to, ...(e.item ? { item: { ...e.item, id: to } } : {}) };
+    }),
   "a read of what is no id": (db: Db, k: number) =>
     body(db, k, (e) => e.op === "read" && { item_ids: [7, null, true, id(1), "x", id(1)] }),
 } as const;
+
+const [HIGH, LOW] = ["\ud800", "\udc00"];
+/** Every event's body changed by `change`, which is given how many were before it. */
+function each(db: Db, change: (e: MemoryEvent, n: number) => object | null | undefined | false) {
+  for (const [n, r] of db.prepare("SELECT seq FROM events ORDER BY seq").all().entries())
+    db.transaction(() => {
+      const seq = Number(r.seq);
+      const { body: text } = db.prepare("SELECT body FROM events WHERE seq = ?").get(seq) as {
+        body: string;
+      };
+      const e = JSON.parse(text) as MemoryEvent;
+      const to = JSON.stringify({ ...e, ...(change(e, n) || {}) });
+      db.prepare("UPDATE events SET body = ? WHERE seq = ?").run(to, seq);
+    });
+}
 
 function body(db: Db, k: number, change: (e: MemoryEvent) => object | null | undefined | false) {
   for (const r of db.prepare("SELECT seq, body FROM events WHERE seq >= ? ORDER BY seq").all(k)) {
@@ -325,6 +352,26 @@ forEachBackend((backend) => {
         ).toBe(true);
       db.close();
     }, 300_000);
+
+    test("are those of the replay before the card where SQL holds two texts as one", () => {
+      const db = backend.open();
+      migrate(db);
+      for (let n = 0; n < 8; n++) {
+        const it = item(n + 1, { scope: "team:core", content: `note ${n}` } as Partial<MemoryItem>);
+        appendEvent(db, {
+          ...{ id: id(500 + n), ts: AT, op: "write", decision: "allow", actor: "person:omar" },
+          ...{ item_id: it.id, item: it, reason: "r", policy_id: "p/write", schema_version: 1 },
+          ...{ scope_from: null, scope_to: "team:core" },
+        } as EventInput);
+      }
+      EDITS["scopes SQL holds as one"](db);
+      const { report, rows } = same(db, [undefined, TINY, SMALL]);
+      expect(report).toEqual({ from: "events", replayed: 8 });
+      expect(rows.counts).toEqual([expect.objectContaining({ scope: "team:\ufffd", n: 8 })]);
+      EDITS["ids SQL holds as one"](db);
+      expect(same(db, [undefined, TINY, SMALL]).rows.items).toHaveLength(1);
+      db.close();
+    }, 60_000);
 
     test.each([
       ["a digest key", "redact", () => {}],

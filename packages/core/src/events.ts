@@ -478,8 +478,15 @@ function projectItem(
  * Projects `stored` (the event as stored) into the item projection and the
  * indexed projection's side tables, in the caller's transaction. `plain` is
  * the event's item content as its writer gave it, or undefined when it does
- * not open on this handle. `rows` is where the rows go (projection-rows.ts):
- * the database at once, or a replay's.
+ * not open on this handle.
+ *
+ * The rule is here and in projectItem, as before card GV59d6; the statements
+ * they ran (storedHead, writeHead, writeReachEpoch, storedRow, writeGrants,
+ * count, countReads, and projectItem's own of the items table) are
+ * projection-rows.ts's: `rows` is the database at once (rowsNow, an append's)
+ * or a replay's (RowsHeld), which writes many at a time. A table added to the
+ * projection is written through `rows` too, or by a statement that reads no
+ * table a replay may still hold.
  */
 function project(
   db: Db,
