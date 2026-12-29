@@ -20,7 +20,6 @@ import {
   UsageError,
   type Workspace,
 } from "@engram/server";
-import { serve } from "@hono/node-server";
 import { createGateway } from "./app.ts";
 import type { Mode } from "./route.ts";
 import {
@@ -100,62 +99,67 @@ export function listenGateway(
   if (refusal !== undefined) throw new UsageError(refusal);
   const host = options.host ?? "127.0.0.1";
   const upstream = createUpstream(options.upstream);
-  return new Promise((done, reject) => {
-    let gateway: ReturnType<typeof createGateway> | undefined;
-    const server = serve(
-      {
-        // The Node request rides along as env, as listen.ts passes it.
-        fetch: (request: Request, env: unknown) =>
-          gateway === undefined
-            ? new Response("starting", { status: 503 })
-            : gateway.fetch(request, env),
-        hostname: host,
-        port: options.port ?? GATEWAY_PORT,
-      },
-      (info: AddressInfo) => {
-        if (isLoopbackHost(host) && !isLoopbackAddress(info.address)) {
-          server.close();
-          reject(notLoopbackBound(info.address));
-          return;
-        }
-        const url = baseUrl(isLoopbackHost(host) ? host : "127.0.0.1", info.port);
-        const auth = appAuth(options.auth, url, "http");
-        const { onError } = options;
-        gateway = createGateway(workspace, {
-          mode: options.mode,
-          upstream,
-          auth,
-          port: info.port,
-          now: options.now,
-          admission: options.admission,
-          ...(options.asker === undefined ? {} : { asker: options.asker }),
-          ...(options.deadline_ms === undefined ? {} : { deadline_ms: options.deadline_ms }),
-          ...(options.k === undefined ? {} : { k: options.k }),
-          ...(options.decisions === undefined ? {} : { decisions: options.decisions }),
-          // An error's text may quote what was sent: the key is taken out before anyone prints it.
-          ...(onError === undefined
-            ? {}
-            : {
-                onError: (e: unknown) =>
-                  onError(
-                    new Error(upstream.redactor.text(e instanceof Error ? e.message : String(e))),
-                  ),
-              }),
-        });
-        done({
-          url,
-          port: info.port,
-          resource: auth.mode === "credentials" ? auth.resource : undefined,
-          upstream: upstream.url.href,
-          close: () =>
-            new Promise((closed, fail) => {
-              server.close((e) => (e ? fail(e) : closed()));
-              // Open streams would hold close back until their replies end.
-              (server as { closeAllConnections?: () => void }).closeAllConnections?.();
-            }),
-        });
-      },
-    );
-    server.once("error", reject);
-  });
+  return import("@hono/node-server").then(
+    ({ serve }) =>
+      new Promise((done, reject) => {
+        let gateway: ReturnType<typeof createGateway> | undefined;
+        const server = serve(
+          {
+            // The Node request rides along as env, as listen.ts passes it.
+            fetch: (request: Request, env: unknown) =>
+              gateway === undefined
+                ? new Response("starting", { status: 503 })
+                : gateway.fetch(request, env),
+            hostname: host,
+            port: options.port ?? GATEWAY_PORT,
+          },
+          (info: AddressInfo) => {
+            if (isLoopbackHost(host) && !isLoopbackAddress(info.address)) {
+              server.close();
+              reject(notLoopbackBound(info.address));
+              return;
+            }
+            const url = baseUrl(isLoopbackHost(host) ? host : "127.0.0.1", info.port);
+            const auth = appAuth(options.auth, url, "http");
+            const { onError } = options;
+            gateway = createGateway(workspace, {
+              mode: options.mode,
+              upstream,
+              auth,
+              port: info.port,
+              now: options.now,
+              admission: options.admission,
+              ...(options.asker === undefined ? {} : { asker: options.asker }),
+              ...(options.deadline_ms === undefined ? {} : { deadline_ms: options.deadline_ms }),
+              ...(options.k === undefined ? {} : { k: options.k }),
+              ...(options.decisions === undefined ? {} : { decisions: options.decisions }),
+              // An error's text may quote what was sent: the key is taken out before anyone prints it.
+              ...(onError === undefined
+                ? {}
+                : {
+                    onError: (e: unknown) =>
+                      onError(
+                        new Error(
+                          upstream.redactor.text(e instanceof Error ? e.message : String(e)),
+                        ),
+                      ),
+                  }),
+            });
+            done({
+              url,
+              port: info.port,
+              resource: auth.mode === "credentials" ? auth.resource : undefined,
+              upstream: upstream.url.href,
+              close: () =>
+                new Promise((closed, fail) => {
+                  server.close((e) => (e ? fail(e) : closed()));
+                  // Open streams would hold close back until their replies end.
+                  (server as { closeAllConnections?: () => void }).closeAllConnections?.();
+                }),
+            });
+          },
+        );
+        server.once("error", reject);
+      }),
+  );
 }

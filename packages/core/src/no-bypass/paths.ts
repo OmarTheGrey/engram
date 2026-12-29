@@ -174,8 +174,33 @@ export function withCanonicalCache<T>(fn: () => T, near: readonly string[] = [])
   }
 }
 
-/** One question to the disk, charged before it is asked. */
-function ask<T>(cost: number, question: () => T): T | undefined {
+/** A check that may ask the disk only of what surely answers would have to ask of more. */
+export class Unasked extends Error {
+  constructor() {
+    super("the disk would have to be asked of a path that may not answer");
+    this.name = "Unasked";
+  }
+}
+let sure: ((path: string) => boolean) | undefined;
+
+/**
+ * Runs `check` asking the disk only of paths `may` admits (card GV59c,
+ * no-bypass/local.ts); any other question throws Unasked, and none is
+ * answered by a guess.
+ */
+export function askingOnly<T>(may: (path: string) => boolean, check: () => T): T {
+  const outer = sure;
+  sure = may;
+  try {
+    return check();
+  } finally {
+    sure = outer;
+  }
+}
+
+/** One question to the disk of `path`, charged before it is asked. */
+function ask<T>(cost: number, path: string, question: () => T): T | undefined {
+  if (sure?.(path) === false) throw new Unasked();
   spend(cost);
   asked++;
   try {
@@ -207,10 +232,12 @@ const MAX_LINKS = 40;
 function thereAt(path: string, links: number): boolean | string {
   const known = answers?.there.get(path);
   if (known !== undefined) return known;
-  const seen = ask(LOOK, () => lstatSync(path, { throwIfNoEntry: false }));
+  const seen = ask(LOOK, path, () => lstatSync(path, { throwIfNoEntry: false }));
   let answer: boolean | string = seen !== undefined;
   if (seen?.isSymbolicLink()) {
-    const target = ask(LOOK, () => readlinkSync(path));
+    const target = ask(LOOK, path, () => readlinkSync(path));
+    // Where it leads is not known without following it.
+    if (target === undefined && sure !== undefined) throw new Unasked();
     // A link that cannot be read (a mounted volume's) is there, and realpath says where it leads.
     if (target !== undefined) {
       const to = resolve(dirname(path), target);
@@ -258,7 +285,7 @@ function canonicalNow(path: string): string {
   let real = far ?? answers?.reals.get(head);
   if (real === undefined) {
     // Unreadable: the normalised path is kept.
-    real = ask(READ, () => realpathSync.native(head)) ?? head;
+    real = ask(READ, head, () => realpathSync.native(head)) ?? head;
     answers?.reals.set(head, real);
   }
   const whole = rest === "" ? real : join(real, rest);
@@ -269,7 +296,10 @@ function canonicalNow(path: string): string {
 export function listFolder(folder: string, most: number): Dirent[] | undefined {
   const { rest, far } = placeOf(folder);
   if (far !== undefined || rest !== "") return undefined;
-  return ask(READ + 20 * most, () => readdirSync(folder, { withFileTypes: true }))?.slice(0, most);
+  return ask(READ + 20 * most, folder, () => readdirSync(folder, { withFileTypes: true }))?.slice(
+    0,
+    most,
+  );
 }
 
 /** Whether `child` is `parent` or inside it. */

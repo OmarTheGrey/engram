@@ -234,9 +234,13 @@ function globPattern(name: string): Glob | undefined {
  * slashes and in lower case, and also as a normalised path (review finding
  * P5-20: `packages//cli`, `packages/./cli`, `packages/x/../cli`). Two more
  * spellings reach the folder or its entry script from elsewhere: `../cli`
- * (from a sibling package) and `cli/src/main.ts` under any prefix. The cost:
- * any other folder named `cli` beside the cwd, and any `cli/src/main.ts`, is
- * refused too.
+ * (from a sibling package) and, under any prefix, each file of `cli` that is
+ * a program (card GV59c's review): `src/main.ts`, `src/start.ts`,
+ * `src/tui/log-check.ts`, `bin/engram.mjs` and what was built of them,
+ * `dist/<build>/`. packages/cli/test/entries.test.ts finds those files and
+ * fails for one no route names. The cost: any other folder named `cli` beside
+ * the cwd, and any other `cli` with a file of one of these names, is refused
+ * too.
  *
  * Letta Code's CLI, whose command is `letta`, is also reached as its npm
  * package `@letta-ai/letta-code` (`npx @letta-ai/letta-code`, `pnpm dlx`,
@@ -250,7 +254,8 @@ const ROUTES: Readonly<Record<string, readonly RegExp[]>> = {
     /(^|[^a-z0-9])@engram\/cli(@|$)/,
     /(^|\/)packages\/cli(\/|$)/,
     /(^|\/)\.\.\/cli(\/|$)/,
-    /(^|\/)cli\/src\/main\.ts$/,
+    /(^|\/)cli\/src\/(?:main|start|tui\/log-check)\.ts$/,
+    /(^|\/)cli\/(?:bin\/engram\.mjs$|dist\/[^/]+\/start\.mjs$|dist\/[0-9a-f]{16}(?:-\d+)?(?:\/|$))/,
   ],
 };
 

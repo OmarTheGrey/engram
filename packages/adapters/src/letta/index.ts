@@ -116,6 +116,16 @@ export interface LettaAdapterOptions {
   /** Test seams for the lock, never set in production (../lock.ts). */
   lockSeams?: LockSeams;
   /**
+   * The folder is the caller's own, made just now and empty, and nobody else
+   * knows of it: the repository of `engram doctor`'s probe, removed after it
+   * (card GV59c). What git would be asked of a folder others may use is then
+   * known: that it lies in no repository of another's, that HEAD holds what
+   * this adapter committed and nothing else, and that engram/ and its lists
+   * are not there, so they go into the first item's commit. What is written,
+   * committed and read back is the same.
+   */
+  fresh?: boolean;
+  /**
    * Test seam, never set in production: runs every git call of the adapter
    * after it opened, so a test can make one call fail (a restore's reset).
    * Default `runGit`.
@@ -324,13 +334,42 @@ function serialise(item: MemoryItem, key: string, parse: (text: string) => Memor
 export async function createLettaAdapter(options: LettaAdapterOptions): Promise<LettaAdapter> {
   const name = options.name ?? "letta";
   const create = options.create ?? true;
-  const { root, gitDir } = await openWithRetry(resolve(options.root), create);
+  const fresh = options.fresh === true;
+  const runner = options.gitRunner ?? runGit;
+  const place = fresh ? await realpath(resolve(options.root)) : undefined;
+  // Who commits, asked of git once and only for a commit (card GV59c): opening
+  // a repository to read it starts one git less, and a write asks this while
+  // git reads HEAD. An answer git failed to give is asked for again.
+  let asked: Promise<Record<string, string>> | undefined;
+  const identity = () => {
+    if (asked === undefined) {
+      const answer = identityFallback(place ?? root, runner, place !== undefined);
+      asked = answer.then(({ env }) => env);
+      const again = () => {
+        asked = undefined;
+      };
+      answer.then(({ sure }) => sure || again(), again);
+    }
+    return asked;
+  };
+  // Beside the repository being made: a fresh folder has no configuration of its own.
+  if (place !== undefined) void identity().catch(() => undefined);
+  const { root, gitDir } =
+    place === undefined
+      ? await openWithRetry(resolve(options.root), create)
+      : await initFresh(place);
   const dir = join(root, DIR);
   const indexPath = join(dir, INDEX);
-  const env = await identityFallback(root);
-  const runner = options.gitRunner ?? runGit;
-  const gTry = (args: string[], input?: string) =>
-    runner([...SAFE, ...args], { cwd: root, env, input });
+  /** What HEAD holds, when all of it is this adapter's own (LettaAdapterOptions.fresh). */
+  const known = fresh ? new Map<string, Buffer>() : undefined;
+  /** engram/ and its lists are still to be committed, with the first item. */
+  let layoutDue = fresh;
+  const gTry = async (args: string[], input?: string) =>
+    runner([...SAFE, ...args], {
+      cwd: root,
+      env: args[0] === "commit" ? await identity() : {},
+      input,
+    });
   /**
    * A git call that must succeed. While another git client holds the
    * repository's index.lock (its own add or commit), git refuses at once
@@ -576,7 +615,11 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
    */
   async function commitChanges(changes: Change[], message: string): Promise<boolean> {
     await checkRepositoryState();
-    const head = await headBlobs(changes.map((c) => c.key));
+    void identity().catch(() => undefined);
+    const head =
+      known === undefined
+        ? await headBlobs(changes.map((c) => c.key))
+        : changes.map((c) => known.get(c.key));
     const same = (i: number) => {
       const c = changes[i] as Change;
       const h = head[i];
@@ -608,6 +651,9 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
           return now.every((b, i) => sameBytes(b, head[i]));
         },
       );
+      for (const c of changes)
+        if (c.next === undefined) known?.delete(c.key);
+        else known?.set(c.key, Buffer.from(c.next));
       return true;
     } catch (e) {
       try {
@@ -624,7 +670,7 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
   }
 
   // The layout: engram/, its MEMORY.md and the root line, one setup commit when any is missing.
-  if (create)
+  if (create && !layoutDue)
     await exclusive(async () => {
       const created = !(await checkDir());
       if (created) await mkdir(dir);
@@ -691,9 +737,20 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
           [
             { key, path: join(dir, `${id}.md`), next: text, previous },
             { key: INDEX_KEY, path: indexPath, next: nextIndex, previous: previousIndex },
+            ...(layoutDue
+              ? [
+                  {
+                    key: INDEX,
+                    path: join(root, INDEX),
+                    next: `${ROOT_LINE}\n`,
+                    previous: undefined,
+                  },
+                ]
+              : []),
           ],
           `engram: write ${id} (${item.class} in ${item.scope}, version ${item.version})`,
         );
+        layoutDue = false;
         return ref;
       });
     },
@@ -816,8 +873,15 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     async history(ref) {
       const id = keyOf(ref);
       const key = `${DIR}/${id}.md`;
-      if ((await gTry(["rev-parse", "--verify", "--quiet", "HEAD"])).code !== 0) return [];
-      const shas = (await g(["log", "--reverse", "--format=%H", "--", key]))
+      const log = ["log", "--reverse", "--format=%H", "--", key];
+      const logged = await gTry(log);
+      // It fails too where nothing was ever committed, which is no failure.
+      if (
+        logged.code !== 0 &&
+        (await gTry(["rev-parse", "--verify", "--quiet", "HEAD"])).code !== 0
+      )
+        return [];
+      const shas = (logged.code === 0 ? logged.stdout : await g(log))
         .toString("utf8")
         .split("\n")
         .filter(Boolean);
@@ -949,12 +1013,32 @@ async function openRepository(
   return { root: real, gitDir };
 }
 
+/** Makes a repository of `root`, a real path: the caller's own empty folder (LettaAdapterOptions.fresh). */
+async function initFresh(root: string): Promise<{ root: string; gitDir: string }> {
+  if ((await readdir(root)).length > 0)
+    throw new NotMemfsRepositoryError(root, "is not the empty folder it was said to be");
+  await git(["init", "--quiet"], { cwd: root });
+  const gitDir = join(root, ".git");
+  if (!(await lstat(gitDir)).isDirectory())
+    throw new NotMemfsRepositoryError(root, "was not made a repository by git init");
+  return { root, gitDir };
+}
+
 /**
  * GIT_AUTHOR_* and GIT_COMMITTER_* for the parts of an identity neither the
- * repository's configuration (any level git reads) nor the environment sets.
+ * repository's configuration (any level git reads) nor the environment sets;
+ * `sure` when git answered. `alone` asks the machine's and the user's
+ * configuration only, for a repository that is being made and has none.
  */
-async function identityFallback(root: string): Promise<Record<string, string>> {
-  const result = await runGit(["config", "--get-regexp", "^user\\.(name|email)$"], { cwd: root });
+async function identityFallback(
+  root: string,
+  runner: NonNullable<LettaAdapterOptions["gitRunner"]>,
+  alone: boolean,
+): Promise<{ env: Record<string, string>; sure: boolean }> {
+  const where = alone ? [`--git-dir=${join(root, ".none")}`] : [];
+  const result = await runner([...where, "config", "--get-regexp", "^user\\.(name|email)$"], {
+    cwd: root,
+  });
   const set = new Set(
     result.stdout
       .toString("utf8")
@@ -972,5 +1056,6 @@ async function identityFallback(root: string): Promise<Record<string, string>> {
   };
   fill("NAME", FALLBACK_NAME);
   fill("EMAIL", FALLBACK_EMAIL);
-  return env;
+  // Exit 1 says that nothing matches.
+  return { env, sure: result.code === 0 || result.code === 1 };
 }

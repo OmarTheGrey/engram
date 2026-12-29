@@ -26,6 +26,7 @@ import {
 } from "./no-bypass/computed.ts";
 import {
   ancestorOfRoot,
+  askingOnly,
   canonical,
   expandHome,
   listFolder,
@@ -78,6 +79,7 @@ import {
 } from "./no-bypass/shell.ts";
 import type { Bypass } from "./plane.ts";
 
+export { surelyAnswers } from "./no-bypass/local.ts";
 export {
   ancestorOfRoot,
   expandHome,
@@ -716,6 +718,33 @@ export const wholeCall = (
   about: Pick<BypassCheck, "cwd" | "roots">,
   checks: () => Bypass | undefined,
 ): Bypass | undefined => orUnread(call, about, () => withinBudget(checks, CALL_BUDGET));
+
+/**
+ * What proving a call harmless in the process a harness waits for may cost
+ * (card GV59c), in the budget's steps: some tenths of a second at most, where
+ * an ordinary command takes a few thousandths. A call that needs more is
+ * for the full hook.
+ */
+export const SHORT_BUDGET = 8_000_000;
+
+/**
+ * Whether `check`, a whole call's, finds nothing under a small budget and
+ * asking the disk only of paths `may` admits (card GV59c). It is the check
+ * itself, not another reading of the call: a question it may not ask, a
+ * budget it would pass and any error each end it as they end any check, in a
+ * refusal, and then this answers false. So true is what the full hook would
+ * have found, and false says only that the full hook must be asked.
+ */
+export function provablyHarmless(
+  check: () => Bypass | undefined,
+  may: (path: string) => boolean,
+): boolean {
+  try {
+    return withinBudget(() => askingOnly(may, check), SHORT_BUDGET) === undefined;
+  } catch {
+    return false;
+  }
+}
 
 /** shellBypass, under the budget. */
 function judgeShell(command: string, check: BypassCheck): Bypass | undefined {

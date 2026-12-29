@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./discover": "./src/discover.ts",
+    "./no-bypass": "./src/no-bypass.ts",
+    "./places": "./src/places.ts"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests"

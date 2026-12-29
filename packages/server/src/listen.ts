@@ -6,7 +6,6 @@
 // that is not loopback is accepted only with credentials and an https
 // resource URL: Engram serves plain HTTP and expects a TLS proxy in front.
 import { type AddressInfo, isIP } from "node:net";
-import { serve } from "@hono/node-server";
 import { type AppAuth, type AppOptions, createApp, DEFAULT_PORT } from "./app.ts";
 import type { Credentials } from "./auth.ts";
 import { builtUi } from "./static.ts";
@@ -154,42 +153,45 @@ export function listen(workspace: Workspace, options: ListenOptions): Promise<Li
   const requested = options.port ?? DEFAULT_PORT;
   if (!Number.isInteger(requested) || requested < 0 || requested > 65_535)
     throw new UsageError(`--port ${requested} is not a port number`);
-  return new Promise((resolveListening, reject) => {
-    let app: ReturnType<typeof createApp> | undefined;
-    const server = serve(
-      {
-        // The Node request rides along as env (card GV22: the client's
-        // address, for the wrong-key limit per address).
-        fetch: (request: Request, env: unknown) =>
-          app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
-        hostname: host,
-        port: requested,
-      },
-      (info: AddressInfo) => {
-        if (isLoopbackHost(host) && !isLoopbackAddress(info.address)) {
-          server.close();
-          reject(notLoopbackBound(info.address));
-          return;
-        }
-        // The inspector `make ui` built, unless the caller names one or null.
-        const ui = options.ui === undefined ? builtUi() : options.ui;
-        const url = baseUrl(isLoopbackHost(host) ? host : "127.0.0.1", info.port);
-        const auth = appAuth(options.auth, url, "http");
-        const { auth: _auth, host: _host, port: _port, ...rest } = options;
-        app = createApp(workspace, { ...rest, ui, port: info.port, auth });
-        resolveListening({
-          url,
-          port: info.port,
-          resource: auth.mode === "credentials" ? auth.resource : undefined,
-          close: () =>
-            new Promise((done, fail) => {
-              server.close((e) => (e ? fail(e) : done()));
-              // Keep-alive connections would hold close open until they time out.
-              (server as { closeAllConnections?: () => void }).closeAllConnections?.();
-            }),
-        });
-      },
-    );
-    server.once("error", reject);
-  });
+  return import("@hono/node-server").then(
+    ({ serve }) =>
+      new Promise((resolveListening, reject) => {
+        let app: ReturnType<typeof createApp> | undefined;
+        const server = serve(
+          {
+            // The Node request rides along as env (card GV22: the client's
+            // address, for the wrong-key limit per address).
+            fetch: (request: Request, env: unknown) =>
+              app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
+            hostname: host,
+            port: requested,
+          },
+          (info: AddressInfo) => {
+            if (isLoopbackHost(host) && !isLoopbackAddress(info.address)) {
+              server.close();
+              reject(notLoopbackBound(info.address));
+              return;
+            }
+            // The inspector `make ui` built, unless the caller names one or null.
+            const ui = options.ui === undefined ? builtUi() : options.ui;
+            const url = baseUrl(isLoopbackHost(host) ? host : "127.0.0.1", info.port);
+            const auth = appAuth(options.auth, url, "http");
+            const { auth: _auth, host: _host, port: _port, ...rest } = options;
+            app = createApp(workspace, { ...rest, ui, port: info.port, auth });
+            resolveListening({
+              url,
+              port: info.port,
+              resource: auth.mode === "credentials" ? auth.resource : undefined,
+              close: () =>
+                new Promise((done, fail) => {
+                  server.close((e) => (e ? fail(e) : done()));
+                  // Keep-alive connections would hold close open until they time out.
+                  (server as { closeAllConnections?: () => void }).closeAllConnections?.();
+                }),
+            });
+          },
+        );
+        server.once("error", reject);
+      }),
+  );
 }
