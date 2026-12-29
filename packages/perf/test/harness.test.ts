@@ -167,6 +167,27 @@ describe("what is never a time", () => {
 });
 
 describe("a run that was stopped", () => {
+  it("has written every cell but those that still wait to be counted", async () => {
+    // The first is counted beside others, so it waits for them; the rest have nothing to wait for.
+    const cells = [
+      cell(by("cli/--help"), { want: 1, least: 1 }),
+      ...["http/POST /guard", "http/POST /promote", "plane/guard"].map((id) =>
+        cell(by(id), { want: 1, least: 1, detail: false }),
+      ),
+    ];
+    const out = join(work, "held.jsonl");
+    const written: number[] = [];
+    await run(rig, cells, entries, {
+      ...{ out, plan: "test", size: "small" },
+      // Said as each part ends: what a stop at that moment would leave.
+      say: (s) => {
+        if (s.startsWith("part ")) written.push(parseSamples(readFileSync(out, "utf8")).length - 1);
+      },
+    });
+    expect(written).toEqual([0, 1, 2, 3]);
+    expect(parseSamples(readFileSync(out, "utf8"))).toHaveLength(5);
+  }, 120_000);
+
   it("goes on with what it has not done, and holds the same cells", async () => {
     const cells = ["http/POST /guard", "http/POST /items", "plane/guard", "http/POST /promote"].map(
       (id) => cell(by(id), { want: 1, least: 1, detail: false }),

@@ -318,8 +318,8 @@ export async function keys(
     const { argv } = cell.entry.run as Extract<Entry["run"], { by: "keys" }>;
     const t = await openTerminal(w, [MAIN, ...fill(stored(argv, cell), w.world.values)]);
     open.push(t);
-    // Beside a store of files a screen may read them all first.
-    const limit = cell.store === "files" ? 60_000 : 20_000;
+    // The queue's screen reads the log for half a minute, and one with a store its files: each session after another's.
+    const limit = 240_000;
     await shows(t, s.start, "its start", limit);
     for (const [i, step] of s.steps.entries()) await take(t, step, `step ${i + 1}`, limit);
     await shows(t, s.was, "its screen", limit);
@@ -332,7 +332,7 @@ export async function keys(
   ) => {
     const { group } = cell.entry.run as Extract<Entry["run"], { by: "keys" }>;
     const changes = cell.entry.answer.changes === true;
-    const each = REPEATED.has(group) ? Math.ceil(cell.want / SESSIONS) : 1;
+    const each = REPEATED.has(group) ? Math.ceil(cell.want / sessionsOf(cell)) : 1;
     const presses: Pressed[] = [];
     const spent: Usage[] = [];
     for (const { t, tracked } of all) {
@@ -385,12 +385,15 @@ export async function keys(
   const of = (cell: Cell) => found.get(cell.entry.id) as Scouted;
   try {
     if (w.used) await w.reset();
-    const calm = known.filter((c) => !of(c).writes);
+    // A first run writes its own log in the home, which the scout does not look at.
+    const alone = (c: Cell) =>
+      of(c).writes || !(c.entry.run as Extract<Entry["run"], { by: "keys" }>).argv.includes("--db");
+    const calm = known.filter((c) => !alone(c));
     const sessions = await Promise.all(
       calm.map((c) =>
-        Promise.all(Array.from({ length: Math.min(SESSIONS, c.want) }, () => come(c, of(c)))).catch(
-          (e) => said(e),
-        ),
+        Promise.all(
+          Array.from({ length: Math.min(sessionsOf(c), c.want) }, () => come(c, of(c))),
+        ).catch((e) => said(e)),
       ),
     );
     for (const [i, cell] of calm.entries()) {
@@ -404,7 +407,7 @@ export async function keys(
         }
     }
     // One that writes has the world to itself, as it was made, for each press.
-    for (const cell of known.filter((c) => of(c).writes))
+    for (const cell of known.filter(alone))
       try {
         const all: Awaited<ReturnType<typeof pressed>> = { presses: [], spent: [] };
         for (let n = 0; n < Math.min(3, cell.want); n++) {
@@ -428,6 +431,8 @@ export async function keys(
 }
 /** Sessions of one entry, each pressed once, or a few times for what is repeated. */
 const SESSIONS = 5;
+/** Beside a store each session reads all its files first: two at a time. */
+const sessionsOf = (c: Cell) => (c.store === "files" ? 2 : SESSIONS);
 
 /** The text each lifecycle of the interface is started to. */
 const DRAWN: readonly (readonly [RegExp, string])[] = [
