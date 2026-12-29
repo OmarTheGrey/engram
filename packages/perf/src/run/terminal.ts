@@ -408,8 +408,12 @@ export async function keys(
   try {
     if (w.used) await w.reset();
     // A first run writes its own log in the home, which the scout does not look at.
-    const alone = (c: Cell) =>
-      of(c).writes || !(c.entry.run as Extract<Entry["run"], { by: "keys" }>).argv.includes("--db");
+    // A server started on the way, or by the press, has the log's writer lease: a second session's does not start.
+    const alone = (c: Cell) => {
+      const { argv, before } = c.entry.run as Extract<Entry["run"], { by: "keys" }>;
+      const serves = before.includes("focus button:start");
+      return of(c).writes || serves || !argv.includes("--db");
+    };
     const calm = known.filter((c) => !alone(c));
     const sessions = await Promise.all(
       calm.map((c) =>

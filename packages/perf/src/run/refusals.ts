@@ -24,7 +24,7 @@ const MARK = /(?:\u2717|\bexit [1-9]\d*(?= {2}|\s*$|\s*\u2502))[^\u2502]*/g;
 const PLAIN =
   /(?:(?<=^|\u2502)[^\w\u2502]*x(?= \S)|\bexit [1-9]\d*(?= {2}|\s*$|\s*\u2502))[^\u2502]*/g;
 /** What has the glyph and refuses nothing: a mark in force, the answer of why an item is not in a read, an item from outside. */
-const STATES = /^\W*(in force|absent at|external)\b/;
+const STATES = /^\W*(x )?(in force|absent at|external)\b/;
 const marked = (screen: string, mark: RegExp) =>
   screen
     .split("\n")
