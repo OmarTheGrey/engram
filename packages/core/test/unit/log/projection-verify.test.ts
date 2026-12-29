@@ -16,10 +16,11 @@ import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { verifyProjection } from "../../../src/log/projection-verify.ts";
+import { postingsOf } from "../../../src/plane/text-index.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
-import { type Backend, forEachBackend } from "../../db/backends.ts";
+import { BACKENDS, type Backend, forEachBackend } from "../../db/backends.ts";
 
 const DANA: Actor = {
   id: "person:dana",
@@ -214,6 +215,76 @@ forEachBackend((backend: Backend) => {
   });
 });
 
+/**
+ * The first posting that differs and how many are held, as the check found
+ * them before card GV59d6: every posting of both sides in order, each asked
+ * for by itself. The items are the log's own, which these tests leave alone.
+ */
+function postingsBefore(db: Db): { rows: number; first: object | null } {
+  const want = new Map<string, Set<string>>();
+  for (const r of db.prepare("SELECT body FROM items ORDER BY id").all()) {
+    const it = JSON.parse(String(r.body)) as MemoryItem;
+    for (const posting of postingsOf(it, it.content))
+      want.set(posting, (want.get(posting) ?? new Set()).add(it.id));
+  }
+  const held = db.prepare("SELECT DISTINCT posting FROM item_text").all();
+  let rows = 0;
+  let first: { row: string } | null = null;
+  const differs = (id: string, stored: string, rebuilt: string) => {
+    if (first === null || id < first.row.slice("item_text ".length)) {
+      const at = { table: "item_text", row: `item_text ${id}`, column: "postings" };
+      first = { ...at, stored, rebuilt } as { row: string };
+    }
+  };
+  for (const p of [...new Set([...held.map((r) => String(r.posting)), ...want.keys()])].sort()) {
+    const listed = db.prepare("SELECT item_id FROM item_text WHERE posting = ?").all(p);
+    const stored = new Set(listed.map((r) => String(r.item_id)));
+    const rebuilt = want.get(p) ?? new Set<string>();
+    rows += stored.size;
+    for (const id of stored) if (!rebuilt.has(id)) differs(id, "a posting more", "none");
+    for (const id of rebuilt) if (!stored.has(id)) differs(id, "a posting missing", "present");
+  }
+  return { rows, first };
+}
+
+const postgresBackend = BACKENDS.find((b) => b.name === "postgres");
+test.skipIf(postgresBackend?.skip !== undefined)(
+  "postgres: the postings read by the page name the difference each posting asked for alone named",
+  async () => {
+    const db = await populated(postgresBackend as Backend);
+    // Words whose order by bytes is not their order in JavaScript, on items whose damage meets.
+    const words = ["\u{10ffff}", "\uffee", "a", "zz"];
+    const spots = [2, 4, 4, 9].flatMap((n) =>
+      words.map((w) => [`${n % 3}x${w}`, uuid(n)] as const),
+    );
+    const put = "INSERT INTO item_text (posting, item_id) VALUES (?, ?) ON CONFLICT DO NOTHING";
+    const damage: (() => void)[] = [
+      ...spots.map(
+        ([posting, id]) =>
+          () =>
+            void db.prepare(put).run(posting, id),
+      ),
+      ...[4, 2].map((n) => () => {
+        db.prepare("DELETE FROM item_text WHERE item_id = ? AND posting LIKE '%xnote'").run(
+          uuid(n),
+        );
+      }),
+    ];
+    const compared = () => {
+      const { rows, first } = verifyProjection(db);
+      expect({ rows: rows.item_text, first }).toEqual(postingsBefore(db));
+      return first;
+    };
+    expect(compared()).toBeNull();
+    for (const one of [...damage].reverse()) {
+      one();
+      expect(compared()).not.toBeNull();
+    }
+    db.close();
+  },
+  60_000,
+);
+
 // Card GV49 (the re-review of card GV3, point 4): the check read the events,
 // then the projection, with no snapshot between, so another connection's
 // append in between failed it falsely; and its copy, the events' bodies, lay
@@ -236,7 +307,7 @@ function afterEventsRead(db: Db, then: () => void): Db {
     close: () => db.close(),
     prepare(sql) {
       const s = db.prepare(sql);
-      if (!sql.startsWith("SELECT seq, body FROM events WHERE seq >")) return s;
+      if (!sql.startsWith("SELECT seq, item_id, body FROM events WHERE seq >")) return s;
       return {
         run: (...p) => s.run(...p),
         get: (...p) => s.get(...p),
