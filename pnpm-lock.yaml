@@ -144,6 +144,9 @@ importers:
       '@xterm/headless':
         specifier: 5.5.0
         version: 5.5.0
+      rolldown:
+        specifier: 1.2.14
+        version: 1.2.14
       typescript:
         specifier: 5.9.3
         version: 5.9.3

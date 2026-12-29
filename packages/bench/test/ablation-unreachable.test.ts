@@ -16,7 +16,9 @@
 //    the folder, this test aside, is the measuring script, which only
 //    tests name. Not covered: a path put together from pieces at run time and then
 //    given to a require or a child process; no string of a source holds the
-//    folder's or the build's name for it to use.
+//    folder's or the build's name for it to use. The CLI's launcher imports
+//    the built CLI by a path read from the build's own list (card GV59c), so
+//    what that build is made from is walked too.
 // 2. By the seam: the projection reads' override (card GV3's
 //    projection-seam.ts, what the index arm registers) is set by no shipped
 //    source and exported by no package entry.
@@ -27,9 +29,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parseAst } from "vitest/node";
+import { makeCli } from "../../cli/scripts/bundle.ts";
 import * as cli from "../../cli/src/registry.ts";
 import * as core from "../../core/src/index.ts";
 import { loadPreset } from "../../core/src/policy/load.ts";
+import { PROJECTION_OVERRIDES } from "../../core/src/projection-seam.ts";
 import { Policy } from "../../core/src/schema.ts";
 import { ARMS } from "../../core/test/ablation/arms.ts";
 import { GuardRequest } from "../../server/src/contract.ts";
@@ -38,6 +42,7 @@ const REPO = resolve(import.meta.dirname, "../../..");
 const ABLATION = "packages/core/test/ablation/";
 const SCRIPT = "packages/bench/scripts/ablations.ts";
 const THIS = "packages/bench/test/ablation-unreachable.test.ts";
+const LAUNCHER = "packages/cli/bin/engram.mjs";
 const CODE = /\.(ts|tsx|mts|js|mjs|jsx)$/;
 
 const posix = (path: string) => relative(REPO, path).replaceAll("\\", "/");
@@ -275,14 +280,30 @@ describe("no shipped build reaches an ablation", () => {
     ]);
   });
 
-  test("the projection override is set by no shipped source and exported by no entry", () => {
+  test("the projection override is set by no shipped source and exported by no entry", async () => {
     const users = [...reached].filter((f) => parsed(f).names.has("PROJECTION_OVERRIDES"));
     expect(users).toEqual(["packages/core/src/projection-seam.ts"]);
     const seam = readFileSync(join(REPO, users[0] as string), "utf8");
     expect(seam).not.toMatch(/OVERRIDES\s*\.\s*set/);
     expect(Object.keys(core).filter((k) => /projection_?override/i.test(k))).toEqual([]);
-    // The one entry core has: no package can import the seam by its path.
-    expect(workspace.get("@engram/core")?.entries).toEqual({ ".": "./src/index.ts" });
+    // The entries core has, and no other: no package can import the seam by its path. The three
+    // beside the index are what the hook loads alone (card GV59c), and none gives the seam out.
+    const entries = workspace.get("@engram/core")?.entries;
+    expect(entries).toEqual({
+      ".": "./src/index.ts",
+      "./discover": "./src/discover.ts",
+      "./no-bypass": "./src/no-bypass.ts",
+      "./places": "./src/places.ts",
+    });
+    for (const [entry, file] of Object.entries(entries ?? {})) {
+      const loaded = (await import(join(REPO, "packages/core", String(file)))) as object;
+      expect(Object.keys(loaded).length, entry).toBeGreaterThan(0);
+      expect(
+        Object.keys(loaded).filter((k) => /projection_?override/i.test(k)),
+        entry,
+      ).toEqual([]);
+      expect(Object.values(loaded).includes(PROJECTION_OVERRIDES), entry).toBe(false);
+    }
   });
 
   test("no policy, guard request, flag or environment variable names an ablation", () => {
@@ -314,7 +335,30 @@ describe("no shipped build reaches an ablation", () => {
     expect(env.filter((v) => ablating.test(v))).toEqual([]);
   });
 
-  test("an import built at run time loads none of it: there is no such place", () => {
-    expect([...reached].filter((f) => parsed(f).computed > 0).sort()).toEqual([]);
+  test("an import built at run time loads none of it: there is one such place, and it loads the built CLI", () => {
+    const computed = [...reached].filter((f) => parsed(f).computed > 0).sort();
+    expect(computed).toEqual([LAUNCHER]);
+    // One import, of the one path the build's own list gives (card GV59c, bin/built.mjs).
+    expect(parsed(LAUNCHER).computed).toBe(1);
+    expect(readFileSync(join(REPO, LAUNCHER), "utf8")).toContain(
+      "await import(pathToFileURL(form.entry).href);",
+    );
   });
+
+  test("the built CLI is made from none of it", async () => {
+    // Made afresh here, so what is judged is this source's build and not one left in dist.
+    const { built, files } = await makeCli();
+    const inputs = built.inputs.map(([path]) => path);
+    expect(inputs).toContain("packages/core/src/plane/guard.ts");
+    expect(built.entry).toBe("start.mjs");
+    const loaded = inputs.filter((f) => CODE.test(f));
+    expect(loaded.filter((f) => f.startsWith(ABLATION) || f === SCRIPT)).toEqual([]);
+    expect(loaded.filter((f) => EXPERIMENTS.some((e) => f.startsWith(e)))).toEqual([]);
+    expect(loaded.filter((f) => /^packages\/core\/(test|bench)\//.test(f))).toEqual([]);
+    // It is made from what the walk above reaches, and its own build script.
+    expect(loaded.filter((f) => !product.has(f))).toEqual(["packages/cli/scripts/bundle.ts"]);
+    const text = files.map(([, content]) => String(content)).join("\n");
+    expect(text).not.toMatch(/test[/\\]+ablation|filter-after-rank/);
+    expect(text).not.toMatch(/OVERRIDES\s*\.\s*set/);
+  }, 60_000);
 });

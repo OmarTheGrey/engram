@@ -1494,13 +1494,15 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
   };
 }
 
-/** Whether a config's engram entry is one this installer wrote: it launches `engram mcp` or main.ts mcp. */
+/** Whether a config's engram entry is one this installer wrote: it launches `engram mcp`, engram.mjs mcp or, from before card GV59c, main.ts mcp. */
 function isOwnEntry(entry: unknown): boolean {
   if (!isObject(entry)) return false;
   const words = [entry.command, ...(Array.isArray(entry.args) ? entry.args : [])].filter(
     (w): w is string => typeof w === "string",
   );
-  const at = words.findIndex((w) => /(?:^|[\\/])(?:engram(?:\.exe|\.cmd)?|main\.ts)$/.test(w));
+  const at = words.findIndex((w) =>
+    /(?:^|[\\/])(?:engram(?:\.exe|\.cmd|\.mjs)?|main\.ts)$/.test(w),
+  );
   return at >= 0 && words[at + 1] === "mcp";
 }
 

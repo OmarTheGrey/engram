@@ -85,6 +85,7 @@ import {
   operatorKeyPath,
   unnamedProxyNotice,
 } from "@engram/server";
+import type { BuiltState } from "../bin/built.mjs";
 import { durabilityFlagOf, parse } from "./commands.ts";
 import {
   type DiscoverInput,
@@ -516,17 +517,23 @@ export async function checkMem0Adapter(
 export async function checkLettaAdapter(
   at: string,
   newId: () => string,
-  open: (root: string) => Promise<Adapter> = (root) => createLettaAdapter({ root }),
+  open: (root: string) => Promise<Adapter> = (root) => createLettaAdapter({ root, fresh: true }),
 ): Promise<CheckResult> {
-  let version: string;
-  try {
-    version = await gitVersion();
-  } catch (e) {
-    return ["fail", oneLine(e)];
-  }
+  // Asked while the repository is made: with no git, its answer is the check's.
+  const asked = gitVersion();
+  asked.catch(() => undefined);
   const root = await mkdtemp(join(tmpdir(), "engram-doctor-letta-"));
   try {
-    const adapter = await open(root);
+    const opening = open(root);
+    opening.catch(() => undefined);
+    let version: string;
+    try {
+      version = await asked;
+    } catch (e) {
+      await opening.catch(() => undefined);
+      return ["fail", oneLine(e)];
+    }
+    const adapter = await opening;
     const { failure, stored } = await probeRoundTrip(adapter, at, newId);
     if (failure !== undefined) return ["fail", failure];
     const ref = stored?.store_ref;
@@ -1066,6 +1073,19 @@ export function checkHarnessMemory(input: DiscoverInput): CheckResult {
     : ["warn", `${said}; engram discover lists them`];
 }
 
+/** Whether commands and hooks start from the built form (ADR 0075); the source runs in its place, alike and slower. */
+export function checkBuilt(state: BuiltState): CheckResult {
+  if (state.state === "current")
+    return [
+      "ok",
+      `the CLI and its hook start from the built form${state.touched === 0 ? "" : `; ${plural(state.touched, "source file")} changed in time only, as after a change of branch, and each start reads them again until pnpm run bundle notes it`}`,
+    ];
+  const slow = "every command runs from source, which takes about a second longer to start";
+  return state.state === "absent"
+    ? ["skip", `not built, so ${slow}; pnpm run bundle builds it`]
+    : ["warn", `not usable (${state.why}), so ${slow}; pnpm run bundle builds it again`];
+}
+
 /** Node 24 or later. */
 export function checkNode(version: string): CheckResult {
   const major = Number(version.split(".")[0]);
@@ -1086,14 +1106,30 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   const durability = durabilityFlagOf(values.durability, undefined);
   const root = values.root === undefined ? undefined : resolve(io.cwd, values.root);
   const checks: Check[] = [];
+  // Each line is said as its check ends (card GV59c): the first at once, the
+  // whole when the slowest probe has answered.
   const check = async (name: string, fn: () => CheckResult | Promise<CheckResult>) => {
+    let c: Check;
     try {
       const [status, detail] = await fn();
-      checks.push({ status, name, detail });
+      c = { status, name, detail };
     } catch (e) {
-      checks.push({ status: "fail", name, detail: oneLine(e) });
+      c = { status: "fail", name, detail: oneLine(e) };
     }
+    checks.push(c);
+    if (values.json !== true) io.out(`${c.status.padEnd(5)}${c.name.padEnd(16)}${c.detail}\n`);
   };
+  /** A probe begun now, beside the checks before it, its answer or its error taken when it is asked for. */
+  const begun = (probe: () => Promise<CheckResult>) => {
+    const answer = probe();
+    answer.catch(() => undefined);
+    return () => answer;
+  };
+  // Git runs in processes of its own, a dozen in turn, while this one does the rest.
+  const letta = begun(
+    async () =>
+      (await io.doctorProbes?.["adapter letta"]?.()) ?? (await checkLettaAdapter(at, io.newId)),
+  );
 
   await check("log", () => checkLog(target));
   await check("digest key", () => checkDigestKey(target));
@@ -1125,10 +1161,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
     "adapter mem0",
     io.doctorProbes?.["adapter mem0"] ?? (() => checkMem0Adapter(at, io.newId)),
   );
-  await check(
-    "adapter letta",
-    io.doctorProbes?.["adapter letta"] ?? (() => checkLettaAdapter(at, io.newId)),
-  );
+  await check("adapter letta", letta);
   await check(
     "adapter mcp-mem",
     io.doctorProbes?.["adapter mcp-mem"] ?? (() => checkMcpMemoryAdapter(at, io.newId)),
@@ -1140,6 +1173,9 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
     checkLocalModels(io.repo, io.env, values["rehash-models"] === true),
   );
   await check("node", () => checkNode(io.nodeVersion));
+  // Card GV59c: said of a CLI run as a process, which starts from the one form or the other.
+  const { built } = io;
+  if (built !== undefined) await check("built form", () => checkBuilt(built()));
   await check("harness memory", () =>
     checkHarnessMemory(
       discoverInput(io, { project: [io.cwd], root: root === undefined ? [] : [root] }),
@@ -1161,13 +1197,12 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
       `${JSON.stringify({ checks, failed, warned, ...(disclosure === undefined ? {} : { disclosure, noninterference_limits: NONINTERFERENCE_LIMITS }) }, null, 2)}\n`,
     );
   else {
-    const lines = checks.map((c) => `${c.status.padEnd(5)}${c.name.padEnd(16)}${c.detail}`);
     const warnings = warned === 0 ? "" : `, ${plural(warned, "warning")}`;
-    lines.push(
+    const lines = [
       failed === 0
         ? `doctor: all checks passed${warnings}`
         : `doctor: ${plural(failed, "check")} failed${warnings}`,
-    );
+    ];
     if (disclosure !== undefined)
       lines.push(
         "",

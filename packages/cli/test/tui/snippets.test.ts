@@ -2,7 +2,7 @@
 // 8.14, 8.15 and 13): the configuration is the tested fixtures' shape
 // (`"matcher": "*"`, a command and an args list), the command is `engram`
 // only when the PATH's engram is this CLI and, on Windows, an .exe, else
-// node and the absolute main.ts with the reason said; store roots are
+// node and the absolute engram.mjs with the reason said; store roots are
 // absolute; Try it spawns exactly the copied command as a child process on a
 // scratch :memory: log, reaches no server, lists each replacement, shows each
 // sample's exit code, and shows a command that does not start as a failure.
@@ -33,7 +33,7 @@ import {
 import { cli, FIXTURE as FIXTURE_STORE, REPO, tempDir } from "../helpers.ts";
 import { startHarness } from "./harness.ts";
 
-const MAIN = join(REPO, "packages/cli/src/main.ts");
+const MAIN = join(REPO, "packages/cli/bin/engram.mjs");
 const FIXTURE = join(REPO, "fixtures/harness/claude-code");
 const PATHEXT = ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.PS1";
 /** Claude Code's project placeholder, as the fixture writes it (a literal, not a template). */
@@ -79,7 +79,7 @@ afterAll(async () => {
 });
 
 describe("the command a snippet names (8.14)", () => {
-  it("an engram.cmd on the PATH gives the node.exe and absolute main.ts form, saying why", async () => {
+  it("an engram.cmd on the PATH gives the node.exe and absolute engram.mjs form, saying why", async () => {
     const dir = await tempDir();
     writeFileSync(join(dir, "engram.cmd"), `@node "${MAIN}" %*\r\n`);
     const host: Host = {
@@ -124,7 +124,7 @@ describe("the command a snippet names (8.14)", () => {
     expect(other.note).toContain("is not this CLI");
   });
 
-  it("on a POSIX system a PATH engram that runs this main.ts is used by name", async () => {
+  it("on a POSIX system a PATH engram that runs this engram.mjs is used by name", async () => {
     const dir = await tempDir();
     writeFileSync(join(dir, "engram"), `#!/bin/sh\nexec node "${MAIN}" "$@"\n`);
     const launch = resolveLaunch({
@@ -186,7 +186,7 @@ describe("the snippets' shape (8.14, 8.15)", () => {
     expect(codexToml(launch, ["mcp", "--as", "agent:other"])).toContain('"--as", "agent:other"');
   });
 
-  it("the absolute form puts main.ts first in args, escaped as JSON requires", () => {
+  it("the absolute form puts engram.mjs first in args, escaped as JSON requires", () => {
     const launch = { command: "C:\\Program Files\\nodejs\\node.exe", prefix: [MAIN], note: "x" };
     const entry = hookSettings(launch, fixtureArgs).hooks.PreToolUse[0]?.hooks[0];
     expect(entry?.command).toBe("C:\\Program Files\\nodejs\\node.exe");
@@ -526,7 +526,7 @@ describe("Try it (8.15)", () => {
     expect(r.detail).toContain("the harness would get no Engram tools");
   });
 
-  it("thisHost names this checkout's main.ts and the running node", () => {
+  it("thisHost names this checkout's engram.mjs and the running node", () => {
     const host = thisHost({ PATH: "" });
     expect(host.main).toBe(MAIN);
     expect(host.execPath).toBe(process.execPath);

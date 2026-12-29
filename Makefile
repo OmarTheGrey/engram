@@ -48,8 +48,11 @@ else
 	node scripts/check-claims.ts
 endif
 
-test-e2e: ui ui-frozen ## layer 6: engram doctor and a CLI smoke on SQLite and embedded Postgres, the MCP handshakes and the hook, the inspector in Chromium on a fixture workspace, and engram tui under a pseudoconsole; no Docker
+test-e2e: ui ui-frozen bundle ## layer 6, on the CLI's built form (ENGRAM_BUILT=0: on its source): engram doctor and a CLI smoke on SQLite and embedded Postgres, the MCP handshakes and the hook, the inspector in Chromium on a fixture workspace, and engram tui under a pseudoconsole; no Docker
 	$(PNPM) exec vitest run --config test/e2e/vitest.config.ts
+
+bundle: ## card GV59c: the CLI's built form into packages/cli/dist, which bin/engram.mjs runs while it is current (ADR 0075); pnpm install builds it too
+	node packages/cli/scripts/bundle.ts
 
 ui: ## build the inspector (Vite and React) into packages/ui/dist, which engram serve serves at /
 	$(PNPM) --filter ui build
@@ -403,7 +406,7 @@ dogfood-report: ## the twin or Knowledge dogfood's violation report over your ow
 	@node packages/core/scripts/dogfood-report.ts $(ARGS)
 
 engram: ## run the engram CLI: make engram ARGS="read --root <folder> --owner <id>"
-	@node packages/cli/src/main.ts $(ARGS)
+	@node packages/cli/bin/engram.mjs $(ARGS)
 
 # Card E1.5: the Quint model of the commit and erasure protocol (specs/).
 # Quint runs through npx at an exact version, not as a workspace dependency,

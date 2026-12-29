@@ -6,18 +6,18 @@
 // client (card E8.2, ADR 0027): in process over the workspace its flags open,
 // or to the server --server or ENGRAM_SERVER_URL names. The commands, their
 // flags and HELP are the registry's (card E8.15a, ./registry.ts).
-import { UnknownOptionError } from "./commands.ts";
-import { drainExports, type Fetch } from "./connect.ts";
+//
+// Card GV59c: this file and what it imports know every name, flag and help
+// text and load nothing of the plane; a command's own module is imported when
+// it runs.
+import { UsageError } from "@engram/server/db-target";
+import type { BuiltState } from "../bin/built.mjs";
+import type { Fetch } from "./connect.ts";
+import { UnknownOptionError } from "./parse.ts";
 import { closest, commandWords, handlers, helpFor, helpText, suggestionFlags } from "./registry.ts";
-import { UsageError } from "./setup.ts";
+import { drainExports } from "./sending.ts";
 
 export interface Io {
-  /**
-   * Runs this CLI again as a process of its own, with `input` on its stdin: what it printed, or
-   * undefined when it had not ended after `ms`, left running. Absent where there is no process to
-   * start, as in a test that runs a command in its own.
-   */
-  apart?: (args: string[], input: string, cwd: string, ms: number) => Promise<string | undefined>;
   out(text: string): void;
   err(text: string): void;
   cwd: string;
@@ -42,6 +42,8 @@ export interface Io {
   transport?: (fetch: Fetch) => Fetch;
   /** Aborted when a long-running command (serve, mcp) should stop. */
   stop?: AbortSignal;
+  /** Whether the CLI's built form is there and current (card GV59c, bin/built.mjs), for doctor; unset where no process is started. */
+  built?: () => BuiltState;
   /** Standard input, for `engram hook` (the hook's JSON) and `engram mcp` over stdio. */
   stdin?: NodeJS.ReadableStream;
   /** Standard output as a stream, for `engram mcp` over stdio. */

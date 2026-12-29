@@ -12,9 +12,17 @@ export const unrecordedPath = (home: string) => join(home, ".engram", "hook-unre
 /** Past this size no line is added: the count is then a floor, and the first lines say enough. */
 const MOST_BYTES = 65_536;
 
+/** A block whose record was lost with the process that was making it: what is answered, and what is left here. */
+export interface Lost extends Pick<Bypass, "store" | "route"> {
+  as: string;
+  why: string;
+  /** The deny, as it is printed. */
+  deny: unknown;
+}
+
 export function noteUnrecorded(
   io: Pick<Io, "home" | "now">,
-  found: Bypass,
+  found: Pick<Bypass, "store" | "route">,
   actor: string,
   why: string,
 ): void {

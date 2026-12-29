@@ -61,12 +61,14 @@ Shared flags: `--store files|letta`, `--root <folder>`, `--owner <id>`, `--polic
 
 | module | what it holds |
 |---|---|
-| `src/main.ts` | the entry point (`bin: engram`) |
+| `bin/engram.mjs`, `bin/built.mjs` | the entry point (`bin: engram`): runs the built form in `dist/` while every file it was made from is unchanged, else `src/start.ts` (ADR 0075); `src/main.ts`, its older name, starts the same |
+| `scripts/bundle.ts` | builds `dist/` (`pnpm run bundle`, and `pnpm install`) |
 | `src/registry.ts` | the command registry (card E8.15a): one entry per command with its flags, help lines, group, exit codes and what it writes; HELP, the command table and every handler's parse config come from it |
 | `src/run.ts` | `run(argv, io)` and the help text; every id and time comes from the injected `Io`, so a run with a fixed `Io` is reproducible |
 | `src/commands.ts` | the commands that reach the plane, each one client call, split into `prepare`, `call` and `print` (card E8.15a) so the TUI makes the same call |
 | `src/connect.ts` | the in-process client, or the client to `--server` |
 | `src/serve.ts`, `src/mcp.ts`, `src/hook.ts` | `engram serve`, `engram mcp` and `engram hook claude-code` |
+| `src/hook-short.ts`, `src/hook-guard.ts`, `src/hook-scope.ts` | the hook as a harness starts it: the full check first, in the process the harness waits for, when it can only find nothing; else the process that decides, watched; what both guard |
 | `src/key.ts` | `engram key`: create, list and revoke API keys in a key file |
 | `src/log.ts`, `src/signing.ts` | `engram log verify` and `engram log checkpoint`, and the Ed25519 signing of a checkpoint |
 | `src/import/` | the readers `engram import` takes: a bundle, plain or age encrypted, and a pasted Claude memory list |
@@ -77,7 +79,7 @@ Shared flags: `--store files|letta`, `--root <folder>`, `--owner <id>`, `--polic
 
 ## Use
 
-From a clone, `node packages/cli/src/main.ts <command>` or `make engram ARGS="<command> ..."`:
+From a clone, `node packages/cli/bin/engram.mjs <command>` or `make engram ARGS="<command> ..."`:
 
 ```sh
 engram write --root /tmp/demo/memory --owner alice --db /tmp/demo/engram.db --content "The deploy key rotates every 90 days."

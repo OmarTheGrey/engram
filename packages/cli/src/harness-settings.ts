@@ -10,7 +10,7 @@
 // MCP package.
 import { lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { codexHomeOf } from "@engram/core";
+import { codexHomeOf } from "@engram/core/discover";
 import type { Io } from "./run.ts";
 
 /** The harnesses a hook exists for (packages/mcp's HookHarness). */
