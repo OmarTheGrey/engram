@@ -938,34 +938,58 @@ export const fileCheckpoint = (c: {
   signature: c.signature,
 });
 
+/** Characters a JsonList gathers before it turns them into bytes. */
+const LIST_TEXT = 2 ** 20;
+
+/**
+ * A JSON list taken a member's text at a time and kept as the bytes a file
+ * holds (card GV59d6): a rollup's hundred thousand rows are then a few
+ * buffers, not as many strings, while the rest of the cut runs beside them.
+ */
+export class JsonList {
+  readonly #bytes: Buffer[] = [];
+  #text = "";
+  length = 0;
+
+  push(text: string): void {
+    this.#text += this.length === 0 ? text : `,${text}`;
+    this.length++;
+    if (this.#text.length >= LIST_TEXT) this.#settle();
+  }
+
+  #settle(): void {
+    if (this.#text !== "") this.#bytes.push(Buffer.from(this.#text, "utf8"));
+    this.#text = "";
+  }
+
+  /** The members' bytes, commas between them; the list keeps none after. */
+  take(): Buffer[] {
+    this.#settle();
+    return this.#bytes.splice(0);
+  }
+}
+
 /**
  * encodeCutFile of a rollup whose events and explanation rows are given as
  * their JSON texts (card GV59d6): the same bytes, each row written once.
  */
 export function encodeRollupFile(
   doc: Omit<RollupFile, "events" | "explanations">,
-  events: readonly string[],
-  explanations: readonly string[],
+  events: JsonList,
+  explanations: JsonList,
   codec?: CutCodec,
 ) {
   // The members before and after the two lists, in the order a RollupFile is written.
   const { checkpoint, ...before } = doc;
   const head = JSON.stringify(before).slice(0, -1);
   const tail = JSON.stringify({ checkpoint }).slice(1);
-  // Written straight into the bytes to compress, so no text of the whole file
-  // is held beside its rows'.
-  function* pieces() {
-    yield `${head},"events":[`;
-    for (const [i, e] of events.entries()) yield i === 0 ? e : `,${e}`;
-    yield '],"explanations":[';
-    for (const [i, x] of explanations.entries()) yield i === 0 ? x : `,${x}`;
-    yield `],${tail}`;
-  }
-  let size = 0;
-  for (const p of pieces()) size += Buffer.byteLength(p, "utf8");
-  const input = Buffer.allocUnsafe(size);
-  let at = 0;
-  for (const p of pieces()) at += input.write(p, at, "utf8");
+  const input = Buffer.concat([
+    Buffer.from(`${head},"events":[`, "utf8"),
+    ...events.take(),
+    Buffer.from('],"explanations":[', "utf8"),
+    ...explanations.take(),
+    Buffer.from(`],${tail}`, "utf8"),
+  ]);
   return compressBytes(input, codec);
 }
 

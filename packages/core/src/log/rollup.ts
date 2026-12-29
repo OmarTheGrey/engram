@@ -67,6 +67,7 @@ import {
   encodeRollupFile,
   explanationTexts,
   fileCheckpoint,
+  JsonList,
   ROLLUP_FORMAT,
   type RollupFile,
 } from "./cut.ts";
@@ -278,8 +279,8 @@ function rollupPart(
   const n = walker.counts.rollups + 1;
   const kept = { asks: 0, granted: 0, named: 0 };
   // The file's rows as it holds them, and the chain positions of the first and last event.
-  const events: string[] = [];
-  const explanations: string[] = [];
+  const events = new JsonList();
+  const explanations = new JsonList();
   let ends: { first: number; last: number } | undefined;
   const leaves = new TreeBuilder();
   const stubs = new TreeBuilder();
