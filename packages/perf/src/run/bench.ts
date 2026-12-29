@@ -102,9 +102,12 @@ export const stored = (argv: readonly string[], place: Place): string[] => {
   return out;
 };
 
-/** Whether an entry's further runs can be beside others': it leaves the world as it is, and asks no server. */
-const apart = (cell: Cell) =>
-  !uses(cell.entry) && cell.entry.server === null && cell.backend !== "postgres";
+/** Whether an entry's further runs can be beside others': it leaves the world as it is, asks no server, and does not hold the log from the others as a rebuild does. */
+export const apart = (cell: Cell) =>
+  !uses(cell.entry) &&
+  cell.entry.class !== "whole" &&
+  cell.entry.server === null &&
+  cell.backend !== "postgres";
 let looks = 0;
 
 /** Whether a breakdown is owed: a cell over a tenth of its budget, or one with no limit that a person would see. */
@@ -810,8 +813,9 @@ export function drivers(bench: Bench) {
         const usage = await tracked.read();
         tracked.close();
         if (uses(entry)) w.used = true;
+        // A counted run that failed counted something else.
+        if (r.code !== (run.exit ?? 0)) throw new Wrong(`exit ${r.code}: ${said(r.err + r.out)}`);
         if (judged) {
-          if (r.code !== (run.exit ?? 0)) throw new Wrong(`exit ${r.code}: ${said(r.err + r.out)}`);
           const got = { text: `${r.out}${r.err}`, data: asData(r.out) };
           const why = wrong(entry, { ...got, ...(looks ? { appended: gained(log, was) } : {}) });
           if (why !== undefined) throw new Wrong(`${why}: ${said(got.text)}`);
@@ -877,7 +881,9 @@ export function drivers(bench: Bench) {
       };
       if (!cell.detail) return { taken };
       if (apart(cell)) return { taken, look };
-      await look();
+      await look().catch((e) => {
+        taken.missing = { ...taken.missing, counts: `the counted run failed: ${refusal(e)}` };
+      });
       return { taken };
     } catch (e) {
       w.used = true;

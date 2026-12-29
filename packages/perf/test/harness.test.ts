@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
-import type { Cell } from "../src/run/bench.ts";
+import { apart, type Cell } from "../src/run/bench.ts";
 import { openRig, type Rig, run } from "../src/run/harness.ts";
 import { cellOf, full, parts, placeOf, reduced } from "../src/run/plan.ts";
 import { type CellRecord, parseSamples, type RefusedRecord } from "../src/run/samples.ts";
@@ -140,6 +140,22 @@ describe("each surface, as it is used", () => {
     },
     180_000,
   );
+});
+
+describe("a counted run", () => {
+  it("is not beside others when it holds the log, uses it up, or asks a server", () => {
+    const beside = (id: string) => apart(cell(by(id)));
+    expect(["cli/events", "hook/claude-code", "plane/guard"].map(beside)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["cli/log rebuild#full", "cli/grants", "cli/guard#server"].map(beside)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
 });
 
 describe("what is never a time", () => {

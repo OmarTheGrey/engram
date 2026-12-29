@@ -7,7 +7,7 @@ It is an engineering baseline and not a result. No row of `research/results/MANI
 ## The conditions
 
 <!-- speed:condition -->
-A baseline taken on a PC in use, never a quiet run: 0 of 827 cells were within the quiet limits. Other processes used 5.6 of its 32 cores on average over the cells and 16.3 in the worst second. Intel(R) Core(TM) i9-14900HX, win32 10.0.26300, Node v24.14.0. Samples `599f8dbcd73d`.
+A baseline taken on a PC in use, never a quiet run: 0 of 827 cells were within the quiet limits. Other processes used 5.6 of its 32 cores on average over the cells and 16.3 in the worst second. Intel(R) Core(TM) i9-14900HX, win32 10.0.26300, Node v24.14.0. Samples `3e8e99bb870d`.
 <!-- /speed:condition -->
 
 <!-- speed:yet -->
@@ -403,7 +403,7 @@ Every cell had other work beside it: the cores are what all other processes of t
 | postgres | process | 12 | 5.5 | 4.7 | 5.0 | 6.6 |
 | postgres | task | 14 | 6.6 | 5.1 | 6.9 | 7.9 |
 | sqlite | ai-sdk | 4 | 1.2 | 5.2 | 6.1 | 6.4 |
-| sqlite | cli | 83 | 27.7 | 6.4 | 8.9 | 14.1 |
+| sqlite | cli | 83 | 27.9 | 6.3 | 8.9 | 14.1 |
 | sqlite | console | 89 | 65.9 | 5.0 | 5.8 | 10.1 |
 | sqlite | hook | 6 | 1.4 | 6.3 | 7.0 | 10.6 |
 | sqlite | http | 67 | 18.4 | 5.8 | 6.1 | 10.4 |
@@ -508,9 +508,9 @@ Times in milliseconds. An empty percentile is one the samples do not support. Th
 | `cli/log checkpoint` | sqlite, none | whole | 5,909 |  |  | 6,320 | 3 | 6.6 | no limit |
 | `cli/log rebuild` | sqlite, none | whole | 6,768 |  |  | 6,819 | 3 | 5.9 | no limit |
 | `cli/log rebuild` | postgres, none | whole | 420,440 |  |  | 441,507 | 3 | 4.7 | no limit |
-| `cli/log rebuild#fast` | sqlite, none | whole | 6,545 |  |  | 6,566 | 3 | 5.3 | no limit |
+| `cli/log rebuild#fast` | sqlite, none | whole | 6,931 |  |  | 7,032 | 3* | 4.3 | no limit |
 | `cli/log rebuild#fast` | postgres, none | whole | 392,611 |  |  | 411,423 | 3 | 4.7 | no limit |
-| `cli/log rebuild#full` | sqlite, none | whole | 6,544 |  |  | 6,547 | 3 | 5.3 | no limit |
+| `cli/log rebuild#full` | sqlite, none | whole | 7,028 |  |  | 7,247 | 3* | 4.2 | no limit |
 | `cli/log rebuild#full` | postgres, none | whole | 387,275 |  |  | 387,413 | 3 | 5.0 | no limit |
 | `cli/log rollup` | sqlite, none | whole | 52,902 |  |  | 54,986 | 3 | 7.0 | no limit |
 | `cli/log seal` | sqlite, none | whole | 1,870 |  |  | 1,892 | 3 | 6.7 | no limit |
