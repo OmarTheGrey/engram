@@ -46,7 +46,7 @@ import {
 import type { Entry, Json, Log } from "./entry.ts";
 import { STORE_OPERATIONS } from "./spec/library.ts";
 import { SAMPLES } from "./spec/routes.ts";
-import { DANA, DANA_AGENT, fill, LOGS, served, type World } from "./world.ts";
+import { DANA, DANA_AGENT, fill, placesOf, served, type World } from "./world.ts";
 
 /** A call made ready: what is timed, and what ends what it opened. */
 export interface Prepared {
@@ -64,7 +64,7 @@ type Method = (...args: unknown[]) => unknown;
 /** The world's workspace on one of its logs, opened as a surface opens it. */
 export function opened(w: World, log: Log = "main", more: Partial<WorkspaceOptions> = {}) {
   const workspace = openWorkspace({
-    ...fill(LOGS[log], w.values),
+    ...placesOf(w, log),
     ...{ owner: "dana", cwd: w.dir, home: String(w.values.home), env: w.env },
     newId: () => uuidv7(),
     governance: { now },
@@ -196,6 +196,10 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     if (/ALTER|DROP|UPDATE/.test(JSON.stringify(last.up)))
       throw new Error(`migration ${last.id} changes what was there: say here how it is undone`);
     for (const table of new Set(made)) db.exec(`DROP TABLE ${table}`);
+    // Postgres' part of a migration may make functions, which it then makes again.
+    if (db.dialect === "postgres")
+      for (const [, name] of JSON.stringify(last.up).matchAll(/CREATE FUNCTION (\w+)/g))
+        db.exec(`DROP FUNCTION IF EXISTS ${name} CASCADE`);
     db.exec(`DELETE FROM schema_migrations WHERE id = ${last.id}`);
     return { call: async () => migrate(db), close: () => db.close() };
   },

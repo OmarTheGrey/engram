@@ -175,6 +175,8 @@ export interface Answer {
   appends?: Readonly<Record<string, number>>;
   /** What is drawn is not what was drawn before. */
   changes?: true;
+  /** What a right answer shows on the screen that has the mark of a failure: a pattern of its line. */
+  fails?: string;
   /** The answer is nothing, or a refusal, and why that is what it is asked for. */
   empty?: string;
   /** Something else says it: an exit code alone, or another entry's answer. */

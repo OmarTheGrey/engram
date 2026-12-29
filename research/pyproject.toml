@@ -29,5 +29,5 @@ module-root = ""
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "../packages/perf/baseline"]
 addopts = "-p no:cacheprovider"

@@ -34,6 +34,6 @@ exclude = ["packages/bench/scripts/upstream-judge-golden.py"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["research"]
-mypy_path = "research"
+files = ["research", "packages/perf/baseline"]
+mypy_path = "research,packages/perf/baseline"
 explicit_package_bases = true

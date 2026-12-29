@@ -1,12 +1,15 @@
 # @engram/perf
 
-The speed card's own package ([docs/tasks/GV59.md](../../docs/tasks/GV59.md)). Today it holds part a: the list of everything Engram does, with the budget each thing is held to, what its cost is expected to grow with, and how to run it. The timed run is part b and is not built. Back to the [root README](../../README.md).
+The speed card's own package ([docs/tasks/GV59.md](../../docs/tasks/GV59.md)): the list of everything Engram does, with the budget each thing is held to, what its cost is expected to grow with and how to run it (part a), and the harness that times it (part b, `src/run/`). Back to the [root README](../../README.md).
 
 ```sh
 make speed LIST=1                      # counts per surface and class, then every entry
 make speed LIST=1 SURFACE=cli          # one surface; CLASS=whole one budget class
 make speed LIST=1 ENTRY="cli/read"     # one entry
 make speed LIST=1 JSON=1               # the same as data
+make speed ENTRY="cli/read"            # one entry timed, at the middle size
+make speed ESTIMATE=1                  # how long the reduced baseline would take
+make speed                             # it: resumable, into .engram/speed/reduced.jsonl
 ```
 
 ## How the list is made
@@ -63,12 +66,34 @@ The world has API keys, a signed token and its issuer's public keys, made when i
 
 A process runs in the world's own environment: set `HOME`, `USERPROFILE` and `CODEX_HOME` to folders of the world (`$home`, `$home/.codex`), beside `World.env`, or a command reads and writes the home of whoever runs the harness.
 
+## The harness
+
+[docs/speed.md](../../docs/speed.md) says how a time is taken and holds the baseline. The files of `src/run/`:
+
+| file | what it does |
+|---|---|
+| `seeded.ts`, `prepared.ts` | the worlds: filled by card GV2's loader, prepared by `src/world.ts`, kept in the system's temporary folder and put back in the same place |
+| `plan.ts`, `enough.ts` | which cells a run has, in which parts, and how many samples each is given |
+| `harness.ts` | a run: its parts in order, each cell written as it is done, and what other processes used meanwhile |
+| `bench.ts` | commands, routes, tools, calls and servers; `terminal.ts` keys, with `scout.ts`; `console.ts` pages; `partitions.ts` the guard by partitions |
+| `meter.ts`, `probe.mjs`, `profile.ts` | a process's cost from outside it, its counts from inside, and where its time went |
+| `refusals.ts`, `lock.ts` | what is a refusal on a screen or a page, and the work folder's one run and its removal |
+| `samples.ts`, `stats.ts`, `say.ts`, `estimate.ts` | the samples file, what may be said of its numbers, one cell in words, and how long a plan takes |
+
+An entry added to the list is timed with no more work. A new kind of `run` needs a driver.
+
+A pass that only asks whether every cell can be timed, each once at the smallest size, is `node packages/perf/scripts/speed.ts --quick --size small`: worth it before a long run. `make speed EVERY=1 SIZE=small` does the same for every key, page and control, where a plan times one key a group.
+
+A press or an act that was refused changes the screen as one that worked does, so what it says is looked at too (`refusals.ts`): an API answer of 4xx, 5xx or a deny, the page's own alert, the terminal's mark of a failure or an exit that is not 0, a last line that says the key could not do its work, a letter a field took. An entry whose right answer shows such a mark says so (`Answer.fails`). A new control or key that writes an item is added to `src/spec/stores.ts`, or it is run with no store and refused.
+
+One run at a time has the work folder, `engram-speed` in the system's temporary folder: `run.lock` in it names the process. The folder stays, about 4 GB once the middle worlds are made, with the keys made for them; `make speed CLEAN=1` removes it when all in it is the harness's.
+
 ## Tests
 
 ```sh
 pnpm exec vitest run --project @engram/perf
 ```
 
-`test/inventory.test.ts` plants a command, a route, a tool, a page and a Plane method, and some twenty smaller things, each into the source the list reads, and takes some away. `test/run.test.ts` asks every example that needs no browser and no terminal, of the server or the session it names, and holds the answer to its entry. `test/tui-1.test.ts` to `tui-3.test.ts` press every key, button, wheel and click on the screen it names. `test/stores.test.ts` runs each command and route in a workspace with no store; `test/postgres.test.ts` prepares the world on Postgres, on logs that hold something already. `test/e2e/speed-list.e2e.test.ts`, at the repository's root and part of `make test-e2e`, opens every page and acts on every control in Chromium. Nothing here is timed.
+`test/inventory.test.ts` plants a command, a route, a tool, a page and a Plane method, and some twenty smaller things, each into the source the list reads, and takes some away. `test/run.test.ts` asks every example that needs no browser and no terminal, of the server or the session it names, and holds the answer to its entry. `test/tui-1.test.ts` to `tui-3.test.ts` press every key, button, wheel and click on the screen it names. `test/stores.test.ts` runs each command and route in a workspace with no store; `test/postgres.test.ts` prepares the world on Postgres, on logs that hold something already. `test/e2e/speed-list.e2e.test.ts`, at the repository's root and part of `make test-e2e`, opens every page and acts on every control in Chromium. Nothing of these is timed. `test/stats.test.ts` holds what is said of samples to made-up ones, and `test/harness.test.ts` runs the harness itself on a few entries of each surface, on the smallest world.
 
 No product package may depend on this one.

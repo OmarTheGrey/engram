@@ -1,0 +1,224 @@
+{
+  "name": "speed",
+  "card": "GV59",
+  "kind": "measurement",
+  "hypothesis": "none",
+  "status": "engineering baseline, no registered result",
+  "description": "Card GV59b's baseline of everything Engram does, before any fix of card GV59: each entry of packages/perf's inventory timed through the surface a person or an agent uses, by packages/perf/src/run (make speed). packages/perf/baseline/speed_table.py computes the table from the committed samples. It serves no hypothesis.",
+  "samples": "packages/perf/baseline/samples.jsonl",
+  "result": ".engram/speed/speed.json",
+  "document": "docs/speed.md",
+  "planned": "packages/perf/baseline/planned.json",
+  "quiet_limits": {
+    "what": "Card GV2's limits as they stood when the baseline was taken (research/configs/guard-quiet-limits.json), kept here so that a later change of that file changes no verdict of this one.",
+    "status": "proposed",
+    "other_cores_mean_max": 1,
+    "other_cores_worst_second_max": 2.5
+  },
+  "limits_ms": {
+    "guard": {
+      "p50": 10,
+      "p99": 50
+    },
+    "hook": {
+      "p95": 500
+    },
+    "command": {
+      "p95": 500
+    },
+    "served": {
+      "p95": 100
+    },
+    "start": {
+      "p95": 500
+    },
+    "console-first": {
+      "p95": 500
+    },
+    "console-page": {
+      "p95": 200
+    },
+    "console-key": {
+      "p95": 50
+    },
+    "tui-first": {
+      "p95": 500
+    },
+    "tui-key": {
+      "p95": 50
+    },
+    "gateway": {},
+    "whole": {},
+    "developer": {}
+  },
+  "budgets": {
+    "guard": {
+      "what": "the guard, served and warm: the registered service level",
+      "also": "registered (ADR 0073); never loosened by card GV59"
+    },
+    "hook": {
+      "what": "the hook, per tool call",
+      "also": "150 ms over Node's own start is the aim; 0.5 s at the very most"
+    },
+    "command": {
+      "what": "a CLI command on one item, one actor or one page of results, whole"
+    },
+    "served": {
+      "what": "an HTTP route or an MCP tool",
+      "also": "0.5 s at the largest store"
+    },
+    "start": {
+      "what": "a server, from launch to the first correct answer"
+    },
+    "console-first": {
+      "what": "the console's first page usable"
+    },
+    "console-page": {
+      "what": "each later page of the console"
+    },
+    "console-key": {
+      "what": "each filter, sort or key press of the console"
+    },
+    "tui-first": {
+      "what": "the terminal interface's first screen"
+    },
+    "tui-key": {
+      "what": "each key press of the terminal interface"
+    },
+    "gateway": {
+      "what": "the gateway's own added time to the first token",
+      "also": "reported against a direct call to the same upstream, driven as low as it goes"
+    },
+    "whole": {
+      "what": "work that must read or rewrite everything",
+      "also": "first output within 0.5 s, progress after it, a measured rate, and a proof that the disk, the hash or the data limits it"
+    },
+    "developer": {
+      "what": "a developer command",
+      "also": "measured, and made as fast as possible with every check kept"
+    }
+  },
+  "support": {
+    "p50": 3,
+    "p95": 20,
+    "p99": 100
+  },
+  "first_output_ms": 500,
+  "frequency": {
+    "what": "Runs a day by one team of ten people, each with an agent beside them, on a working day. Every figure is an assumption made to rank the work, not a measurement: nobody's use was counted. The first rule whose pattern an entry's id matches is its own.",
+    "rules": [
+      {
+        "match": "^hook/claude-code$",
+        "per_day": 1500,
+        "why": "a shell command of an agent's: of 5,000 tool calls a day, 500 a person, split over the kinds of call"
+      },
+      {
+        "match": "^hook/claude-code#read$",
+        "per_day": 1500,
+        "why": "a file read, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#edit$",
+        "per_day": 700,
+        "why": "an edit, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#powershell$",
+        "per_day": 500,
+        "why": "a PowerShell command, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#write$",
+        "per_day": 200,
+        "why": "a file written whole, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#long$",
+        "per_day": 100,
+        "why": "a script passed inline, of the same 5,000"
+      },
+      {
+        "match": "^hook/codex$",
+        "per_day": 300,
+        "why": "a shell command under Codex, of the same 5,000"
+      },
+      {
+        "match": "^hook/codex#(patch|powershell)$",
+        "per_day": 100,
+        "why": "a patch, or a PowerShell command, under Codex, of the same 5,000"
+      },
+      {
+        "match": "^hook/",
+        "per_day": 50,
+        "why": "a call that is blocked or recorded late: a few a person"
+      },
+      {
+        "match": "/(middleware|before_agent_start|context|tool_call)",
+        "per_day": 1000,
+        "why": "once a prompt or a model call of an agent with Engram built in"
+      },
+      {
+        "match": "^http/POST /guard$|^mcp/agent/memory_guard$|^http/gateway post",
+        "per_day": 5000,
+        "why": "once a prompt and once a tool that asks: 500 a person"
+      },
+      {
+        "match": "^mcp/agent/(memory_read|memory_write|tools/list|initialize)$|^http/POST /(read|items)$",
+        "per_day": 1000,
+        "why": "an agent's own reads and writes: 100 a person"
+      },
+      {
+        "match": "^plane/(guard|read|write)$|^task/sync before a read$",
+        "per_day": 1000,
+        "why": "beneath each read, guard and write"
+      },
+      {
+        "match": "^task/background adoption$",
+        "per_day": 1440,
+        "why": "every 60 s of a server's day"
+      },
+      {
+        "match": "^process/mcp#start$",
+        "per_day": 200,
+        "why": "each session an agent opens: 20 a person"
+      },
+      {
+        "match": "^process/(serve|gateway|tui)#start$|^task/workspace opened$",
+        "per_day": 20,
+        "why": "a server or a terminal opened: twice a person"
+      },
+      {
+        "match": "^cli/(guard|read|write|events|explain)$|^cli/(--help|help)",
+        "per_day": 100,
+        "why": "a command typed or scripted: 10 a person"
+      },
+      {
+        "match": "^tui/",
+        "per_day": 200,
+        "why": "a key of the terminal interface: 20 of each a person who uses it"
+      },
+      {
+        "match": "^console/",
+        "per_day": 50,
+        "why": "a page or a control of the console: 5 a person"
+      },
+      {
+        "match": "^(http|mcp|kit|ai-sdk|pi|store|plane|task)/",
+        "per_day": 50,
+        "why": "any other route, tool or call: 5 a person"
+      },
+      {
+        "match": "",
+        "per_day": 5,
+        "why": "everything else: once every other day a person"
+      }
+    ]
+  },
+  "limits": [
+    "One machine, a personal computer; a figure is that machine's and is never compared with another's.",
+    "Processor time, bytes and processes are the whole process tree's, read from a Windows job object; the console host Windows gives each console process is one of the processes.",
+    "Rows visited are Postgres' own count, for a command alone; node:sqlite gives none, so for SQLite the statements whose plan walks a table or an index from its start are counted instead.",
+    "A profile is one run, slower than the timed ones; it says where the time goes, not how long it takes.",
+    "A terminal's time is to its first whole drawing under a pseudoconsole, which draws in frames of about 16 ms; the same terminal answered by a program that only echoes is beside it."
+  ]
+}

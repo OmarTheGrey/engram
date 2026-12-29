@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Harness, startHarness } from "../../cli/test/tui/harness.ts";
 import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
+import { couldNot, failure, typed } from "../src/run/refusals.ts";
 import { readSources } from "../src/sources.ts";
 import { fill, type World } from "../src/world.ts";
 import { clock, gained, removeWorlds, worlds } from "./world.ts";
@@ -31,6 +32,13 @@ export async function terminalTests(i: number, n: number): Promise<void> {
       if (where !== undefined && where !== "too-small") expect(got.on, got.was).toBe(where);
       const shown = `${got.was}\n\n${got.now}`;
       expect(got.changed, shown).toBe(entry.answer.changes === true);
+      // A refusal changes the screen too: the harness would refuse it, and so does this.
+      if (entry.run.by !== "keys" || entry.answer.changes !== true) return;
+      expect(failure(got.was, got.now, entry.answer.fails), shown).toBeUndefined();
+      expect(entry.run.group !== "type" && typed(got.was, got.now, entry.run.press), shown).toBe(
+        false,
+      );
+      expect(couldNot(got.said), got.said).toBe(false);
     });
   });
 }
@@ -43,6 +51,8 @@ export interface Pressed {
   /** The screen before and after, as text. */
   was: string;
   now: string;
+  /** Its last line, when the press left something there. */
+  said: string;
   appended: Record<string, number>;
 }
 
@@ -78,7 +88,8 @@ export async function press(w: World, entry: Entry): Promise<Pressed> {
     const { press: key } = fill(entry.run, w.values);
     const { appended } = await gained(w, entry, () => step(h, key));
     const now = await drawn(h);
-    return { on, changed: was !== now, was: text, now: await h.text(), appended };
+    const said = (h.app as unknown as { message?: string }).message ?? "";
+    return { on, changed: was !== now, was: text, now: await h.text(), said, appended };
   } finally {
     await h.quit();
   }

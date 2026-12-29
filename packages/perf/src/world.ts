@@ -219,6 +219,18 @@ export interface World {
   values: Values;
   /** The clock every in-process example reads: the wall clock when it was prepared. */
   now: string;
+  /** `none` for a workspace opened with no store beside its log (card GV59b). */
+  store?: "none";
+}
+
+/** The options that name one of a world's logs, its policy and its store, when it has one. */
+export function placesOf(world: Pick<World, "values" | "store">, log: Log) {
+  const { root, ...places } = fill(LOGS[log], world.values) as {
+    db: string;
+    policy: string;
+    root: string;
+  };
+  return world.store === "none" ? places : { ...places, root };
 }
 
 export interface Ran {
@@ -256,12 +268,12 @@ export async function engram(
 
 /** The app of an engram serve over the world, in process, and its generated client. */
 export function served(
-  world: Pick<World, "dir" | "env" | "values">,
+  world: Pick<World, "dir" | "env" | "values" | "store">,
   now: () => string,
   log: Log = "main",
 ) {
   const workspace = openWorkspace({
-    ...fill(LOGS[log], world.values),
+    ...placesOf(world, log),
     owner: "dana",
     cwd: world.dir,
     home: join(world.dir, "home"),

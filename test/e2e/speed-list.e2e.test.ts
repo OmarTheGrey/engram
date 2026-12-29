@@ -30,6 +30,9 @@ describe.skipIf("skip" in started)("each page and control of the inventory", asy
     if (!("browser" in started)) return;
     const seen = await visit(started.browser, a, await on(entry), entry);
     expect(seen.errors).toEqual([]);
+    // One that is refused draws something new too; a page that asks for a key first says so.
+    if (seen.refused !== undefined)
+      expect(seen.refused).toMatch(new RegExp(entry.answer.fails ?? "nothing is refused here"));
     expect(wrong(entry, seen), seen.text.slice(0, 1500)).toBeUndefined();
     // One that writes says so, or the next is asked of another world.
     if (!entry.fresh) expect(seen.appended).toEqual({});

@@ -136,7 +136,15 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
       name,
       class: s.class,
       inputs: s.inputs,
-      ...over(surface, s.run, NEEDS_STORE.has(like ?? name)),
+      // A hook guards a store's folder: with none there is nothing it would block.
+      ...over(
+        surface,
+        s.run,
+        surface === "hook" ||
+          NEEDS_STORE.has(like ?? name) ||
+          NEEDS_STORE.has(name) ||
+          (s.run.by === "keys" && screens.needsStore(s.run)),
+      ),
       frozen: s.frozen ?? null,
       run: s.run,
       fresh: s.fresh === true,
@@ -425,10 +433,8 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
   const acting = (name: string, otherwise: screens.Way) => {
     unusedWays.delete(name);
     const nothing = name.endsWith("/redraw") ? REDRAWN : screens.NOTHING[name];
-    return {
-      on: way(name, screens.WAYS[name] ?? otherwise),
-      answer: nothing === undefined ? DRAWN : { empty: nothing },
-    };
+    const on = way(name, screens.WAYS[name] ?? otherwise);
+    return { on, answer: nothing === undefined ? drawn(on) : { empty: nothing } };
   };
   join("tui", sources.views, screens.VIEWS, (v, spec) => {
     const on = way(v.name, spec);
@@ -445,14 +451,14 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
     add("tui", `resize ${v.name}`, v.source, {
       ...said,
       run: keysOn(on, v.name === "too-small" ? "size 120x36" : "size 100x30", "resize"),
-      answer: DRAWN,
+      answer: drawn(on),
     });
     const field = screens.TYPED[v.name];
     if (field !== undefined)
       add("tui", `type ${v.name}`, v.source, {
         ...said,
         run: keysOn({ ...on, before: [...(on.before ?? []), `focus ${field}`] }, "a", "type"),
-        answer: DRAWN,
+        answer: drawn(on),
         note: "one character typed into its field",
       });
     if (screens.WHEELED.includes(v.name))
@@ -475,7 +481,7 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
           "wheel",
         ),
         ...(screens.NOTHING[`${v.name}/down`] === undefined
-          ? { answer: DRAWN }
+          ? { answer: drawn(on) }
           : { answer: { empty: screens.NOTHING[`${v.name}/down`] as string } }),
       });
   });
@@ -598,7 +604,7 @@ export function build(sources: Sources, tables: Partial<Tables> = {}): Inventory
         inputs: p.spec.inputs,
         run: { by: "page", build: buildOf, hash },
         server,
-        answer: server === "keys" ? { says: "needs a credential" } : answer,
+        answer: server === "keys" ? { says: "needs a credential", fails: "answered 401" } : answer,
         note: `the browser opened on this address, nothing cached${server === "keys" ? ": to the page that asks for a key" : ""}`,
         ...frozen,
       });
@@ -879,6 +885,8 @@ const MOVES: Readonly<Record<string, string>> = {
 
 /** What every key does that does something: another screen than before it. */
 const DRAWN: Answer = { changes: true };
+const drawn = (on: screens.Way): Answer =>
+  on.fails === undefined ? DRAWN : { ...DRAWN, fails: on.fails };
 const REDRAWN = "the same screen is drawn again, whole: what it shows does not change";
 
 /** One press on a screen, come to as `on` says. */
