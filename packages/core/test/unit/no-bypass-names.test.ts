@@ -294,7 +294,7 @@ describe("a folder a command gives a name of its own", () => {
       'git commit -m "mount --bind . fails"',
       'git commit -m "fix: x\n\nsubst X: ~ is read"',
       "cat > notes.md <<'EOF'\nTo use a drive run\nsubst X: .\nEOF",
-      "docker run x mount --bind / /x",
+      "ssh build mount --bind / /x",
       "cat <<'EOF' > n.md\nWe mount it at / and the net use is . a subst for more\nEOF",
       'git commit -m "fix: mount the volume in / once"',
     ])
