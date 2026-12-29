@@ -15,7 +15,9 @@
 //    (`BypassCheck.vars`, a variant, never in place of a default), a value
 //    assigned in the command itself (`X=~; cat $X/...`, `$p = "$env:USERPROFILE"`,
 //    with string literals joined: `'.engram-k' + 'eys'`), and the default or
-//    alternative word of `${x:-v}`, `${x:=v}` and `${x:+v}`. Any other
+//    alternative word of `${x:-v}`, `${x:=v}` and `${x:+v}`. A value the
+//    shell works on first (`${x/a/b}`, `${x%.md}`, `%x:a=b%`) is read as what
+//    comes of it, and as it was (operators.ts, card GV70). Any other
 //    variable, an indirect `${!x}` and a subscript `${x[0]}` are unknown:
 //    one stands for any folder, so a word it starts is judged on the literal
 //    tail after it (`$SOMEDIR/.engram-keys/x`).
@@ -52,6 +54,7 @@
 // or function defined outside the command.
 import { join } from "node:path";
 import { Costly, costly, readings, SEGMENT, spend, squares, times, wholeFrom } from "./cost.ts";
+import { operated, operatedByCmd } from "./operators.ts";
 
 /** Stands for an unknown variable's value in an expanded command. */
 export const UNKNOWN = "\uE000";
@@ -65,6 +68,8 @@ const TOKEN = /[\uE100-\uF8FF]/g;
 const MAX_VARIANTS = 8;
 /** How deep a value that names another variable is followed. */
 const MAX_DEPTH = 4;
+/** How long a value may be that another is added to. */
+const MAX_ADDED = 1024;
 /** Variables `BypassCheck.vars` may not name: their values are the check's own. */
 export const RESERVED_VARIABLES: readonly string[] = ["HOME", "USERPROFILE", "PWD"];
 
@@ -125,13 +130,14 @@ const NOT_PATHS = new Set(["TRUE", "FALSE", "NULL"]);
  * A variable reference, one alternative per group: PowerShell's `${env:X}`
  * (1) and `$env:X` (2); an indirect `${!X}` (3) and a subscript `${X[...]}`
  * (4), both unknown; `${X:-w}`, `${X:=w}`, `${X:+w}` and their forms without
- * the colon (5, 6, 7: name, operator, word); any other braced `${X...}` (8),
- * read as X; a plain `$X` (9); a positional `$1`, `$@` or `$*` (10); and
- * cmd's `%X%` or `%X:...%` (11, two letters at least, so `%s%s` and `%Y%m`
- * in a format string are not read as variables).
+ * the colon (5, 6, 7: name, operator, word); any other braced `${X...}` (8,
+ * and 9 what is done to its value: operators.ts, card GV70); a plain `$X`
+ * (10); a positional `$1`, `$@` or `$*` (11); and cmd's `%X%` or
+ * `%X:...%` (12 and 13; one of a single letter is read only when the command
+ * sets it, so `%s%s` and `%Y%m` in a format string are not variables).
  */
 const VARIABLE = costly(
-  /\$\{env:([A-Za-z_]\w*)\}|\$env:([A-Za-z_]\w*)|\$\{!([^}]*)\}|\$\{([A-Za-z_]\w*)\[[^\]]*\][^}]*\}|\$\{([A-Za-z_]\w*)(:?[-=+])([^}]*)\}|\$\{([A-Za-z_]\w*)(?:[:?%#/^,@][^}]*)?\}|\$([A-Za-z_]\w*)|\$([0-9@*])|%([A-Za-z_]\w+)(?::[^%\s]*)?%/gi,
+  /\$\{env:([A-Za-z_]\w*)\}|\$env:([A-Za-z_]\w*)|\$\{!([^}]*)\}|\$\{([A-Za-z_]\w*)\[[^\]]*\][^}]*\}|\$\{([A-Za-z_]\w*)(:?[-=+])([^}]*)\}|\$\{([A-Za-z_]\w*)([:?%#/^,@][^}]*)?\}|\$([A-Za-z_]\w*)|\$([0-9@*])|%([A-Za-z_]\w*)(:[^%\s]*)?%/gi,
   readings({ run: /[^}]+/g, head: /\$\{/g }),
   readings({ run: /[^\]]+/g, head: /\$\{\w+\[/g }),
 );
@@ -161,18 +167,30 @@ export function joinLiterals(text: string): string {
   );
 }
 
-/** `NAME=value` (posix, after export, local or declare), `$name = value` (PowerShell) and cmd's `set NAME=value`. */
+/**
+ * `NAME=value` (posix, after export, local or declare), `$name = value`
+ * (PowerShell) and cmd's `set NAME=value`: the name, the `+` of one that adds
+ * to the value before it (card GV70), and the value.
+ */
 const ASSIGNMENTS = [
   costly(
-    /(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=(\$\([^)]*\)|\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/g,
+    /(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)(\+?)=(\$\([^)]*\)|\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/g,
     readings({ run: /[^)]+/g, head: /=\$?\(/g }),
   ),
   costly(
-    /\$(?:env:)?([A-Za-z_]\w*)\s*=\s*(\$\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/gi,
+    /\$(?:env:)?([A-Za-z_]\w*)\s*(\+?)=\s*(\$\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/gi,
     readings({ run: /[^)]+/g, head: /=\s*\$\(/g }),
   ),
-  costly(/\bset\s+"?([A-Za-z_]\w*)=([^"&|\n]*)"?/gi),
+  costly(/\bset\s+"?([A-Za-z_]\w*)()=([^"&|\n]*)"?/gi),
 ];
+
+/** A loop's name and the words it takes in turn: `for p in a b`, `foreach ($p in 'a','b')`. */
+const LOOPS = [
+  /\bfor\s+([A-Za-z_]\w*)\s+in\s([^;\n]*)/g,
+  /\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\s([^)\n]*)/gi,
+];
+/** A variable whose value is worked on before it is used. */
+const WORKED_ON = /\$\{[A-Za-z_]\w*[:%#/^,@]/;
 
 /** A value as the shell reads it, its quotes removed (`'.'engram` is `.engram`). */
 const unquoteValue = (value: string) => value.replace(/["']/g, "");
@@ -187,17 +205,46 @@ function assignedValues(command: string): Map<string, string[]> {
   for (const re of ASSIGNMENTS)
     for (const m of re.matchAll(command)) {
       const name = (m[1] as string).toUpperCase();
-      const raw = m[2] as string;
+      const values = out.get(name) ?? [];
+      // One that names the variable itself (`P=${P#a/}`) speaks of the value before it, kept
+      // under a name of its own (card GV70).
+      let raw = m[3] as string;
+      const before = values.at(-1);
+      if (before !== undefined && before !== UNKNOWN) {
+        let named = false;
+        const earlier = `${name}__${values.length}`;
+        raw = raw.replace(/([$%{])([A-Za-z_]\w*)/g, (whole: string, mark: string, of: string) => {
+          if (of.toUpperCase() !== name) return whole;
+          named = true;
+          return mark + earlier;
+        });
+        if (named) out.set(earlier, [before]);
+        // Past what a path is long, what it is added to is not kept: each value holds the last.
+        if (m[2] === "+" && !raw.startsWith("("))
+          raw = (before.length > MAX_ADDED ? UNKNOWN : before) + raw;
+        spend(4 * raw.length);
+      }
       // An array's elements are each a value, beside the unknown its subscript may name.
       const assigned = raw.startsWith("(")
         ? [UNKNOWN, ...raw.slice(1, -1).split(/\s+/).filter(Boolean).map(unquoteValue)]
         : [/^\$\(/.test(raw) ? UNKNOWN : unquoteValue(raw)];
-      const values = out.get(name) ?? [];
       // Each value is looked for among those before it.
       spend(assigned.length * (values.length + 1) + raw.length);
       for (const value of assigned) if (!values.includes(value)) values.push(value);
       out.set(name, values);
     }
+  // A loop's words, beside the unknown it was before: only where a value is worked on.
+  if (WORKED_ON.test(command))
+    for (const re of LOOPS)
+      for (const m of command.matchAll(re)) {
+        const name = (m[1] as string).toUpperCase();
+        const words = (m[2] as string)
+          .split(/[\s,]+/)
+          .filter(Boolean)
+          .map(unquoteValue);
+        spend(4 * words.length);
+        out.set(name, [...(out.get(name) ?? []), UNKNOWN, ...words.slice(0, MAX_VARIANTS - 1)]);
+      }
   return out;
 }
 
@@ -224,7 +271,11 @@ export function expandCommand(command: string, options: ExpandOptions): Expansio
         unknown = true;
         return UNKNOWN;
       }
-      if (TOKEN_BASE + values.length > TOKEN_LAST) return value;
+      if (TOKEN_BASE + values.length > TOKEN_LAST) {
+        // Written out where it stands, so it is read again there: charged as it is written.
+        spend(8 * value.length);
+        return value;
+      }
       values.push(value);
       return String.fromCharCode(TOKEN_BASE + values.length - 1);
     };
@@ -248,24 +299,6 @@ export function expandCommand(command: string, options: ExpandOptions): Expansio
       worked.set(key, values);
       return values;
     };
-    const expand = (text: string, depth: number): string =>
-      VARIABLE.replace(text, (whole: string, ...g: (string | undefined)[]) => {
-        spend(20);
-        if (g[2] !== undefined || g[9] !== undefined) return token(UNKNOWN);
-        // A subscript is unknown, or one of the elements the command assigns the array.
-        if (g[3] !== undefined)
-          return token(pick([UNKNOWN, ...(assigned.get(g[3].toUpperCase()) ?? [])]));
-        if (g[4] !== undefined) {
-          const own = valuesOf(g[4], depth);
-          const word = expand(g[6] as string, depth + 1);
-          const op = (g[5] as string).replace(":", "");
-          return token(pick(op === "+" ? [word, ""] : [...own, word]));
-        }
-        const name = (g[0] ?? g[1] ?? g[7] ?? g[8] ?? g[10] ?? "") as string;
-        if (NOT_PATHS.has(name.toUpperCase())) return whole;
-        return token(pick(valuesOf(name, depth)));
-      });
-    const text = expand(command, 0);
     const restore = (word: string) => {
       let w = word;
       // A value may itself hold a token of a value expanded inside it, so its length can grow by
@@ -280,6 +313,53 @@ export function expandCommand(command: string, options: ExpandOptions): Expansio
       }
       return w;
     };
+    /**
+     * This variant's value of `name` once `operator` is done to it: of each value it may hold,
+     * then, where the command itself uses it, each as it was. Worked out once however often it is
+     * written, and for the one value picked.
+     */
+    const workedOn = (name: string, operator: string, depth: number, cmd: boolean): string => {
+      const key = `${depth} ${name.toUpperCase()}${operator}`;
+      const done = worked.get(key)?.[0];
+      if (done !== undefined) return done;
+      const own = valuesOf(name, depth);
+      const how = cmd
+        ? operator
+        : restore(expand(operator.replace(/\$\([^)]*\)?|\x60[^\x60]*\x60?/g, UNKNOWN), depth + 1));
+      const most = (depth > 0 ? 1 : 2) * own.length;
+      widest = Math.max(widest, most);
+      const at = Math.min(k, most - 1);
+      let value = own[at % own.length] as string;
+      if (at < own.length) {
+        const made = (cmd ? operatedByCmd : operated)(restore(value), how, UNKNOWN);
+        // One that cannot be told is any name from here on.
+        value = made.at(-1) as string;
+      }
+      worked.set(key, [value]);
+      return value;
+    };
+    const expand = (text: string, depth: number): string =>
+      VARIABLE.replace(text, (whole: string, ...g: (string | undefined)[]) => {
+        spend(20);
+        if (g[2] !== undefined || g[10] !== undefined) return token(UNKNOWN);
+        // A subscript is unknown, or one of the elements the command assigns the array.
+        if (g[3] !== undefined)
+          return token(pick([UNKNOWN, ...(assigned.get(g[3].toUpperCase()) ?? [])]));
+        if (g[4] !== undefined) {
+          const own = valuesOf(g[4], depth);
+          const word = expand(g[6] as string, depth + 1);
+          const op = (g[5] as string).replace(":", "");
+          return token(pick(op === "+" ? [word, ""] : [...own, word]));
+        }
+        const name = (g[0] ?? g[1] ?? g[7] ?? g[9] ?? g[11] ?? "") as string;
+        if (NOT_PATHS.has(name.toUpperCase())) return whole;
+        if (g[11]?.length === 1 && !choices.has(name.toUpperCase())) return whole;
+        const operator = g[8] ?? g[12];
+        if (operator !== undefined && depth <= MAX_DEPTH)
+          return token(workedOn(name, operator, depth, g[11] !== undefined));
+        return token(pick(valuesOf(name, depth)));
+      });
+    const text = expand(command, 0);
     if (!out.some((e) => e.text === text && e.restore(e.text) === restore(text)))
       out.push({ text, restore, unknown });
     if (k + 1 >= widest) break;
@@ -672,7 +752,8 @@ const ASSEMBLY =
  * Whether a command assembles text at run time, so that its words are also
  * judged floating (rule 2): a substitution, an unknown variable, an
  * interpreter one-liner, a path-joining call, `eval`, `iex`, `source`,
- * `xargs`, `find -exec` or `ForEach-Object`.
+ * `xargs`, `find -exec` or `ForEach-Object`; or gives a folder a name of
+ * its own (card GV70), since a path that begins with it is any folder's.
  */
 export function assemblesText(command: string, expansions: readonly Expansion[]): boolean {
   spend(4 * command.length);
@@ -680,7 +761,8 @@ export function assemblesText(command: string, expansions: readonly Expansion[])
     /\$\(|\x60|<\(|>\(/.test(command) ||
     expansions.some((e) => e.unknown) ||
     ONE_LINER.test(command) ||
-    ASSEMBLY.test(command)
+    ASSEMBLY.test(command) ||
+    namesFolder(command)
   );
 }
 
@@ -1055,8 +1137,24 @@ const LINK_MAKER = costly(
   squares(/-\w+/g),
 );
 
-/** Whether a command makes a link (HOOK2-5): each of its words is then judged as a folder walked. */
-export const makesLink = (command: string) => LINK_MAKER.test(command);
+/**
+ * Commands that give a folder a name of the command's own (card GV70): a
+ * drive (`New-PSDrive`, its aliases `ndr` and `mount`, `subst`, `net use`,
+ * `New-SmbMapping`, `mountvol`, `pushd` to a share, which cmd gives the
+ * first free letter), a share of this machine (`net share`, `New-SmbShare`),
+ * a mount (`mount --bind`) or zsh's `hash -d`.
+ */
+const FOLDER_NAMER =
+  /new-psdrive|new-smb(?:global)?mapping|new-smbshare|mapnetworkdrive|definedosdevice|(?:^|[\s;&|("'])(?:(?:ndr|subst(?:\.exe)?|mountvol(?:\.exe)?|bindfs|hash\s{1,9}-d|net1?(?:\.exe)?\s{1,9}(?:use|share))(?![\w-])|(?:pushd|push-location)\s{1,9}["']?[\\/]{2})|(?:^|[;&|(\n]|\bsudo)\s{0,9}mount\s/i;
+
+/** Whether a command gives a folder a name of its own; an escape inside a name is left out. */
+export const namesFolder = (command: string) => {
+  spend(4 * command.length);
+  return FOLDER_NAMER.test(/[\x60^]/.test(command) ? command.replace(/[\x60^]/g, "") : command);
+};
+
+/** Whether a command makes a link (HOOK2-5) or names a folder: each of its words is then judged as a folder walked. */
+export const makesLink = (command: string) => LINK_MAKER.test(command) || namesFolder(command);
 
 /**
  * The `{}` of an xargs or `find -exec` template inside a longer word

@@ -25,12 +25,20 @@
 // (hosts.ts); a link that leads to one is read, not followed. Every other
 // question is charged to the check's budget and kept for the whole call, a
 // folder that does not exist answering for all it would hold.
-import { type Dirent, lstatSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
+import {
+  type Dirent,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spend } from "./cost.ts";
 import { DEVICE_UNC, hostOf, isThisMachine, isWslHost } from "./hosts.ts";
+import { otherNames } from "./names.ts";
 
 export { LOOPBACK_HOST } from "./hosts.ts";
 
@@ -302,6 +310,18 @@ export function listFolder(folder: string, most: number): Dirent[] | undefined {
   );
 }
 
+/** The name in the package.json of a folder (absolute, on this machine); undefined when there is none to read. */
+export function packageName(folder: string): string | undefined {
+  const file = join(folder, "package.json");
+  const { rest, far } = placeOf(file);
+  if (far !== undefined || rest !== "") return undefined;
+  const text = ask(READ, file, () => {
+    const seen = lstatSync(file);
+    return seen.isFile() && seen.size < 65_536 ? readFileSync(file, "utf8") : "";
+  });
+  return /"name"\s{0,9}:\s{0,9}"([^"\n]{1,214})"/.exec(text ?? "")?.[1];
+}
+
 /** Whether `child` is `parent` or inside it. */
 export function within(child: string, parent: string): boolean {
   const rel = relative(parent, child);
@@ -313,7 +333,8 @@ export function within(child: string, parent: string): boolean {
  * undefined when it has none. `~user` is taken as the folder named `user`
  * beside `home` (`/home/u` for `~u` when home is `/home/me`), the usual
  * layout; a user whose home folder lies elsewhere is not found (card RV7,
- * core review finding RV-CORE-5; ADR 0014's amendment). `~+` and `~-` are not read.
+ * core review finding RV-CORE-5; ADR 0014's amendment). `~+` and `~-` are
+ * read in a shell command alone (operators.ts).
  */
 export function expandHome(path: string, home: string = homedir()): string | undefined {
   if (path === "~" || path.startsWith("~/") || path.startsWith("~\\"))
@@ -323,8 +344,17 @@ export function expandHome(path: string, home: string = homedir()): string | und
   return join(dirname(home), m[1] as string, m[2] ?? "");
 }
 
-/** Every absolute path a tool's path argument may reach: as pi's tools resolve it, and as written. */
-export function resolveToolPath(path: string, cwd: string, home: string = homedir()): string[] {
+/**
+ * Every absolute path a tool's path argument may reach: as pi's tools resolve
+ * it, as written, and by the plain path it is another name of (names.ts,
+ * card GV70). `roots` are what is guarded.
+ */
+export function resolveToolPath(
+  path: string,
+  cwd: string,
+  home: string = homedir(),
+  roots: readonly string[] = [],
+): string[] {
   const out = new Set<string>();
   for (const spaces of [path, path.replace(UNICODE_SPACES, " ")]) {
     let p = spaces.startsWith("@") ? spaces.slice(1) : spaces;
@@ -335,15 +365,18 @@ export function resolveToolPath(path: string, cwd: string, home: string = homedi
         // not a file URL pi could read either
       }
     }
-    if (p === "~" || p.startsWith("~/") || p.startsWith("~\\")) p = join(home, p.slice(1));
-    out.add(resolve(cwd, p));
-    // A shell reads `~user` as that user's home (RV-CORE-5); pi's tools do not.
-    const named = p.startsWith("~") ? expandHome(p, home) : undefined;
-    if (named !== undefined) out.add(resolve(named));
-    const drive = process.platform === "win32" ? shellDrivePath(p) : undefined;
-    if (drive !== undefined) out.add(resolve(drive));
-    const unc = process.platform === "win32" ? uncDrivePath(p) : undefined;
-    if (unc !== undefined) out.add(resolve(unc));
+    for (const name of [p, ...otherNames(p, { cwd, home, roots })]) {
+      p = name;
+      if (p === "~" || p.startsWith("~/") || p.startsWith("~\\")) p = join(home, p.slice(1));
+      out.add(resolve(cwd, p));
+      // A shell reads `~user` as that user's home (RV-CORE-5); pi's tools do not.
+      const named = p.startsWith("~") ? expandHome(p, home) : undefined;
+      if (named !== undefined) out.add(resolve(named));
+      const drive = process.platform === "win32" ? shellDrivePath(p) : undefined;
+      if (drive !== undefined) out.add(resolve(drive));
+      const unc = process.platform === "win32" ? uncDrivePath(p) : undefined;
+      if (unc !== undefined) out.add(resolve(unc));
+    }
   }
   return [...out];
 }
@@ -372,7 +405,7 @@ export function ancestorOfRoot(
   path: string | undefined,
   check: RootCheck & { below: readonly string[] },
 ): string | undefined {
-  const targets = resolveToolPath(path ?? ".", check.cwd, check.home).map(canonical);
+  const targets = resolveToolPath(path ?? ".", check.cwd, check.home, check.roots).map(canonical);
   const stops = check.below.map(canonical);
   return check.roots.find((root) => {
     const r = canonical(root);
@@ -395,7 +428,7 @@ export function walkedRootOf(
   path: string | undefined,
   check: RootCheck & { exempt: readonly string[] },
 ): string | undefined {
-  const targets = resolveToolPath(path ?? ".", check.cwd, check.home).map(canonical);
+  const targets = resolveToolPath(path ?? ".", check.cwd, check.home, check.roots).map(canonical);
   const exempt = check.exempt.map(canonical);
   return check.roots.find((root) => {
     const r = canonical(root);
@@ -405,7 +438,7 @@ export function walkedRootOf(
 
 /** The store root `path` reaches, if any; an absent path is the cwd. */
 export function storeRootOf(path: string | undefined, check: RootCheck): string | undefined {
-  const targets = resolveToolPath(path ?? ".", check.cwd, check.home).map(canonical);
+  const targets = resolveToolPath(path ?? ".", check.cwd, check.home, check.roots).map(canonical);
   return check.roots.find((root) => {
     const r = canonical(root);
     return targets.some((t) => within(t, r) || (check.recursive && within(r, t)));

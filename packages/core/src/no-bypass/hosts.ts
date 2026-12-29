@@ -79,7 +79,9 @@ export function isThisMachine(host: string): boolean {
 /**
  * The host an absolute path names, in lower case, or undefined for a path on
  * this machine's own disk. A device path that goes round the `UNC` name to
- * the network's own drivers is on a host called `globalroot`.
+ * the network's own drivers is on a host called `globalroot`, and one that
+ * names no drive and no volume (`\\.\COM3`, `\\.\pipe\x`) on one called
+ * `device`: it holds no file, and a port may not answer (card GV70).
  */
 export function hostOf(path: string, platform: string = process.platform): string | undefined {
   if (platform !== "win32") {
@@ -90,8 +92,12 @@ export function hostOf(path: string, platform: string = process.platform): strin
   const plain = path.replace(DEVICE_UNC, "\\\\");
   const host = (/^[\\/]{2}([^\\/]*)/.exec(plain)?.[1] ?? "").toLowerCase();
   if (host !== "?" && host !== ".") return host;
-  return /^.{4}globalroot[\\/]/i.test(plain) &&
+  if (
+    /^.{4}globalroot[\\/]/i.test(plain) &&
     /[\\/](?:mup|[^\\/]*redirector)(?:[\\/]|$)/i.test(plain)
-    ? "globalroot"
-    : undefined;
+  )
+    return "globalroot";
+  return /[\\/](?:[a-z]:|volume\{[^\\/]*|harddisk[^\\/]*)(?:[\\/]|$)/i.test(plain)
+    ? undefined
+    : "device";
 }
