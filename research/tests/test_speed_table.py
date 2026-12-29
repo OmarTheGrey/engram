@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -187,9 +188,24 @@ def test_a_number_from_one_sample_says_so_wherever_it_ranks(tmp_path: Path) -> N
     assert "| 3* |" in page["rows"]
 
 
-def test_the_committed_table_and_page_are_what_the_samples_give() -> None:
-    """Byte for byte, from the committed samples alone; a stale file is named on stderr."""
+def test_the_committed_page_is_what_the_samples_give() -> None:
+    """Byte for byte, from the committed samples alone; a stale page is named on stderr."""
     assert speed_table.main(["--check"]) == 0
+
+
+def test_the_baseline_is_read_from_its_own_folder_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A later commit changes the product, the harness and other cards' configs, and no figure."""
+    opened: list[str] = []
+    real = Path.read_text
+
+    def read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self.resolve().is_relative_to(REPO):
+            opened.append(self.resolve().relative_to(REPO).as_posix())
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+    assert speed_table.main(["--check"]) == 0
+    assert {p for p in opened if not p.startswith("packages/perf/baseline/")} == {"docs/speed.md"}
 
 
 def test_a_run_adopted_says_nothing_of_whose_machine_it_was(tmp_path: Path) -> None:
@@ -209,4 +225,6 @@ def test_the_table_goes_where_it_is_told(tmp_path: Path) -> None:
     own.write_text(json.dumps({**config, "document": str(page)}), encoding="utf-8")
     out = tmp_path / "gv-speed.json"
     assert speed_table.main(["--config", str(own), "--out", str(out)]) == 0
-    assert out.read_bytes() == (REPO / config["result"]).read_bytes()
+    digest = hashlib.sha256(out.read_bytes()).hexdigest()
+    # The committed page names the table it was written with: the same bytes, wherever it is put.
+    assert digest in (REPO / config["document"]).read_text(encoding="utf-8")

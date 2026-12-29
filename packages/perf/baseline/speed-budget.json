@@ -6,12 +6,14 @@
   "status": "engineering baseline, no registered result",
   "description": "Card GV59b's baseline of everything Engram does, before any fix of card GV59: each entry of packages/perf's inventory timed through the surface a person or an agent uses, by packages/perf/src/run (make speed). packages/perf/baseline/speed_table.py computes the table from the committed samples. It serves no hypothesis.",
   "samples": "packages/perf/baseline/samples.jsonl",
-  "result": "packages/perf/baseline/speed.json",
+  "result": ".engram/speed/speed.json",
   "document": "docs/speed.md",
   "planned": "packages/perf/baseline/planned.json",
   "quiet_limits": {
-    "path": "research/configs/guard-quiet-limits.json",
-    "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
+    "what": "Card GV2's limits as they stood when the baseline was taken (research/configs/guard-quiet-limits.json), kept here so that a later change of that file changes no verdict of this one.",
+    "status": "proposed",
+    "other_cores_mean_max": 1,
+    "other_cores_worst_second_max": 2.5
   },
   "limits_ms": {
     "guard": {
