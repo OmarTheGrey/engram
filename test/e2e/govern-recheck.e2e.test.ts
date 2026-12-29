@@ -116,6 +116,44 @@ describe.skipIf(skip !== undefined)("the Govern console's recheck", () => {
     expect(await focused(page, "dataset.testid")).not.toBe("log-timeline-row");
   });
 
+  it("the chain page says how far its check is, and that what it shows is the check before's until the new one ends", async () => {
+    const p = await suite.signedIn(at);
+    const asked: { check?: string }[] = [];
+    // Two answers of a check under way, then the server's own.
+    const steps = [
+      { read: 1, of: 9, counted: 0, check: "one" },
+      { read: 9, of: 9, counted: 500, check: "one" },
+    ];
+    let hold: (() => void) | undefined;
+    await p.route(`${API}/audit/export`, async (r) => {
+      asked.push(r.request().postDataJSON() as { check?: string });
+      const step = steps[asked.length - 1];
+      if (hold === undefined) await new Promise<void>((go) => (hold = go));
+      return step === undefined ? r.continue() : r.fulfill(json({ progress: step }));
+    });
+    const progress = p.getByTestId("chain-progress");
+    await go(p, "#/govern/log", "log-timeline-row");
+    await expect.poll(() => asked.length).toBe(1);
+    // Nothing is said of a check before the first.
+    expect(await progress.count()).toBe(0);
+    hold?.();
+    await p.getByTestId("chain-stats").waitFor();
+    expect(asked.map((a) => a.check)).toEqual([undefined, "one", "one"]);
+    expect(await progress.count()).toBe(0);
+    // Refresh: a check of its own, and the figures of the last one are said to be its.
+    asked.length = 0;
+    hold = undefined;
+    await p.getByTestId("refresh").click();
+    await progress.waitFor();
+    expect(await progress.textContent()).toContain("is of the check before this one");
+    expect(await p.getByTestId("chain-stats").count()).toBe(1);
+    await expect.poll(() => asked.length).toBe(1);
+    expect(asked[0]).not.toHaveProperty("check");
+    (hold as (() => void) | undefined)?.();
+    await progress.waitFor({ state: "detached" });
+    await p.close();
+  });
+
   it("4: below 900 px Escape closes the menu, and a page chosen from it takes the focus at its heading", async () => {
     const p = await suite.signedIn(at, "#/govern", { width: 360, height: 740 });
     await p.getByTestId("overview-columns").waitFor();
@@ -333,7 +371,8 @@ describe.skipIf(skip !== undefined)("the Govern console's recheck", () => {
 
   it("the event log keeps what the check proves in sight, and its technical notes in a block below the events", async () => {
     await go(page, "#/govern/log", "log-timeline-row");
-    expect(await page.getByTestId("chain-needs").isVisible()).toBe(true);
+    // The check is asked for once the events are in sight (card GV59d4).
+    await page.getByTestId("chain-needs").waitFor();
     const notes = page.locator("details", { has: page.getByTestId("chain-notes") });
     expect(await notes.count()).toBe(1);
     expect(await page.getByTestId("chain-notes").isVisible()).toBe(false);

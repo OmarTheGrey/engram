@@ -22,11 +22,10 @@ import { z } from "zod";
 import { type Actor, InvalidCallError } from "./actor.ts";
 import type { Db } from "./db/db.ts";
 import { logUnavailable } from "./db/unavailable.ts";
-import { currentItems } from "./events.ts";
+import { eventsAfter, lastSeq } from "./events.ts";
 import { itemById } from "./items.ts";
 import { proposeSupersession, SupersessionProposal } from "./lint/supersession.ts";
-import { accessTime } from "./plane/read.ts";
-import { withholdLookup } from "./plane/withheld.ts";
+import { asking, everyReached, keptFrom, reachedView } from "./plane/reached.ts";
 import type { Plane, WriteResult } from "./plane.ts";
 import { evaluateRead } from "./policy/evaluate.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -145,14 +144,12 @@ export function planSupersession(
 ): SupersessionPlan {
   // An item a withhold in force keeps from the actor (card TW11) takes no
   // part either: it answers as an id no item holds.
-  const withheld = withholdLookup(db, at, policy);
+  const asker = asking({ db, policy, actor, at });
+  const withheld = keptFrom(asker);
   const readable = new Map(
-    currentItems(db)
-      .filter(
-        (i) =>
-          evaluateRead(policy, actor, i, at).admitted &&
-          (withheld === undefined || !withheld(actor, i)),
-      )
+    // Only an item the actor reaches can be admitted (card GV59d4).
+    everyReached(asker)
+      .filter((i) => evaluateRead(policy, actor, i, at).admitted && !withheld(actor, i))
       .map((i) => [i.id, i]),
   );
   const start = readable.get(itemId);
@@ -244,7 +241,7 @@ export interface ClosuresWritten {
  * visible.ts, since a close is built from the item as the log holds it.
  */
 export async function writeClosures(
-  on: { plane: Pick<Plane, "write" | "events">; db: Db; policy: Policy },
+  on: { plane: Pick<Plane, "write">; db: Db; policy: Policy },
   actor: Actor,
   closes: readonly MemoryItem[],
   at: string,
@@ -254,7 +251,7 @@ export async function writeClosures(
   const applied: WriteResult[] = [];
   let stopped: ClosuresWritten["stopped"] = null;
   for (const item of closes) {
-    const mark = plane.events().length;
+    const mark = lastSeq(db);
     submitted.push(item);
     try {
       applied.push(await plane.write(actor, item, at));
@@ -262,24 +259,19 @@ export async function writeClosures(
       // A log that cannot answer recorded no deny: its own error says what is
       // known, and an event found now could be the close's own allow.
       if (logUnavailable(e)) throw e;
-      const event = plane
-        .events()
-        .slice(mark)
-        .findLast((x) => x.item_id === item.id);
+      const event = eventsAfter(db, mark).findLast((x) => x.item_id === item.id);
       if (event === undefined) throw e;
       stopped = { item_id: item.id, event };
       break;
     }
   }
-  const projected = new Map(currentItems(db).map((i) => [i.id, i]));
-  const when = accessTime(db, at);
-  const withheld = withholdLookup(db, when, policy);
-  const view = {
-    policy,
-    at: when,
-    current: (i: string) => projected.get(i),
-    ...(withheld === undefined ? {} : { withheld }),
-  };
+  // The items the answer shows, as they stand, and what their lineages name.
+  const shown = [
+    ...submitted.map((i) => i.id),
+    ...applied.flatMap((w) => [w.event, ...w.retention].flatMap((e) => e.item_id ?? [])),
+    ...(stopped === null ? [] : [stopped.item_id]),
+  ];
+  const view = reachedView(db, policy, actor, at, shown);
   return {
     submitted: submitted.map((i) => disclosedItem(actor, i, view)),
     applied: applied.map((w) => disclosedWrite(actor, w, view)),

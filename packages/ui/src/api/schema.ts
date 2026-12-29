@@ -672,7 +672,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given). */
+        /** The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given). With within_ms the verification is taken in steps, each answered with its progress until the last answers the statement (card GV59d4). */
         post: operations["auditExport"];
         delete?: never;
         options?: never;
@@ -5658,10 +5658,26 @@ export interface components {
             to: string;
             /** @description The signer's Ed25519 public key, base64 SPKI: the stored checkpoints must verify under it, as engram audit export checks before it signs. */
             pin?: string;
+            /** @description Answer in about this many milliseconds (card GV59d4): while the log is still being verified, with progress and no statement; the same request with the check it answered goes on from there, and the last one answers the statement, once every entry is verified. Its verification is read page after page, not in one consistent read, so sign only a statement asked for without it. Ignored under responses.noninterference, whose answer is the whole statement. */
+            within_ms?: number;
+            /** @description The check to go on with, as its last progress named it; without one, or with one that is not under way, a new check of the whole log begins. Each page gives back its own, so none is told of a check that began before it asked. */
+            check?: string;
         };
-        /** @description The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason. */
+        /** @description The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason. With within_ms, how far its verification is until it is done. */
         AuditExportResponse: {
-            statement: components["schemas"]["OpenReport"];
+            /** @description The statement; absent only while progress is answered. */
+            statement?: components["schemas"]["OpenReport"];
+            /** @description How far the verification is, for a request with within_ms. */
+            progress?: {
+                /** @description The chain entries verified so far. */
+                read: number;
+                /** @description The entries the chain holds. */
+                of: number;
+                /** @description The events read for the counts, once every entry is verified. */
+                counted: number;
+                /** @description What the next request gives back to go on. */
+                check: string;
+            };
         };
         SupersessionChain: {
             /** @constant */

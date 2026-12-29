@@ -122,11 +122,45 @@ export const WHOLE_WINDOW = {
   to: "9999-12-31T23:59:59.999Z",
 } as const;
 
-/** The audit statement of the whole log, counted for the viewer (unsigned; the chain page reads its head). */
-export async function fetchAudit(client: EngramClient, viewer: Actor): Promise<unknown> {
-  const { data, error, response } = await client.POST("/api/v1/audit/export", {
-    body: { actor: viewer, ...WHOLE_WINDOW },
-  });
-  if (data === undefined) fail(response, error);
-  return data.statement;
+/** How far the server's check of the chain is. */
+export interface ChainProgress {
+  read: number;
+  of: number;
+  /** The events read for the counts, after every link. */
+  counted: number;
+}
+
+/** About how long the server checks the chain before it says how far it is, so the page's other calls are not kept waiting. */
+const CHECK_STEP_MS = 100;
+
+/**
+ * The audit statement of the whole log, counted for the viewer (unsigned; the
+ * chain page reads its head). Every entry is verified before it is answered,
+ * a step a call (card GV59d4), `onProgress` told after each; `live` false
+ * ends the asking, and nothing is answered then. The first call begins a check
+ * of its own, and each after it gives back the id of that one, so what is
+ * answered was checked since it was asked for.
+ */
+export async function fetchAudit(
+  client: EngramClient,
+  viewer: Actor,
+  onProgress: (progress: ChainProgress) => void = () => {},
+  live: () => boolean = () => true,
+): Promise<unknown> {
+  let check: string | undefined;
+  while (live()) {
+    const { data, error, response } = await client.POST("/api/v1/audit/export", {
+      body: {
+        actor: viewer,
+        ...WHOLE_WINDOW,
+        within_ms: CHECK_STEP_MS,
+        ...(check === undefined ? {} : { check }),
+      },
+    });
+    if (data === undefined) fail(response, error);
+    if (data.progress === undefined) return data.statement;
+    check = data.progress.check;
+    onProgress(data.progress);
+  }
+  return undefined;
 }

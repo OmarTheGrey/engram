@@ -63,9 +63,11 @@ import { wholeReach } from "../items.ts";
 import type { PlaneDeps, ReadQuery } from "../plane.ts";
 import { purposeProblem } from "../policy/clearance.ts";
 import { evaluateRead, reachable, readableScope } from "../policy/evaluate.ts";
+import type { Withheld } from "../policy/withhold.ts";
 import { Id, type MemoryItem, type Policy, Timestamp } from "../schema.ts";
 import { idShownTo } from "../visible.ts";
 import { GUARD_CAP_ID, GUARD_FETCH_LIMIT_ID, GUARD_K_DEFAULT, GUARD_K_MAX } from "./guard.ts";
+import { type Asker, asking, everyReached, keptFrom } from "./reached.ts";
 import { accessTime, type DecisionView, decideUnrecorded, matching } from "./read.ts";
 import { matchesQuery, queryTerms, retrieve } from "./retrieve.ts";
 import { matchedTerms } from "./text-index.ts";
@@ -179,25 +181,27 @@ export async function readOutcomes(
   at: string,
   validAt: string,
   projected: readonly MemoryItem[] = currentItems(deps.db),
+  withheld: Withheld = withholdLookup(deps.db, at, deps.policy, query.purpose),
 ): Promise<Map<string, ReadOutcome>> {
   const { policy } = deps;
   // An item a withhold in force keeps from the actor (card TW11) is out of
   // its reach, as Plane.read takes it.
-  const withheld = withholdLookup(deps.db, at, deps.policy, query.purpose);
-  const live = projected.filter(
-    (i) => reachable(policy, actor, i) && (withheld === undefined || !withheld(actor, i)),
-  );
+  const live = projected.filter((i) => reachable(policy, actor, i) && !withheld(actor, i));
+  const reached = new Set(live.map((i) => i.id));
   const core = deps.retrieval?.pipeline === "core";
   const terms = queryTerms(query.text);
   const scopes = [
     ...new Set(actor.memberships.filter((s) => readableScope(policy, actor, s))),
   ].sort();
   const searched = core ? undefined : await matching(deps, wholeReach(live), scopes, query.text);
+  // Sets, not lists sought once an item (card GV59d4), which grew with the
+  // square of the items.
+  const order = searched && new Set(searched.order);
   const matched = new Set(
     (core
       ? live.filter((i) => matchesQuery(i, terms))
-      : searched
-        ? live.filter((i) => searched.order.includes(i.id))
+      : order
+        ? live.filter((i) => order.has(i.id))
         : live
     ).map((i) => i.id),
   );
@@ -205,7 +209,7 @@ export async function readOutcomes(
   const admitted: MemoryItem[] = [];
   const admittedBy = new Map<string, string>();
   for (const item of projected) {
-    if (!live.includes(item)) {
+    if (!reached.has(item.id)) {
       out.set(item.id, { stage: "reach", policy_id: "" });
       continue;
     }
@@ -363,18 +367,27 @@ export async function explainAbsent(
       `Plane.explainAbsent: the guard's k must be an integer from 1 to ${GUARD_K_MAX}, not ${JSON.stringify(options.guard?.k)}`,
     );
   // The access time and the projection in one snapshot, under the log's lock (see the module comment).
-  const { at, projected } = deps.db.transaction(() => ({
-    at: accessTime(deps.db, query.at),
-    projected: currentItems(deps.db),
-  }));
+  // The projection is what the asker reaches of it (card GV59d4): an item it
+  // does not reach answers as an unknown id, and stops nothing it does.
+  const { at, asker, projected } = deps.db.transaction(() => {
+    const at = accessTime(deps.db, query.at);
+    const asker: Asker = asking({
+      db: deps.db,
+      policy: deps.policy,
+      actor,
+      at,
+      purpose: query.purpose,
+    });
+    return { at, asker, projected: everyReached(asker) };
+  });
   const byId = new Map(projected.map((i) => [i.id, i]));
-  const withheld = withholdLookup(deps.db, at, deps.policy, query.purpose);
+  const withheld = keptFrom(asker);
   const view = {
     policy: deps.policy,
     at,
     validAt,
     current: (id: string) => byId.get(id),
-    ...(withheld === undefined ? {} : { withheld }),
+    withheld,
   };
   const base = { item_id: itemId, at, valid_at: validAt };
   if (!idShownTo(actor, itemId, view))
@@ -390,7 +403,7 @@ export async function explainAbsent(
   const outcome =
     k !== undefined && asked !== undefined
       ? await guardOutcome(deps, actor, asked, query, k, at, validAt)
-      : (await readOutcomes(deps, actor, query, at, validAt, projected)).get(itemId);
+      : (await readOutcomes(deps, actor, query, at, validAt, projected, withheld)).get(itemId);
   if (outcome === undefined || outcome.stage === "reach" || outcome.stage === "access")
     // Unreachable for an entitled actor (see the module comment); kept a refusal, never a leak.
     return {

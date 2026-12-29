@@ -14,6 +14,7 @@ import {
   type Actor,
   type ActRole,
   type AskAnswer,
+  AuditChainError,
   acceptBatch,
   acceptedClosures,
   accessTime,
@@ -42,11 +43,13 @@ import {
   type GUARD_RATE_ID,
   type GuardResult,
   grantFacet,
+  guardReasons,
   guardSpanAttributes,
   heldAnswers,
   InvalidCallError,
   itemById,
   type KeyLookup,
+  labelledCounts,
   listConflicts,
   listFindings,
   listSources,
@@ -90,7 +93,6 @@ import {
   twinEvidence,
   twinUnansweredAsks,
   type VoiceRead,
-  verifyChain,
   visibleEvents,
   voiceDraftPrompt,
   voiceStyleMark,
@@ -118,6 +120,7 @@ import { REREAD_NOTE } from "./governance.ts";
 import { type GuardReport, type GuardStats, StatsRefusedError, sloReport } from "./guard-stats.ts";
 import { activeKeyRecord } from "./keys.ts";
 import { signatureCheck } from "./signature.ts";
+import { stepAudit } from "./stepped-audit.ts";
 import { LogEndedError, storeOwner, type Workspace } from "./workspace.ts";
 
 export type Method = "get" | "post";
@@ -844,9 +847,9 @@ export const ROUTES: readonly Route[] = [
       const told = guardStats?.snapshot(undefined).guards;
       const counts = withheldCounts({
         ...(told === undefined ? {} : { totals: [told] }),
-        events: workspace.plane.events(),
+        events: guardReasons(workspace.deps.db),
         policy: workspace.policy,
-        items: currentItems(workspace.deps.db),
+        items: labelledCounts(workspace.deps.db),
         ...(body.minimum === undefined ? {} : { minimum: body.minimum }),
       });
       return { ...counts, notes: [...WITHHELD_NOTES], policy: policyLabel(workspace) };
@@ -1555,35 +1558,46 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/audit/export",
     summary:
-      "The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given).",
+      "The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given). With within_ms the verification is taken in steps, each answered with its progress until the last answers the statement (card GV59d4).",
     request: C.AuditExportRequest,
     response: C.AuditExportResponse,
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const { db } = workspace.deps;
       const pin = body.pin === undefined ? {} : { pin: body.pin };
-      // Core refuses a log that does not verify; checked first, so the
-      // caller gets a 400 that names the broken link, not a 500.
-      const chain = verifyChain(db, { verify: signatureCheck, ...pin });
-      if (chain.first_break !== null)
+      const { id, level, memberships } = body.actor;
+      // Under the option how many steps a log takes would tell its size, so it is verified at once.
+      const stepped =
+        body.within_ms === undefined || workspace.responses?.noninterference === true
+          ? undefined
+          : stepAudit(db, body.pin, body.within_ms, body.check);
+      if (stepped !== undefined && "progress" in stepped) return stepped;
+      let statement: ReturnType<typeof auditStatement>;
+      try {
+        statement = auditStatement(db, {
+          from: body.from,
+          to: body.to,
+          at: now(),
+          policy: workspace.policy,
+          verify: signatureCheck,
+          ...pin,
+          viewer: { id, level, memberships },
+          ...(stepped === undefined ? {} : { steps: stepped.steps }),
+        });
+      } catch (e) {
+        // Core refuses a log that does not verify and names the break, so the
+        // log is verified once (card GV59d4), and the caller gets a 400 that
+        // names the broken link, not a 500.
+        if (!(e instanceof AuditChainError)) throw e;
         // Told by its code (card GV24): a client never reads the words for it.
         throw new BrokenChainError(
           // Card GV31's fourth review: under the option the break's detail
           // (a chain position, a seq) is not given, only that it broke.
           workspace.responses?.noninterference === true
             ? "the log does not verify, so no statement is given; the operator runs engram log verify on the machine"
-            : `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); no statement is given`,
+            : `the log does not verify (${e.check}: ${e.detail}); no statement is given`,
         );
-      const { id, level, memberships } = body.actor;
-      const statement = auditStatement(db, {
-        from: body.from,
-        to: body.to,
-        at: now(),
-        policy: workspace.policy,
-        verify: signatureCheck,
-        ...pin,
-        viewer: { id, level, memberships },
-      });
+      }
       // Card GV31: under the option the notes naming the head are left out.
       if (workspace.responses?.noninterference !== true) return { statement };
       const notes = auditNotesUnderOption(statement.predicate.notes);

@@ -68,6 +68,7 @@
 // research reports them (docs/research/absorb/19-github-scout.md).
 import { createHash } from "node:crypto";
 import type { Db } from "../db/db.ts";
+import { rowsBySeqSql } from "../db/values.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import { normalTimestamp } from "../time.ts";
 import { lintHead } from "./redact.ts";
@@ -407,6 +408,18 @@ export function readAttestations(db: Db): Map<number, AttestationRecord> {
   const out = new Map<number, AttestationRecord>();
   if (!attestationTable(db)) return out;
   for (const row of db.prepare(`${attestationSelect(db)} ORDER BY seq`).all())
+    out.set(Number(row.seq), attestationRecord(row));
+  return out;
+}
+
+/** The attestation rows of `seqs`, by seq: a seek of the key each (card GV59d4). */
+export function attestationsOf(db: Db, seqs: readonly number[]): Map<number, AttestationRecord> {
+  const out = new Map<number, AttestationRecord>();
+  if (seqs.length === 0 || !attestationTable(db)) return out;
+  const columns = [...ATTESTATION_COLUMNS.split(", "), ...(actColumn(db) ? ["act"] : [])];
+  for (const row of db
+    .prepare(rowsBySeqSql(db, "event_attestations", columns))
+    .all(JSON.stringify([...seqs])))
     out.set(Number(row.seq), attestationRecord(row));
   return out;
 }

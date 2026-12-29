@@ -956,6 +956,9 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   "http/POST /audit/export": {
     counts: ["statement.subject", 1],
   },
+  "http/POST /audit/export#step": {
+    says: '"(?:progress|statement)":\\{',
+  },
   "http/GET /policy": {
     counts: ["policy.write", 1],
   },

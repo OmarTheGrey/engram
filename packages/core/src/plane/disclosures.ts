@@ -40,9 +40,13 @@
 // shows them, and what the twin said, which is the owner's own record.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
-import type { Db } from "../db/db.ts";
-import { allEvents, applyEvent, currentItems, erases } from "../events.ts";
-import { type AttestationRecord, readAttestations } from "../log/chain.ts";
+import { parseEvent } from "../crypto/sealed.ts";
+import type { Db, Param } from "../db/db.ts";
+import { storedJson } from "../db/stored-json.ts";
+import { valueList } from "../db/values.ts";
+import { applyEvent, erases } from "../events.ts";
+import { consistently, itemsById, readableScopes } from "../items.ts";
+import { type AttestationRecord, attestationsOf } from "../log/chain.ts";
 import { grantMatches } from "../policy/evaluate.ts";
 import {
   type Explanation,
@@ -58,8 +62,11 @@ import {
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { type EventView, ownsItem, type ReadShownToOwner, readShownToOwner } from "../visible.ts";
+import { TWIN_ANSWER_ASK_MARK, TWIN_ANSWER_REF } from "./answer-record.ts";
 import { verificationOf } from "./attestations.ts";
+import { plain } from "./reached.ts";
 import { accessTime } from "./read.ts";
+import { readAskedOf } from "./read-reason.ts";
 import { type TwinAnswerLink, twinAnswerIn } from "./twin-answer.ts";
 
 /** How the reader was verified, as the owner is shown it (attestations.ts Verification). */
@@ -420,16 +427,151 @@ function recordReason(owner: string, entries: readonly DisclosureEntry[], one?: 
   return `${owner}'s record of what was told to whom${one === undefined ? "" : ` about item ${one}`}: ${plural(reads.length, "read")} through your grants and ${plural(asks.length, "ask")} of your twin (${refused} refused)${answered}, by ${plural(readers, "reader")}`;
 }
 
-/** Every stored explanation row, by read id, in rank order. */
-function explanationRows(db: Db): Map<string, Explanation[]> {
-  const out = new Map<string, Explanation[]>();
-  for (const row of db
-    .prepare("SELECT read_id, body FROM explanations ORDER BY read_id, rank")
-    .all()) {
-    const id = String(row.read_id);
-    out.set(id, [...(out.get(id) ?? []), JSON.parse(String(row.body)) as Explanation]);
+/** What the record of one owner is told from (card GV59d4); disclosuresShownTo reads nothing else of a log. */
+interface OwnersLog {
+  events: MemoryEvent[];
+  explanations: Map<string, Explanation[]>;
+  attestations: ReadonlyMap<number, AttestationRecord>;
+  items: ReadonlyMap<string, MemoryItem>;
+}
+
+/**
+ * The part of the log `viewer`'s record is told from, where every event, every
+ * explanation row and every item was read before (card GV59d4):
+ * - the reads by others that returned an item the viewer owns, admitted by a
+ *   grant. Such a reader is one a grant on some version of such an item named,
+ *   so those grants say whose reads to look at, by the actor index; a read
+ *   that gave the viewer's items to nobody returns no row, so a reader's other
+ *   reads are not told by the work;
+ * - the asks of the viewer's twin, by the words their reasons end with;
+ * - the answers the twin gave, by the events that recorded them: every record the
+ *   viewer owns now, whatever has been changed of it since and wherever it lies;
+ * - of the items those name, the events that made each version, the
+ *   explanation rows of those reads, and the reads' attestations.
+ * With `one`, for that item's record alone.
+ */
+function ownersLog(db: Db, policy: Policy, viewer: Actor, one: string | undefined): OwnersLog {
+  const pg = db.dialect === "postgres";
+  const values = valueList(db);
+  const list = (xs: readonly (string | number)[]) => JSON.stringify([...xs]);
+  const all = (sql: string, ...params: Param[]) => db.prepare(sql).all(...params);
+  const scopes = plain(readableScopes(policy, viewer));
+  const answerRef = `${TWIN_ANSWER_REF}${TWIN_ANSWER_ASK_MARK}`;
+  const owned = all(
+    `SELECT id, CASE WHEN scope IN ${values} THEN 1 ELSE 0 END AS readable FROM items WHERE owner = ?`,
+    list(scopes),
+    viewer.id,
+  );
+  // Never by the ref its item holds now: resolving a finding sets another.
+  const answers = new Set(
+    all(
+      pg
+        ? `SELECT e.item_id FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+            CROSS JOIN LATERAL (SELECT item_id, body FROM events WHERE item_id = t.value COLLATE "C" AND decision = 'allow' OFFSET 0) e WHERE strpos(e.body, ?) > 0`
+        : `SELECT item_id FROM events WHERE item_id IN ${values} AND decision = 'allow' AND instr(body, ?) > 0`,
+      list(owned.map((r) => String(r.id))),
+      answerRef,
+    ).map((r) => String(r.item_id)),
+  );
+  const mine = owned
+    .filter((r) => Number(r.readable) === 1)
+    .map((r) => String(r.id))
+    .filter((id) => one === undefined || id === one);
+  // Every principal or prefix a version of one of them was granted to.
+  // A name the database cannot give as it is written (db/stored-json.ts: on
+  // Postgres one holding a backslash, shown with a "~"; on SQLite one with
+  // a NUL, which ends it there, or half of a surrogate pair) comes with its event, and is read there.
+  const to = pg ? "g.value ->> 'to'" : "json_extract(g.value, '$.to')";
+  const granting = all(
+    pg
+      ? `SELECT DISTINCT ${to} AS holder, CASE WHEN strpos(${to}, '~') > 0 THEN e.body END AS body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+          CROSS JOIN LATERAL (SELECT ${storedJson(db, "body")} -> 'item' -> 'grants' AS grants, body FROM events WHERE item_id = t.value COLLATE "C" AND decision = 'allow' OFFSET 0) e
+          CROSS JOIN LATERAL json_array_elements(CASE WHEN json_typeof(e.grants) = 'array' THEN e.grants ELSE '[]'::json END) AS g(value)`
+      : `SELECT DISTINCT ${to} AS holder, CASE WHEN instr(e.body, '\\u0000') > 0 OR instr(e.body, '\\ud') > 0 THEN e.body END AS body FROM events e, json_each(${storedJson(db, "e.body")}, '$.item.grants') g WHERE e.item_id IN ${values} AND e.decision = 'allow'`,
+    list(mine),
+  );
+  const holders = [
+    ...new Set(
+      granting.flatMap((r) =>
+        r.body === null || r.body === undefined
+          ? [String(r.holder)]
+          : ((JSON.parse(String(r.body)) as MemoryEvent).item?.grants ?? []).map((g) => g.to),
+      ),
+    ),
+    // Postgres holds no actor with a NUL in it, and takes none as a parameter.
+  ].filter((h) => !pg || !h.includes("\u0000"));
+  const reads = new Map<number, MemoryEvent>();
+  const take = (rows: ReturnType<typeof all>) => {
+    for (const r of rows) reads.set(Number(r.seq), parseEvent(db, r.body));
+  };
+  const gave = pg
+    ? `EXISTS (SELECT 1 FROM (SELECT item_id, body FROM explanations WHERE read_id = e.id COLLATE "default" OFFSET 0) x WHERE x.item_id IN ${values} AND json_array_length(${storedJson(db, "x.body")} -> 'grants_used') > 0)`
+    : `EXISTS (SELECT 1 FROM explanations x WHERE x.read_id = e.id AND x.item_id IN ${values} AND json_array_length(x.body, '$.grants_used') > 0)`;
+  // The viewer's own reads are left out, unless its id is one a database may take
+  // for another's (a lone surrogate is kept as U+FFFD): then the event says whose
+  // each is (readShownToOwner), so no reader is lost.
+  const alike = !viewer.id.isWellFormed() || viewer.id.includes("\ufffd");
+  const read = `SELECT e.seq, e.body FROM events e WHERE e.op = 'read' AND ${alike ? "(e.actor <> ? OR 1 = 1)" : "e.actor <> ?"}`;
+  const named = holders.filter((h) => !h.endsWith("*"));
+  if (named.length > 0)
+    take(
+      all(
+        `${read} AND e.actor IN (${named.map(() => "?").join(", ")}) AND ${gave}`,
+        viewer.id,
+        ...named,
+        list(mine),
+      ),
+    );
+  for (const h of holders.filter((h) => h.endsWith("*"))) {
+    const prefix = h.slice(0, -1);
+    take(
+      all(
+        `${read} AND ${pg ? "starts_with(e.actor, ?)" : "e.actor >= ? AND substr(e.actor, 1, length(?)) = ?"} AND ${gave}`,
+        viewer.id,
+        ...(pg ? [prefix] : [prefix, prefix, prefix]),
+        list(mine),
+      ),
+    );
   }
-  return out;
+  take(
+    all(
+      `${read} AND ${pg ? "strpos" : "instr"}(e.body, ?) > 0`,
+      viewer.id,
+      JSON.stringify(`; asked of ${viewer.id}`).slice(1, -1),
+    ).filter((r) => readAskedOf(parseEvent(db, r.body)) === viewer.id),
+  );
+  const explanations = new Map<string, Explanation[]>();
+  const told = new Set(answers);
+  if (reads.size > 0)
+    for (const r of all(
+      pg
+        ? `SELECT x.read_id, x.item_id, x.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+            CROSS JOIN LATERAL (SELECT * FROM explanations WHERE read_id = t.value OFFSET 0) x WHERE x.item_id IN ${values} ORDER BY x.read_id, x.rank`
+        : `SELECT read_id, item_id, body FROM explanations WHERE read_id IN ${values} AND item_id IN ${values} ORDER BY read_id, rank`,
+      list([...reads.values()].map((e) => e.id)),
+      list(mine),
+    )) {
+      const id = String(r.read_id);
+      const rows = explanations.get(id) ?? [];
+      rows.push(JSON.parse(String(r.body)) as Explanation);
+      explanations.set(id, rows);
+      told.add(String(r.item_id));
+    }
+  const versions = all(
+    pg
+      ? `SELECT e.seq, e.body FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)
+          CROSS JOIN LATERAL (SELECT seq, body FROM events WHERE item_id = t.value COLLATE "C" AND decision = 'allow' OFFSET 0) e`
+      : `SELECT seq, body FROM events WHERE item_id IN ${values} AND decision = 'allow'`,
+    list([...told]),
+  );
+  const bySeq = new Map(reads);
+  for (const r of versions) bySeq.set(Number(r.seq), parseEvent(db, r.body));
+  return {
+    events: [...bySeq.values()].sort((a, b) => a.seq - b.seq),
+    explanations,
+    attestations: attestationsOf(db, [...reads.keys()]),
+    items: itemsById(db, [...told]),
+  };
 }
 
 /**
@@ -450,18 +592,17 @@ export function disclosures(
     throw new InvalidCallError(
       `disclosures: invalid item_id ${JSON.stringify(query.item_id)}; expected an item id`,
     );
-  const items = new Map(currentItems(deps.db).map((i) => [i.id, i]));
-  const view: EventView = {
-    policy: deps.policy,
-    at: accessTime(deps.db, at),
-    current: (id) => items.get(id),
-  };
-  return disclosuresShownTo(
-    actor,
-    allEvents(deps.db),
-    view,
-    explanationRows(deps.db),
-    readAttestations(deps.db),
-    query,
-  );
+  const { db, policy } = deps;
+  return consistently(db, () => {
+    // Anyone but the owner in its own context is answered nothing, and nothing is read for them.
+    const log: OwnersLog = ownPersonContext(actor)
+      ? ownersLog(db, policy, actor, query.item_id)
+      : { events: [], explanations: new Map(), attestations: new Map(), items: new Map() };
+    const view: EventView = {
+      policy,
+      at: accessTime(db, at),
+      current: (id) => log.items.get(id),
+    };
+    return disclosuresShownTo(actor, log.events, view, log.explanations, log.attestations, query);
+  });
 }

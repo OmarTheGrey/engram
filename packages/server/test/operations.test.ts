@@ -365,6 +365,57 @@ describe("POST /audit/export", () => {
     ws.close();
   });
 
+  // Card GV59d4: the console's chain page asks so, and draws how far it is.
+  it("with within_ms says how far the verification is, then answers the statement it answers without", async () => {
+    const { ws, client } = await opened();
+    // More entries than two pages of the chain, so a step that reads one says it is not done.
+    for (let k = 0; k < 1100; k++) await ws.plane.read(user, { at: NOW });
+    const body = { actor: dana, from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" };
+    const whole = await client.POST("/api/v1/audit/export", { body });
+    expect(whole.data).not.toHaveProperty("progress");
+    const told: { read: number; of: number; counted: number }[] = [];
+    let last: unknown;
+    let check: string | undefined;
+    for (let asked = 0; last === undefined && asked < 1000; asked++) {
+      const { data } = await client.POST("/api/v1/audit/export", {
+        body: { ...body, within_ms: 1, ...(check === undefined ? {} : { check }) },
+      });
+      const answer = C.AuditExportResponse.parse(data);
+      check = answer.progress?.check;
+      if (answer.progress === undefined) last = answer.statement;
+      else {
+        expect(answer).not.toHaveProperty("statement");
+        told.push(answer.progress);
+      }
+    }
+    expect(last).toEqual(whole.data?.statement);
+    expect(told.length).toBeGreaterThan(0);
+    for (const [n, p] of told.entries()) {
+      expect(p.read + p.counted).toBeGreaterThanOrEqual(
+        (told[n - 1]?.read ?? 0) + (told[n - 1]?.counted ?? 0),
+      );
+      expect(p.read).toBeLessThanOrEqual(p.of);
+    }
+    ws.close();
+  });
+
+  it("with within_ms a log that does not verify is refused as without", async () => {
+    const { dir, ws } = await opened();
+    ws.close();
+    const log = openSqlite(join(dir, "engram.db"));
+    log.prepare("UPDATE chain SET hash = ? WHERE pos = 1").run("0".repeat(64));
+    log.close();
+    const again = await opened(false, dir);
+    const body = { actor: dana, from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" };
+    const whole = await again.client.POST("/api/v1/audit/export", { body });
+    const stepped = await again.client.POST("/api/v1/audit/export", {
+      body: { ...body, within_ms: 100 },
+    });
+    expect(whole.error).toMatchObject({ error: { code: "broken_chain" } });
+    expect(stepped.error).toEqual(whole.error);
+    again.ws.close();
+  });
+
   // The review of card GV49's blocking finding: the caller is a holder of the
   // statement it is served, so nothing in it may tell an item a facet
   // withhold keeps from the caller from one never shared with it (ADR 0069).

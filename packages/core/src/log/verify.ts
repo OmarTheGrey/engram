@@ -83,7 +83,7 @@
 import type { Db } from "../db/db.ts";
 import { consistently } from "../items.ts";
 import { Timestamp } from "../schema.ts";
-import { CHAIN_VERSION, chainTables } from "./chain.ts";
+import { CHAIN_VERSION, chainTables, readHead } from "./chain.ts";
 import {
   type Break,
   type ChainWalk,
@@ -268,12 +268,68 @@ export function verifyWalker(
   // The sizes the checkpoints name are known before the walk, which keeps the
   // root and hash at each as it passes it.
   const stored = chainTables(db) ? storedCheckpoints(db) : [];
-  const sizes = [...stored, ...(options.held ?? [])].flatMap((c) => {
+  const sizes = checkpointSizes([...stored, ...(options.held ?? [])]);
+  const walker = new ChainWalker(db, { ...walking, sizes }).run();
+  return { report: judgeWalk(walker, stored, options), walker };
+}
+
+/** How far a stepped verification has read: the entries read, of those the chain held when it was asked. */
+export interface VerifyProgress {
+  read: number;
+  of: number;
+}
+
+/**
+ * A whole verification taken in steps (card GV59d4), for a surface that must
+ * answer while it runs: `step` reads pages until it is told to stop, and
+ * `finish`, in the caller's transaction, reads what was appended since, runs
+ * the checks that end a walk and judges the checkpoints. Every check of
+ * verifyChain runs over every entry; what differs is that the pages are read
+ * one after another and not in one consistent read. So a break is never told
+ * from here: an erasure or a cut that rewrites rows between two pages looks
+ * like one, and a checkpoint stored meanwhile has a size the walk may have
+ * passed. `finish` then answers null and the caller verifies the log whole.
+ * A row changed after its page was read is not seen, as one changed after
+ * verifyChain ended is not: a signed statement, a receipt, a checkpoint and a
+ * cut take verifyChain or verifyWalker, never this. It holds no event's body.
+ */
+export class SteppedVerify {
+  readonly #db: Db;
+  readonly #options: VerifyOptions;
+  readonly #walker: ChainWalker;
+
+  constructor(db: Db, options: VerifyOptions = {}) {
+    this.#db = db;
+    this.#options = options;
+    const stored = chainTables(db) ? storedCheckpoints(db) : [];
+    const sizes = checkpointSizes([...stored, ...(options.held ?? [])]);
+    this.#walker = new ChainWalker(db, { sizes }).open();
+  }
+
+  /** Reads at least one page, then more until `enough`; whether nothing is left to read. */
+  step(enough: () => boolean): VerifyProgress & { done: boolean } {
+    let more = this.#walker.page();
+    while (more && !enough()) more = this.#walker.page();
+    const read = this.#walker.tree.size;
+    const of = Math.max(read, chainTables(this.#db) ? (readHead(this.#db)?.size ?? 0) : 0);
+    return { read, of, done: !more };
+  }
+
+  /** The report over the log as the caller's transaction reads it, or null when only a whole verification can say. */
+  finish(): ChainReport | null {
+    if (this.#walker.failure !== null) return null;
+    this.#walker.resume();
+    const report = judgeWalk(this.#walker, storedCheckpoints(this.#db), this.#options);
+    return report.first_break === null ? report : null;
+  }
+}
+
+/** The sizes `checkpoints` name, which a walk keeps the root and hash of as it passes them. */
+function checkpointSizes(checkpoints: readonly Checkpoint[]): number[] {
+  return checkpoints.flatMap((c) => {
     const n = typeof c.note === "string" ? parseNote(c.note) : null;
     return n === null ? [] : [n.size];
   });
-  const walker = new ChainWalker(db, { ...walking, sizes }).run();
-  return { report: judgeWalk(walker, stored, options), walker };
 }
 
 function judgeWalk(

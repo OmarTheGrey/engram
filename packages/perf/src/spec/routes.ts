@@ -303,7 +303,20 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
     { actor: dana, person: "person:dana" },
     { ...used, log: "plain" },
   ),
-  "POST /audit/export": whole(["events"], { actor: dana, from: "$past", to: "$later" }),
+  "POST /audit/export": whole(
+    ["events"],
+    { actor: dana, from: "$past", to: "$later" },
+    {
+      variants: {
+        // Card GV59d4: what the console asks, again and again until the statement comes.
+        step: {
+          run: request({ actor: dana, from: "$past", to: "$later", within_ms: 100 }),
+          class: "served",
+          note: "the first step of a check: how far it is, or the statement where that is all of it",
+        },
+      },
+    },
+  ),
   "GET /policy": served(["rules"], null),
   "POST /policy/test": served(["cases", "rules"], { suite: SUITE }),
   "POST /policy/diff": served(["rules"], { candidate: "$strict" }),

@@ -32,11 +32,27 @@ import type { Db } from "./db.ts";
 /** The SQLite function that reads a text nested deeper than SQLite's own reader goes (openSqlite registers it on each connection). */
 export const SHALLOW = "engram_shallow";
 
+/** Of a record, the fields a statement reads, its content as its facet alone. */
+function fields(record: Record<string, unknown>): Record<string, unknown> {
+  const { confidence, lineage, content, grants } = record;
+  const facet =
+    content !== null && typeof content === "object" && !Array.isArray(content)
+      ? (content as { facet?: unknown }).facet
+      : undefined;
+  return {
+    confidence,
+    lineage,
+    content: typeof facet === "string" ? { facet } : {},
+    grants,
+  };
+}
+
 /**
  * Of stored text, the fields the plane's statements read, as JSON its nesting
- * keeps no reader from: `confidence`, `lineage`, and of the content its
- * `facet`, when it is a record and the facet a string. Null for text that is
- * no JSON object.
+ * keeps no reader from: an item's `confidence`, `lineage`, `grants` and, of
+ * the content, its `facet`, when it is a record and the facet a string; of an
+ * event its `reason`, and those same fields of the item it carries (card
+ * GV59d4). Null for text that is no JSON object.
  */
 export function shallow(text: unknown): string | null {
   let body: Record<string, unknown>;
@@ -46,15 +62,14 @@ export function shallow(text: unknown): string | null {
     return null;
   }
   if (body === null || typeof body !== "object") return null;
-  const { confidence, lineage, content } = body as { content?: { facet?: unknown } } & typeof body;
-  const facet =
-    content !== null && typeof content === "object" && !Array.isArray(content)
-      ? content.facet
-      : undefined;
+  const { reason, item } = body;
   return JSON.stringify({
-    confidence,
-    lineage,
-    content: typeof facet === "string" ? { facet } : {},
+    ...fields(body),
+    reason,
+    item:
+      item !== null && typeof item === "object"
+        ? fields(item as Record<string, unknown>)
+        : undefined,
   });
 }
 

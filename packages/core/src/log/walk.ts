@@ -444,6 +444,27 @@ export class ChainWalker {
     });
   }
 
+  /**
+   * The chain begun and none of its later entries read (card GV59d4): what
+   * `page` goes on from and `resume` ends, for a caller that must answer
+   * between two pages (log/verify.ts SteppedVerify). `run` is the three at once.
+   */
+  open(): this {
+    return this.guarded(() => this.begin());
+  }
+
+  /** The next page of entries read; false when none is left, or a check has failed. */
+  page(): boolean {
+    if (this.failure !== null) return false;
+    let read = false;
+    this.guarded(() => {
+      const rows = chainPage(this.db, this.pos + 1, Number.MAX_SAFE_INTEGER);
+      read = rows.length > 0;
+      if (read) this.readPage(rows);
+    });
+    return read && this.failure === null;
+  }
+
   /** The entries appended since the walk ended, and the checks that end one. */
   resume(): this {
     return this.guarded(() => {

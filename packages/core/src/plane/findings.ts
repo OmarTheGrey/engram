@@ -63,9 +63,10 @@
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
-import type { Db } from "../db/db.ts";
-import { allEvents, currentItems } from "../events.ts";
-import { itemById } from "../items.ts";
+import { parseEvent } from "../crypto/sealed.ts";
+import type { Db, Row } from "../db/db.ts";
+import { currentItems } from "../events.ts";
+import { consistently, itemById, readableScopes } from "../items.ts";
 import { refItemId } from "../lint/det.ts";
 import { lintHead } from "../log/redact.ts";
 import type { PlaneDeps, WriteResult } from "../plane.ts";
@@ -80,6 +81,7 @@ import {
   visibleEvents,
 } from "../visible.ts";
 import { LINT_RUN_ID, lintRunIds } from "./lint.ts";
+import { asking, notHidden, reachedView } from "./reached.ts";
 import { accessTime } from "./read.ts";
 import { withholdLookup } from "./withheld.ts";
 import { plannedWrite } from "./write.ts";
@@ -311,10 +313,26 @@ export function openFindings(
   events: readonly MemoryEvent[],
   view: EventView,
 ): OpenFinding[] {
-  const shown = new Map(visibleEvents(viewer, events, view).map((e) => [e.id, e]));
-  return findingsOf(events).flatMap((f): OpenFinding[] => {
+  const shown = visibleEvents(viewer, events, view);
+  return shownFindings(
+    viewer,
+    findingsOf(events).filter((f) => f.state === "open"),
+    shown,
+    view,
+  );
+}
+
+/** `open` as `viewer` is shown them: those whose lint event is among `events`, the events as it is shown them. */
+function shownFindings(
+  viewer: Actor,
+  open: readonly ProjectedFinding[],
+  events: readonly MemoryEvent[],
+  view: EventView,
+): OpenFinding[] {
+  const shown = new Map(events.map((e) => [e.id, e]));
+  return open.flatMap((f): OpenFinding[] => {
     const lint = shown.get(f.id);
-    if (f.state !== "open" || lint === undefined) return [];
+    if (lint === undefined) return [];
     const { state: _s, closed_by: _c, version: _v, other_item_id: _o, ...rest } = f;
     const item = view.current(f.item_id);
     const visible = item !== undefined && itemVisibleTo(viewer, item, view);
@@ -326,6 +344,134 @@ export function openFindings(
       },
     ];
   });
+}
+
+const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
+
+/**
+ * The open findings `actor` may see at `at`, and the view they were judged by
+ * (card GV59d4): openFindings' answer over the whole log, from the lint events
+ * of the scopes the actor reads. That is all it takes. A lint event names the
+ * linted scope alone, so the actor sees none of another scope; a run record
+ * clears findings of its own scope; a later finding of the same lint on the
+ * same item in another scope follows the write that moved the item there,
+ * which answered the finding already. What is left to ask is whether a later
+ * event answered each finding still open, one seek of its item's events and,
+ * for a conflict, of the other side's.
+ *
+ * A finding on an item its actor may not be told of is left in the database
+ * (plane/reached.ts notHidden), but for one the actor's own lint made, which
+ * the timeline shows it (visible.ts droppedFor).
+ */
+export function openFindingsNow(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  at: string,
+): { findings: OpenFinding[]; view: EventView } {
+  const view = reachedView(db, policy, actor, at);
+  const scopes = readableScopes(policy, actor);
+  if (scopes.length === 0) return { findings: [], view };
+  const item =
+    db.dialect === "postgres"
+      ? "LEFT JOIN LATERAL (SELECT * FROM items WHERE id = e.item_id OFFSET 0) i ON true"
+      : "LEFT JOIN items i ON i.id = e.item_id";
+  const linted = `events e ${item} WHERE e.scope_to IN (${marks(scopes.length)}) AND e.op = 'lint' AND e.decision = 'allow'`;
+  const which = notHidden(asking({ db, policy, actor, at: view.at }), {
+    sql: `SELECT DISTINCT i.owner AS person FROM ${linted} AND i.scope = i.owner`,
+    params: scopes,
+  });
+  // Whose a hidden item's finding is, is judged on the event itself: to SQL two
+  // ids that differ by a lone surrogate alone are one.
+  const lints = db
+    .prepare(
+      `WITH ${which.held.with.sql} SELECT e.body, CASE WHEN i.id IS NULL OR (1 = 1${which.sql}) THEN 0 ELSE 1 END AS hidden FROM ${linted} AND (i.id IS NULL OR e.actor = ? OR (1 = 1${which.sql})) ORDER BY e.seq`,
+    )
+    .all(...which.held.with.params, ...which.params, ...scopes, actor.id, ...which.params)
+    .flatMap((r) => {
+      const lint = parseEvent(db, r.body);
+      return Number(r.hidden) === 1 && lint.actor !== actor.id ? [] : [lint];
+    });
+  const standing = findingsOf(lints).filter((f) => f.state === "open");
+  const answered = answeredSince(
+    db,
+    standing.flatMap((f) =>
+      [f.item_id, f.other_item_id].flatMap((id) => (id === undefined ? [] : [{ id, seq: f.seq }])),
+    ),
+  );
+  const open = standing.filter(
+    (f) =>
+      !answered.has(`${f.item_id} ${f.seq}`) &&
+      (f.other_item_id === undefined || !answered.has(`${f.other_item_id} ${f.seq}`)),
+  );
+  view.prime(
+    open.flatMap((f) => [f.item_id, ...(f.other_item_id === undefined ? [] : [f.other_item_id])]),
+  );
+  const ids = new Set(open.map((f) => f.id));
+  const events = visibleEvents(
+    actor,
+    lints.filter((e) => ids.has(e.id)),
+    view,
+  );
+  return { findings: shownFindings(actor, open, events, view), view };
+}
+
+const opened = (db: Db, rows: readonly Row[]) => rows.map((r) => parseEvent(db, r.body));
+
+/**
+ * Which of the items `asked` about an allowed change named after the seq given
+ * with it, as `<id> <seq>`: one statement, one seek of the item's events each,
+ * and a row for those answered alone.
+ */
+function answeredSince(db: Db, asked: readonly { id: string; seq: number }[]): ReadonlySet<string> {
+  const pairs = asked.map((a) => [a.id, a.seq]);
+  const ops = FINDING_ANSWER_OPS.map((op) => `'${op}'`).join(", ");
+  const sql =
+    db.dialect === "postgres"
+      ? `SELECT t.value ->> 0 AS id, t.value ->> 1 AS seq FROM jsonb_array_elements(CAST(? AS text)::jsonb) AS t(value)
+          CROSS JOIN LATERAL (SELECT 1 FROM events WHERE item_id = (t.value ->> 0) COLLATE "C" AND seq > (t.value ->> 1)::bigint AND decision = 'allow' AND op IN (${ops}) ORDER BY seq LIMIT 1) e`
+      : `SELECT json_extract(t.value, '$[0]') AS id, json_extract(t.value, '$[1]') AS seq FROM json_each(?) t
+          WHERE EXISTS (SELECT 1 FROM events e WHERE e.item_id = json_extract(t.value, '$[0]') AND e.seq > json_extract(t.value, '$[1]') AND e.decision = 'allow' AND e.op IN (${ops}))`;
+  return new Set(
+    db
+      .prepare(sql)
+      .all(JSON.stringify(pairs))
+      .map((r) => `${String(r.id)} ${String(r.seq)}`),
+  );
+}
+
+/**
+ * The finding `findingId` as the whole log leaves it, its lint event and all
+ * (card GV59d4): folded from the lint events of its scope and every event of
+ * its item and, for a conflict, of the other side, which are all that can
+ * close it or say which version it was found on. Undefined for an id that is
+ * no finding. For a resolve's own slot, which names the finding's state.
+ */
+export function findingNow(
+  db: Db,
+  findingId: string,
+): { finding: ProjectedFinding; event: MemoryEvent } | undefined {
+  const row = db
+    .prepare("SELECT seq, item_id, scope_to, body FROM events WHERE id = ? AND op = 'lint'")
+    .get(findingId);
+  if (row === undefined) return undefined;
+  const event = parseEvent(db, row.body);
+  const [found] = findingsOf([event]);
+  if (found === undefined) return undefined;
+  const bySeq = new Map<number, MemoryEvent>();
+  const read = (sql: string, ...params: (string | number)[]) => {
+    for (const e of opened(db, db.prepare(sql).all(...params))) bySeq.set(e.seq, e);
+  };
+  if (event.scope_to !== null)
+    read(
+      "SELECT body FROM events WHERE scope_to = ? AND op = 'lint' AND seq >= ? ORDER BY seq",
+      event.scope_to,
+      event.seq,
+    );
+  for (const id of [found.item_id, found.other_item_id])
+    if (id !== undefined) read("SELECT body FROM events WHERE item_id = ? ORDER BY seq", id);
+  const finding = findingsOf([...bySeq.values()]).find((f) => f.id === findingId);
+  return finding && { finding, event };
 }
 
 /** The view a call at `at` judges by: the policy, the log's access time and the projection now. */
@@ -348,8 +494,14 @@ export function listFindings(
   at: string,
 ): OpenFinding[] {
   checkCall(actor, at, "findings");
-  return openFindings(actor, allEvents(deps.db), viewAt(deps.db, deps.policy, at));
+  return consistently(deps.db, () => openFindingsNow(deps.db, deps.policy, actor, at).findings);
 }
+
+/** The ids of an answer's own items: what shownAnswer shows, read as they stand. */
+export const answerIds = (written: WriteResult): string[] => [
+  ...(written.item === null ? [] : [written.item.id]),
+  ...[written.event, ...written.retention].flatMap((e) => e.item_id ?? []),
+];
 
 /**
  * The item's next version an action makes, and the actor the gate judges it
@@ -455,19 +607,22 @@ export async function resolveFinding(
       `resolve: invalid action: ${parsed.error.issues.map((i) => `${i.path.join(".") || "action"}: ${i.message}`).join("; ")}`,
     );
   const { db, policy } = deps;
-  const listed = openFindings(actor, allEvents(db), viewAt(db, policy, at)).find(
+  const listed = consistently(db, () => openFindingsNow(db, policy, actor, at)).findings.find(
     (f) => f.id === findingId,
   );
   if (listed === undefined) throw new UnknownFindingError(findingId);
   const written = await plannedWrite(deps, actor, at, () => {
     // The slot's own reading: every write queued before this one has landed.
-    const events = allEvents(db);
-    const view = viewAt(db, policy, at);
-    const seen = visibleEvents(actor, events, view).some((e) => e.id === findingId);
-    const finding = findingsOf(events).find((f) => f.id === findingId);
+    const now = findingNow(db, findingId);
+    const view = reachedView(db, policy, actor, at, [listed.item_id]);
     const item = itemById(db, listed.item_id);
-    if (!seen || finding === undefined || item === undefined)
+    if (
+      now === undefined ||
+      item === undefined ||
+      visibleEvents(actor, [now.event], view).length === 0
+    )
       throw new UnknownFindingError(findingId);
+    const { finding } = now;
     const stale =
       finding.state !== "open"
         ? `finding ${findingId} was closed (${finding.state}) after it was listed`
@@ -489,6 +644,6 @@ export async function resolveFinding(
   return {
     finding_id: findingId,
     action: parsed.data.kind,
-    ...shownAnswer(actor, written, viewAt(db, policy, at)),
+    ...shownAnswer(actor, written, reachedView(db, policy, actor, at, answerIds(written))),
   };
 }

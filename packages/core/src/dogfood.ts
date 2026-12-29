@@ -514,6 +514,20 @@ function canonical(v: unknown): string {
 }
 
 /**
+ * The policy's sha256 as the report states it, over its canonical JSON, for
+ * an audit statement that asks the oracle nothing (card GV59d4).
+ */
+export function reportPolicySha256(policy: Policy): string {
+  return createHash("sha256").update(canonical(policy)).digest("hex");
+}
+
+/** The event `value` is, when it is one this plane writes at `seq`; else undefined (review finding E95-8). */
+export function checkedEvent(seq: unknown, value: unknown): MemoryEvent | undefined {
+  const parsed = MemoryEventSchema.safeParse(value);
+  return parsed.success && parsed.data.seq === Number(seq) ? parsed.data : undefined;
+}
+
+/**
  * Each stored row parsed and checked against the `MemoryEvent` schema
  * (review finding E95-8): the events that parse, and the seq of each row
  * that does not. Never the parser's message, which can quote the row.
@@ -525,14 +539,13 @@ export function parseEventRows(rows: readonly { seq: unknown; body: unknown }[])
   const events: MemoryEvent[] = [];
   const bad: number[] = [];
   for (const row of rows) {
-    let parsed: ReturnType<typeof MemoryEventSchema.safeParse>;
+    let event: MemoryEvent | undefined;
     try {
-      parsed = MemoryEventSchema.safeParse(JSON.parse(String(row.body)));
+      event = checkedEvent(row.seq, JSON.parse(String(row.body)));
     } catch {
-      bad.push(Number(row.seq));
-      continue;
+      event = undefined;
     }
-    if (parsed.success && parsed.data.seq === Number(row.seq)) events.push(parsed.data);
+    if (event !== undefined) events.push(event);
     else bad.push(Number(row.seq));
   }
   return { events, bad };
@@ -590,7 +603,7 @@ export function dogfoodReport(
   const days = new Set<number>();
   const r: DogfoodReport = {
     report: landings ? LANDINGS_FORMAT : REPORT_FORMAT,
-    policy_sha256: createHash("sha256").update(canonical(policy)).digest("hex"),
+    policy_sha256: reportPolicySha256(policy),
     declared: shapeOf(declared[0]),
     events: 0,
     days_with_events: 0,

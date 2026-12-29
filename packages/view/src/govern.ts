@@ -889,6 +889,20 @@ export function chainWords(c: ChainStatus, lag: ReturnType<typeof checkpointLag>
   };
 }
 
+/**
+ * As of which event the page's check stands, and how it was made (card
+ * GV59d4): the server reads the log page after page while others go on
+ * writing, so an entry changed after its page was read is not seen, where a
+ * signed report checks every entry in one go. Null when the server does not
+ * answer the head (the option).
+ */
+export function checkedAsOf(statement: unknown): string | null {
+  const seq = num(obj(obj(obj(obj(statement).predicate).log).head).seq);
+  return seq === null
+    ? null
+    : `Checked as of event ${seq}, page after page while the log may be in use: a change made to an entry after its page was read is not seen here. A signed report (engram audit export) checks every entry in one go.`;
+}
+
 /** The log's growth: the viewer's visible events, cumulative over the series' buckets. */
 export function growth(series: readonly SeriesBucket[]): { label: string; total: number }[] {
   let total = 0;
