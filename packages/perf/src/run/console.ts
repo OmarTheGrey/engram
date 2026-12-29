@@ -127,7 +127,7 @@ const clock = (page: Page) => page.evaluate("({ ...window.engramPerf })") as Pro
 
 /** Waits until the page waits for nothing and has changed nothing for a tenth of a second. */
 async function still(w: Watched): Promise<void> {
-  for (let quiet = 0, was: number | null = -1, i = 0; quiet < 4 && i < 2400; i++) {
+  for (let quiet = 0, was: number | null = -1, i = 0; quiet < 4 && i < 24_000; i++) {
     await w.page.waitForTimeout(25);
     const { last: is } = await clock(w.page);
     quiet = w.waiting <= 0 && is === was ? quiet + 1 : 0;
@@ -169,7 +169,8 @@ export async function page(
     if (w.used) await drive.fresh(w);
     const until = now() + cell.seconds * 1000;
     // Several pages wait at their state together; only one is acted on at a time.
-    const together = entry.fresh ? 1 : Math.min(5, cell.want);
+    // One server answers them all in turn: more at once only wait longer.
+    const together = entry.fresh ? 1 : Math.min(2, cell.want);
     const enough = () => samples.length >= cell.want || decided(cell, samples);
     while (!enough() && (samples.length < cell.least || now() < until)) {
       if (entry.fresh && w.used) await drive.fresh(w);

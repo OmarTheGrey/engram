@@ -273,6 +273,7 @@ export interface RunOptions {
 
 /** Counted and profiled runs beside each other: each keeps a core or two, and none is a time. */
 const BESIDE = 6;
+const waits = (o: Outcome) => "look" in o && o.look !== undefined;
 
 /** Runs a plan's cells that the samples file does not hold yet; how many are left when the time was up. */
 export async function run(
@@ -315,9 +316,10 @@ export async function run(
   let left = wanted.length;
   /** Cells that are timed and not looked at yet: written once they are. */
   let timed: { cell: Cell; outcome: Outcome; load: Load; took_s: number }[] = [];
-  const write = async () => {
-    const batch = timed;
-    timed = [];
+  /** Writes the cells that want no look, and with `looks` those that do, once each has had its own. */
+  const write = async (looks = true) => {
+    const batch = looks ? timed : timed.filter((t) => !waits(t.outcome));
+    timed = timed.filter((t) => !batch.includes(t));
     const from = performance.now();
     const looked = batch.filter((t) => "look" in t.outcome && t.outcome.look !== undefined);
     await Promise.all(
@@ -374,8 +376,7 @@ export async function run(
         ...{ cell, load, took_s },
         outcome: got.get(cell) ?? { why: "its part ended without it" },
       });
-    const waiting = timed.filter((t) => "look" in t.outcome).length;
-    if (waiting === 0 || waiting >= BESIDE) await write();
+    await write(timed.filter((t) => waits(t.outcome)).length >= BESIDE);
     left--;
     const took = ((to - from) / 1000).toFixed(1);
     say(`part ${i + 1} of ${wanted.length}, ${part.name}: ${part.cells.length} in ${took} s`);
