@@ -135,3 +135,5 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-26 | GV30 | none | research/results/h1-crosswalk.json | research/configs/crosswalk.json | none | docs/log/2026-12-26-gv30-measurement-crosswalk-merged.md |
 | 2026-12-26 | GV34 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-26-gv34-measurement-leakage-stacked.md |
 | 2026-12-26 | GV34 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-26-gv34-measurement-rls-row.md |
+| 2026-12-29 | GV59 | none | research/results/gv-ablations.json | research/configs/ablations.json | none | docs/log/2026-12-29-gv59d1-measurement-ablations-work.md |
+| 2026-12-29 | GV59 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-29-gv59d1-measurement-rls-work.md |
