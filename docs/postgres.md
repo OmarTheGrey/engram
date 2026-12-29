@@ -6,6 +6,8 @@ Card GV21 (ADR 0024's amendment of 2026-12-25; ADR 0072 decision 14; ADR 0073 de
 
 SQLite per user stays the default of every surface. A log is put on Postgres with `--db postgres://user:password@host:port/database` or `ENGRAM_DB_URL`. The CLI never creates a database; the first open by a surface migrates it. `engram doctor` names the backend and its version, the log's state and its writer lease.
 
+Make the database in UTF-8 (`CREATE DATABASE engram ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0`): in another encoding, such as the WIN1252 that initdb takes on Windows by default, Postgres refuses any text with a character the encoding lacks.
+
 ## One writer per served log: the lease
 
 A served log (`engram serve`, `engram mcp --http`, `engram gateway`) has one writer, the server that holds its writer lease (`packages/core/src/db/lease.ts`). The server takes it when it opens the log and says so on start:

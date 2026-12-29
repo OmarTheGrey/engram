@@ -101,11 +101,18 @@ function writersOf(db: Db, ids: readonly string[]): string[] {
     db.dialect === "postgres"
       ? 'jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT seq, op, decision, actor, body FROM events WHERE item_id = t.value COLLATE "C" OFFSET 0) e'
       : "json_each(?) t CROSS JOIN events e ON e.item_id = t.value";
+  // The mark of a lost character is asked for by no name on Postgres, which
+  // refuses a character its database's encoding lacks: with the body of any id
+  // beyond ASCII, which an encoding of single bytes could not hold the mark in.
+  const [marked, mark] =
+    db.dialect === "postgres"
+      ? ["octet_length(e.actor) <> length(e.actor)", []]
+      : ["instr(e.actor, ?) > 0", ["\ufffd"]];
   const rows = db
     .prepare(
-      `SELECT e.actor, CASE WHEN ${db.dialect === "postgres" ? "strpos(e.actor, CAST(? AS text))" : "instr(e.actor, ?)"} > 0 THEN e.body END AS body FROM ${from} WHERE e.op IN ('write', 'update') AND e.decision = 'allow' ORDER BY e.seq`,
+      `SELECT e.actor, CASE WHEN ${marked} THEN e.body END AS body FROM ${from} WHERE e.op IN ('write', 'update') AND e.decision = 'allow' ORDER BY e.seq`,
     )
-    .all("\ufffd", listOf(new Set(ids)));
+    .all(...mark, listOf(new Set(ids)));
   const actor = (r: Row) =>
     lossy(String(r.actor)) ? parseEvent(db, r.body).actor : String(r.actor);
   return [...new Set(rows.map(actor))];
@@ -138,11 +145,15 @@ export function duplicateIn(
   if (sought) {
     const hashes = [contentHash(item.content), contentHash(strictContent(item.content))];
     const digests = hashes.flatMap((h) => [hashDigest(key, h), hashDigest(undefined, h)]);
-    const mark = db.dialect === "postgres" ? "strpos(body, ?) > 0" : "instr(body, ?) > 0";
+    // On Postgres by its bytes, never sent: writersOf says why.
+    const [marked, mark] =
+      db.dialect === "postgres"
+        ? ["position(decode('efbbbf', 'hex') IN convert_to(body, 'UTF8')) > 0", []]
+        : ["instr(body, ?) > 0", ["\uFEFF"]];
     sql = `${sql} AND content_digest IN ${valueList(db)}
       UNION SELECT id, body FROM items WHERE ${among} AND content_digest IS NULL
-      UNION SELECT id, body FROM items WHERE ${among} AND ${mark}`;
-    params.push(JSON.stringify([...new Set(digests)]), scope, cls, scope, cls, "\uFEFF");
+      UNION SELECT id, body FROM items WHERE ${among} AND ${marked}`;
+    params.push(JSON.stringify([...new Set(digests)]), scope, cls, scope, cls, ...mark);
   }
   const hash = strictContentHash(item.content);
   for (const r of db.prepare(`${sql} ORDER BY id`).all(...params)) {
