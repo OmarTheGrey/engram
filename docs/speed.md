@@ -1,18 +1,20 @@
 # How long everything takes
 
-Card [GV59](tasks/GV59.md) measures everything Engram does and makes it fast. This page is its baseline: what each thing took before any fix, ranked by the time it costs. Every table here is written by `packages/perf/baseline/speed_table.py` from the committed samples beside it; nothing in one is typed by hand.
+Card [GV59](tasks/GV59.md) measures everything Engram does and makes it fast. This page is its baseline: what each thing took before any fix, ranked by the time it costs. Every table here is written by `packages/perf/baseline/speed_table.py` from the committed samples beside it, on any later commit alike; nothing in one is typed by hand. The same script writes the whole table as data to `.engram/speed/speed.json`.
 
 It is an engineering baseline and not a result. No row of `research/results/MANIFEST.md` names it: a Govern row that serves no hypothesis is let in only when the pre-registration or a proposal names its file, and none does yet. That is the lead's to decide.
 
 ## The conditions
 
 <!-- speed:condition -->
-A baseline taken on a PC in use, never a quiet run: 0 of 827 cells were within the quiet limits. Other processes used 5.6 of its 32 cores on average over the cells and 16.3 in the worst second. Intel(R) Core(TM) i9-14900HX, win32 10.0.26300, Node v24.14.0. Samples `3e8e99bb870d`.
+A baseline taken on a PC in use, never a quiet run: 0 of 827 cells were within the quiet limits. Other processes used 5.6 of its 32 cores on average over the cells and 16.3 in the worst second. Intel(R) Core(TM) i9-14900HX, win32 10.0.26300, Node v24.14.0. Samples `3e8e99bb870d`. The table's own sha256 is `e9f054c5151790dfef623d59260e555636490de6d53bd2533ad11a482a4b5aa9`.
 <!-- /speed:condition -->
 
 <!-- speed:yet -->
 248 cells of the plan are not timed yet, the frozen products' entries: the run was stopped before them and goes on from there. They are not left out by plan. By surface: cli 52, console 83, http 45, mcp 38, pi 7, plane 23.
 <!-- /speed:yet -->
+
+The frozen products' entries are to be timed later, when the PC is idle, from a checkout kept at the baseline's own commit (`bc7ead853`), since a samples file takes no more samples once the product's code has changed.
 
 It is the reduced baseline. By plan it leaves out:
 
@@ -381,7 +383,7 @@ A guard asks each partition of the text index its asker may read. Every asker he
 
 ## How long the run took, and what ran beside it
 
-Every cell had other work beside it: the cores are what all other processes of the machine used, averaged over a surface's cells, at the busiest cell, and in the worst second.
+Every cell had other work beside it: the cores are what all other processes of the machine used, averaged over a surface's cells, at the busiest cell, and in the worst second. Known beside it, on 28 December: a walk of the disk by another session from the start until about 22:44, searches over `node_modules` at 22:55 to 22:57 and about 23:00 to 23:02, single test files of two other cards, and the PC's owner. No cell's load stands out for them, so none was repeated for it.
 
 <!-- speed:took -->
 6.2 hours in all.

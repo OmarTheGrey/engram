@@ -2,7 +2,7 @@
 
 Usage:
     uv run python packages/perf/baseline/speed_table.py            # the table and docs/speed.md
-    uv run python packages/perf/baseline/speed_table.py --check    # fails when either is stale
+    uv run python packages/perf/baseline/speed_table.py --check    # fails when the page is stale
     uv run python packages/perf/baseline/speed_table.py --adopt .engram/speed/reduced.jsonl
 
 It is an engineering baseline and no result: it is beside the harness and not under
@@ -13,9 +13,11 @@ is let in only when the pre-registration or a proposal names its file. Once one 
 Timings are not byte-stable, so the work is split in two (AGENTS.md rule 9). `make
 speed` (packages/perf/src/run) times the entries of the inventory and writes one record
 a cell; `--adopt` copies a finished run's file to the config's `samples`, which is
-committed. This script computes the table from the committed samples and nothing else, byte
-for byte (research/tests/test_speed_table.py), and with it docs/speed.md's tables, written
-between that file's markers.
+committed. This script computes the table from the files beside it and nothing else, so it
+gives the same bytes on any later commit, whatever the product has become: only adding
+samples is refused then (packages/perf/src/run/samples.ts). The table is wholly theirs and
+is not committed; docs/speed.md, written between that file's markers, carries its sha256
+(research/tests/test_speed_table.py).
 
 What a row says:
 
@@ -38,6 +40,7 @@ table is from a quiet machine unless `quiet` says it.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -48,7 +51,7 @@ from typing import Any
 from scripts.perf_budget import percentile
 from scripts.results_io import REPO, dumps_result, load_config, sha256_file, write_result
 
-CONFIG = Path(__file__).with_name("speed-budget.json")
+CONFIG = Path(__file__).resolve().with_name("speed-budget.json")
 PERCENTILES = {"p50": 50.0, "p95": 95.0, "p99": 99.0}
 
 
@@ -103,13 +106,6 @@ def frequency(rules: Sequence[Mapping[str, Any]], entry: str) -> Mapping[str, An
         if re.search(str(rule["match"]), entry):
             return rule
     raise ValueError(f"no frequency rule matches {entry}")
-
-
-def quiet_limits(config: Mapping[str, Any]) -> dict[str, Any]:
-    path = REPO / config["quiet_limits"]["path"]
-    if sha256_file(path) != config["quiet_limits"]["sha256"]:
-        raise ValueError("the quiet limits file's sha256 differs from the config's")
-    return dict(json.loads(path.read_text(encoding="utf-8")))
 
 
 def is_quiet(limits: Mapping[str, Any], load: Mapping[str, Any]) -> bool:
@@ -267,7 +263,7 @@ def partitions(config: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) 
 
 def build(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
     header, records = read_samples(samples)
-    quiet = quiet_limits(config)
+    quiet = config["quiet_limits"]
     cells = [r for r in records if r["record"] == "cell"]
     rows = sorted(
         (row(config, quiet, r) for r in cells),
@@ -507,10 +503,6 @@ def adopt(config: Mapping[str, Any], run: Path) -> None:
     target.write_text(text, encoding="utf-8", newline="\n")
 
 
-def read(path: Path) -> str:
-    return path.read_text(encoding="utf-8") if path.exists() else ""
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--config", type=Path, default=CONFIG)
@@ -528,12 +520,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     page = REPO / config["document"]
     held = page.read_text(encoding="utf-8")
     # From the table's own bytes, so that the page and the file round alike.
-    filled = fill_document(held, document(json.loads(text)))
+    parts = document(json.loads(text))
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    parts["condition"] += f" The table's own sha256 is `{digest}`."
+    filled = fill_document(held, parts)
     if args.check:
-        stale = [p for p, a, b in ((out, read(out), text), (page, held, filled)) if a != b]
-        for p in stale:
-            print(f"{p} is stale: run packages/perf/baseline/speed_table.py", file=sys.stderr)
-        return 1 if stale else 0
+        if filled != held:
+            print(f"{page} is stale: run packages/perf/baseline/speed_table.py", file=sys.stderr)
+        return 0 if filled == held else 1
     write_result(out, result)
     page.write_text(filled, encoding="utf-8", newline="\n")
     return 0
