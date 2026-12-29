@@ -10,7 +10,8 @@
 //    string, such as a sentence, is an edge only to the ablations.) The files so reached
 //    from every package's sources, the pi project files and the SDK hold no
 //    file of the ablation folder and not the measuring script, and, the
-//    experiments' own packages (bench and the runner that calls it) aside,
+//    experiments' own packages (bench, the runner that calls it, and perf,
+//    which times the product) aside,
 //    none of core's test or bench files, where every switch lives. No import's
 //    path is built at run time. The one file outside core's tests that names
 //    the folder, this test aside, is the measuring script, which only
@@ -188,8 +189,8 @@ const shipped = [
   ...filesUnder("sdk"),
 ].filter((f) => !/^packages\/[^/]+\/test\//.test(f));
 const reached = closure(shipped);
-/** The packages that run the experiments, which nothing shipped depends on (asserted below). */
-const EXPERIMENTS = ["packages/bench/", "packages/runner/"];
+/** The packages that run the experiments and the measurements (perf times worlds seeded by core's bench loader), which nothing shipped depends on (asserted below). */
+const EXPERIMENTS = ["packages/bench/", "packages/runner/", "packages/perf/"];
 const product = closure(shipped.filter((f) => !EXPERIMENTS.some((e) => f.startsWith(e))));
 
 describe("no shipped build reaches an ablation", () => {
