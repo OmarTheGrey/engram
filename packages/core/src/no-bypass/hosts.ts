@@ -97,7 +97,9 @@ export function hostOf(path: string, platform: string = process.platform): strin
     /[\\/](?:mup|[^\\/]*redirector)(?:[\\/]|$)/i.test(plain)
   )
     return "globalroot";
-  return /[\\/](?:[a-z]:|volume\{[^\\/]*|harddisk[^\\/]*)(?:[\\/]|$)/i.test(plain)
-    ? undefined
-    : "device";
+  const first = plain
+    .slice(4)
+    .split(/[\\/]+/)
+    .find((n) => !/^(?:globalroot|device|global|global\?\?|\?\?|dosdevices)?$/i.test(n));
+  return /^(?:[a-z]:$|volume\{|harddisk)/i.test(first ?? "") ? undefined : "device";
 }

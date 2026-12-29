@@ -58,6 +58,18 @@ const inside = (file: string): [string, string][] => {
     [CLI, `node --no-warnings test/../${file} read`],
     [CLI, `./${file} read`],
     [CLI, `npx tsx ${file} read`],
+    [CLI, `corepack pnpm exec vite-node ${file} read`],
+    [CLI, `nodemon ${file}`],
+    [CLI, `bun ${file.replace(/\.\w+$/, "")} read`],
+    [CLI, `node --title a ${file} read`],
+    [CLI, `node -r ./${file} x.js`],
+    [CLI, `node --require=./${file} x.js`],
+    [CLI, `node -e "import('./${file}?x=1')"`],
+    [CLI, `node -e "require('child_process').execSync('node ${file} read')"`],
+    [CLI, `python -c "import subprocess; subprocess.run(['node','${file}'])"`],
+    [CLI, `echo "${D}(node ${file} read)"`],
+    [CLI, `if true; then node ${file} read; fi`],
+    [CLI, `find . -name x -exec node ${file} read ;`],
     [CLI, `node --import ./${file} x.js`],
     [CLI, `node -e "import('./${file}')"`],
     [CLI, `bash -c 'cd ${folder} && node ${name}'`],
@@ -146,8 +158,33 @@ describe("the programs of packages/cli", () => {
       "echo node src/main.ts",
       "wc -l src/*.ts",
       "ls src dist",
+      // The review's: a runtime's or a wrapper's name among a searcher's words, and a text about one.
+      "grep -n start src/main.ts",
+      "rg -n node src/main.ts",
+      "rg 'bash' src/main.ts",
+      "grep -c env src/main.ts",
+      "git log -S start -- src/main.ts",
+      "tar c src/main.ts",
+      "time wc -l src/main.ts",
+      "sudo -E cat src/main.ts",
+      `files=(src/*.ts); wc -l ${D}{files[@]}`,
+      `node -e "console.log(require('fs').readFileSync('src/main.ts','utf8').length)"`,
+      'git commit -m "run node src/main.ts by its name"',
+      "npx c8 --include=src/main.ts npm test",
+      "rg -n 'x' --glob=src/main.ts",
+      "ssh build node src/main.ts",
+      "npx biome check src/main.ts",
+      "npx vitest run",
+      "npm test",
     ])
       expect(stores(command, CLI), command).toEqual(EACH(undefined));
+  });
+
+  it("the package run by its folder is refused, and another by its name is not", () => {
+    for (const command of ["npx .", "npx --no-install . read", "npm exec . -- read", "bunx ./"])
+      expect(stores(command, CLI), command).toEqual(EACH("engram"));
+    for (const command of ["npx .", "npm exec ."])
+      expect(stores(command, join(REPO, "packages", "view")), command).toEqual(EACH(undefined));
   });
 
   it("another project's file of the same name is its own affair, and a copy of the CLI is not", () => {

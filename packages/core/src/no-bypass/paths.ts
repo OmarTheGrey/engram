@@ -366,6 +366,7 @@ export function resolveToolPath(
       }
     }
     for (const name of [p, ...otherNames(p, { cwd, home, roots })]) {
+      if (name !== p) spend(400);
       p = name;
       if (p === "~" || p.startsWith("~/") || p.startsWith("~\\")) p = join(home, p.slice(1));
       out.add(resolve(cwd, p));

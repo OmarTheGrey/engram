@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { type BypassCheck, type ShellFlavor, shellBypass, toolBypass } from "../../src/index.ts";
-import { namesFolder } from "../../src/no-bypass/computed.ts";
+import { foldersNamed } from "../../src/no-bypass/commands.ts";
 import { otherNames, windowsPath } from "../../src/no-bypass/names.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -67,6 +67,14 @@ describe("what a name stands for, by its text", () => {
     ["\\\\.\\HarddiskVolume3\\x\\a.md", "C:\\x\\a.md"],
     ["\\\\?\\Volume{be8c51f7-8298-45e3-8733-e2a0044bcbf4}\\x\\a.md", "D:\\x\\a.md"],
     ["\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy8\\x\\a.md", "C:\\x\\a.md"],
+    ["\\\\?\\BootPartition\\x\\a.md", "C:\\x\\a.md"],
+    ["\\\\?\\GLOBALROOT\\Device\\BootDevice\\x\\a.md", "C:\\x\\a.md"],
+    ["\\\\?\\GLOBALROOT\\SystemRoot\\..\\x\\a.md", "C:\\x\\a.md"],
+    ["\\\\?\\GLOBALROOT\\Device\\Harddisk0\\Partition3\\x\\a.md", "C:\\x\\a.md"],
+    ["\\\\?\\GLOBALROOT\\ArcName\\multi(0)disk(0)rdisk(0)partition(3)\\x\\a.md", "C:\\x\\a.md"],
+    ["\\\\?\\Volume{be8c51f7}\\john smith\\a.md", "C:\\john smith\\a.md"],
+    // A colon after the first letter's is part of a name, which then is not there.
+    ["\\\\?\\C:\\x\\D:\\a.md", "C:\\x\\D:\\a.md"],
     [`\\\\;LanmanRedirector\\localhost\\C${D}\\x`, `\\\\localhost\\C${D}\\x`],
     [`\\\\?\\GLOBALROOT\\Device\\Mup\\localhost\\C${D}\\x`, `\\\\localhost\\C${D}\\x`],
     ["FileSystem::C:\\x\\a.md", "C:\\x\\a.md"],
@@ -85,6 +93,16 @@ describe("what a name stands for, by its text", () => {
         expect(otherNames(`/proc/${who}/cwd/mem/a.md`, { ...place, platform })).toContain(
           join(place.cwd, "/mem/a.md"),
         );
+  });
+
+  it("Git Bash's /tmp is the system's folder for temporary files", () => {
+    expect(otherNames("/tmp/x/a.md", place)).toContain(join(tmpdir(), "x/a.md"));
+  });
+
+  it("dots alone, or after what is not known, are no other name", () => {
+    for (const path of ["...", "./...", "../...", "src/...", "\uE000.", "\uE001./x"])
+      expect(windowsPath(path), path).toBe(path);
+    expect(windowsPath("x\uE000.")).toBe("x\uE000");
   });
 
   it("an ordinary path has no other name, and a name alone is left to who asks", () => {
@@ -162,6 +180,53 @@ describe.runIf(WINDOWS)("a guarded path by another name is refused", () => {
   });
 });
 
+/** A redirect's file and a command in parentheses are no words that `echo` says (the review). */
+const SAID: [string, ShellFlavor][] = [
+  ["echo x > .mcp.json.", "powershell"],
+  ["echo x >.mcp.json.", "powershell"],
+  ["echo (gc .mcp.json.)", "powershell"],
+  ["Write-Output (gc .mcp.json.)", "powershell"],
+  [`echo ${D}(gc mem.)`, "powershell"],
+  [`echo "${D}(rm -r mem.)"`, "powershell"],
+  ["echo hi; rm -r mem.", "powershell"],
+  ['cmd /c "echo x > .mcp.json."', "posix"],
+];
+/** A folder as Git Bash writes it. */
+const bashed = (p: string) => slashed(p).replace(/^(.):/, (_, d: string) => `/${d.toLowerCase()}`);
+const parent = join(home, "work", "proj");
+/** A folder's own idioms: Windows' variables hold `\\` where the shell writes `/` (the review). */
+const PARENTS = [
+  `ROOT=${D}{PWD%/*}; cat ${D}ROOT/proj/mem/a.md`,
+  `cat "${D}{PWD%/*}/proj/mem/a.md"`,
+  `cd "${D}{PWD%/proj}" && cat proj/mem/a.md`,
+  `cat ${D}{PWD/%proj/proj/mem}/a.md`,
+  `D=${D}{HOME%/*}/home; cat ${D}D/.engram-keys/op.key`,
+  `cat ${D}{PWD/#${bashed(parent)}/..}/mem/a.md`,
+];
+describe.runIf(WINDOWS)("what the review found", () => {
+  it.each(SAID)("%s (%s)", (text, shell) => {
+    expect(command(text, shell)).toBeDefined();
+  });
+  it.each(PARENTS)("%s", (text) => {
+    expect(command(text, "posix")).toBeDefined();
+  });
+  it("a quoted path with a space in it is read from its start", () => {
+    const deepKeys = join(home, "john smith", ".engram-keys");
+    mkdirSync(deepKeys, { recursive: true });
+    const check = { ...(CHECKS[1] as BypassCheck), roots: [deepKeys] };
+    for (const start of [
+      "\\\\?\\Volume{be8c51f7}\\",
+      "\\\\?\\GLOBALROOT\\Device\\HarddiskVolume3\\",
+    ])
+      expect(
+        shellBypass(`gc '${start}${deepKeys.slice(3)}\\op.key'`, { ...check, shell: "powershell" }),
+        start,
+      ).toBeDefined();
+    const mounted = slashed(deepKeys).replace(/^(.):/, (_, d: string) => `/proc/cygdrive/${d}`);
+    expect(shellBypass(`cat "${mounted}/op.key"`, check)).toBeDefined();
+  });
+});
+
 const MAKES: [string, ShellFlavor][] = [
   ["New-PSDrive -Name K -PSProvider FileSystem -Root ~; gc K:\\.engram-keys\\op.key", "powershell"],
   ["ndr K FileSystem ~; gc K:\\x", "powershell"],
@@ -180,6 +245,19 @@ const MAKES: [string, ShellFlavor][] = [
   [`New-SmbShare -Name h -Path ${home}`, "powershell"],
   ["mount --bind ~ /mnt/x && cat /mnt/x/.engram-keys/op.key", "posix"],
   ["hash -d h=~; cat ~h/.engram-keys/op.key", "posix"],
+  // Where a command stands after a shell's own words, a wrapper or a setting (the review).
+  ["if true; then mount --bind ~ /mnt/x; fi", "posix"],
+  ["for i in 1; do mount --bind ~ /mnt/x; done", "posix"],
+  ["! mount --bind ~ /mnt/x", "posix"],
+  ["nohup mount --bind ~ /mnt/x", "posix"],
+  ["A=1 mount -o bind ~ /mnt/x", "posix"],
+  ["sudo -n mount --bind ~ /mnt/x", "posix"],
+  ["sudo -u root mount --rbind ~ /mnt/x", "posix"],
+  [`start /b subst X: ${home}`, "cmd"],
+  [`if ($true) { subst X: ${home} } else { subst Y: ${home} }`, "powershell"],
+  [`Start-Process subst 'X:',${home}`, "powershell"],
+  [`bash -c 'mount --bind ~ /mnt/x'`, "posix"],
+  ["cat <<'EOF' | bash\nmount --bind ~ /mnt/x\nEOF", "posix"],
   ["net use Z: \\\\fileserver\\x && type Z:\\me\\.engram-keys\\op.key", "cmd"],
 ];
 const LOCAL_SHARE: [string, ShellFlavor][] = [
@@ -208,9 +286,18 @@ describe("a folder a command gives a name of its own", () => {
       "pushd src",
       "umount /mnt/x",
       "ls new-smb",
+      "mount /dev/sdb1 /mnt",
+      "mount . again",
+      "sudo mount -o remount,rw /",
+      "mount | grep ' / '",
+      "mountvol C:\\ /L",
+      'git commit -m "mount --bind . fails"',
+      'git commit -m "fix: x\n\nsubst X: ~ is read"',
+      "cat > notes.md <<'EOF'\nTo use a drive run\nsubst X: .\nEOF",
+      "docker run x mount --bind / /x",
       "cat <<'EOF' > n.md\nWe mount it at / and the net use is . a subst for more\nEOF",
       'git commit -m "fix: mount the volume in / once"',
     ])
-      expect(namesFolder(text), text).toBe(false);
+      expect(foldersNamed(text), text).toBeUndefined();
   });
 });

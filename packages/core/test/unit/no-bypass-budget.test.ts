@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { LARGE_COMMAND, shellBypass } from "../../src/index.ts";
 import { lastSpent, STEP_BUDGET } from "../../src/no-bypass/cost.ts";
 import { parseGlob } from "../../src/no-bypass/glob.ts";
+import { provablyHarmless } from "../../src/no-bypass.ts";
 import { bypassAttempt } from "../../src/plane/bypass.ts";
 
 const STORE = "C:/x/store";
@@ -147,6 +148,54 @@ describe("a command that would take too long is refused, in time", () => {
     const found = judged(SHAPES["decoders in one segment"]?.(30_000) as string).found;
     expect(found).toMatchObject({ route: "unread", store: "files" });
   });
+});
+
+/**
+ * Card GV70's review: work of its rules that grew with the square of the text
+ * and was not charged. 64 KB of numbers took 42 seconds, 22 of them in the
+ * short path, which nothing can end. Each shape is grown past the size a
+ * command is read at, and the short path is timed apart.
+ */
+const GROWN: Record<string, (n: number) => string> = {
+  "numbers after a file": (n) => `node x.ts ${fill("1 ", n)}`,
+  "numbers in a here-document": (n) => `cat <<EOF > a.ts\n${fill("12 7 31 4 ", n)}\nEOF`,
+  "words after a program's text": (n) => `node -e x.ts ${fill("a ", n)}`,
+  "a program's text": (n) => `node -e "${fill("const a = b + c; if (a) { d(a) } ", n)}" main.ts`,
+  "imports of a program": (n) => `node -e "${many(n, (i) => `import('./m${i}/main.ts');`, 27)}"`,
+  "options with values": (n) => `node ${many(n, (i) => `-a x${i} `, 8)}`,
+  "commands of find": (n) => `find . ${fill("-exec python x ", n)} main.ts`,
+  "wrappers of wrappers": (n) => `main.ts; ${fill("sudo -u x ", n)}`,
+  "substitutions in quotes": (n) => `echo main.ts "${fill("$(a ", n)}"`,
+  "CDPATH set again": (n) => `${many(n, (i) => `CDPATH=a${i}:b${i} `, 15)}cd x`,
+  "one CDPATH": (n) => `CDPATH=${many(n, (i) => `a${i}:`, 6)}; cd x`,
+  "paths of volumes": (n) => `cat ${many(n, (i) => `//?/Volume{${i}}/a. `, 19)}`,
+  "paths of devices": (n) => `cat ${many(n, (i) => `//?/GLOBALROOT/d${i}/../x `, 26)}`,
+  "here-documents never ended": (n) => fill("mount <<A\n", n),
+  "folders named": (n) => many(n, (i) => `mount --bind a${i} b; `, 21),
+  "values past the eighth": (n) =>
+    `${many(n / 2, (i) => `a=x${i};`, 7)}${many(n / 2, (i) => `echo ${D}{a#x}/${i};`, 16)}`,
+  "elements worked on": (n) => `a=(${fill("x y ", n / 2)}); echo ${fill(`${D}{a[0]/x/y} `, n / 2)}`,
+  "open quotes of values": (n) => fill("a='", n),
+};
+describe("what card GV70 reads grows with the text, or is refused", () => {
+  it.each(Object.entries(GROWN))(
+    "%s, from 1 to 256 KB, in the check and in the short path",
+    (_name, make) => {
+      for (const n of [1_024, 16_384, 65_536, 262_144]) {
+        const command = make(n);
+        const { slowest } = judged(command);
+        expect(slowest, `${n} characters`).toBeLessThan(IN_TIME);
+        const start = performance.now();
+        provablyHarmless(
+          () => CHECKS.map((c) => shellBypass(command, c)).find((f) => f !== undefined),
+          () => true,
+        );
+        // Nothing can end it from outside: a tenth of a hook's time, on a machine far slower than this.
+        expect(performance.now() - start, `${n} characters, short`).toBeLessThan(6_000);
+      }
+    },
+    120_000,
+  );
 });
 
 describe("honest work is nowhere near the budget", () => {

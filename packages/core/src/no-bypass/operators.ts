@@ -11,6 +11,21 @@
 import { spend } from "./cost.ts";
 import { type Glob, parseGlob } from "./glob.ts";
 
+/** A path as the shells that have these operators write it, whatever the system does. */
+export const slashed = (value: string) => value.replaceAll("\\", "/");
+
+/** What a class of characters stands for in a set (`[[:digit:]]`); any other is not read. */
+const CLASSES: Readonly<Record<string, string>> = {
+  alpha: "a-zA-Z",
+  digit: "0-9",
+  alnum: "a-zA-Z0-9",
+  lower: "a-z",
+  upper: "A-Z",
+  xdigit: "0-9a-fA-F",
+  space: " \t",
+  blank: " \t",
+};
+
 /** Quotes taken off a pattern or a replacement, an escaped letter kept: `[x]` in a pattern, which is only ever x. */
 function plain(text: string, pattern: boolean): string {
   return text
@@ -21,7 +36,8 @@ function plain(text: string, pattern: boolean): string {
 /** Where the first `/` of a substitution's pattern ends it, one escaped or quoted being its own; its length when none does. */
 function patternEnd(text: string): number {
   let quote = "";
-  for (let i = 0; i < text.length; i++) {
+  // One that is the pattern's first letter is of it: `${P///}` takes each `/` out.
+  for (let i = text.startsWith("/") ? 1 : 0; i < text.length; i++) {
     const c = text[i] as string;
     if (c === "\\") i++;
     else if (quote !== "") {
@@ -41,8 +57,13 @@ interface Matcher {
 }
 
 /** `pattern` read; undefined for one the check does not read. */
-function matcher(pattern: string): Matcher | undefined {
-  if (/[?*+@!]\(/.test(pattern)) return undefined;
+function matcher(written: string): Matcher | undefined {
+  if (/[?*+@!]\(/.test(written)) return undefined;
+  const pattern = written.replace(
+    /\[:(\w{1,9}):\]/g,
+    (whole, name: string) => CLASSES[name] ?? whole,
+  );
+  if (pattern.includes("[:")) return undefined;
   if (!/[*?[]/.test(pattern))
     return {
       end: (text, from) => (text.startsWith(pattern, from) ? from + pattern.length : undefined),
@@ -88,6 +109,18 @@ function part(value: string, from: string, length: string | undefined): string {
   return l < 0 ? value.slice(start, value.length + l) : value.slice(start, start + l);
 }
 
+/** `:2:1+2` with each place worked out, where it is a sum of numbers. */
+const places = (operator: string) =>
+  operator
+    .replace(/\s+/g, "")
+    .split(":")
+    .map((place) => {
+      const sum = place.replace(/[$()]/g, "");
+      if (!/^-?\d{1,9}(?:[+-]\d{1,9}){0,9}$/.test(sum)) return place;
+      return String((sum.match(/-?\d+/g) ?? []).reduce((total, n) => total + Number(n), 0));
+    })
+    .join(":");
+
 /** zsh's modifiers of a path: its folder, its last name, it without its suffix, in lower or upper case. */
 const ZSH: Readonly<Record<string, (value: string) => string>> = {
   h: (v) => v.replace(/[\\/][^\\/]*$/, ""),
@@ -105,7 +138,7 @@ const ZSH: Readonly<Record<string, (value: string) => string>> = {
 export function operated(value: string, operator: string, unknown: string): string[] {
   spend(4 * (value.length + operator.length));
   if (value === unknown) return [unknown];
-  const cut = /^:\(?(-?\d+)\)?(?::\(?(-?\d+)\)?)?$/.exec(operator.replace(/\s+/g, ""));
+  const cut = /^:(-?\d+)(?::(-?\d+))?$/.exec(places(operator));
   if (cut !== null) return [part(value, cut[1] as string, cut[2])];
   const zsh = /^:([htrlu])$/.exec(operator)?.[1];
   // bash reads `:h` as a place in the value: all of it.
@@ -190,7 +223,11 @@ export function operatedByCmd(value: string, operator: string, unknown: string):
 const FOLDERS = /(^|[\s=:"'`;&|(<>,{])~(?:([+-])(?=[\\/\s"'`;&|)]|$)|[+-]?\d+(?=\/))/g;
 /** `x.Replace('a','b')` and `x.Substring(2,3)` of a variable or of a text. */
 const METHOD =
-  /(?:\$(?:env:)?([A-Za-z_]\w*)|'([^'\s]*)'|"([^"\s$]*)")\.(?:replace\(\s{0,9}(?:'([^'\s]*)'|"([^"\s$]*)")\s{0,9},\s{0,9}(?:'([^'\s]*)'|"([^"\s$]*)")\s{0,9}\)|substring\(\s{0,9}(\d+)\s{0,9}(?:,\s{0,9}(\d+)\s{0,9})?\))/gi;
+  /(?:\$(?:env:)?([A-Za-z_]\w*)(?:\.path)?|(?:"\$|\$\{)([A-Za-z_]\w*)["}]|'([^'\s]*)'|"([^"\s$]*)")\.(?:replace\(\s{0,9}(?:'([^'\s]*)'|"([^"\s$]*)")\s{0,9},\s{0,9}(?:'([^'\s]*)'|"([^"\s$]*)")\s{0,9}\)|substring\(\s{0,9}(\d+)\s{0,9}(?:,\s{0,9}(\d+)\s{0,9})?\))/gi;
+
+/** A program of a language other than PowerShell given on the command line. */
+const ONE_LINE =
+  /\b(?:node|bun|deno|tsx|python[\d.]*|py|perl|ruby|php)(?:\.exe)?\s[^\n;|]{0,200}\s?-[a-z]*[cepr]\s/i;
 
 /**
  * `command` with those spellings put as ones the check reads; the same text
@@ -199,8 +236,12 @@ const METHOD =
 export function respelled(command: string, shell: "posix" | "powershell" | "cmd"): string {
   spend(8 * command.length);
   let out = command;
-  // `${P/x/${M}}`: the inner braces taken off, so the outer ones are read to their end.
-  if (/\$\{[^{}]*\$\{/.test(out)) out = out.replace(/\$\{([A-Za-z_]\w*)\}(?!\w)/g, "$$$1");
+  // `${P/x/${M}}`: the inner braces taken off, so the outer ones are read to their end; and
+  // inner ones with an operator of their own are anything.
+  if (/\$\{[^{}]*\$\{/.test(out))
+    out = out
+      .replace(/\$\{([A-Za-z_]\w*)\}(?!\w)/g, "$$$1")
+      .replace(/(\$\{[^{}]{1,300})\$\{[^{}]{0,300}\}/g, "$1\uE000");
   if (shell === "posix") {
     if (out.includes("~"))
       out = out.replace(FOLDERS, (_, before: string, sign: string | undefined) =>
@@ -217,17 +258,21 @@ export function respelled(command: string, shell: "posix" | "powershell" | "cmd"
   // `cmd /v:on` and `setlocal enabledelayedexpansion` read `!X!` as `%X%`.
   if (/\/v|delayedexpansion/i.test(out))
     out = out.replace(/!([A-Za-z_]\w*)(:[^!\s]*)?!/g, "%$1$2%");
-  if (/\.(?:replace|substring)\(/i.test(out))
-    out = out.replace(METHOD, (whole: string, ...g: (string | undefined)[]) => {
-      const [name, single, double, a, b, c, d, from, length] = g;
-      const operator =
-        from === undefined
-          ? `//${(a ?? b ?? "").replace(/[/*?[\]\\]/g, "\\$&")}/${c ?? d ?? ""}`
-          : `:${from}${length === undefined ? "" : `:${length}`}`;
-      if (/[{}]/.test(operator)) return whole;
-      if (name !== undefined) return ["$", `{${name}${operator}}`].join("");
-      return `'${operated(single ?? double ?? "", operator, "\uE000")[0]}'`;
-    });
+  // Another language's one-line program has methods of these names too.
+  if (/\.(?:replace|substring)\(/i.test(out) && !ONE_LINE.test(out))
+    out = out
+      .replace(METHOD, (whole: string, ...g: (string | undefined)[]) => {
+        const [bare, quoted, single, double, a, b, c, d, from, length] = g;
+        const name = bare ?? quoted;
+        const operator =
+          from === undefined
+            ? `//${slashed(a ?? b ?? "").replace(/[/*?[\]]/g, "\\$&")}/${slashed(c ?? d ?? "")}`
+            : `:${from}${length === undefined ? "" : `:${length}`}`;
+        if (/[{}]/.test(operator)) return whole;
+        if (name !== undefined) return ["$", `{${name}${operator}}`].join("");
+        return `'${operated(single ?? double ?? "", operator, "\uE000")[0]}'`;
+      })
+      .replace(/(\$\{[^{}\n]{1,300}\})\s{0,9}\+\s{0,9}(?=['"])/g, "$1");
   // A file's or a folder's own stream, whose `$` would cut the word in two (names.ts reads it in a path).
   if (/:[\\`]?\$/.test(out))
     out = out.replace(

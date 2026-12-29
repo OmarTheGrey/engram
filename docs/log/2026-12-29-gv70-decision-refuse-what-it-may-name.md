@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** A spelling that cannot be resolved is refused for what it says, and otherwise passes: a volume with no letter is read as each drive that matters, a drive over an unknown folder by the path below it, a pattern that is computed as any name.
+**What.** A spelling that cannot be resolved is refused for what it says, and otherwise passes: a volume with no letter is read as each drive that matters, a drive over an unknown folder by the path below it, a part that is computed as any name in its place.
 
 **Why.** Refusing whatever cannot be resolved would refuse ordinary work, such as every command with an unknown variable.
 
-**Result.** None of the 173 commands of HOOK2's table changed its verdict, and of 149 more, chosen near the new rules, none is refused that was not (`no-bypass-ordinary.test.ts`). One false refusal was met and removed: `subst X: C:\dev`, whose empty word after the colon was read as the current folder.
+**Result.** None of the 173 commands of HOOK2's table changed its verdict, nor did any in `no-bypass-ordinary.test.ts`, the review's among them. The first form did refuse some, which has an entry of its own.
 
-**Consequence.** A path wholly in a value the check does not know stays out of reach, and ADR 0014 says so.
+**Consequence.** A path wholly in a value the check does not know, or that an operator leaves unknown, stays out of reach, and ADR 0014 says so.

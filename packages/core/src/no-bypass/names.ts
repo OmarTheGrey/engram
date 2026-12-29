@@ -22,12 +22,19 @@ export interface Place {
   platform?: string;
 }
 
-/** `name` without the dots and spaces at its end, which Windows drops; `.` and `..` are themselves. */
+/** What stands for a value or a segment the check does not know (computed.ts). */
+const UNTOLD = /^[\uE000\uE001]*$/;
+
+/**
+ * `name` without the dots and spaces at its end, which Windows drops. One of
+ * dots alone (`...`), or of dots after what the check does not know
+ * (`$f.`), is itself: nothing is left of it that names a file.
+ */
 function trimmed(name: string): string {
-  if (name === "." || name === "..") return name;
   let end = name.length;
   while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) end--;
-  return name.slice(0, end);
+  const left = name.slice(0, end);
+  return UNTOLD.test(left) ? name : left;
 }
 
 /** `name` without a stream named with its type (`a.md::$DATA`, `mem:$I30:$INDEX_ALLOCATION`): the file or folder itself. */
@@ -51,16 +58,21 @@ export function windowsPath(path: string): string {
 
 /** The prefixes of the device namespace, `\\?\`, `\\.\` and the older `\??\`, and what follows. */
 const DEVICE = /^(?:\\\\[?.]|\\\?\?)\\+(.*)$/s;
-/** A volume by a name that says no drive letter. */
-const VOLUME = /^(?:volume\{|harddisk\w*volume|partition\d|multi\()/i;
+/** What stands before a device's own name in the namespace's full paths. */
+const ROOTS = /^(?:globalroot|device|global|global\?\?|\?\?|dosdevices)$/i;
+/** A part of a disk, named below it: `Harddisk0\Partition3`, `multi(0)disk(0)rdisk(0)partition(3)`. */
+const PARTITION = /^partition\d|^multi\(/i;
 /** The network's own drivers, by which a share is reached without `\\`. */
 const NETWORK = /^(?:mup|.*redirector|unc)$/i;
 
 /**
  * What a path of the device namespace leads to: a drive (`\\?\C:\x`,
  * `\\.\Global\C:\x`, `\\?\GLOBALROOT\DosDevices\C:\x`), a share
- * (`\\?\GLOBALROOT\Device\Mup\host\share\x`), or a volume with no letter,
- * read as each of `drives`. A name with none of these is a device's own.
+ * (`\\?\GLOBALROOT\Device\Mup\host\share\x`), or anything else with a path
+ * below it, read as a volume with no letter: as each of `drives`. Which
+ * device names are volumes is not a list that can be kept (`BootPartition`,
+ * `HarddiskVolumeShadowCopy8`, a link an administrator made), and one that is
+ * none has nothing below it that names a guarded folder.
  */
 function devicePaths(path: string, drives: () => Iterable<string>): string[] {
   const inside = DEVICE.exec(path)?.[1];
@@ -70,16 +82,22 @@ function devicePaths(path: string, drives: () => Iterable<string>): string[] {
     if (name === "..") names.pop();
     else if (name !== "" && name !== ".") names.push(name);
   const after = (i: number) => names.slice(i + 1).join("\\");
-  const letter = names.findLastIndex((n) => /^[A-Za-z]:$/.test(n));
+  const letter = names.findIndex((n) => /^[A-Za-z]:$/.test(n));
   if (letter >= 0) return [`${names[letter]}\\${after(letter)}`];
   const network = names.findIndex((n) => NETWORK.test(n));
   if (network >= 0) {
     const share = names.slice(network + 1).filter((n) => !n.startsWith(";"));
     return share.length < 2 ? [] : [`\\\\${share.join("\\")}`];
   }
-  const volume = names.findLastIndex((n) => VOLUME.test(n));
-  if (volume < 0) return [];
-  return [...drives()].map((d) => `${d}\\${after(volume)}`);
+  let device = 0;
+  while (device < names.length - 1 && ROOTS.test(names[device] as string)) device++;
+  const partition = names.findLastIndex((n) => PARTITION.test(n));
+  const below = after(Math.max(device, partition));
+  // `\\?\GLOBALROOT\SystemRoot\..\Users`: `..` took the device's own name away.
+  const all = names.slice(device).join("\\");
+  const paths = new Set(inside.includes("..") ? [below, all] : [below]);
+  paths.delete("");
+  return [...drives()].flatMap((d) => [...paths].map((p) => `${d}\\${p}`));
 }
 
 /** The drives of the folders a path is read against, as `C:`. */

@@ -10,6 +10,7 @@
 import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve, sep } from "node:path";
+import { foldersNamed } from "./no-bypass/commands.ts";
 import {
   ANY_SEGMENT,
   assemblesText,
@@ -21,6 +22,7 @@ import {
   listOnly,
   makesLink,
   opaqueSubstitutions,
+  substitutionBodies,
   templated,
   UNKNOWN,
   unjudgeable,
@@ -83,6 +85,7 @@ import {
   CALL_BUDGET,
   costly,
   readings,
+  STEP_BUDGET,
   spend,
   squares,
   times,
@@ -91,7 +94,7 @@ import {
 import { type Glob, parseGlob } from "./no-bypass/glob.ts";
 import { windowsPath } from "./no-bypass/names.ts";
 import { respelled } from "./no-bypass/operators.ts";
-import { runsOwnProgram } from "./no-bypass/programs.ts";
+import { mayRunProgram, runsOwnProgram } from "./no-bypass/programs.ts";
 import {
   blockedStoreCommand,
   commandWords,
@@ -261,10 +264,21 @@ function pathCheckWords(
       // aloud, a dot ends a sentence (card GV70).
       if (process.platform === "win32" && !s && !saying)
         for (const w of out) if (!/[\\/]/.test(w) && windowsPath(w) !== w) all.push(windowsPath(w));
+      if (s) {
+        // A quoted path with a space in it, whole: what it is another name of is read from its start.
+        if (WHOLE_PATH.test(t)) all.push(t);
+        // What a substitution in a text runs is a command of its own.
+        if (process.platform === "win32" && depth < MAX_NESTING && /\$\(/.test(t))
+          for (const body of substitutionBodies(t))
+            all.push(...pathCheckWords(body, depth + 1, false, flavor));
+      }
       // PowerShell and cmd read `\` as a path separator whatever the
       // platform, so `memory\a.md` is `memory/a.md` to pwsh on Linux too.
       return flavor === "posix" ? all : all.map((w) => w.replaceAll("\\", "/"));
     };
+    // A redirect's file and a parenthesis's command are no words said.
+    if (saying && SAID_NO_MORE.test(t.replace(/./gs, (c, i: number) => (m[i] === "u" ? c : " "))))
+      saying = false;
     const pending = next;
     next = undefined;
     const commandPosition = atCommand;
@@ -317,7 +331,7 @@ function pathCheckWords(
       }
       return finish(words());
     }
-    if (commandPosition && SAYS.has(name)) saying = true;
+    if (commandPosition && (SAYS.has(name) || AS_WRITTEN.has(name))) saying = true;
     if (commandPosition && !s) {
       if (wrapperArg) {
         wrapperArg = false;
@@ -372,6 +386,19 @@ const WRAPPERS = new Set([
   "nice",
   "doas",
 ]);
+/**
+ * Commands to which a dot at a word's end is a dot: searchers, whose first
+ * word is a pattern (`rg 'mem.' src`), and programs that ask Windows for a
+ * name as it is written, which then is not there (Node, Git and Git Bash's own).
+ */
+const AS_WRITTEN = new Set([
+  ...["rg", "grep", "egrep", "fgrep", "ag", "ack", "findstr", "select-string", "sls"],
+  ...["git", "node", "npm", "pnpm", "yarn", "npx", "say"],
+]);
+/** A path that begins as one does, and holds nothing that ends a word but spaces. */
+const WHOLE_PATH = /^(?:[\\/]|[A-Za-z]:[\\/]|~[\\/])[^\n"'<>|;&]*$/;
+/** What ends the words a command prints. */
+const SAID_NO_MORE = /[>(\x60]/;
 /** Commands that print the words after them. */
 const SAYS = new Set(["echo", "printf", "write-host", "write-output", "write-verbose", "rem"]);
 /** Version-control tools whose built-in commit commands take a `-m`/`--message`. */
@@ -626,7 +653,7 @@ export const LARGE_COMMAND = 65_536;
  */
 export const WORK_BUDGET = 800_000;
 /** What judging one word in one folder takes beside its letters, in steps (card GV65); the disk is charged as it is asked. */
-const PATH_WORK = 600;
+const PATH_WORK = 1_000;
 /** The most characters the readings and their variants tokenise before the work is counted. */
 const TEXT_BUDGET = 8_000_000;
 /** The most folders a glob is listed in, entries read from one folder, and paths one glob may expand to (N4). */
@@ -805,12 +832,12 @@ function judgeShell(command: string, check: BypassCheck): Bypass | undefined {
     if (inner) return { command, store: inner };
   }
   const own = stores.find((s) => s.toLowerCase() === "engram");
-  if (check.roots.length === 0 && (own === undefined || !mayRunAFile(command))) return undefined;
+  if (check.roots.length === 0 && (own === undefined || !mayRunProgram(command))) return undefined;
   const home = check.home ?? homedir();
   const read = readCommand(command, check, home);
   if (read === undefined) return { command, store: check.rootStore, route: "unread" };
   // Engram's CLI by a file of its own, named from its own folder (card GV70).
-  if (own !== undefined && mayRunAFile(command)) {
+  if (own !== undefined && mayRunProgram(command)) {
     const listings = { left: MAX_LISTINGS, seen: new Map<string, Dirent[]>() };
     const dot = check.shell !== undefined && check.shell !== "posix";
     const onDisk = (path: string) =>
@@ -826,10 +853,6 @@ function judgeShell(command: string, check: BypassCheck): Bypass | undefined {
   }
   return check.roots.length === 0 ? undefined : judgePaths(command, check, home, read);
 }
-
-/** A word that may be a file run by a program or by its path: what asks whether it is the CLI's. */
-const RUNS_A_FILE = /\.(?:ts|mjs)(?!\w)|[$%*?[]/i;
-const mayRunAFile = (command: string) => RUNS_A_FILE.test(command.replace(/["'\\^\x60]/g, ""));
 
 /** Whether a word holds glob characters. */
 const globbed = (w: string) => /[*?[]/.test(w) || w.includes(ANY_SEGMENT);
@@ -934,15 +957,29 @@ function judgePaths(
       for (const e of expansions)
         for (const m of DEVICE_WORD.matchAll(e.text)) collected.add(asDevicePath(e.restore(m[0])));
     }
+  for (const { expansions } of expanded)
+    for (const e of expansions) for (const w of e.words) collected.add(w);
   // cmd's switches (`cmd /c`, `dir /s`) are no Git Bash drive paths.
   const switches = CMD_PROGRAM.test(command);
   const words = [...collected].filter((w) => !(switches && CMD_SWITCH.test(w)));
   const walking = walksTree(words);
-  // Nothing after a colon (`subst X: C:\dev`) is no folder named.
-  if (!walking && words.includes("")) words.splice(words.indexOf(""), 1);
   // A link made in the command to a folder holding a protected path
   // reaches what the folder holds (HOOK2-5): its words are judged as walked.
   const linking = expanded.some(({ text }) => makesLink(text));
+  // A folder the command gives a name of its own (a drive, a share, a mount) is judged as one
+  // walked, and so is no other word; what lies below that name is any folder's (card GV70).
+  let naming = false;
+  const named = new Set<string>();
+  for (const { text, expansions } of expanded)
+    for (const [t, restore] of [
+      [text, (w: string) => w] as const,
+      ...expansions.map((e) => [e.text, e.restore] as const),
+    ]) {
+      const found = foldersNamed(t);
+      if (found === undefined) continue;
+      naming = true;
+      for (const w of found) named.add(restore(w));
+    }
   // bash's `*` skips a leading dot unless the command turns dotglob on (HOOK2-6).
   const dot = flavor !== "posix" || /dotglob|GLOBIGNORE|GLOB_DOTS/.test(command);
   // A protected file's folders are judged by ancestorOfRoot, below the given
@@ -959,7 +996,8 @@ function judgePaths(
     below: guarded ? (check.ancestorsBelow ?? []).map(canonical) : undefined,
     dot,
   };
-  const floating = expanded.some(({ text, expansions }) => assemblesText(text, expansions));
+  const floating =
+    naming || expanded.some(({ text, expansions }) => assemblesText(text, expansions));
   // The work budget (N5): past it the command is refused unread.
   let units = 0;
   for (const w of words) units += globbed(w) ? 4 * segmentsOf(w).length : 1;
@@ -972,7 +1010,7 @@ function judgePaths(
   for (const w of words) letters += w.length;
   // Each word in each folder is a path of its own.
   spend(
-    PATH_WORK * words.length * dirs.length +
+    PATH_WORK * (words.length + 4 * named.size) * dirs.length +
       60 * work +
       2 * letters * dirs.length * check.roots.length,
   );
@@ -989,6 +1027,14 @@ function judgePaths(
       walkedRootOf(".", { ...at, recursive: true, home, exempt: walkExempt }) !== undefined
     )
       return path;
+    for (const folder of named) {
+      if (folder.includes(UNKNOWN)) continue;
+      const walked = guarded
+        ? (check.ancestorsBelow ?? []).filter((b) => !within(canonical(home), canonical(b)))
+        : [];
+      if (walkedRootOf(folder, { ...at, recursive: true, home, exempt: walked }) !== undefined)
+        return path;
+    }
     for (const word of words) {
       if (word.includes(UNKNOWN)) continue;
       if (reaches(word, at, recursive)) return path;
@@ -1119,6 +1165,8 @@ const VCS_MESSAGE = costly(
   }),
   betweenTools,
 );
+/** How many folders `CDPATH` may name in one command. */
+const MAX_LOOKED = 16;
 /** How many folders one command may be read from, at most. */
 const MAX_DIRS = 32;
 
@@ -1225,8 +1273,12 @@ function workingDirs(
       named.push({ at: m.index ?? 0, dir: unquote(m[1] as string) });
   for (const m of CD_HOME.matchAll(text)) named.push({ at: m.index ?? 0, dir: home });
   // Named before every `cd` it is for, wherever it stands.
+  const looked = new Set<string>();
   for (const m of CD_PATH.matchAll(text))
-    for (const dir of unquote(m[1] as string).split(/:(?![\\/])/)) named.push({ at: -1, dir });
+    for (const dir of unquote(m[1] as string).split(/:(?![\\/])/)) looked.add(dir);
+  // Each is a folder every word is judged from: more than a person keeps are refused unread.
+  if (looked.size > MAX_LOOKED) spend(STEP_BUDGET);
+  for (const dir of looked) named.push({ at: -1, dir });
   named.sort((a, b) => a.at - b.at);
   for (const { dir } of named) {
     for (const base of [...dirs]) {

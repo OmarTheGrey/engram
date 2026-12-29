@@ -111,6 +111,11 @@ const WORST: Record<string, string> = {
   messages: `git commit ${fill("-m 'a' ", 60_000)}`,
   arrays: `a=(${fill("$b x ", 30_000)}); b=(${fill("$a y ", 30_000)}); echo $a`,
   space: `cat ${" ".repeat(900_000)}x`,
+  // Card GV70's review: each took from 7 to 157 seconds.
+  "256 KB of numbers": `node x.ts ${fill("1 ", 262_000)}`,
+  "words after a program's text": `node -e x.ts ${fill("a ", 262_000)}`,
+  "CDPATH set again": `${Array.from({ length: 270 }, (_, i) => `CDPATH=a${i}:b${i} `).join("")}cd x`,
+  "paths of volumes": `cat ${Array.from({ length: 860 }, (_, i) => `//?/Volume{${i}}/a. `).join("")}`,
 };
 
 describe("the hook answers in time", () => {
@@ -132,6 +137,20 @@ describe("the hook answers in time", () => {
       }
     },
     180_000,
+  );
+
+  it.each([
+    ["64 KB of numbers", `node x.ts ${fill("1 ", 65_000)}`],
+    ["48 KB of a program's text", `node -e "${fill("const a = b + c; ", 48_000)}"`],
+  ])(
+    "and a harmless one of the same shape goes on: %s",
+    async (_name, command) => {
+      const p = await project();
+      const r = await hook(command, p.dir, p.args);
+      expect(r).toMatchObject({ code: 0, decision: undefined });
+      expect(r.ms).toBeLessThan(IN_TIME);
+    },
+    90_000,
   );
 
   // The commands of card GV65's review, each of which held the hook for 78 seconds or more.

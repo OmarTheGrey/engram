@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Card GV59c's review found that every form of the hook let them through.
 
-**Result.** Each kind is closed as a class: a path is judged by the plain path it is a name of; an operator gives what the shell gives, against bash's and cmd's own answers; a program is known by its folder's package.json. The short path, the full hook, both harnesses and pi ask the one check. The new tests are `no-bypass-names`, `no-bypass-operators` and `no-bypass-ordinary` in `packages/core/test/unit`.
+**Result.** Each kind is read by a rule and not by samples: a path is judged by the plain path it is a name of; an operator gives what the shell gives, against bash's and cmd's own answers; a program is known by its folder's package.json. The short path, the full hook, both harnesses and pi ask the one check. The new tests are `no-bypass-names`, `no-bypass-operators` and `no-bypass-ordinary` in `packages/core/test/unit`.
 
 **Consequence.** ADR 0014 is amended with what is read and what stays out of reach.
