@@ -16,6 +16,13 @@ import {
   type SnapshotRefusal,
   snapshotTable,
 } from "./log/snapshot.ts";
+import {
+  approvalEventRow,
+  approvalTables,
+  clearApprovals,
+  refillApprovals,
+} from "./plane/approval-events.ts";
+import { formerOf, saysShredded } from "./plane/former-contents.ts";
 import { clearTextIndex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
@@ -86,6 +93,8 @@ export const NOT_FOUND_CLAUSE = "no record was found at its ref, so its deletion
 
 /** The rule of an offboarding's sweep of a left record (plane/commit.ts OFFBOARD_SWEPT_ID). */
 const SWEPT_ID = "engram/offboard/swept";
+/** The rule of an offboarding's report, which ends it (plane/commit.ts OFFBOARD_REPORT_ID). */
+const REPORT_ID = "engram/offboard/report";
 
 /** The merging content hashes an erase or sweep event's LEFT_CONTENT_CLAUSE names, if any. */
 function leftHashes(event: MemoryEvent): string[] {
@@ -204,6 +213,13 @@ const EMPTY_HEAD: ProjectionHead = {
   key: null,
   unkeyed: 0,
 };
+
+/** The head of a log with no event, its digests under `key`. */
+const emptyHead = (db: Db, key: string | null = null): ProjectionHead => ({
+  ...EMPTY_HEAD,
+  key,
+  ...(approvalTables(db) ? { approvals: "" } : {}),
+});
 
 /** The next seq's statement (appendEvent); a guard prefetches it (card GV21). */
 export const NEXT_SEQ_SQL = "SELECT coalesce(max(seq) + 1, 0) AS seq FROM events";
@@ -386,7 +402,7 @@ function reachMoved(db: Db, cause: ReachMoveCause): void {
  * the projection `db`'s (projectInto; one handle everywhere else).
  */
 function countedHead(db: Db, upTo: number, key: string | null, log: Db): ProjectionHead {
-  let head: ProjectionHead = { ...EMPTY_HEAD, key };
+  let head = emptyHead(db, key);
   const page = log.prepare(
     `SELECT seq, body FROM events WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ${BATCH}`,
   );
@@ -433,6 +449,8 @@ function projectItem(
   if (erases(event)) {
     if (!before) return none;
     rows.erase(event.item_id, before);
+    // Card GV59d2: and the digests of what it said before.
+    rows.dropFormer(event.item_id);
     rows.count(before, -1);
     return { items: -1, unkeyed: -was };
   }
@@ -454,6 +472,8 @@ function projectItem(
     rows.version(before, after, {
       ...{ seq: event.seq, ttlExpires: ownTtlExpiry(after), digest, retiredBy },
     });
+    // Card GV59d2: what it said before, where this version says something else.
+    rows.former(formerOf(db, event.seq, before, after, plain, key));
     unkeyed = (digest === null ? 1 : 0) - was;
   } else {
     // A retirement: the status, body and seq change; the content, its
@@ -495,12 +515,13 @@ function project(
   log: Db = db,
   rows: ProjectionRows = rowsNow(db),
 ): void {
-  let head = rows.head() ?? EMPTY_HEAD;
+  let head = rows.head() ?? emptyHead(db);
   // A head row left behind by rows written outside appendEvent is counted again.
   const behind = head.seq !== stored.seq - 1;
   if (behind) {
     rows.write();
-    head = countedHead(db, stored.seq - 1, head.key, log);
+    const { approvals } = head;
+    head = { ...countedHead(db, stored.seq - 1, head.key, log), approvals };
   }
   // The reach epoch (card GV4) moves to an event that can change reach, and
   // to any event after rows written outside appendEvent, which may have; a
@@ -512,12 +533,29 @@ function project(
   } else if (stored.seq === 0) rows.epoch(-1);
   const delta = projectItem(db, rows, stored, plain, head.key);
   if (stored.op === "read" && Array.isArray(stored.item_ids)) rows.reads(stored.item_ids);
+  // Card GV59d2: where the approval queue finds this event, if it asks for it.
+  const place = approvalEventRow(stored);
+  if (place !== undefined) rows.place(place);
+  // A person's sealed words are opened no more once their offboarding reports the key gone.
+  if (
+    stored.op === "retire" &&
+    stored.decision === "allow" &&
+    stored.item_id === null &&
+    stored.policy_id === REPORT_ID &&
+    stored.scope_from !== null &&
+    saysShredded(stored.reason, stored.scope_from)
+  )
+    rows.dropSealed(stored.scope_from);
   // A handle that opens what earlier handles could not fills their digests,
   // a batch at a time, under this append's lock (review of card GV3,
   // finding 3); with none missing this reads nothing.
   let unkeyed = head.unkeyed + delta.unkeyed;
   if (unkeyed > 0) unkeyed -= rows.refill(head.key, unkeyed);
-  rows.keepHead({ ...headAfter(head, stored), items: head.items + delta.items, unkeyed });
+  // Card GV59d2: the approval queue's tables hold this event's rows now, and are
+  // complete to it when they were to the one before; otherwise their mark stays.
+  const approvals = head.approvals === head.id ? stored.id : head.approvals;
+  const items = head.items + delta.items;
+  rows.keepHead({ ...headAfter(head, stored), items, unkeyed, approvals });
 }
 
 /**
@@ -791,12 +829,17 @@ function rebuildLocked(db: Db, options: RebuildOptions): RebuildReport {
   let replayed: number;
   if (choice.chosen !== null) {
     restoreProjection(db, choice.chosen.payload);
+    // Card GV59d2: a snapshot holds nothing of the approval queue's tables, so
+    // they are filled again beside the work (plane/approval-fill.ts).
+    refillApprovals(db);
     replayed = replayInto(db, choice.chosen.payload.seq, db, options.held);
     // A cut with no epoch row (restoreProjection kept the row, and its
     // generation): the seq as the events give it.
     if (choice.chosen.payload.epoch === null) fillReachEpoch(db);
   } else {
-    if (key !== null) writeHead(db, { ...EMPTY_HEAD, key });
+    if (key !== null) writeHead(db, emptyHead(db, key));
+    // Card GV59d2: made again whole by the replay.
+    clearApprovals(db);
     replayed = replayInto(db, -1, db, options.held);
     fillReachEpoch(db);
   }
@@ -861,7 +904,7 @@ function headAgrees(db: Db): boolean {
 export function projectInto(copy: Db, log: Db, key: string | null): void {
   copy.transaction(() => {
     copy.exec("DELETE FROM projection_head");
-    if (key !== null) writeHead(copy, { ...EMPTY_HEAD, key });
+    if (key !== null) writeHead(copy, emptyHead(copy, key));
     replayInto(copy, -1, log);
     fillReachEpoch(copy, log);
   });

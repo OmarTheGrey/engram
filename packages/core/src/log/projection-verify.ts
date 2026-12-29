@@ -6,7 +6,8 @@
 // every withhold), card GV4's `reach_epoch`, which keys the principal
 // snapshots, and card GV5's text index (`item_text_rows` and the
 // postings in `item_text`, which a guard on the index reads: a posting
-// deleted hides an item from it). Someone with write access to the database can change one
+// deleted hides an item from it), and card GV59d2's `former_contents` (a row
+// deleted would drop a promotion's confirmation). Someone with write access to the database can change one
 // of them and no chain check sees it. This check rebuilds the projection from
 // the events alone into an in-memory SQLite copy (events.ts rebuild, the one
 // projection rule) and compares it with the stored one, row by row in key
@@ -31,14 +32,17 @@
 // where this handle cannot, the digest is counted unchecked. It names tables,
 // ids and columns, never a content, a body, a digest or a posting (a posting
 // holds a word of content: a difference there names the item only).
-import { storedDigest } from "../crypto/digest-key.ts";
+import { strictContentHash } from "../content-hash.ts";
+import { formerDigest, projectionKey, storedDigest } from "../crypto/digest-key.ts";
+import { plainContent } from "../crypto/sealed.ts";
 import type { Db, Row } from "../db/db.ts";
 import { migrate } from "../db/migrate.ts";
 import { PAGE_ROWS, pageOf } from "../db/pages.ts";
 import { openSqlite } from "../db/sqlite.ts";
 import { projectInto } from "../events.ts";
+import { approvalsReady } from "../plane/approval-events.ts";
 import { isSealedContent, postingsOf } from "../plane/text-index.ts";
-import type { MemoryItem } from "../schema.ts";
+import type { MemoryEvent, MemoryItem } from "../schema.ts";
 
 /** The first place the stored projection differs from the one rebuilt from the events. */
 export interface ProjectionDifference {
@@ -120,6 +124,65 @@ const TABLES: TableSpec[] = [
   // the copy's own, so not compared).
   { table: "item_text_rows", keys: ["item_id"], columns: ["scope", "sealed"] },
 ];
+
+/** Card GV59d2: where the approval queue's events stand. */
+const APPROVALS: TableSpec = {
+  table: "approval_events",
+  keys: ["kind", "key", "seq"],
+  columns: ["item_id"],
+};
+
+/** Card GV59d2: what each item said before; its digests are checked apart (compareFormer). */
+const FORMER: TableSpec = {
+  table: "former_contents",
+  keys: ["item_id", "seq", "own"],
+  columns: ["scope", "sealed"],
+};
+
+/**
+ * The digests of `former_contents` against the contents they are of, read
+ * from the events: the event's own content, or what its item held before it.
+ * A row with none (a handle that could open neither the key nor the content
+ * wrote it) is no difference: a lookup reads such a row's item whatever it is
+ * asked for (plane/former-contents.ts).
+ */
+function compareFormer(
+  db: Db,
+  firstKey: string | null,
+): { first: ProjectionDifference | null; unchecked: number; unfilled: number } {
+  const key = firstKey === null ? null : projectionKey(db, firstKey);
+  const own = db.prepare("SELECT body FROM events WHERE seq = ?");
+  const before = db.prepare(
+    "SELECT body FROM events WHERE item_id = ? AND seq < ? AND decision = 'allow' AND op IN ('write', 'update', 'promote') ORDER BY seq DESC LIMIT 1",
+  );
+  let unchecked = 0;
+  let unfilled = 0;
+  for (const r of rowsOf(db, { ...FORMER, columns: [...FORMER.columns, "digest"] })) {
+    const held = text(r.digest);
+    if (held === null) {
+      unfilled++;
+      continue;
+    }
+    const seq = Number(r.seq);
+    const e = Number(r.own) === 1 ? own.get(seq) : before.get(String(r.item_id), seq);
+    const item = e === undefined ? undefined : (JSON.parse(String(e.body)) as MemoryEvent).item;
+    const content = item ? plainContent(db, item) : undefined;
+    if (content === undefined || key === undefined) unchecked++;
+    else if (formerDigest(key ?? undefined, strictContentHash(content)) !== held)
+      return {
+        first: {
+          table: FORMER.table,
+          row: `${FORMER.table} ${seq}/${Number(r.own)}`,
+          column: "digest",
+          stored: "differs",
+          rebuilt: "differs",
+        },
+        unchecked,
+        unfilled,
+      };
+  }
+  return { first: null, unchecked, unfilled };
+}
 
 /** The rows after `after` (a key tuple) in key order: at most `limit` of `columns`. */
 function page(
@@ -374,7 +437,13 @@ export function compareProjection(db: Db): ProjectionReport {
     let first: ProjectionDifference | null = null;
     let unchecked = 0;
     let unfilled = 0;
-    for (const spec of TABLES) {
+    // Card GV59d2: compared once their fill is done; until then no lookup reads them.
+    const formerDone = has("approval_events") && approvalsReady(db);
+    if (has("approval_events") && !formerDone)
+      notes.push(
+        "the approval queue's tables of a log from before them are not all filled yet, so they are not compared; the queue is read from the events until they are",
+      );
+    for (const spec of formerDone ? [...TABLES, APPROVALS, FORMER] : TABLES) {
       counted[spec.table] = 0;
       // An item's stored digest is read with its row, and compared below by its own rule.
       const a = rowsOf(db, spec, spec === ITEMS ? ["content_digest"] : []);
@@ -443,6 +512,12 @@ export function compareProjection(db: Db): ProjectionReport {
         y = b.next();
       }
       if (first !== null) break;
+    }
+    if (first === null && formerDone) {
+      const f = compareFormer(db, firstKey);
+      first = f.first;
+      unchecked += f.unchecked;
+      unfilled += f.unfilled;
     }
     if (first === null && has("item_text_rows")) {
       const p = comparePostings(db, copy);

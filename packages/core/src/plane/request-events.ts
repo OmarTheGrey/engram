@@ -32,6 +32,7 @@ import {
   TWIN_ANSWER_REF,
   TWIN_ANSWER_WORDS,
 } from "./answer-record.ts";
+import { approvalsReady, byTables } from "./approval-events.ts";
 import { type ApprovalRequest, approvalQueue } from "./approvals.ts";
 import { ASK_OPEN_ID } from "./ask-mark.ts";
 import { keptFrom, lossy } from "./hits.ts";
@@ -157,13 +158,25 @@ interface Opened {
   untold: boolean;
 }
 
-/** The items a request of the scopes was opened on, each once. */
-function openedOn(db: Db, ask: RequestsAsk): Opened[] {
+/**
+ * The items a request of the scopes was opened on, each once. `ready`: the
+ * openings are sought by their scope in the table that holds them
+ * (approval-events.ts); otherwise the database goes over the log for them. Each
+ * is asked the same of its event either way.
+ */
+function openedOn(db: Db, ask: RequestsAsk, ready: boolean): Opened[] {
   const { reader } = ask;
   const key = requestScope(db, "e.");
   const values = valueList(db);
   const params: Param[] = [list(ask.scopes)];
   let from = "events e";
+  if (ask.items === undefined && ready) {
+    params.push(list(ask.scopes));
+    from =
+      db.dialect === "postgres"
+        ? `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS s(value) CROSS JOIN LATERAL (SELECT seq FROM approval_events WHERE kind = 'open' AND key = s.value COLLATE "C" OFFSET 0) a CROSS JOIN LATERAL (SELECT * FROM events WHERE seq = a.seq OFFSET 0) e`
+        : "json_each(?) s CROSS JOIN approval_events a ON a.kind = 'open' AND a.key = s.value CROSS JOIN events e ON e.seq = a.seq";
+  }
   if (ask.items !== undefined) {
     params.push(list(ask.items));
     from =
@@ -264,15 +277,17 @@ const opens = (e: MemoryEvent): boolean =>
  * item's own, by the events' item index, and every promotion of an item whose
  * lineage starts at one of them (ADR 0053, decision 3). That is the new
  * version a promotion made of it, and also another item naming it as its
- * source, wherever that was promoted. No index finds those, so the log's
- * promotions are looked through from the first request on the items to the
- * end, and not at all for items with no request. With `within`, an item's own
- * events are only those of the time it lay in those scopes.
+ * source, wherever that was promoted. Those are sought in the table that holds
+ * them (approval-events.ts) when it is `ready`, and else the log's promotions
+ * are looked through from the first request on the items to the end; not at all
+ * for items with no request. With `within`, an item's own events are only
+ * those of the time it lay in those scopes.
  */
 export function requestEvents(
   db: Db,
   ids: readonly string[],
   within?: readonly string[],
+  ready: boolean = approvalsReady(db),
 ): MemoryEvent[] {
   if (ids.length === 0) return [];
   const from =
@@ -291,12 +306,16 @@ export function requestEvents(
   const first = own.find(opens);
   if (first === undefined) return own;
   const read = new Set(own.map((e) => e.seq));
+  const sought =
+    db.dialect === "postgres"
+      ? `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT seq FROM approval_events WHERE kind = 'from' AND key = t.value COLLATE "C" OFFSET 0) a CROSS JOIN LATERAL (SELECT * FROM events WHERE seq = a.seq OFFSET 0) e WHERE`
+      : "json_each(?) t CROSS JOIN approval_events a ON a.kind = 'from' AND a.key = t.value CROSS JOIN events e ON e.seq = a.seq WHERE";
   const promotions = db
     .prepare(
-      `SELECT e.body FROM events e WHERE e.seq > ? AND e.op = 'promote' AND e.decision = 'allow'
+      `SELECT e.body FROM ${ready ? sought : "events e WHERE"} e.seq > ? AND e.op = 'promote' AND e.decision = 'allow'
          AND ${cameFrom(db)} IN ${valueList(db)} ORDER BY e.seq`,
     )
-    .all(first.seq, list(ids))
+    .all(...(ready ? [list(ids)] : []), first.seq, list(ids))
     .map((r) => parseEvent(db, r.body))
     .filter((e) => !read.has(e.seq));
   return [...own, ...promotions].sort((a, b) => a.seq - b.seq);
@@ -326,7 +345,8 @@ export function requestsOn(
   ids: readonly string[],
   now: string,
 ): ApprovalRequest[] {
-  return approvalQueue(policy, requestEvents(db, ids), now);
+  const events = byTables(db, (ready) => requestEvents(db, ids, undefined, ready));
+  return approvalQueue(policy, events, now);
 }
 
 /**
@@ -336,12 +356,26 @@ export function requestsOn(
  * however many requests there are.
  */
 export function requestsIn(db: Db, policy: Policy, ask: RequestsAsk, now: string): RequestsRead {
-  const found = ask.scopes.length === 0 ? [] : openedOn(db, ask);
+  // Asked for the whole answer, so that every part of it is read the one way or the other.
+  return byTables(db, (ready) => readRequests(db, policy, ask, now, ready));
+}
+
+function readRequests(
+  db: Db,
+  policy: Policy,
+  ask: RequestsAsk,
+  now: string,
+  ready: boolean,
+): RequestsRead {
+  const found = ask.scopes.length === 0 ? [] : openedOn(db, ask, ready);
   const here = found.flatMap((f) => (f.here ? [f.id] : []));
   const gone = found.flatMap((f) => (f.here ? [] : [f.id]));
   // Once each: a promotion may be read both as its item's own and as what superseded another.
   const read = new Map(
-    [...requestEvents(db, here), ...requestEvents(db, gone, ask.scopes)].map((e) => [e.seq, e]),
+    [
+      ...requestEvents(db, here, undefined, ready),
+      ...requestEvents(db, gone, ask.scopes, ready),
+    ].map((e) => [e.seq, e]),
   );
   let events = [...read.values()].sort((a, b) => a.seq - b.seq);
   const scopes = new Set(ask.scopes);

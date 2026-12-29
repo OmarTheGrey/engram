@@ -348,6 +348,46 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
     "a log whose index lacks its last items",
     { fresh: true, note: "once, by the first surface that opens a log an older Engram wrote to" },
   ),
+  "approval tables filled at open": task(
+    "packages/core/src/index.ts",
+    "fillApprovals",
+    ["events"],
+    "served",
+    "a command's part of them, on a log from before them",
+    {
+      fresh: true,
+      note: "each command's open, until they are whole; the queue is read from the events until then",
+      variants: {
+        whole: {
+          class: "whole",
+          run: {
+            by: "call",
+            module: "packages/core/src/index.ts",
+            call: "fillApprovals",
+            args: "all of them at once, which nothing does",
+          },
+        },
+      },
+    },
+  ),
+  "approval tables filled beside a server": task(
+    WORKSPACE,
+    "fillBeside",
+    ["events"],
+    "served",
+    "one page of a hundred events",
+    {
+      timers: ["server/src/workspace.ts fillBeside"],
+      fresh: true,
+      note: "every 40 ms from the first open of a log from before them until they are whole, on the serving thread and under the log's lock",
+      run: {
+        by: "call",
+        module: "packages/core/src/index.ts",
+        call: "fillApprovals",
+        args: "one page of a hundred events",
+      },
+    },
+  ),
   "migrations at open": task(
     "packages/core/src/db/migrate.ts",
     "migrate",
@@ -491,6 +531,10 @@ export const OPENING: Readonly<Record<string, string>> = {
   useSealing: "workspace opened#shred",
   openProjection: "projection from its snapshot at open",
   catchUpTextIndex: "text index built at open",
+  approvalsReady: "workspace opened",
+  onApprovalsBehind: "workspace opened",
+  fillApprovals: "approval tables filled at open",
+  fillBeside: "approval tables filled beside a server",
   recordPolicyNow: "policy recorded at open",
 };
 

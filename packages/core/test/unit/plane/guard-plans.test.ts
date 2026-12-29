@@ -241,8 +241,8 @@ const GUARD_PATH: readonly string[] = [
   "SELECT items FROM projection_head WHERE k = 0",
   "SELECT coalesce(max(seq) + 1, 0) AS seq FROM events",
   "INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body) VALUES (?)",
-  "SELECT seq, event_id, max_ts, withheld, items, digest_key, unkeyed FROM projection_head WHERE k = 0",
-  "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed) VALUES (0, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id, max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items, digest_key = excluded.digest_key, unkeyed = excluded.unkeyed",
+  "SELECT * FROM projection_head WHERE k = 0",
+  "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed, approvals) VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id, max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items, digest_key = excluded.digest_key, unkeyed = excluded.unkeyed, approvals = excluded.approvals",
   "sqlite: SELECT id, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
   "sqlite: SELECT id, seq, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
   "sqlite: INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM json_each(?)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",
@@ -289,6 +289,10 @@ const GUARD_PATH: readonly string[] = [
   "postgres: INSERT INTO item_text (posting, item_id) SELECT t.value, CAST(? AS text) FROM jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value)",
   // Card GV49: withholds, narrowed reads and a twin's ask, the store's sweep
   // and adoption, and a scope over its budget.
+  // Card GV59d2: a rewrite keeps a digest of what it replaces; a handle looks once for the queue's tables.
+  "INSERT INTO former_contents (seq, own, item_id, scope, digest, sealed) VALUES (?) ON CONFLICT (item_id, seq, own) DO NOTHING",
+  "sqlite: SELECT count(*) AS n FROM sqlite_master WHERE type = \u0027table\u0027 AND name = \u0027approval_events\u0027",
+  "postgres: SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = \u0027approval_events\u0027",
   "sqlite: SELECT count(*) AS n FROM sqlite_master WHERE type = \u0027table\u0027 AND name = \u0027withholds\u0027",
   "sqlite: SELECT count(*) AS n FROM sqlite_master WHERE type = \u0027table\u0027 AND name = ?",
   "postgres: SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = \u0027withholds\u0027",

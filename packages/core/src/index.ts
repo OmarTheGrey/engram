@@ -72,6 +72,9 @@ export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";
 export * from "./model.ts";
 export * from "./no-bypass.ts";
+// Card GV59d2: the fill of the approval queue's tables, for a log from before them.
+export { approvalsReady, onApprovalsBehind } from "./plane/approval-events.ts";
+export { type ApprovalFill, fillApprovals } from "./plane/approval-fill.ts";
 // Card TW24: batch review of an ingest, a filter, a plan and two acts over the approval queue.
 export {
   APPROVAL_CLOSED_ID,

@@ -95,7 +95,7 @@ const POLICY: Policy = (() => {
     },
     approval: {
       routes: [
-        { scope: "team", approvers: ["person:ada"], expires_after: 90 * 86_400 },
+        { scope: "team", approvers: ["person:ada", "person:sam"], expires_after: 90 * 86_400 },
         { scope: "person", approvers: ["owner"], expires_after: 90 * 86_400 },
       ],
     },
@@ -361,11 +361,14 @@ async function asked(log: Log, c: Case, hidden: readonly number[]) {
     });
   };
   await ask("the list", () => log.plane.approvals(sam, AT));
-  // What sam may see, dana's own among it where sam reads her scope. Not an
-  // approval of one: who confirmed an item is asked of every write of its
-  // scope, the hidden ones too (ADR 0078, what a reader can learn).
+  // What sam may see, dana's own among it where sam reads her scope. An
+  // approval of one too, which sam is refused: who confirmed the item was once
+  // asked of every write of its scope, the hidden ones among them.
   for (const [i] of c.shown.entries()) {
     await ask(`the events of ${i + 1}`, () => itemEvents(log.deps, sam, id(i + 1), AT));
+    await ask(`an approval of ${i + 1}`, () =>
+      log.plane.promote(sam, id(i + 1), "team:x", AT, { review: true, reviewedVersion: 9 }),
+    );
     await ask(`a refusal of ${i + 1}`, () => log.plane.refuse(sam, id(i + 1), "no", AT));
   }
   for (const n of [...hidden, 999]) {

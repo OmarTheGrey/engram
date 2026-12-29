@@ -205,6 +205,7 @@ import {
   offboardingsBefore,
   outcomeOf,
 } from "./erasures.ts";
+import { shredClause } from "./former-contents.ts";
 import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
 import { recordedFailure, storeDelete, storeWrite } from "./store-change.ts";
@@ -1207,12 +1208,7 @@ async function run(
       versions = shredDataKeys(db, person, at);
       forgetDataKeys(db, person);
     }
-    const shredClause =
-      versions === null
-        ? ""
-        : versions.length > 0
-          ? `; data key version${versions.length === 1 ? "" : "s"} ${versions.join(", ")} of ${person} shredded (ADR 0051)`
-          : `; the data key of ${person} was shredded at an earlier offboarding`;
+    const keyGone = versions === null ? "" : shredClause(person, versions);
     const report = appendEvent(db, {
       ...base,
       id: newId(),
@@ -1221,10 +1217,10 @@ async function run(
       scope_from: person,
       scope_to: null,
       decision: "allow",
-      reason: `${counted}${shredClause}; ${closesClause(begun.id)}`,
+      reason: `${counted}${keyGone}; ${closesClause(begun.id)}`,
       policy_id: OFFBOARD_REPORT_ID,
     });
-    return { report, versions, reason: `${counted}${shredClause}`, sideRows };
+    return { report, versions, reason: `${counted}${keyGone}`, sideRows };
   });
   events.push(report);
   // Defence in depth (ADR 0051, decision 9): the write-ahead log's frames of

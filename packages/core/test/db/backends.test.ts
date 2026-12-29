@@ -138,6 +138,9 @@ forEachBackend((backend) => {
         INSERT INTO governance_heads (kind, subject, digest, state, seq) VALUES ('policy', '', 'd', '{}', 1);
         INSERT INTO projection_snapshots (n, cut, cut_n, pos, size, root, head, seq, digest, codec, raw_bytes, bytes, items, sha256, body, at) VALUES (1, 'rollup', 1, 2, 3, 'r', 'h', 1, 'd', 'zstd', 1, 1, 1, 's', 'b', '2026-12-03T09:00:00Z');
         INSERT INTO store_marks (store, part, body) VALUES ('s', -1, '{}');
+        INSERT INTO approval_events (kind, key, seq, item_id) VALUES ('open', 'person:omar', 0, '${ITEM}');
+        INSERT INTO former_contents (seq, own, item_id, scope, digest, sealed) VALUES (0, 0, '${ITEM}', 'person:omar', 'd', 0);
+        INSERT INTO approval_fill (k, item_id, seq, upto) VALUES (0, '', -1, 1);
         INSERT INTO writer_lease (k, epoch, token, holder, taken_at) VALUES (0, 1, 't', 'engram serve', '2026-12-03T09:00:00Z');
       `);
       expect(

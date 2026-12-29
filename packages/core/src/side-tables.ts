@@ -122,6 +122,12 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "FTS5's index of the text index's segments (card GV5): segment ids and terms' page bounds",
   item_text_docsize: "FTS5's sizes of the text index's rows (card GV5): numbers",
   item_text_config: "FTS5's settings of the text index (card GV5): its version and secure-delete",
+  former_contents:
+    "the keyed digests of what an item said before it was rewritten or moved (card GV59d2), with its id and the scope it lay in: deleted with the item when an offboarding erases it, and, where the words were sealed in a person scope, when that offboarding is reported (events.ts project), so that a replay does the same",
+  approval_events:
+    "where the events of the approval queue stand (card GV59d2): a scope or an item's id, a seq and an item's id, all of which stay in the events after an erasure, as an erased item's request does; no word of an item",
+  approval_fill:
+    "how far the fill of the two above has read a log from before them (card GV59d2): an item's id and two seqs, no row once done",
   rollups:
     "the read-event rollups (card GV18): seq ranges, counts, chain positions, checkpoint roots and file names, no person's content",
   segments:

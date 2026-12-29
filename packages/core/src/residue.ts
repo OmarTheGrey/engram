@@ -291,6 +291,11 @@ const PROJECTION_TABLES = new Set([
   "item_text_config",
   // Card GV19: the projection snapshots, read decompressed (snapshotText).
   "projection_snapshots",
+  // Card GV59d2: where the approval queue's events stand; and the digests of
+  // what an item said before, deleted with the item.
+  "approval_events",
+  "former_contents",
+  "approval_fill",
 ]);
 
 /** A row's cells as the scan reads them: a projection snapshot's body decompressed, so its content is searched (card GV19). */

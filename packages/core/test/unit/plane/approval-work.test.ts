@@ -13,9 +13,9 @@
 // 4. The planted regression: the same calls as they were before the card
 //    (test/helpers/approvals-before) grow with the log at every one.
 //
-// The bulk lies in scopes no request is in. What a request's own scope holds
-// is read once for its confirmations until migration 25's table answers for
-// it (test/unit/plane/former-contents.test.ts holds that part).
+// The bulk lies in scopes no request is in, and then, active, in the very
+// scope the requests are in, whose words a promotion's confirmations are
+// counted among.
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test, vi } from "vitest";
 import { countingDb } from "../../../bench/count.ts";
@@ -24,6 +24,7 @@ import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { ingestRef } from "../../../src/ingest.ts";
 import { acceptBatch, planBatch } from "../../../src/plane/approvals.ts";
+import { formerKey } from "../../../src/plane/former-contents.ts";
 import { itemEvents } from "../../../src/plane/item-events.ts";
 import { type Actor, createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -118,6 +119,8 @@ interface Shape {
   waiting: number;
   /** Requests of the team already refused. */
   closed?: number;
+  /** Put the bulk in the requests' own scope, active. */
+  own?: boolean;
 }
 
 /** The requests, then the bulk: a log whose size is the only difference between two of them. */
@@ -164,13 +167,15 @@ async function world(backend: Backend, s: Shape) {
     Array.from({ length: s.bulk }, (_, i) =>
       item(10_000 + i, {
         owner: "person:w",
-        scope: i % 2 === 0 ? "team:far" : "person:w",
-        status: i % 3 === 0 ? "candidate" : "active",
+        scope: s.own === true ? "team:x" : i % 2 === 0 ? "team:far" : "person:w",
+        status: s.own !== true && i % 3 === 0 ? "candidate" : "active",
       }),
     ),
     s.bulk,
     300_000,
   );
+  // A handle looks once for the table of what items said before.
+  formerKey(counter.db);
   const cost = async (call: () => unknown) => {
     counter.reset();
     work.parsed = 0;
@@ -265,6 +270,16 @@ forEachBackend((backend) => {
         },
         SLOW,
       );
+
+    for (const [name, { now }] of Object.entries(CALLS))
+      test(`${name} costs the same however much its own scope holds`, async () => {
+        const [small, large] = [
+          await world(backend, { bulk: SMALL, waiting: 3, closed: 2, own: true }),
+          await world(backend, { bulk: LARGE, waiting: 3, closed: 2, own: true }),
+        ];
+        const cheap = await small.cost(() => now(small));
+        expect(await large.cost(() => now(large))).toEqual(cheap);
+      });
 
     test("one item's timeline costs its own events", async () => {
       const [small, large] = [
