@@ -8,6 +8,7 @@ One line per dependency: name, version, reason, licence. Added in the same PR as
 | @biomejs/biome | 2.5.15 | lint and format for TypeScript and JSON | MIT OR Apache-2.0 |
 | vitest | 5.0.5 | test runner for layers 1 to 5 and 7 | MIT |
 | fast-check | 4.10.2 | property tests (layer 2, the invariants file) | MIT |
+| rolldown | 1.2.14 | dev, packages/cli: builds the CLI's built form (`pnpm run bundle`, `packages/cli/scripts/bundle.ts`, card GV59c, ADR 0075); the version vite already installs; its native binding is one of its optional packages, chosen by platform; nothing of it is in `packages/cli/dist` but a helper of a few lines | MIT |
 | @vitest/coverage-v8 | 5.0.5 | coverage report per package (testing convention: 100 percent branches on `policy/`); matches vitest | MIT |
 | @types/node | 24.19.2 | Node 24 type definitions | MIT |
 | pytest | 9.1.1 (uv.lock) | research tests (layer 8) | MIT |

@@ -96,6 +96,14 @@ Amendment of 2026-12-04, proposed by card HOOK2; accepted on 2026-12-04 by the o
 - The clock runs in a process of its own (`packages/cli/src/hook-guard.ts`), which starts the one that decides. A thread was the first design and does not work: Node waits for a thread that is inside a disk call before the process ends. Measured on Windows with a host that does not answer, a process with such a thread ended 21 s after it had answered, and one that killed another process at once.
 - pi has the first two and no clock: a call waits there for its check, so a check that is held up is a stall and lets nothing through.
 
+### Amendment (2026-12-28, card GV59c, ADR 0075): a short path, and one process less for a block
+
+- The watching process asks the check first. It is the same check over the same scope, and it may answer only that it found nothing, having asked the disk of no path that might not answer (`packages/core/src/no-bypass/local.ts`) and having spent little (`SHORT_BUDGET`). Everything else goes to the process that decides, as the amendment above says. No rule changed.
+- The process that decides a block records it, in place of a third one. It says the block before it opens the log, and the watching process waits 5 s for the record as before. A record that is slow is still left to finish, a process that ends without making it still leaves a line for `engram doctor`, and the deny says so in the same words.
+- A failure is never silence (the card's review of the same day). The process that decides says that a call goes on, the watching one refuses a call it says nothing of, and the launcher refuses one its program ended without answering.
+- The routes to the CLI are its programs: `src/main.ts`, `src/start.ts`, `bin/engram.mjs`, `src/tui/log-check.ts` and the built form's folder, however the command comes to them. `packages/cli/test/entries.test.ts` finds the programs and fails for one with no route.
+- Held to the hook before it (`packages/cli/test/oracle/`) on every recorded input, every text its own tests name and 10,000 generated calls.
+
 No alternatives were recorded beyond the recommendation.
 
 ## Consequences

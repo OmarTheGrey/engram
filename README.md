@@ -35,7 +35,7 @@ You need Node 24 or later, [pnpm](https://pnpm.io) 10, [uv](https://docs.astral.
 ```sh
 git clone <this repository> engram && cd engram
 pnpm install && uv sync
-alias engram="node '$PWD/packages/cli/src/main.ts'"
+alias engram="node '$PWD/packages/cli/bin/engram.mjs'"
 ```
 
 Make a folder beside the clone to play in, and let Alice write something for the payments team:
