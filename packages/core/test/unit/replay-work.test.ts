@@ -2,7 +2,9 @@
 // events it reads and the rows it leaves, not by the number of events. Counted
 // and not timed, so it holds on any machine: before the card a rebuild made
 // one exchange with Postgres for each event at least (110,548 for a log of
-// 100,000), and three statements an event on either backend. And a rebuild
+// 100,000), and three statements an event on either backend. The characters of
+// the items' bodies it reads are no more than once for each event that names
+// one, however wide they are (the card's review). And a rebuild
 // that fails at any statement leaves the projection as it was.
 import { expect, test } from "vitest";
 import type { Db } from "../../src/db/db.ts";
@@ -117,6 +119,88 @@ forEachBackend((backend) => {
     else expect(large.statements).toBeLessThan(12 * ITEMS);
     db.close();
   }, 120_000);
+
+  // The review of card GV59d6: the items a page of events names were read all
+  // at once, whatever they held, and again at every event once they were more
+  // than a replay may hold.
+  test.each([
+    ["retired", 200],
+    ["retired", 6_000],
+    ["written again", 200],
+    ["written again", 6_000],
+    ["retired between new ones", 6_000],
+  ])(
+    "items %s, of %i characters, are read no more than once an event, and no more at a time than may be held",
+    (what, wide) => {
+      const db = backend.open();
+      migrate(db);
+      const event = (n: number) => ({
+        ...{ id: id(500_000 + n), ts: AT, actor: "person:omar", decision: "allow" as const },
+        ...{ scope_from: null, scope_to: null, reason: "r", schema_version: 1 as const },
+      });
+      let n = 0;
+      let made = 0;
+      const write = (k: number, version: number) => {
+        const content = `note ${k} ${`${"w".repeat(99)} `.repeat(wide / 100)}`;
+        const it = item(k, { content, version });
+        made += JSON.stringify(it).length;
+        const change = { op: "write" as const, policy_id: "p/write", item_id: it.id, item: it };
+        appendEvent(db, { ...event(n++), ...change });
+      };
+      const COUNT = 60;
+      db.transaction(() => {
+        for (let k = 1; k <= COUNT; k++) write(k, 1);
+        made = 0;
+        for (let k = 1; k <= COUNT; k++) {
+          if (what === "written again") write(k, 2);
+          else
+            appendEvent(db, {
+              ...{ ...event(n++), op: "retire", policy_id: "p/retire", item_id: id(k) },
+            } as Parameters<typeof appendEvent>[1]);
+          if (what === "retired between new ones") write(COUNT + k, 1);
+        }
+      });
+      const chars = 100_000;
+      const read = (replay: (db: Db) => unknown) => {
+        const got = { all: 0, most: 0 };
+        const handle: Db = {
+          ...{ dialect: db.dialect, exec: (sql: string) => db.exec(sql) },
+          ...{ transaction: db.transaction.bind(db), close: () => db.close() },
+          prepare: (sql) => {
+            const s = db.prepare(sql);
+            if (!/\bbody\b/.test(sql) || !/\bitems\b/.test(sql)) return s;
+            const seen = <T extends Record<string, unknown> | undefined>(rows: T[]) => {
+              const sizes = rows.map((r) => (typeof r?.body === "string" ? r.body.length : 0));
+              const sum = sizes.reduce((a, b) => a + b, 0);
+              got.all += sum;
+              if (rows.length > 1) got.most = Math.max(got.most, sum);
+              return rows;
+            };
+            return {
+              run: (...p) => s.run(...p),
+              get: (...p) => seen([s.get(...p)])[0],
+              all: (...p) => seen(s.all(...p)),
+            };
+          },
+        };
+        replay(handle);
+        return got;
+      };
+      const once = read((h) => rebuildBefore(h, { snapshots: false }));
+      expect(once.all).toBeGreaterThan(COUNT * wide);
+      // Between new items, those read ahead may be read again once for as many characters written.
+      const more = what === "retired between new ones" ? made : 0;
+      for (const held of [{ chars }, { chars, events: 25 }]) {
+        const now = read((h) => rebuild(h, { snapshots: false, held }));
+        // Narrow ones are never read: they are held since they were made.
+        if (wide > 1_000) expect(now.all, "in all").toBeGreaterThan(0);
+        expect(now.all, "in all").toBeLessThanOrEqual(once.all + more);
+        expect(now.most, "at a time").toBeLessThanOrEqual(chars / 2);
+      }
+      db.close();
+    },
+    120_000,
+  );
 
   test("a rebuild that fails at any statement leaves the projection it found", () => {
     const db = backend.open();

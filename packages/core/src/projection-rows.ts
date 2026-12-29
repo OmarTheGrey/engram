@@ -23,7 +23,7 @@
 import { refillDigests } from "./crypto/digest-key.ts";
 import type { Db, Param, Row } from "./db/db.ts";
 import { PAGE_ROWS } from "./db/pages.ts";
-import { itemsByIdsSql, valueList } from "./db/values.ts";
+import { itemsByIdsSql, rowsByKeySql, valueList } from "./db/values.ts";
 import { indexVersion, reindex, unindex } from "./plane/text-index.ts";
 import type { MemoryItem } from "./schema.ts";
 
@@ -257,7 +257,7 @@ export interface HeldBounds {
   /** Events read at a time; how many items and reads are held is looked at between two such pages. */
   events: number;
   items: number;
-  /** Characters of the items' bodies, unless one alone holds more. */
+  /** Characters of the items' bodies, unless one alone holds more: half of them at most read ahead. */
   chars: number;
   /** Items whose reads are counted. */
   reads: number;
@@ -281,6 +281,8 @@ interface HeldItem {
   /** The item now; undefined for none. */
   item: MemoryItem | undefined;
   cells: Param[];
+  /** The characters its row was read as. */
+  size: number;
   changed: boolean;
   /** Whether the database's row has to go before one is written: it was erased since. */
   erased: boolean;
@@ -337,7 +339,9 @@ export class RowsHeld implements ProjectionRows {
   #epoch: number | undefined;
   /** In the order each row was made, as the database would hold them. */
   readonly #items = new Map<string, HeldItem>();
-  #chars = 0;
+  /** Characters of the bodies read since the last write, and of the versions made since. */
+  #read = 0;
+  #made = 0;
   readonly #counts = new Map<string, { key: string[]; delta: number; fell: boolean }>();
   readonly #reads = new Map<string, number>();
   readonly #bounds: HeldBounds;
@@ -361,48 +365,92 @@ export class RowsHeld implements ProjectionRows {
     this.#epoch = seq;
   }
 
-  /**
-   * The rows the next events name, read ahead in one statement; what is held
-   * is written first when it is much.
-   */
-  ahead(ids: Iterable<string>): void {
-    if (
-      this.#items.size >= this.#bounds.items ||
-      this.wide() ||
-      this.#reads.size >= this.#bounds.reads
-    )
+  /** Between two pages of events: what is held is written when it is much. */
+  page(): void {
+    if (this.#items.size >= this.#bounds.items || this.#reads.size >= this.#bounds.reads)
       this.write();
-    const missing = [...new Set(ids)]
-      .map(wellFormed)
-      .filter((id) => id !== "" && !this.#items.has(id));
-    if (missing.length === 0) return;
-    for (const r of this.#db
-      .prepare(itemsByIdsSql(this.#db, ITEM_COLUMNS))
-      .all(JSON.stringify(missing)))
-      this.#take(String(r.id), r);
-    for (const id of missing) if (!this.#items.has(id)) this.#take(id, undefined);
   }
 
-  /** Whether the bodies held are as many characters as may be: looked at before each event. */
-  wide(): boolean {
-    return this.#chars >= this.#bounds.chars;
+  /**
+   * Before the event that names `ids[at]` ("" for none): what is held is
+   * written when the versions made since it was read fill it, and that item is
+   * held, with as many of those the events after it name as fit.
+   */
+  ready(ids: readonly string[], at: number): void {
+    if (this.#made > 0 && this.#made + this.#read >= this.#bounds.chars) this.#writeMade();
+    const id = wellFormed(ids[at] ?? "");
+    if (id !== "" && !this.#items.has(id)) this.#ahead(ids.slice(at));
   }
 
-  #take(id: string, r: Row | undefined): HeldItem {
+  /**
+   * Writes what is held and forgets what was changed; a row read ahead that no
+   * event has changed yet is still the database's, so it is kept and not read
+   * again, unless digests were filled meanwhile or those kept leave no room.
+   */
+  #writeMade(): void {
+    const kept =
+      (this.#head?.unkeyed ?? 0) > 0 ? [] : [...this.#items.values()].filter((h) => !h.changed);
+    const read = kept.reduce((n, h) => n + h.size, 0);
+    this.write();
+    if (read > this.#bounds.chars / 2) return;
+    for (const h of kept) this.#items.set(h.id, h);
+    this.#read = read;
+  }
+
+  /**
+   * Reads the rows of `ids` that are not held, in order and in one statement,
+   * while their bodies, asked for their sizes first (db/pages.ts), fit in half
+   * of what may be held: the first always, the rest left to be read when an
+   * event names them. The other half is the events' to fill with the versions
+   * they make, so what is read is not written and read again at each of them.
+   */
+  #ahead(ids: readonly string[]): void {
+    const db = this.#db;
+    const missing = [...new Set(ids.map(wellFormed))].filter(
+      (id) => id !== "" && !this.#items.has(id),
+    );
+    const key = { column: "id", type: "text" } as const;
+    const sizes = new Map(
+      db
+        .prepare(rowsByKeySql(db, "items", key, ["id", "octet_length(body) AS n"]))
+        .all(JSON.stringify(missing))
+        .map((r) => [String(r.id), Number(r.n)]),
+    );
+    const room = this.#bounds.chars / 2;
+    // Room is made for it: a row held that a later event names is read again there.
+    if (this.#read > 0 && this.#read + (sizes.get(missing[0] ?? "") ?? 0) > room) {
+      this.write();
+      this.#ahead(ids);
+      return;
+    }
+    const some: string[] = [];
+    let read = this.#read;
+    for (const id of missing) {
+      read += sizes.get(id) ?? 0;
+      if (some.length > 0 && read > room) break;
+      some.push(id);
+    }
+    if (sizes.size > 0)
+      for (const r of db.prepare(itemsByIdsSql(db, ITEM_COLUMNS)).all(JSON.stringify(some)))
+        this.#take(String(r.id), r, sizes.get(String(r.id)) ?? 0);
+    for (const id of some) if (!this.#items.has(id)) this.#take(id, undefined, 0);
+  }
+
+  #take(id: string, r: Row | undefined, size: number): void {
     const item = r && projected(r).item;
     const held: HeldItem = {
       ...{ id, stored: item, item },
       cells: r === undefined ? [] : ITEM_COLUMNS.map((c) => (r[c] ?? null) as Param),
+      size,
       ...{ changed: false, erased: false, versioned: false },
     };
-    this.#chars += r === undefined ? 0 : String(r.body).length;
     this.#items.set(id, held);
-    return held;
+    this.#read += size;
   }
 
   #held(id: string): HeldItem {
     const key = wellFormed(id);
-    if (!this.#items.has(key)) this.ahead([key]);
+    if (!this.#items.has(key)) this.#ahead([key]);
     return this.#items.get(key) as HeldItem;
   }
 
@@ -435,7 +483,7 @@ export class RowsHeld implements ProjectionRows {
     h.cells = itemCells(after, columns);
     h.changed = true;
     h.versioned = true;
-    this.#chars += String(h.cells[BODY]).length;
+    this.#made += String(h.cells[BODY]).length;
   }
 
   retire(after: MemoryItem, seq: number, by: string | null): void {
@@ -521,7 +569,8 @@ export class RowsHeld implements ProjectionRows {
     this.#putReads();
     if (this.#epoch !== undefined) writeReachEpoch(db, this.#epoch);
     this.#items.clear();
-    this.#chars = 0;
+    this.#read = 0;
+    this.#made = 0;
     this.#counts.clear();
     this.#epoch = undefined;
     const head = this.#head;

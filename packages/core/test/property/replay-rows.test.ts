@@ -105,6 +105,8 @@ function same(db: Db, bounds: RebuildOptions["held"][], options: RebuildOptions 
 
 const TINY = { events: 1, items: 1 };
 const SMALL = { events: 3, items: 2, reads: 2 };
+/** A page of many events, whose items' bodies are more than may be held: about three of them. */
+const FEW_CHARS = { events: 20, chars: 2000 };
 
 /** An event of the generated logs: those of arbEventInput, versions with grants and labels, erasures, and reads that return items. */
 const arbEvent = (ids: readonly string[]): fc.Arbitrary<EventInput> => {
@@ -179,6 +181,11 @@ const EDITS = {
   head: (db: Db, k: number) => db.prepare("DELETE FROM events WHERE seq < ?").run(k),
   "an item of another id": (db: Db, k: number) =>
     body(db, k, (e) => e.item && { item: { ...e.item, id: id(9_999) } }),
+  // The review of card GV59d6: refused by the replay that held its rows, projected by the one before.
+  "an id that is a number": (db: Db, k: number) =>
+    body(db, k, (e) => e.item_id !== null && { item_id: 7 }),
+  "an item whose id is a number": (db: Db, k: number) =>
+    body(db, k, (e) => e.item && { item_id: 7, item: { ...e.item, id: 7 } }),
   "no item": (db: Db, k: number) => body(db, k, (e) => e.item && { item: null }),
   "an item without grants": (db: Db, k: number) =>
     body(db, k, (e) => e.item && { item: { ...e.item, grants: undefined } }),
@@ -338,7 +345,7 @@ forEachBackend((backend) => {
               expect(rows).toEqual(kept);
             }
             EDITS[edit](db, at % events.length);
-            const { report } = same(db, [undefined, TINY, SMALL]);
+            const { report } = same(db, [undefined, TINY, SMALL, FEW_CHARS]);
             const what = `${edit}${report === "failed" ? ", failed" : ""}`;
             seen.set(what, (seen.get(what) ?? 0) + 1);
           },
@@ -365,11 +372,11 @@ forEachBackend((backend) => {
         } as EventInput);
       }
       EDITS["scopes SQL holds as one"](db);
-      const { report, rows } = same(db, [undefined, TINY, SMALL]);
+      const { report, rows } = same(db, [undefined, TINY, SMALL, FEW_CHARS]);
       expect(report).toEqual({ from: "events", replayed: 8 });
       expect(rows.counts).toEqual([expect.objectContaining({ scope: "team:\ufffd", n: 8 })]);
       EDITS["ids SQL holds as one"](db);
-      expect(same(db, [undefined, TINY, SMALL]).rows.items).toHaveLength(1);
+      expect(same(db, [undefined, TINY, SMALL, FEW_CHARS]).rows.items).toHaveLength(1);
       db.close();
     }, 60_000);
 
@@ -386,7 +393,7 @@ forEachBackend((backend) => {
         const [db, other] = backend.pair();
         await workspace(db, mode, then);
         const kept = rowsOf(db);
-        const bounds = [undefined, TINY, SMALL];
+        const bounds = [undefined, TINY, SMALL, FEW_CHARS];
         const whole = same(db, bounds, { snapshots: false });
         // The projection an append kept is what a replay leaves, but for the order of its rows.
         expect({ ...whole.rows, made: [] }).toEqual({ ...kept, made: [] });

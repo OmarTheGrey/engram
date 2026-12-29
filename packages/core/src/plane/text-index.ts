@@ -679,7 +679,14 @@ export function fillTextIndex(db: Db): void {
   for (let after = ""; ; ) {
     const rows = page.all(after);
     const items = rows.map((r) => JSON.parse(String(r.body)) as MemoryItem);
-    if (db.dialect === "postgres") insertBatch(db, items.map(indexed));
+    // One item's postings at a time, so those of a whole batch are not held at once (card GV59d6's review).
+    if (db.dialect === "postgres")
+      insertBatch(
+        db,
+        (function* () {
+          for (const i of items) yield indexed(i);
+        })(),
+      );
     else for (const i of items) indexVersion(db, undefined, i);
     if (rows.length < BATCH) break;
     after = String(rows[rows.length - 1]?.id);

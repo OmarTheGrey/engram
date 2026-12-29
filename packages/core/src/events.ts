@@ -867,9 +867,10 @@ export function projectInto(copy: Db, log: Db, key: string | null): void {
   });
 }
 
-/** Whether an event carries an item no Engram appends: another item's than it names, or one its row's columns cannot hold. */
+/** Whether an event names or carries an item no Engram appends: an id that is no text, another item's than it names, or one its row's columns cannot hold. */
 function oddItem(event: MemoryEvent): boolean {
   const i = event.item;
+  if (typeof event.item_id !== "string" && event.item_id !== null) return true;
   if (!i) return false;
   const texts = [i.status, i.scope, i.owner, i.class, i.valid_from];
   return (
@@ -904,12 +905,9 @@ function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBoun
     const rows = page.all(from, last);
     // The items the page names, by its column: one a body names otherwise is read when it is met.
     const named = rows.map((r) => (r.item_id === null ? "" : String(r.item_id)));
-    held.ahead(named);
+    held.page();
     for (const [i, r] of rows.entries()) {
-      if (held.wide()) {
-        held.write();
-        held.ahead(named.slice(i));
-      }
+      held.ready(named, i);
       const stored = JSON.parse(String(r.body)) as MemoryEvent;
       // Its text is let go of, so a page of wide events is not held twice over.
       r.body = null;
