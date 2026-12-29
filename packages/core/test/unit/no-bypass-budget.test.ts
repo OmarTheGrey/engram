@@ -41,6 +41,21 @@ const SHAPES: Record<string, (n: number) => string> = {
     `${many(n / 2, (i) => `v${i}=$v${i + 1};`, 12)}echo ${fill("$v1 ", n / 2)}`,
   arrays: (n) => `a=(${fill("$b x ", n / 2)}); b=(${fill("$a y ", n / 2)}); echo ${D}{a[0]} $a $b`,
   replacements: (n) => `a=1; echo ${fill(`${D}{a//b/$c} `, n)}`,
+  "patterns taken off": (n) => `a=${fill("xy", n / 2)}; echo ${fill(`${D}{a%%*y*x} `, n / 2)}`,
+  "patterns put in": (n) => `a=${fill("xy", n / 2)}; echo ${fill(`${D}{a//*x?/yy} `, n / 2)}`,
+  "a value worked on again": (n) => `a=xy; ${fill(`a=${D}{a/x/xx}; `, n)}echo $a`,
+  "a value added to": (n) => `a=x; ${fill("a+=$a; ", n)}echo $a`,
+  "loops over words": (n) => `${fill("for a in x y z; do ", n)}echo ${D}{a/x/y}`,
+  "a loop's head": (n) => `for${fill(" ", n)}a; echo ${D}{a/x/y}`,
+  "cmd's parts": (n) => `set a=${fill("xy", n / 2)}& echo ${fill("%a:x=yy%", n / 2)}`,
+  "method calls": (n) => `$a='xy'; ${fill("$a.Replace('x','yy') ", n)}`,
+  "folders by a tilde": (n) => `cd a; cat ${fill("~-/x ", n)}`,
+  "device paths": (n) => `cat ${fill("//?/GLOBALROOT/Device/HarddiskVolume1/x/ ", n)}`,
+  "one device path": (n) => `cat //?/${fill("a:/", n)}`,
+  "names with dots": (n) => `cat x/${fill("a. . ./", n)}`,
+  "drives named": (n) => fill("subst x: /a; ", n),
+  "programs run": (n) => fill("node src/main.ts; ", n),
+  "programs given": (n) => `node ${fill("--import ./a.ts ", n)}`,
   "open expansions": (n) => `echo ${fill(`${D}{a:-`, n)}`,
   "open subscripts": (n) => `echo ${fill(`${D}{a[`, n)}`,
   "nested substitutions": (n) => `echo ${fill("$(a ", n)}`,
@@ -180,6 +195,18 @@ describe("honest work is nowhere near the budget", () => {
     [
       "a loop over variables",
       `for f in $(ls src); do name=$(basename "$f" .ts); out="dist/${D}{name}.js"; npx esbuild "src/$f" --outfile="$out" && echo "$name: $out"; done`,
+    ],
+    [
+      "a script that names each file by its parts",
+      Array.from(
+        { length: 150 },
+        (_, i) =>
+          `f=src/part-${i}.test.ts; base=${D}{f##*/}; out="dist/${D}{base%.test.ts}.js"; npx esbuild "$f" --outfile="$out"`,
+      ).join("\n"),
+    ],
+    [
+      "a script that adds up its arguments",
+      `ARGS="-v"\n${Array.from({ length: 200 }, (_, i) => `ARGS+=" --in data/${i}.json"`).join("\n")}\nnode scripts/run.ts $ARGS`,
     ],
     [
       "a build line with its settings",

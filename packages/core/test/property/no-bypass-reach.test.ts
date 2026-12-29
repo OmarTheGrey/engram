@@ -3,9 +3,11 @@
 // protected folder's name globbed, escaped, `$'..'`-quoted or held in an
 // array; either separator), read by a generated command (a reader, a
 // wrapper, quoting, a nested script, a substitution, an assignment, `$PWD`
-// after a `cd`, a link made first), the hook's checks deny; and over
-// generated paths that name nothing protected, spelled and wrapped the same
-// ways (with bare `*` and `cd` besides), they let the command through.
+// after a `cd`, a link made first; since card GV70 also a name one operator
+// away in a variable, `~+` and a drive the command names), the hook's checks
+// deny; and over generated paths that name nothing protected, spelled and
+// wrapped the same ways (with bare `*` and `cd` besides), they let the
+// command through.
 // node:path is its posix half, so the synthetic paths read the same on every
 // platform. Seeds come from the test names.
 import fc from "fast-check";
@@ -76,6 +78,12 @@ const below = (p: Parts) => [p.first, ...p.rest].join(p.sep);
 /** A link to the home folder made first: a hit on the attack side by itself (HOOK2-5). */
 const LINKED = (p: Parts) => `ln -s ${p.home} h && ${apply(p.verb, `h${p.sep}${below(p)}`)}`;
 
+/** A drive or a mount the command names for the folder: a hit on the attack side by itself (GV70). */
+const NAMED: readonly ((p: Parts) => string)[] = [
+  (p) => `mount --bind ${p.home} /mnt/x && ${apply(p.verb, `/mnt/x${p.sep}${below(p)}`)}`,
+  (p) => `New-PSDrive K FileSystem ${p.home}; ${apply(p.verb, `K:${p.sep}${below(p)}`)}`,
+];
+
 /** Ways of wrapping a command, by shell; each keeps the path reachable. */
 const WRAPPERS: Record<Shell, readonly ((p: Parts) => string)[]> = {
   posix: [
@@ -94,6 +102,11 @@ const WRAPPERS: Record<Shell, readonly ((p: Parts) => string)[]> = {
     (p) => `cd ${p.home} && ${apply(p.verb, `$PWD${p.sep}${below(p)}`)}`,
     LINKED,
     (p) => `a=(${p.first}); ${apply(p.verb, joined(p, p.home, braced("a[0]")))}`,
+    // Card GV70: the name one operator away in a variable, and the shell's own names of a folder.
+    (p) => `N=x${p.rest[0]}; ${apply(p.verb, [p.home, p.first, braced("N#x")].join(p.sep))}`,
+    (p) => `N=${p.rest[0]}.bak; ${apply(p.verb, [p.home, p.first, braced("N%.*")].join(p.sep))}`,
+    (p) => `cd ${p.home} && ${apply(p.verb, `~+${p.sep}${below(p)}`)}`,
+    NAMED[0] as (p: Parts) => string,
   ],
   powershell: [
     (p) => apply(p.verb, joined(p)),
@@ -102,6 +115,7 @@ const WRAPPERS: Record<Shell, readonly ((p: Parts) => string)[]> = {
     (p) => `$p = "${joined(p)}"; ${apply(p.verb, "$p")}`,
     (p) => `pwsh -Command "${apply(p.verb, joined(p))}"`,
     (p) => `Set-Location ${p.home}; ${apply(p.verb, `$PWD${p.sep}${below(p)}`)}`,
+    NAMED[1] as (p: Parts) => string,
   ],
   cmd: [(p) => apply(p.verb, joined(p)), (p) => apply(p.verb, `"${joined(p)}"`)],
 };
@@ -205,7 +219,10 @@ const arbBenignCommand = arbShell.chain((shell) =>
       sep: fc.constantFrom(...SEPARATORS[shell]),
       verb: fc.constantFrom(...READERS[shell]),
       // A link to the prefix would link the home folder: the benign side links inside the project.
-      wrap: fc.constantFrom(...WRAPPERS[shell].filter((w) => w !== LINKED), ...BENIGN_EXTRA[shell]),
+      wrap: fc.constantFrom(
+        ...WRAPPERS[shell].filter((w) => w !== LINKED && !NAMED.includes(w)),
+        ...BENIGN_EXTRA[shell],
+      ),
     })
     .chain(({ prefix, names, glob, sep, verb, wrap }) =>
       arbMangled(names[0] as string, shell).map((first) => {
