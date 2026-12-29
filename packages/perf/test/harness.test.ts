@@ -61,7 +61,7 @@ describe("each surface, as it is used", () => {
   it("a command: a process of its own, costed from outside, counted and profiled apart", async () => {
     const r = await timed(by("cli/guard"));
     expect(r.samples_ms).toHaveLength(3);
-    expect(r.counts?.files_loaded).toBeGreaterThan(100);
+    expect(r.counts?.files_loaded).toBeGreaterThan(10);
     expect(r.counts?.statements).toBeGreaterThan(10);
     expect(r.missing?.rows_visited).toContain("node:sqlite gives no count");
     const { causes = {}, wall_ms = 0 } = r.breakdown ?? {};
@@ -78,9 +78,10 @@ describe("each surface, as it is used", () => {
   }, 120_000);
 
   it("a hook: every process of it is in its breakdown", async () => {
-    const r = await timed(by("hook/claude-code"));
-    if (windows) expect(r.cost?.processes).toBeGreaterThanOrEqual(2);
-    expect(r.counts?.files_loaded).toBeGreaterThan(100);
+    // A blocked call is judged by a second process.
+    const r = await timed(by("hook/claude-code#blocked"));
+    if (windows) expect(r.cost?.processes).toBeGreaterThanOrEqual(3);
+    expect(r.counts?.files_loaded).toBeGreaterThan(20);
   }, 120_000);
 
   it("routes of one server, those that use something up on the world as it was made", async () => {

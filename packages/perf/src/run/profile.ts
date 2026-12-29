@@ -136,7 +136,9 @@ function sourced(f: Frame): Frame {
         : undefined,
     );
   const at = maps.get(file)?.findEntry(f.lineNumber, f.columnNumber ?? 0);
-  if (at === undefined || !("originalSource" in at)) return f;
+  // A place the build itself put there has no source.
+  if (at === undefined || !("originalSource" in at) || typeof at.originalSource !== "string")
+    return f;
   return {
     // Node gives the name too, which its types leave out.
     functionName: (at as { name?: string }).name ?? f.functionName,
