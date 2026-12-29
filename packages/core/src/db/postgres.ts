@@ -53,9 +53,9 @@
 //   inside the transaction, which then rolls back. A COMMIT the server
 //   answers as a ROLLBACK (the transaction had failed) throws, so a failure
 //   a caller swallowed never passes for a commit.
-// - Prepared statements are off (postgres.js `prepare: false`), so a pooler
-//   in transaction mode works; `pooler: "transaction"` simulates one for
-//   tests, a fresh connection per transaction.
+// - Prepared statements are off (postgres.js `prepare: false`) but for the
+//   reads below, so a pooler in transaction mode works; `pooler:
+//   "transaction"` simulates one for tests, a fresh connection per transaction.
 // - Reconnection. A lost connection, said so or gone silent, fails the call in
 //   flight (DbConnectionLostError); inside a transaction, one begun by hand
 //   (`exec("BEGIN ...")`) included, every later statement of it is refused
@@ -73,9 +73,32 @@
 //   each reconnection: a log is written and read only at its head (ADR 0072
 //   decision 14). A url naming several hosts tries them in turn.
 //
+// Card GV59d5 (ADR 0024's amendment of 2026-12-29): kept plans. The server
+// plans an unnamed statement at each call, which for a guard's reads took
+// several times what running them does. So a read a caller marks `kept`
+// (Prefetch), sent with the outermost begin and nowhere else, goes under a
+// name, which the session keeps with its plan. Everything else stays unnamed.
+//
+// - A name is a digest of its text (statementName), and is given only where no
+//   parameter's type is declared, so one name is one statement on any session,
+//   whoever prepared it: a session that holds it runs this very text, one that
+//   does not answers with an error, and no session can answer with another
+//   statement's rows. The server analyses a kept statement again when the
+//   search path or a table it reads has changed, and its columns are described
+//   with every answer (the driver's patch).
+// - A pooler in transaction mode need not be declared. Behind one the session
+//   may have lost the name (26000), hold it already (42P05), or hold it with
+//   other columns (0A000). Each comes before anything of the transaction was
+//   written: it is rolled back, the handle names nothing from then on, and the
+//   same begin is sent once more with every read unnamed. The caller sees one
+//   answer. Any other error is thrown as before.
+// - A session keeps at most NAMES_MAX, those a failure left in doubt counted,
+//   and a new session starts with none.
+//
 // The worker is loaded by its .ts path through Node's type stripping, which
 // works in this workspace; a build of core that ships under node_modules needs
 // a compiled postgres-worker.js instead (ADR 0024 amendments).
+import { createHash } from "node:crypto";
 import {
   MessageChannel,
   type MessagePort,
@@ -126,6 +149,19 @@ const CLOSE_MS = 10_000;
 /** Card GV21: how many statements a transaction holds before they are sent, one batch. */
 const HELD_MAX = 256;
 
+/** @internal Card GV59d5: how many statements a session is asked to keep; one past them goes unnamed. */
+export const NAMES_MAX = 64;
+
+/**
+ * @internal Card GV59d5: the name a text is kept under: a digest of it, so
+ * equal names are equal texts whoever gave them. Within the 63 bytes a name has.
+ */
+export const statementName = (text: string): string =>
+  `engram_${createHash("sha256").update(text).digest("hex").slice(0, 56)}`;
+
+/** What a kept statement may fail with where the session is not the one the name was given on: it is not there, it is there already, its columns are others now. */
+const NAME_LOST = new Set(["26000", "42P05", "0A000"]);
+
 /**
  * The outer transaction's begin: BEGIN at READ COMMITTED (so a read after the
  * lock sees the previous holder's commit whatever the server's default), then
@@ -170,9 +206,11 @@ export interface PostgresOptions {
   /**
    * Card GV21: `transaction` simulates a pooler in transaction mode (a fresh
    * connection for each transaction and each statement outside one), for
-   * tests; absent, one connection for the handle's life, as before.
+   * tests; absent, one connection for the handle's life, as before. Card
+   * GV59d5: `undeclared` simulates one nobody told the handle of, which so
+   * believes its session goes on: transactions take turns on two connections.
    */
-  pooler?: "transaction";
+  pooler?: "transaction" | "undeclared";
 }
 
 /** @internal What the worker needs besides the url. */
@@ -182,8 +220,8 @@ export interface WorkerSettings {
   reconnectMs: number;
   /** Startup parameters, sent when the connection opens. */
   connection: Record<string, string>;
-  /** Card GV21: a simulated pooler in transaction mode. */
-  pooler?: "transaction";
+  /** Card GV21: a simulated pooler in transaction mode; card GV59d5: or an undeclared one. */
+  pooler?: "transaction" | "undeclared";
 }
 
 /**
@@ -194,8 +232,14 @@ export interface Numbered {
   n: number;
 }
 
-/** @internal One statement of a batch: a simple-protocol text (no parameters), or a parameterised query. */
-export type Item = { kind: "exec"; sql: string } | { kind: "query"; sql: string; params: Param[] };
+/**
+ * @internal One statement of a batch: a simple-protocol text (no parameters),
+ * or a parameterised query, under `name` when the session may keep it (card
+ * GV59d5).
+ */
+export type Item =
+  | { kind: "exec"; sql: string }
+  | { kind: "query"; sql: string; params: Param[]; name?: string };
 
 /**
  * @internal The messages between openPostgres and its worker. A batch's
@@ -251,6 +295,8 @@ export type Response =
       results: StatementResult[];
       /** Which of this worker's writing connections is open, by count (Db.session). */
       session?: number;
+      /** How many of the batch's statements ran by a name the session already had (card GV59d5). */
+      reused?: number;
     }
   | {
       ok: false;
@@ -362,14 +408,17 @@ export function isServerTimeout(
  * round trips (batches sent to the worker, each answered once and each one
  * exchange with the server, as a test at a TCP proxy holds) and the
  * statements they carried, prefetches included, and the prefetched answers a
- * read was handed and those it never used. A test seam and engram doctor's;
- * nothing decides on it.
+ * read was handed and those it never used. Card GV59d5: the statements that
+ * ran by a name the session kept, and whether the handle has stopped naming
+ * any. A test seam and engram doctor's; nothing decides on it.
  */
 export interface PostgresWire {
   roundTrips: number;
   statements: number;
   prefetchHits: number;
   prefetchUnused: number;
+  plansKept: number;
+  unnamed: boolean;
 }
 
 const wires = new WeakMap<object, () => PostgresWire>();
@@ -432,6 +481,9 @@ function mayHaveCommitted(req: Request & { op: "batch" }): boolean {
 const BEGINS = /^\s*(?:BEGIN|START\s+TRANSACTION)\b/i;
 const ENDS = /(?:^|;)\s*(?:COMMIT|ROLLBACK|END|ABORT)\s*(?:;\s*)?$/i;
 
+/** Card GV59d5: a kept statement's name was not this session's to use, in a begin that is so undone. */
+class NameLostError extends Error {}
+
 /** One statement held or sent in a batch, with what to do with its answer. */
 interface Held {
   item: Item;
@@ -439,7 +491,7 @@ interface Held {
   prefetch?: { key: string; reads: readonly string[]; void: boolean };
   /** A held `run`: its answer, once sent. */
   run?: { result?: { changes: number } };
-  /** Maps a failure of this statement to the error thrown (the bounded begin's lock wait). */
+  /** Maps a failure of this statement to the error thrown (the bounded begin's lock wait, a name the session has not). */
   failure?: (r: StatementResult & { ok: false }) => Error | undefined;
   /** The outermost COMMIT: a ROLLBACK in its place is a failure. */
   commit?: true;
@@ -495,7 +547,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     const flag = new SharedArrayBuffer(4);
     const { port1, port2 } = new MessageChannel();
     const worker = new Worker(new URL("./postgres-worker.ts", import.meta.url), {
-      workerData: { url, flag, port: port2, settings, again },
+      workerData: { url, flag, port: port2, settings, again, namesMax: NAMES_MAX },
       transferList: [port2],
     });
     worker.unref();
@@ -517,7 +569,11 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   let sessions = 0;
   let from: { channel: Channel; session: number } | undefined;
   let closed: string | undefined;
-  const wire: PostgresWire = { roundTrips: 0, statements: 0, prefetchHits: 0, prefetchUnused: 0 };
+  const wire: PostgresWire = {
+    ...{ roundTrips: 0, statements: 0, prefetchHits: 0, prefetchUnused: 0, plansKept: 0 },
+    // Card GV59d5: a pooler that is declared never sees a name.
+    unnamed: options.pooler === "transaction",
+  };
 
   /** Ends the worker of now, its connections with it. */
   const shut = () => {
@@ -612,6 +668,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     }
     if (res.ok) {
       const { session } = res;
+      wire.plansKept += res.reused ?? 0;
       if (session !== undefined && (from?.channel !== asking || from.session !== session)) {
         from = { channel: asking, session };
         sessions++;
@@ -756,10 +813,19 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     keptReads = new Map();
   };
 
-  const prefetchItem = (p: Prefetch): Held => {
+  /** A prefetched read as a held statement; `first`, whether it goes with the begin, where one may have a name (card GV59d5). */
+  const prefetchItem = (p: Prefetch, first = false): Held => {
     const sql = rewrites.get(p.sql, () => rewritePlaceholders(p.sql));
+    // A string, a number and a null are sent with no type of their own.
+    const untyped = p.params.every(
+      (v) => v === null || typeof v === "string" || typeof v === "number",
+    );
+    const named = first && p.kept === true && !wire.unnamed && untyped;
     return {
-      item: { kind: "query", sql, params: [...p.params] },
+      item: {
+        ...{ kind: "query", sql, params: [...p.params] },
+        ...(named ? { name: statementName(sql) } : {}),
+      },
       prefetch: {
         key: keyOf(p.sql, p.params),
         reads: p.reads.map((t) => t.toLowerCase()),
@@ -843,24 +909,48 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     forget();
     broken = undefined;
     // The begin goes first, so the prefetches run under the lock.
-    held = waiting.map(prefetchItem);
-    flush(
-      undefined,
-      { begins: true },
-      {
-        item: { kind: "exec", sql: text },
-        // Card GV7: the lock not taken in the bound; card GV21: or not while a
-        // commit whose answer was lost may hold it.
-        failure: (r) =>
-          settling && (r.code === "55P03" || r.code === "57014")
-            ? stillWorking()
-            : r.code !== "55P03" || wait === undefined
-              ? undefined
-              : new DbLockWaitError(
-                  `postgres: the log's lock was not taken within ${Math.max(1, wait)} ms`,
-                ),
-      },
-    );
+    held = waiting.map((p) => {
+      const h = prefetchItem(p, true);
+      if (h.item.kind === "query" && h.item.name !== undefined)
+        h.failure = (r) => (NAME_LOST.has(r.code ?? "") ? new NameLostError(r.message) : undefined);
+      return h;
+    });
+    const lead: Held = {
+      item: { kind: "exec", sql: text },
+      // Card GV7: the lock not taken in the bound; card GV21: or not while a
+      // commit whose answer was lost may hold it.
+      failure: (r) =>
+        settling && (r.code === "55P03" || r.code === "57014")
+          ? stillWorking()
+          : r.code !== "55P03" || wait === undefined
+            ? undefined
+            : new DbLockWaitError(
+                `postgres: the log's lock was not taken within ${Math.max(1, wait)} ms`,
+              ),
+    };
+    const started = performance.now();
+    try {
+      flush(undefined, { begins: true }, lead);
+    } catch (e) {
+      if (!(e instanceof NameLostError)) throw e;
+      // Card GV59d5: nothing of the transaction has run but reads. It is
+      // undone, and begun once more with no statement named, in what is left
+      // of its wait for the lock.
+      wire.unnamed = true;
+      try {
+        flush({ item: { kind: "exec", sql: "ROLLBACK" } }, { ends: true });
+      } catch (lostToo) {
+        broken = undefined;
+        throw lostToo;
+      }
+      forNextBegin = waiting;
+      begin(
+        asked === undefined
+          ? options
+          : { ...options, waitMs: Math.max(1, asked - (performance.now() - started)) },
+      );
+      return;
+    }
     // The lock is this transaction's: every earlier commit has ended.
     unsettled = false;
   };
@@ -1003,7 +1093,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
         return;
       }
       if (broken !== undefined) return;
-      held.push(...reads.map(prefetchItem));
+      held.push(...reads.map((p) => prefetchItem(p)));
     },
     snapshot<T>(fn: () => T): T {
       if (snapping) return fn();

@@ -6,10 +6,12 @@
 // Card GV21 (ADR 0024's amendment of 2026-12-25): a request is a batch of
 // statements, sent on the connection one after another without waiting for
 // each answer, so a batch is one exchange with the server; each statement's
-// answer comes back in order. Statements are never prepared under a name
+// answer comes back in order. Statements are not prepared under a name
 // (postgres.js `prepare: false`, which is also what its `unsafe` does when
 // told nothing), so a pooler in transaction mode, which hands each transaction
-// to any server connection, works.
+// to any server connection, works; but for those postgres.ts names (card
+// GV59d5, whose rules are there): each is parsed under its name the first time
+// a session is asked for it, and bound by it after, in the same one exchange.
 //
 // What makes that true on the wire (the card's review, which counted it at a
 // proxy): postgres.js 3.4.9 describes an unnamed statement that has parameters
@@ -51,19 +53,31 @@
 // Card GV21: under `pooler: "transaction"` (a simulation for tests of a
 // pooler in transaction mode) the writing connection is a fresh one for each
 // transaction and each statement outside one, ended when it ends, so no
-// session state survives from one transaction to the next.
+// session state survives from one transaction to the next. Card GV59d5: under
+// `pooler: "undeclared"` transactions, and statements outside one, take turns
+// on two connections while the names count as the handle's one session's, as
+// they would for a client no one told of its pooler.
 import { connect as netConnect, type Socket } from "node:net";
 import { type MessagePort, workerData } from "node:worker_threads";
 import type Postgres from "postgres";
-import type { Numbered, Request, Response, StatementResult, WorkerSettings } from "./postgres.ts";
+import type {
+  Item,
+  Numbered,
+  Request,
+  Response,
+  StatementResult,
+  WorkerSettings,
+} from "./postgres.ts";
 
-const { url, flag, port, settings, again } = workerData as {
+const { url, flag, port, settings, again, namesMax } = workerData as {
   url: string;
   flag: SharedArrayBuffer;
   port: MessagePort;
   settings: WorkerSettings;
   /** Whether this worker replaces one the main thread gave up on. */
   again: boolean;
+  /** The most statements a session is asked to keep (postgres.ts NAMES_MAX). */
+  namesMax: number;
 };
 const signal = new Int32Array(flag);
 
@@ -269,8 +283,8 @@ function options(
     max: 1,
     idle_timeout: 0,
     max_lifetime: null,
-    // Card GV21: no named prepared statement, so a pooler in transaction mode
-    // works; and a whole batch on its way at once.
+    // Card GV21: no statement named by the driver, so a pooler in transaction
+    // mode works; and a whole batch on its way at once.
     prepare: false,
     // No query of the driver's own: it asked each new connection for its array
     // types, which no statement of the log answers with, one exchange more.
@@ -431,6 +445,14 @@ let main: Link | undefined;
 let snapshot: Link | undefined;
 // How many writing connections this worker has made (Db.session); a pooler's are not counted.
 let sessions = 0;
+// Card GV59d5: the names the writing session has, as far as its client knows,
+// and, apart from them, those a failure left in doubt, which are not used again
+// on it. The session may hold either, so both count towards the bound.
+let names = new Set<string>();
+let doubtful = new Set<string>();
+// The connections of an undeclared pooler, the next one first.
+const pool: Link[] = [];
+const POOL = 2;
 
 /** Whether an error says the session is gone. */
 function isLost(e: unknown): boolean {
@@ -438,14 +460,50 @@ function isLost(e: unknown): boolean {
   return code !== undefined && (LOST.test(code) || NETWORK.test(code));
 }
 
-async function runBatch(link: Link, req: Request & { op: "batch" }): Promise<StatementResult[]> {
+/** The options that send a statement under its name, and say whether the session has it: the driver's patch reads them. */
+interface Named {
+  name: string;
+  known: boolean;
+}
+
+/** Of a batch's statements, which go under a name (card GV59d5): one the session has, or may still be given. */
+function naming(items: readonly Item[]): (Named | undefined)[] {
+  const now = new Set(names);
+  return items.map((item) => {
+    const name = item.kind === "query" ? item.name : undefined;
+    if (name === undefined || doubtful.has(name)) return undefined;
+    const known = now.has(name);
+    if (!known && now.size + doubtful.size >= namesMax) return undefined;
+    now.add(name);
+    return { name, known };
+  });
+}
+
+async function runBatch(
+  link: Link,
+  req: Request & { op: "batch" },
+): Promise<{ results: StatementResult[]; reused: number }> {
   const db = link.sql;
+  const named = naming(req.items);
   // Issued together, so the driver pipelines them on the one connection.
-  const pending = req.items.map((item) => {
+  const pending = req.items.map((item, i) => {
     if (item.kind === "exec") return db.unsafe(item.sql).simple().execute();
-    return db.unsafe(item.sql, item.params as never[]).execute();
+    const under = named[i];
+    if (under === undefined) return db.unsafe(item.sql, item.params as never[]).execute();
+    const how = { simple: false, ...under } as Postgres.UnsafeQueryOptions;
+    return db.unsafe(item.sql, item.params as never[], how).execute();
   });
   const settled = await Promise.allSettled(pending);
+  settled.forEach((s, i) => {
+    const under = named[i];
+    if (under === undefined) return;
+    if (s.status === "fulfilled") names.add(under.name);
+    // Refused for a failure before it, it was not parsed; failed itself, it may have been.
+    else if (codeOf(s.reason) !== "25P02") {
+      names.delete(under.name);
+      doubtful.add(under.name);
+    }
+  });
   const out: StatementResult[] = [];
   for (const s of settled) {
     if (s.status === "fulfilled") {
@@ -475,7 +533,7 @@ async function runBatch(link: Link, req: Request & { op: "batch" }): Promise<Sta
     }
     out.push({ ok: false, message: message(e), code: codeOf(e) });
   }
-  return out;
+  return { results: out, reused: named.filter((n) => n?.known).length };
 }
 
 async function answer(req: Request): Promise<Response> {
@@ -490,6 +548,7 @@ async function answer(req: Request): Promise<Response> {
     case "batch": {
       const onSnapshot = req.conn === "snapshot";
       const pooled = !onSnapshot && settings.pooler === "transaction";
+      const turns = !onSnapshot && settings.pooler === "undeclared";
       let link = onSnapshot ? snapshot : main;
       // A request in the middle of a transaction runs on the connection that
       // began it, or not at all; so does one whose session was changed by hand.
@@ -500,17 +559,27 @@ async function answer(req: Request): Promise<Response> {
         main = undefined;
         link = undefined;
       }
+      // The other connection's turn, made when there is none yet.
+      if (turns && !req.within) {
+        if (main !== undefined) pool.push(main);
+        main = pool.length < POOL ? undefined : pool.shift();
+        link = main;
+      }
       const had = link;
       link = await connected(link);
       if (onSnapshot) snapshot = link;
       else {
         main = link;
-        if (link !== had && !pooled) sessions++;
+        if (link !== had && !pooled && !turns) {
+          sessions++;
+          names = new Set();
+          doubtful = new Set();
+        }
       }
       if (req.begins) inTransaction = true;
       try {
-        const results = await runBatch(link, req);
-        return { ok: true, results, ...(onSnapshot ? {} : { session: sessions }) };
+        const { results, reused } = await runBatch(link, req);
+        return { ok: true, results, reused, ...(onSnapshot ? {} : { session: sessions }) };
       } finally {
         if (req.ends) inTransaction = false;
         // A pooler hands the connection back when the transaction ends, or
@@ -523,7 +592,7 @@ async function answer(req: Request): Promise<Response> {
     }
     case "close":
       closing = true;
-      await Promise.all([main?.sql.end({ timeout: 5 }), snapshot?.sql.end({ timeout: 5 })]);
+      await Promise.all([main, snapshot, ...pool].map((l) => l?.sql.end({ timeout: 5 })));
       return { ok: true, results: [] };
   }
 }

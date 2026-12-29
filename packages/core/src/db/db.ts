@@ -104,6 +104,12 @@ export interface Prefetch {
   params: readonly Param[];
   /** The tables the statement reads: a write to any of them after it was sent voids its answer. */
   reads: readonly string[];
+  /**
+   * Card GV59d5: whether the server may keep this statement's plan between
+   * calls. Only for a text there are few of, whatever it is asked with; sent
+   * with a transaction's begin and never later (db/postgres.ts).
+   */
+  kept?: true;
 }
 
 /** Forwards `inner`'s prefetch through a wrapper that routes every statement to `inner` (card GV21). */

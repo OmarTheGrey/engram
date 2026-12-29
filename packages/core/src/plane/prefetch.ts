@@ -20,6 +20,15 @@
 // postgres.ts hands an answer only to an identical statement in the same
 // transaction with no write to its tables since, so every decision is the one
 // the same read makes without it (test/bench/guard-round-trips.test.ts).
+//
+// Card GV59d5: these reads, and no other statement of the log's, are kept by
+// the server with their plans (Prefetch.kept, db/postgres.ts). There are few
+// of them: each is one text for every asker and question, a scope list, the
+// partitions and the words of the fetch being one parameter each, but for the
+// two that seek the question's words in bodies (hits.ts mayHold), which are
+// one text for each number of words up to sixteen, and one past it; and each
+// that judges clearance is another text under a policy that has one
+// (test/db/kept-plans.test.ts counts them).
 import type { Db, Prefetch } from "../db/db.ts";
 import { knownHead, NEXT_SEQ_SQL, STORED_HEAD_SQL } from "../events.ts";
 import { PROJECTED_TOTAL_SQL, partitionsStatement } from "../items.ts";
@@ -72,7 +81,9 @@ export interface GuardPlan {
 /**
  * The reads a guard on the text index makes under the lock, for Db.prefetch:
  * the head and the events after it, the projection's count, what its asker
- * reaches beside its hits, the text index's partitions and first fetch, and its record's next seq, head row, attestation and chain head. Empty when the handle has no prefetch or has read no head yet.
+ * reaches beside its hits, the text index's partitions and first fetch, and
+ * its record's next seq, head row, attestation and chain head. Empty when the
+ * handle has no prefetch or has read no head yet.
  */
 export function guardReads(db: Db, plan: GuardPlan): Prefetch[] {
   if (db.prefetch === undefined) return [];
@@ -103,7 +114,7 @@ export function guardReads(db: Db, plan: GuardPlan): Prefetch[] {
       out.push({ sql: bySeq, params: [head + 1], reads: ["event_attestations"] });
     out.push({ sql: CHAIN_HEAD_SQL, params: [], reads: ["chain_head"] });
   }
-  return out;
+  return out.map((r) => ({ ...r, kept: true }));
 }
 
 /** The head row and the event it names (read.ts indexedHead). */

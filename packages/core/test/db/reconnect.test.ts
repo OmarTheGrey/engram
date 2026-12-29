@@ -3,7 +3,7 @@
 // The backend serving a connection is terminated in the middle of a call: the
 // call fails closed (nothing of its transaction commits, a guard appends no
 // event) and the next call succeeds on a new connection. Prepared statements
-// are off, so every statement works through a fresh connection per
+// are off but for a guard's reads (kept-plans.test.ts), so every statement works through a fresh connection per
 // transaction, the way a pooler in transaction mode hands them out; and a
 // replica, or any read-only session, is refused at open.
 import { createFakeAdapter } from "@engram/adapters";

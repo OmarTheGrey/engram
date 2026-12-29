@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   postgres@3.4.9:
-    hash: d0476264d2f45e0ed730b0b7a4d5c38361d9b827dcf4e10eb1516a8556d7b6c9
+    hash: cc27267347ae1642f3ae17481e4e547b32dcb7b0006a1e192c2383e12677995f
     path: patches/postgres@3.4.9.patch
 
 importers:
@@ -155,7 +155,7 @@ importers:
     dependencies:
       postgres:
         specifier: 3.4.9
-        version: 3.4.9(patch_hash=d0476264d2f45e0ed730b0b7a4d5c38361d9b827dcf4e10eb1516a8556d7b6c9)
+        version: 3.4.9(patch_hash=cc27267347ae1642f3ae17481e4e547b32dcb7b0006a1e192c2383e12677995f)
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -5655,7 +5655,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.9(patch_hash=d0476264d2f45e0ed730b0b7a4d5c38361d9b827dcf4e10eb1516a8556d7b6c9): {}
+  postgres@3.4.9(patch_hash=cc27267347ae1642f3ae17481e4e547b32dcb7b0006a1e192c2383e12677995f): {}
 
   prebuild-install@7.1.3:
     dependencies:

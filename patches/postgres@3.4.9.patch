@@ -1,8 +1,36 @@
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..d75846a5541af5a54a0775c973533e1f52f52f94 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..31fe005324e18647096852b1c21a88da3591c38f 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
-@@ -235,7 +235,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -194,7 +194,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+           ? q.prepared
+             ? prepared(q)
+             : Buffer.concat([describe(q), prepared(q)])
+-          : unnamed(q)
++          : q.statement.name
++            ? named(q)
++            : unnamed(q)
+   }
+ 
+   function describe(q) {
+@@ -213,6 +215,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     ])
+   }
+ 
++  // Engram (card GV59d5, docs/absorbed.md): a statement under the name its caller gave, parsed unless the caller
++  // says the session has it, and described every time, so its columns are the server's own of now.
++  function named(q) {
++    return Buffer.concat([
++      ...(q.options.known ? [] : [Parse(q.statement.string, q.parameters, q.statement.types, q.statement.name)]),
++      Describe('S', q.statement.name),
++      prepared(q)
++    ])
++  }
++
+   function unnamed(q) {
+     return Buffer.concat([
+       Parse(q.statement.string, q.parameters, q.statement.types),
+@@ -235,10 +247,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      q.onlyDescribe && (delete statements[q.signature])
      q.parameters = q.parameters || parameters
      q.prepared = q.prepare && q.signature in statements
@@ -12,12 +40,44 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..d75846a5541af5a54a0775c973533e1f
 +    q.describeFirst = q.onlyDescribe || (q.prepare && parameters.length && !q.prepared)
      q.statement = q.prepared
        ? statements[q.signature]
-       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+-      : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
++      : { string, types, name: q.prepare ? statementId + statementCount++ : q.options.name || '' }
+ 
+     typeof options.debug === 'function' && options.debug(id, string, parameters, types)
+   }
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..a4763e978fe212acba275ce670c4cf38ffff4a2b 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..be59ce9a8dabcecd5d98ead1277cd3603308b4ac 100644
 --- a/src/connection.js
 +++ b/src/connection.js
-@@ -235,7 +235,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -194,7 +194,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+           ? q.prepared
+             ? prepared(q)
+             : Buffer.concat([describe(q), prepared(q)])
+-          : unnamed(q)
++          : q.statement.name
++            ? named(q)
++            : unnamed(q)
+   }
+ 
+   function describe(q) {
+@@ -213,6 +215,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     ])
+   }
+ 
++  // Engram (card GV59d5, docs/absorbed.md): a statement under the name its caller gave, parsed unless the caller
++  // says the session has it, and described every time, so its columns are the server's own of now.
++  function named(q) {
++    return Buffer.concat([
++      ...(q.options.known ? [] : [Parse(q.statement.string, q.parameters, q.statement.types, q.statement.name)]),
++      Describe('S', q.statement.name),
++      prepared(q)
++    ])
++  }
++
+   function unnamed(q) {
+     return Buffer.concat([
+       Parse(q.statement.string, q.parameters, q.statement.types),
+@@ -235,10 +247,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      q.onlyDescribe && (delete statements[q.signature])
      q.parameters = q.parameters || parameters
      q.prepared = q.prepare && q.signature in statements
@@ -27,4 +87,8 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..a4763e978fe212acba275ce670c4cf38
 +    q.describeFirst = q.onlyDescribe || (q.prepare && parameters.length && !q.prepared)
      q.statement = q.prepared
        ? statements[q.signature]
-       : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
+-      : { string, types, name: q.prepare ? statementId + statementCount++ : '' }
++      : { string, types, name: q.prepare ? statementId + statementCount++ : q.options.name || '' }
+ 
+     typeof options.debug === 'function' && options.debug(id, string, parameters, types)
+   }

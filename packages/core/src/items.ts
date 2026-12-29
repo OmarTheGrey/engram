@@ -27,7 +27,7 @@ import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
 import { boundedTransaction, type Db, type Param, type Row, SnapshotUseError } from "./db/db.ts";
-import { itemsByIdsSql, valueList } from "./db/values.ts";
+import { itemsByIdsSql, valueList, valuesParam } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
 import type { Partitioned } from "./plane/text-index.ts";
@@ -158,6 +158,24 @@ export function columnsOf(item: MemoryItem): MemoryItem {
 /** Ids compared as their code units: the order ORDER BY id gives an ASCII id on both backends. */
 export const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * The rows of item_counts of the scopes given, as a FROM clause, with their
+ * parameters. On Postgres one text however many scopes there are, so that its
+ * plan can be kept (card GV59d5): a seek of the counts' key for each scope of
+ * a JSON array, apart from the rest whatever the statistics say.
+ */
+function countsOf(
+  db: Pick<Db, "dialect">,
+  scopes: readonly string[],
+): { sql: string; params: string[] } {
+  return db.dialect === "postgres"
+    ? {
+        sql: `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS s(value) CROSS JOIN LATERAL (SELECT scope, class, sensitivity, category, n FROM item_counts WHERE scope = s.value COLLATE "C" OFFSET 0) c WHERE true`,
+        params: [valuesParam(scopes)],
+      }
+    : { sql: `item_counts WHERE scope IN (${marks(scopes.length)})`, params: [...scopes] };
+}
+
 /** partitionsIn's statement and parameters (card GV21: a guard prefetches it); undefined for no scope. */
 export function partitionsStatement(
   db: Pick<Db, "dialect">,
@@ -166,9 +184,10 @@ export function partitionsStatement(
 ): { sql: string; params: Param[] } | undefined {
   if (scopes.length === 0) return undefined;
   const cleared = clear === undefined ? "" : ` AND ${clearedKey(db as Db, "")}`;
+  const counts = countsOf(db, scopes);
   return {
-    sql: `SELECT scope, class, sensitivity, category FROM item_counts WHERE scope IN (${marks(scopes.length)})${cleared} ORDER BY scope, class, sensitivity, category`,
-    params: [...scopes, ...(clear === undefined ? [] : [JSON.stringify(clear.partitions)])],
+    sql: `SELECT scope, class, sensitivity, category FROM ${counts.sql}${cleared} ORDER BY scope, class, sensitivity, category`,
+    params: [...counts.params, ...(clear === undefined ? [] : [JSON.stringify(clear.partitions)])],
   };
 }
 
@@ -574,18 +593,27 @@ export function scopesCount(
   clear: ClearSql | undefined,
 ): { sql: string; params: string[] } {
   if (scopes.length === 0) return { sql: "0", params: [] };
+  const counts = countsOf(db, scopes);
+  // The reader's own items there, by the owner index's two columns: on
+  // Postgres a seek a scope, so none it owns elsewhere is visited.
+  const own =
+    db.dialect === "postgres"
+      ? {
+          sql: `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS s(value) CROSS JOIN LATERAL (SELECT scope, class, sensitivity, category FROM items WHERE scope = s.value COLLATE "C" AND owner = CAST(? AS text) COLLATE "C" OFFSET 0) i WHERE true`,
+          params: [valuesParam(scopes), clear?.owner ?? ""],
+        }
+      : {
+          sql: `items WHERE owner = ? AND scope IN (${marks(scopes.length)})`,
+          params: [clear?.owner ?? "", ...scopes],
+        };
   if (clear === undefined)
-    return {
-      sql: `(SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}))`,
-      params: [...scopes],
-    };
+    return { sql: `(SELECT coalesce(sum(n), 0) FROM ${counts.sql})`, params: counts.params };
   return {
-    sql: `((SELECT coalesce(sum(n), 0) FROM item_counts WHERE scope IN (${marks(scopes.length)}) AND ${clearedKey(db, "")}) + (SELECT count(*) FROM items WHERE owner = ? AND scope IN (${marks(scopes.length)}) AND NOT ${clearedKey(db, "")}))`,
+    sql: `((SELECT coalesce(sum(n), 0) FROM ${counts.sql} AND ${clearedKey(db, "")}) + (SELECT count(*) FROM ${own.sql} AND NOT ${clearedKey(db, "")}))`,
     params: [
-      ...scopes,
+      ...counts.params,
       JSON.stringify(clear.partitions),
-      clear.owner,
-      ...scopes,
+      ...own.params,
       JSON.stringify(clear.partitions),
     ],
   };

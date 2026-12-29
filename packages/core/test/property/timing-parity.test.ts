@@ -91,11 +91,12 @@ import fc from "fast-check";
 import { describe, expect, test, vi } from "vitest";
 import { countingDb, type QueryCounts } from "../../bench/count.ts";
 import type { Actor } from "../../src/actor.ts";
+import { forwardPrefetch } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import type { GuardResult } from "../../src/plane/guard.ts";
 import { createPlane, type Plane, type ReadResult } from "../../src/plane.ts";
 import type { Grant, MemoryItem, Policy } from "../../src/schema.ts";
-import { type Backend, forEachBackend } from "../db/backends.ts";
+import { type Backend, byKeptPlans, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 
 // Core's own CPU work on the read path: each stored item body parsed and
@@ -298,7 +299,9 @@ function openLog(backend: Backend, c: Case, policy: Policy = POLICY): Log {
   const counter = countingDb(raw);
   const ids = { next: (): string => "" };
   const plane = createPlane({
-    db: counter.db,
+    // Its reads sent ahead as a served guard's are: each is counted where the
+    // plane asks for it, as without.
+    db: { ...counter.db, ...forwardPrefetch(raw) },
     adapter: createFakeAdapter({ search: c.search }),
     policy,
     newId: () => ids.next(),
@@ -729,6 +732,9 @@ const arbAudience: fc.Arbitrary<Actor[]> = fc
     ...(li === undefined ? [] : [person("person:li", li)]),
     ...(dana || li === undefined ? [person(DANA, ["team:x", "team:y"])] : []),
   ]);
+
+// Card GV59d5: on Postgres as a served guard runs, its reads by plans the session keeps.
+byKeptPlans();
 
 forEachBackend((backend: Backend) => {
   describe("timing parity with an audience (card GV34)", () => {

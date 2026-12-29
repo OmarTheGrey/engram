@@ -529,9 +529,9 @@ from Doppelganger (https://github.com/NotYuSheng/Doppelganger, commit
 ------------------------------------------------------------------------
 postgres.js
 
-patches/postgres@3.4.9.patch changes one condition of postgres.js
+patches/postgres@3.4.9.patch changes a few lines of postgres.js
 (https://github.com/porsager/postgres, porsager/postgres, commit
-e7dfa14519f363229ccc3ead7b1b2f2051937efb, version 3.4.9; card GV21) and
+e7dfa14519f363229ccc3ead7b1b2f2051937efb, version 3.4.9; cards GV21 and GV59) and
 carries the lines of src/connection.js and cjs/src/connection.js around it,
 under the Unlicense: "This is free and unencumbered software released into the
 public domain." It asks nothing of a copy.
