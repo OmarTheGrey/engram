@@ -102,6 +102,7 @@ import {
 import { ERASING_ID, erasingReason, erasureOpen } from "./commit.ts";
 import { changeGrants } from "./grants.ts";
 import { inWriteQueue } from "./queue.ts";
+import { requestsIn, requestsOn } from "./request-events.ts";
 import { QUESTION_MAX, questionTerms } from "./twin.ts";
 import { unlessHeld } from "./withheld.ts";
 import { plannedWrite, SHREDDED_SCOPE_ID } from "./write.ts";
@@ -354,7 +355,10 @@ export function askPerson(
       };
       const id = newId();
       const item = askItem(id, asker, person, question, at);
-      const open = openAsks(approvalQueue(policy, allEvents(db), at), asker.id, person);
+      // Card GV59d2: the asker's own questions alone are read, so what else waits
+      // for the person costs an asker nothing it could count.
+      const own = { scopes: [person], standing: true as const, by: asker.id };
+      const open = openAsks(requestsIn(db, policy, own, at).requests, asker.id, person);
       const gate = askRefusal(deps, asker, person, item, open);
       if ("policy_id" in gate) return refused(gate.policy_id, gate.reason);
       if (erasureOpen(db, person)) return refused(ERASING_ID, erasingReason(person));
@@ -471,7 +475,7 @@ function answerProblem(
   const own = { scope_from: item.scope, scope_to: item.scope };
   if (actor.source !== "user")
     return { policy_id: ASK_SOURCE_ID, reason: askSourceReason(actor.id, actor.source), ...own };
-  const all = approvalQueue(policy, allEvents(db), at).filter((r) => r.item_id === askId);
+  const all = requestsOn(db, policy, [askId], at);
   const request = all.find((r) => r.state === "pending" && r.version === item.version);
   if (request === undefined) {
     const last = all.at(-1);

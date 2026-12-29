@@ -98,8 +98,8 @@
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
+import { parseItem, SEALED_PREFIX } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
-import { currentItems } from "../events.ts";
 import { itemById } from "../items.ts";
 import { overlaps, windowContains, windowOf } from "../lint/intervals.ts";
 import { proposeSupersession, type SupersessionProposal } from "../lint/supersession.ts";
@@ -387,6 +387,35 @@ const byStart = (a: MemoryItem, b: MemoryItem) =>
   compareTimestamps(a.valid_from, b.valid_from) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
+ * Whether an item's stored body may hold a profile fact of a facet and a key
+ * (two parameters): the fields as the body holds them, or sealed content,
+ * whose fields no statement can read. A caller judges each again (slotOf).
+ */
+const maybeFact = (db: Pick<Db, "dialect">): string =>
+  db.dialect === "postgres"
+    ? `((CAST(CAST(body AS json) #> '{content,facet}' AS text) = ? AND CAST(CAST(body AS json) #> '{content,key}' AS text) = ?) OR strpos(body, '"content":"${SEALED_PREFIX}') > 0)`
+    : `((json_extract(body, '$.content.facet') = ? AND json_extract(body, '$.content.key') = ?) OR instr(body, '"content":"${SEALED_PREFIX}') > 0)`;
+
+/**
+ * The items of `slot` in `status`, in id order: its person's own in its scope,
+ * by the scope index (card GV59d2; before, a read of every projected item).
+ */
+function slotItems(db: Db, slot: Slot, status: "active" | "candidate"): MemoryItem[] {
+  // On Postgres a field is compared as its JSON text: a body may hold an escape no text can.
+  const field = (v: string) => (db.dialect === "postgres" ? JSON.stringify(v) : v);
+  return db
+    .prepare(
+      `SELECT body FROM items WHERE scope = ? AND class = 'semantic' AND status = ? AND owner = ? AND ${maybeFact(db)} ORDER BY id`,
+    )
+    .all(slot.scope, status, slot.person, field(slot.facet), field(slot.key))
+    .map((r) => parseItem(db, r.body))
+    .filter((i) => {
+      const s = slotOf(i);
+      return s !== null && sameSlot(s, slot);
+    });
+}
+
+/**
  * The facts of `slot` that take part in a write by `actor` at `at`: active,
  * unexpired, readable by the actor by scope or live grant, with a window that
  * covers time, in start order. Every version's window counts, whatever the
@@ -400,11 +429,9 @@ export function slotFacts(
   at: string,
   except?: string,
 ): MemoryItem[] {
-  return currentItems(db)
+  return slotItems(db, slot, "active")
     .filter((i) => {
-      if (i.id === except || i.status !== "active") return false;
-      const s = slotOf(i);
-      if (s === null || !sameSlot(s, slot)) return false;
+      if (i.id === except) return false;
       // Judged at its own start, so its window never keeps it out unless it covers no time.
       return (
         readableAt(policy, actor, i, at) &&
@@ -1290,11 +1317,9 @@ function pendingProposals(
 ): MemoryItem[] {
   const ended = new Set(ends.map((e) => e.item.id));
   const said = checkProfileFact(landed.content);
-  return currentItems(db)
+  return slotItems(db, slot, "candidate")
     .filter((i) => {
-      if (i.status !== "candidate" || i.id === landed.id || i.id === except) return false;
-      const s = slotOf(i);
-      if (s === null || !sameSlot(s, slot)) return false;
+      if (i.id === landed.id || i.id === except) return false;
       if (slot.cardinality === "single") return true;
       const c = checkProfileFact(i.content);
       return (

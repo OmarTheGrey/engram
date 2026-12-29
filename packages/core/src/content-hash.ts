@@ -94,6 +94,15 @@ export function normaliseContentStrict(content: MemoryItem["content"]): string {
     : `json:${JSON.stringify(strictCanonical(content))}`;
 }
 
+/**
+ * A content as the strict form reads it: every string with its whitespace
+ * collapsed (card GV59d2). Its merging hash is that of any content equal to
+ * it under the strict form, but one that holds a byte order mark: U+FEFF is
+ * whitespace to the strict form and nothing to the merging one.
+ */
+export const strictContent = (content: MemoryItem["content"]): MemoryItem["content"] =>
+  strictCanonical(content) as MemoryItem["content"];
+
 /** `sha256:<hex>` of the strict normal form. */
 export function strictContentHash(content: MemoryItem["content"]): string {
   return `sha256:${createHash("sha256").update(normaliseContentStrict(content)).digest("hex")}`;

@@ -1010,10 +1010,11 @@ export interface Plane {
    * as a member, keyed by item id and version, with its route, expiry and
    * state, and whether the actor may decide it now. Approving is
    * `promote(..., { review: true })` by an approver the policy's route
-   * names. Decides nothing and appends no event. An invalid actor or time is
-   * refused with InvalidCallError.
+   * names. Decides nothing and appends no event. With `items`, only the
+   * requests on those items (card GV59d2). An invalid actor or time is refused
+   * with InvalidCallError.
    */
-  approvals(actor: Actor, at: string): Promise<QueuedRequest[]>;
+  approvals(actor: Actor, at: string, items?: readonly string[]): Promise<QueuedRequest[]>;
   /**
    * An approver refuses a pending request on an item's current version,
    * with a reason (card E2.19): the one into `options.target`, else into the
@@ -1399,7 +1400,7 @@ export function createPlane(deps: PlaneDeps): Plane {
     notices: async (actor, at) => listNotices(deps, actor, at),
     seeNotice: (actor, noticeId, at, delegation) =>
       seeNotice(deps, actor, noticeId, at, delegation),
-    approvals: (actor, at) => queuedRequests(deps, actor, at),
+    approvals: (actor, at, items) => queuedRequests(deps, actor, at, items),
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),
     expireRequests: async (actor, scope, at) => expireRequests(deps, actor, scope, at),

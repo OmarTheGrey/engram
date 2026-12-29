@@ -90,12 +90,12 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { failureWords } from "../db/unavailable.ts";
-import { allEvents, appendEvent, applyEvent, erases } from "../events.ts";
-import { parseIngestRef } from "../ingest.ts";
-import { itemById } from "../items.ts";
+import { appendEvent, applyEvent, erases } from "../events.ts";
+import { INGEST_REF_PREFIX, parseIngestRef } from "../ingest.ts";
+import { itemById, itemsById, readableScopes } from "../items.ts";
 import { canonicalJson } from "../model.ts";
 import type { GateResult, Plane, PlaneDeps } from "../plane.ts";
-import { readableScope } from "../policy/evaluate.ts";
+import { clearSqlOf } from "../policy/clearance.ts";
 import { INJECTION_SCREEN_ID } from "../policy/injection-screen.ts";
 import {
   clause,
@@ -152,8 +152,12 @@ import {
   declinedReason,
   heldByIn,
 } from "./ask-mark.ts";
+import { Evidence, reachedItem } from "./evidence.ts";
+import { reachedItems } from "./hits.ts";
 import { authorsOf, promotionDecision } from "./promote.ts";
 import { inWriteQueue } from "./queue.ts";
+import { accessTime } from "./read.ts";
+import { requestsIn, requestsOn } from "./request-events.ts";
 import { unlessHeld } from "./withheld.ts";
 import { heldUntrusted } from "./write.ts";
 
@@ -305,12 +309,13 @@ export function approvalQueue(
   at: string,
 ): ApprovalRequest[] {
   const items = new Map<string, MemoryItem>();
-  // Open requests by item id and target.
-  const open = new Map<string, ApprovalRequest>();
+  // Open requests by item id, then target (card GV59d2: an event closes only
+  // requests of the item it names or, a promotion, of the item it came from).
+  const open = new Map<string, Map<string, ApprovalRequest>>();
   // Versions and targets whose request expired or was refused: closed for good.
   const decided = new Set<string>();
   const out: ApprovalRequest[] = [];
-  const close = (key: string, r: ApprovalRequest, e: MemoryEvent, state: RequestState) => {
+  const close = (r: ApprovalRequest, e: MemoryEvent, state: RequestState) => {
     Object.assign(r, {
       state,
       closed_by: e.id,
@@ -320,13 +325,14 @@ export function approvalQueue(
     });
     if (!r.restore && (state === "expired" || e.policy_id === APPROVAL_REFUSED_ID))
       decided.add(`${r.item_id}@${r.version}|${r.target}`);
-    open.delete(key);
+    open.get(r.item_id)?.delete(r.target);
   };
   for (const e of events) {
-    for (const [key, r] of open) {
-      const state = closing(e, r);
-      if (state !== null) close(key, r, e, state);
-    }
+    for (const of of new Set([e.item_id, e.op === "promote" ? e.item?.lineage[0] : undefined]))
+      for (const r of [...(open.get(of ?? "")?.values() ?? [])]) {
+        const state = closing(e, r);
+        if (state !== null) close(r, e, state);
+      }
     if (e.item_id !== null) {
       if (erases(e)) items.delete(e.item_id);
       else {
@@ -344,19 +350,21 @@ export function approvalQueue(
     const item = items.get(id);
     if (!item) continue;
     const target = held ? item.scope : (e.scope_to ?? item.scope);
-    const key = `${id}|${target}`;
     // A restore's ask is a fresh presentation: it replaces an open restore request.
     const restore = asked && item.status === "retired";
-    const was = open.get(key);
-    if (was && restore && was.restore) close(key, was, e, "denied");
+    const waiting = open.get(id) ?? new Map<string, ApprovalRequest>();
+    open.set(id, waiting);
+    const was = waiting.get(target);
+    if (was && restore && was.restore) close(was, e, "denied");
     else if (was) continue;
     if (!restore && decided.has(`${id}@${item.version}|${target}`)) continue;
     const r = opened(policy, e, item, target, restore);
-    open.set(key, r);
+    waiting.set(target, r);
     out.push(r);
   }
-  for (const r of open.values())
-    r.due = r.expires_at !== null && compareTimestamps(r.expires_at, at) <= 0;
+  for (const waiting of open.values())
+    for (const r of waiting.values())
+      r.due = r.expires_at !== null && compareTimestamps(r.expires_at, at) <= 0;
   return out;
 }
 
@@ -366,18 +374,20 @@ export function approvalQueue(
  * pending and due) or refused by an approver. Nothing when the policy has no
  * approval block, so a policy without one gathers nothing and decides as
  * before; nothing for a drift restore's request, which never closes the
- * version.
+ * version. Asked of the item's own events (card GV59d2), read now unless
+ * `evidence` holds them, which only a decision nothing was written since gives.
  */
 export function closedRequestOf(
-  deps: PlaneDeps,
+  deps: Pick<PlaneDeps, "db" | "policy">,
   item: MemoryItem,
   target: string,
   at: string,
+  evidence: Evidence = new Evidence(deps, at),
 ): { closedRequest: NonNullable<PromotionEvidence["closedRequest"]> } | Record<string, never> {
   if (deps.policy.approval === undefined) return {};
-  const r = approvalQueue(deps.policy, allEvents(deps.db), at).findLast(
-    (q) => q.item_id === item.id && q.version === item.version && q.target === target,
-  );
+  const r = evidence
+    .requests(item)
+    .findLast((q) => q.item_id === item.id && q.version === item.version && q.target === target);
   if (!r || r.restore) return {};
   if (r.due || r.state === "expired")
     return {
@@ -402,8 +412,8 @@ export function closedRequestOf(
 
 /** The pending requests on `item`'s current version, one per target. */
 function pendingOf(deps: PlaneDeps, item: MemoryItem, at: string): ApprovalRequest[] {
-  return approvalQueue(deps.policy, allEvents(deps.db), at).filter(
-    (q) => q.item_id === item.id && q.version === item.version && q.state === "pending",
+  return requestsOn(deps.db, deps.policy, [item.id], at).filter(
+    (q) => q.version === item.version && q.state === "pending",
   );
 }
 
@@ -420,6 +430,7 @@ export function deciderProblem(
   actor: Actor,
   item: MemoryItem,
   target: string,
+  authors: () => readonly string[] = () => authorsOf(deps, item),
 ): { policy_id: string; reason: string } | null {
   const ownPerson = actor.id === item.owner && item.scope === actor.id;
   if (!actor.memberships.includes(item.scope) && !ownPerson)
@@ -434,7 +445,7 @@ export function deciderProblem(
       reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the owner acting as user decides a request in their own person scope`,
     };
   if (!accepting) {
-    const problem = reviewerProblem(actor, item, target, authorsOf(deps, item));
+    const problem = reviewerProblem(actor, item, target, authors());
     if (problem) return { policy_id: PROMOTE_REVIEWER_ID, reason: problem };
   }
   const route = routeFor(deps.policy, target);
@@ -496,12 +507,12 @@ const HOLD_WHAT = "release, edit or decline a held answer";
 
 /** A held answer as Plane.approvals shows it to its owner (card TW18). */
 function shownHold(
-  deps: PlaneDeps,
+  policy: Policy,
   actor: Actor,
   r: ApprovalRequest & { hold: NonNullable<ApprovalRequest["hold"]> },
   opening: MemoryEvent | undefined,
+  stored: MemoryItem | undefined,
 ): QueuedRequest {
-  const stored = itemById(deps.db, r.item_id);
   const live = r.state === "pending" && !r.due && stored?.version === r.version;
   const record = opening?.item ? recordOf(opening.item) : undefined;
   const { hold, ask: _ask, ...request } = r;
@@ -514,18 +525,18 @@ function shownHold(
       held_under: opening?.policy_id ?? "",
     },
     may_decide:
-      live && actor.source === "user" && askRouteProblem(deps.policy, r.target, HOLD_WHAT) === null,
+      live && actor.source === "user" && askRouteProblem(policy, r.target, HOLD_WHAT) === null,
   };
 }
 
 /** A question as Plane.approvals shows it to its owner (card TW16). */
 function shownAsk(
-  deps: PlaneDeps,
+  policy: Policy,
   actor: Actor,
   r: ApprovalRequest & { ask: { asker: string } },
   opening: MemoryEvent | undefined,
+  stored: MemoryItem | undefined,
 ): QueuedRequest {
-  const stored = itemById(deps.db, r.item_id);
   const live = r.state === "pending" && !r.due && stored?.version === r.version;
   const question =
     stored === undefined
@@ -537,7 +548,7 @@ function shownAsk(
   return {
     ...rest,
     ask: { asker: r.ask.asker, question, held: opening ? heldByIn(opening.reason) : null },
-    may_decide: live && actor.source === "user" && askRouteProblem(deps.policy, r.target) === null,
+    may_decide: live && actor.source === "user" && askRouteProblem(policy, r.target) === null,
   };
 }
 
@@ -547,27 +558,48 @@ function shownAsk(
  * the order they opened, each saying whether the actor may approve it now
  * (and, with an approval block, refuse it). Decides nothing and appends no
  * event.
+ *
+ * Card GV59d2: the requests are found by scope and read by item
+ * (request-events.ts), with everything the actor may not be told of left in
+ * the database, and the decisions on them share one reading of the log
+ * (evidence.ts). `items`, when given, limits the answer to requests on those:
+ * an id that names nothing the actor may see adds nothing and is not told of.
  */
 export async function approvals(
   deps: PlaneDeps,
   actor: Actor,
   at: string,
+  items?: readonly string[],
 ): Promise<QueuedRequest[]> {
   checkCall(actor, at, "approvals");
+  const { db, policy } = deps;
+  const reader = { actor, at: accessTime(db, at), clear: clearSqlOf(policy, actor, undefined) };
+  const read = requestsIn(
+    db,
+    policy,
+    {
+      scopes: readableScopes(policy, actor),
+      reader,
+      ...(items === undefined ? {} : { items }),
+    },
+    at,
+  );
+  const reached = reachedItems(db, policy, actor, reader.at, reader.clear, [
+    ...new Set(read.requests.map((r) => r.item_id)),
+  ]);
+  const evidence = new Evidence(deps, at, read.whole);
   const out: QueuedRequest[] = [];
-  const events = allEvents(deps.db);
-  for (const r of approvalQueue(deps.policy, events, at)) {
-    if (!readableScope(deps.policy, actor, r.scope)) continue;
+  for (const r of read.requests) {
     // A held answer is its owner's alone (card TW18): no other member is shown it.
     if (r.hold !== undefined) {
       if (actor.id !== r.scope) continue;
-      const opening = events.find((e) => e.id === r.opened_by);
       out.push(
         shownHold(
-          deps,
+          policy,
           actor,
           r as ApprovalRequest & { hold: NonNullable<ApprovalRequest["hold"]> },
-          opening,
+          read.events.get(r.opened_by),
+          reached.get(r.item_id),
         ),
       );
       continue;
@@ -575,28 +607,54 @@ export async function approvals(
     // A question is its owner's alone (card TW16): no other member is shown it.
     if (r.ask !== undefined) {
       if (actor.id !== r.scope) continue;
-      const opening = events.find((e) => e.id === r.opened_by);
-      out.push(shownAsk(deps, actor, r as ApprovalRequest & { ask: { asker: string } }, opening));
+      out.push(
+        shownAsk(
+          policy,
+          actor,
+          r as ApprovalRequest & { ask: { asker: string } },
+          read.events.get(r.opened_by),
+          reached.get(r.item_id),
+        ),
+      );
       continue;
     }
-    // A withheld candidate is not listed to anyone but its owner (card TW11).
-    const stored = itemById(deps.db, r.item_id);
-    const now = unlessHeld(deps.db, actor, stored, at, deps.policy);
-    if (now === undefined && stored !== undefined) continue;
+    // A withheld candidate is not listed to anyone but its owner (card TW11):
+    // one of the scopes the actor reads that it does not reach is kept from it.
+    let now = reached.get(r.item_id);
+    if (now === undefined && read.whole.has(r.item_id)) continue;
+    // A version moved to another scope under its own number leaves its request
+    // pending; and one its owner's withheld facet may cover is told only by its
+    // content, wherever it lies now.
+    const untold = read.untold.has(r.item_id);
+    if (now === undefined && (untold || r.state === "pending")) {
+      now = itemById(db, r.item_id);
+      if (untold && now !== undefined && unlessHeld(db, actor, now, at, policy) === undefined)
+        continue;
+    }
     const live = r.state === "pending" && !r.due && now?.version === r.version;
     const item = now && r.restore ? ({ ...now, status: "candidate" } as MemoryItem) : now;
     // The gate itself answers (verification note N1): a confirmer, or the
     // owner of a guard-held candidate with a live grant, is not offered a
     // decision promote would refuse. A procedure's admission needs its replay,
     // which the queue does not hold, so for one the decider rules answer.
-    const decider = live && deciderProblem(deps, actor, item as MemoryItem, r.target) === null;
+    const decider =
+      live &&
+      deciderProblem(deps, actor, item as MemoryItem, r.target, () =>
+        evidence.authors(item as MemoryItem),
+      ) === null;
     const allowed =
       decider &&
       (item?.class === "procedural" ||
-        promotionDecision(deps, actor, item as MemoryItem, r.target, at, {
-          review: true,
-          reviewedVersion: r.version,
-        }).decision === "allow");
+        promotionDecision(
+          deps,
+          actor,
+          item as MemoryItem,
+          r.target,
+          at,
+          { review: true, reviewedVersion: r.version },
+          undefined,
+          evidence,
+        ).decision === "allow");
     // A request that is no question carries no `ask` key: its fields are what they were.
     const { ask: _none, hold: _noHold, ...request } = r;
     out.push({ ...request, may_decide: allowed });
@@ -668,9 +726,13 @@ export function expireRequests(
         });
         return { decision: "deny", events: [event], expired: [] };
       }
-      const due = approvalQueue(deps.policy, allEvents(deps.db), at).filter(
-        (r) => r.due && r.scope === scope,
-      );
+      // Card GV59d2: only the items that can hold a pending request are read.
+      const due = requestsIn(
+        deps.db,
+        deps.policy,
+        { scopes: [scope], standing: true },
+        at,
+      ).requests.filter((r) => r.due);
       const events = due.map((r) =>
         appendEvent(deps.db, {
           ...base,
@@ -756,7 +818,7 @@ export function refuse(
             policy_id: APPROVAL_OFF_ID,
           }),
         );
-      const held = unlessHeld(db, actor, itemById(db, itemId), at, policy);
+      const held = reachedItem(deps, actor, itemId, at);
       // A question is declined by its owner alone (card TW16): to anyone else
       // it is refused as an id the actor cannot access is, word for word.
       const opening = askOpening(db, held);
@@ -1183,19 +1245,35 @@ function ownPending(
   actor: Actor,
   filter: BatchFilter,
   at: string,
-): { request: ApprovalRequest; item: MemoryItem; opener: MemoryEvent | undefined }[] {
-  const events = allEvents(deps.db);
-  const byId = new Map(events.map((e) => [e.id, e]));
-  const out: { request: ApprovalRequest; item: MemoryItem; opener: MemoryEvent | undefined }[] = [];
-  for (const r of approvalQueue(deps.policy, events, at)) {
-    if (r.state !== "pending" || !batchable(r)) continue;
-    const item = itemById(deps.db, r.item_id);
-    if (item === undefined || item.version !== r.version) continue;
-    if (!ownsItem(deps.policy, actor, item)) continue;
-    if (!matches(filter, item)) continue;
-    out.push({ request: r, item, opener: byId.get(r.opened_by) });
-  }
-  return out;
+): {
+  rows: { request: ApprovalRequest; item: MemoryItem; opener: MemoryEvent | undefined }[];
+  whole: ReadonlyMap<string, readonly ApprovalRequest[]>;
+} {
+  const { db, policy } = deps;
+  const read = requestsIn(
+    db,
+    policy,
+    {
+      scopes: readableScopes(policy, actor),
+      standing: true,
+      owner: actor.id,
+      // A row of a batch says so in its ref (ingest.ts ingestRef), which no sealing hides.
+      ...(filter.batch === undefined ? {} : { holding: `"${INGEST_REF_PREFIX}${filter.batch}/` }),
+    },
+    at,
+  );
+  const waiting = read.requests.filter((r) => r.state === "pending" && batchable(r));
+  const items = itemsById(
+    db,
+    waiting.map((r) => r.item_id),
+  );
+  const rows = waiting.flatMap((request) => {
+    const item = items.get(request.item_id);
+    if (item === undefined || item.version !== request.version) return [];
+    if (!ownsItem(policy, actor, item) || !matches(filter, item)) return [];
+    return [{ request, item, opener: read.events.get(request.opened_by) }];
+  });
+  return { rows, whole: read.whole };
 }
 
 /**
@@ -1213,12 +1291,13 @@ export async function batchQueue(
 ): Promise<QueuedRequest[]> {
   checkCall(actor, at, "batchQueue");
   const f = checkFilter("batchQueue", filter);
+  const { rows } = ownPending(deps, actor, f, at);
   const keys = new Set(
-    ownPending(deps, actor, f, at).map(
-      (p) => `${p.request.item_id}@${p.request.version}|${p.request.target}`,
-    ),
+    rows.map((p) => `${p.request.item_id}@${p.request.version}|${p.request.target}`),
   );
-  return (await approvals(deps, actor, at)).filter((r) =>
+  // Card GV59d2: only the batch's own items are asked about.
+  const ids = [...new Set(rows.map((p) => p.item.id))];
+  return (await approvals(deps, actor, at, ids)).filter((r) =>
     keys.has(`${r.item_id}@${r.version}|${r.target}`),
   );
 }
@@ -1250,12 +1329,20 @@ export function planBatch(
   checkCall(actor, at, "planBatch");
   const f = checkFilter("planBatch", filter);
   const allowed = new Set<string>();
-  const entries = ownPending(deps, actor, f, at)
+  const pending = ownPending(deps, actor, f, at);
+  const evidence = new Evidence(deps, at, pending.whole);
+  const entries = pending.rows
     .map(({ request: r, item, opener }, order): [BatchPlanEntry, number] => {
-      const d = promotionDecision(deps, actor, item, r.target, at, {
-        review: true,
-        reviewedVersion: r.version,
-      });
+      const d = promotionDecision(
+        deps,
+        actor,
+        item,
+        r.target,
+        at,
+        { review: true, reviewedVersion: r.version },
+        undefined,
+        evidence,
+      );
       if (d.decision === "allow") allowed.add(`${item.id}|${r.target}`);
       const b = batchOf(item);
       const held = opener?.policy_id ?? "";
@@ -1365,9 +1452,19 @@ function checkAct(
   // One no longer pending is closed: the act records it and goes on.
   const open = new Set<string>();
   const ended = new Map<string, { request: ApprovalRequest; item: MemoryItem }>();
-  for (const r of approvalQueue(deps.policy, allEvents(deps.db), at)) {
+  // Card GV59d2: read by the ids named, and only those that are the actor's
+  // own: any other, held or never held, is no row and refused alike below.
+  const { db, policy } = deps;
+  const named = planned.map((p) => p.item_id);
+  const clear = clearSqlOf(policy, actor, undefined);
+  const items = reachedItems(db, policy, actor, accessTime(db, at), clear, named);
+  const own = named.filter((id) => {
+    const item = items.get(id);
+    return item !== undefined && ownsItem(policy, actor, item);
+  });
+  for (const r of requestsOn(db, policy, own, at)) {
     if (!batchable(r)) continue;
-    const item = itemById(deps.db, r.item_id);
+    const item = items.get(r.item_id);
     if (item === undefined || !ownsItem(deps.policy, actor, item)) continue;
     if (!matches(filter, item)) continue;
     const key = `${r.item_id} ${r.target}`;
@@ -1465,12 +1562,21 @@ async function actOn(
   at: string,
   act: "accept" | "reject",
   checked: ReturnType<typeof checkAct>,
-  delegated: boolean,
+  options: BatchActOptions,
   call: (p: PlannedRequest) => Promise<GateResult>,
 ): Promise<BatchDone> {
   const { filter, planned, closed } = checked;
+  const delegated = options.delegated === true;
   // The plan at the act's time, before any decision: what was not planned.
-  const now = planBatch(deps, actor, filter, at);
+  // Nothing was awaited since the act began, so a plan the caller made in the
+  // same turn is that plan (card GV59d2).
+  const given = options.plan;
+  const now =
+    given?.person === actor.id &&
+    given.at === at &&
+    canonicalJson(given.filter) === canonicalJson(filter)
+      ? given
+      : planBatch(deps, actor, filter, at);
   const ids = new Set(planned.map((p) => p.item_id));
   const notPlanned = (act === "accept" ? now.will : [...now.will, ...now.cannot]).filter(
     (e) => !ids.has(e.item_id),
@@ -1543,6 +1649,13 @@ async function actOn(
 /** How a batch act was made: under a person's delegated authority (an agent's act), or not. */
 export interface BatchActOptions {
   delegated?: boolean;
+  /**
+   * The plan (planBatch) of the act's own filter, actor and time, made in the
+   * same turn with nothing awaited since, which the act then does not make
+   * again (card GV59d2); any other is passed over. It decides nothing: each
+   * request is decided by Plane.promote or Plane.refuse as it stands then.
+   */
+  plan?: BatchPlan;
 }
 
 /**
@@ -1564,7 +1677,7 @@ export async function acceptBatch(
 ): Promise<BatchDone> {
   checkCall(actor, at, "acceptBatch");
   const checked = checkAct("acceptBatch", deps, actor, request, at);
-  return actOn(deps, actor, at, "accept", checked, options.delegated === true, (p) =>
+  return actOn(deps, actor, at, "accept", checked, options, (p) =>
     plane.promote(actor, p.item_id, p.target, at, { review: true, reviewedVersion: p.version }),
   );
 }
@@ -1591,7 +1704,7 @@ export async function rejectBatch(
   const { reason: _, ...rest } = request;
   const checked = checkAct("rejectBatch", deps, actor, rest, at);
   const delegated = options.delegated === true;
-  return actOn(deps, actor, at, "reject", checked, delegated, (p) =>
+  return actOn(deps, actor, at, "reject", checked, options, (p) =>
     plane.refuse(actor, p.item_id, reason, at, {
       reviewedVersion: p.version,
       target: p.target,

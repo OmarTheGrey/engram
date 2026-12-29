@@ -340,6 +340,8 @@ describe("the suite", () => {
 // in 20 statements. Card GV51: a read building its snapshot reads the
 // reach's columns and its granted rows by two statements, one more (24),
 // the rows the same.
+// Card GV59d2: a refusal changes no item, so a denied write no longer looks
+// its item's row up, one statement less (6).
 const q = (prepares: number, statements: number, rows: number, transactions: number) => ({
   prepares,
   statements,
@@ -348,7 +350,7 @@ const q = (prepares: number, statements: number, rows: number, transactions: num
   transactions,
 });
 const write = q(21, 20, 6, 3);
-const deny = q(7, 7, 3, 1);
+const deny = q(6, 6, 3, 1);
 const read = q(15, 24, 116, 2);
 const byId = q(11, 11, 6, 2);
 const EXPECTED_100 = Object.fromEntries(

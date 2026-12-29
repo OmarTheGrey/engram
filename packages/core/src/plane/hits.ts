@@ -445,7 +445,7 @@ function judgedRow(r: Row): MemoryItem {
 }
 
 /** Whether a column may stand for another text: it holds what a database keeps of a lone surrogate. */
-const lossy = (column: string): boolean => column.includes("\ufffd");
+export const lossy = (column: string): boolean => column.includes("\ufffd");
 
 /** A condition no granted item meets: only their count is asked. */
 const NONE: Sql = { sql: " AND 1 = 0", params: [] };
@@ -641,4 +641,90 @@ export function hitsStatements(
     out.push(grantedStatement(a, opens ? { sql: ` AND ${sealedMark(db)}`, params: [] } : NONE));
   }
   return out.map((s) => ({ ...s, reads }));
+}
+
+/**
+ * Card GV59d2: the items under `ids` that `actor` reaches at the access time
+ * `at` (a scope it reads as a member, or a grant naming it, live or not),
+ * whole. An id the log never held, one out of reach, one above the reader's
+ * clearance and one a withhold keeps from it are alike: no row of theirs
+ * leaves the database, but a sealed item of another person's own whose facet
+ * only its content tells (the module comment), dropped here once opened. So is
+ * one that only a principal the database takes for this one reaches: whom an
+ * owner, a scope or a grant names is decided last, on the record itself.
+ */
+export function reachedItems(
+  db: Db,
+  policy: Policy,
+  actor: Actor,
+  at: string,
+  clear: ClearSql | undefined,
+  ids: readonly string[],
+): Map<string, MemoryItem> {
+  const s = byIdsStatement({ db, policy, actor, at, clear }, ids);
+  const scopes = new Set(readableScopes(policy, actor));
+  const holders = new Set(grantHolders(policy, actor));
+  const cleared = clear === undefined ? undefined : new Set(clear.partitions);
+  const out = new Map<string, MemoryItem>();
+  for (const r of db.prepare(s.sql).all(...s.params)) {
+    const item = openedRow(db, r);
+    if (item === undefined) continue;
+    if (!scopes.has(item.scope) && !item.grants.some((g) => holders.has(g.to))) continue;
+    if (cleared !== undefined && item.owner !== actor.id && !cleared.has(clearPartition(item)))
+      continue;
+    out.set(item.id, item);
+  }
+  return out;
+}
+
+/**
+ * Card GV59d2: what keeps the item `i` from `actor` at the access time `at`,
+ * its clearance or a withhold, whatever its scope. `persons` lists, in one
+ * column `person`, the owners whose withholds may keep one of the items asked
+ * about; `with` follows a WITH, `not` an item's WHERE. `facets` says, as wide
+ * whatever it is, which facets the item's owner keeps back: with one, only its
+ * content tells of a sealed item (openedRow).
+ */
+export function keptFrom(
+  db: Db,
+  actor: Actor,
+  at: string,
+  clear: ClearSql | undefined,
+  persons: { sql: string; params: Param[] },
+): { with: Sql; not: Sql; facets: string } {
+  const held = heldOf(db, actor.id, at, persons);
+  const cleared = clearCond(db, "i", clear);
+  return {
+    with: held.with,
+    not: { sql: `${cleared.sql}${held.not}`, params: cleared.params },
+    facets: held.facets,
+  };
+}
+
+/**
+ * Card GV59d2: what `person` keeps back at `at` that may cover the item `id`:
+ * whether a row for the item or a pause does, and whether they keep back a
+ * facet. One row as wide whatever they keep back, so a reader shown another
+ * person's item is told nothing of how much else they do.
+ */
+export function heldOne(
+  db: Db,
+  person: string,
+  id: string,
+  at: string,
+): { all: boolean; facet(of: string | undefined): boolean } {
+  const facets = FACETS.map((f) => `max(CASE WHEN w.facet = '${f}' THEN 1 ELSE 0 END)`).join(
+    " || '' || ",
+  );
+  const r = db
+    .prepare(
+      `SELECT max(CASE WHEN w.target = 'pause' OR (w.target = 'item' AND w.item_id = ${asker(db)}) THEN 1 ELSE 0 END) AS every,
+         ${facets} AS facets FROM withholds w WHERE w.person = ${asker(db)} AND ${inForce(db)}`,
+    )
+    .get(id, person, instantKey(at));
+  const mask = String(r?.facets ?? "");
+  return {
+    all: Number(r?.every ?? 0) === 1,
+    facet: (of) => mask[(FACETS as readonly string[]).indexOf(of ?? "")] === "1",
+  };
 }

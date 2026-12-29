@@ -16007,6 +16007,10 @@
               "compaction",
               "external"
             ]
+          },
+          "item_id": {
+            "description": "Only the requests on this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike. Given alone, without batch, source, facet or kind.",
+            "type": "string"
           }
         },
         "required": [
@@ -26818,6 +26822,10 @@
           },
           "after_id": {
             "description": "Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after.",
+            "type": "string"
+          },
+          "item_id": {
+            "description": "Only the events naming this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike.",
             "type": "string"
           }
         },

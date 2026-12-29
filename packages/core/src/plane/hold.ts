@@ -115,6 +115,7 @@ import {
   reviewMarkRows,
 } from "./hold-table.ts";
 import { inWriteQueue } from "./queue.ts";
+import { requestsIn, requestsOn } from "./request-events.ts";
 import {
   agreed,
   askOf,
@@ -621,10 +622,10 @@ export function heldAnswers(
   checkCall(actor, at, "heldAnswers");
   if (!personal(actor)) return { answered: false, person: actor.id, held: [] };
   const { db, policy } = deps;
-  const events = allEvents(db);
-  const byId = new Map(events.map((e) => [e.id, e]));
+  // Card GV59d2: the requests of the person's own scope, with the events they were read from.
+  const { requests, events: byId } = requestsIn(db, policy, { scopes: [actor.id] }, at);
   const held: HeldAnswer[] = [];
-  for (const r of latestHolds(approvalQueue(policy, events, at))) {
+  for (const r of latestHolds(requests)) {
     if (r.scope !== actor.id || r.hold === undefined) continue;
     const opening = byId.get(r.opened_by);
     const record = opening?.item ? recordOf(opening.item) : undefined;
@@ -728,9 +729,7 @@ function decideHeld(
       `${actor.id} reviewed version ${pinned} of the held answer ${item.id}, which is at version ${item.version} now: it changed since it was reviewed, so nothing is done; review the current version`,
       item.scope,
     );
-  const request = approvalQueue(policy, allEvents(db), at).findLast(
-    (r) => r.item_id === item.id && r.hold !== undefined,
-  );
+  const request = requestsOn(db, policy, [item.id], at).findLast((r) => r.hold !== undefined);
   if (request === undefined || request.state !== "pending" || request.version !== item.version)
     return refuse(
       APPROVAL_NO_REQUEST_ID,

@@ -1,0 +1,216 @@
+// The evidence a promotion is decided on (card GV59d2, ADR 0078), read by
+// index and once: what `promotionDecision` (promote.ts) and the reviewer rule
+// (approvals.ts deciderProblem) ask of the log about an item. One `Evidence`
+// belongs to one decision, or to one list or plan of decisions taken at the
+// same moment with nothing written between them, and is dropped with it. It
+// is never kept on a handle, so there is nothing to invalidate. Under the
+// log's lock a promotion asks again for the item's requests, and its staleness
+// check (commit.ts) tells whether the item changed or a scope is being erased.
+// Who confirmed the item, who wrote its ancestors and whether another item
+// holds its words are taken as the decision read them, as they always were.
+//
+// Before the card each question was a scan of the log or the projection, and
+// a list asked four of them again for every request it could decide. Now:
+//   authors       the item's own events and its ancestors', by the item index;
+//   a duplicate   the scope's items by their content digest;
+//   requests      the item's own events (request-events.ts);
+//   confirmations every allowed write of the scope, once for all the items of
+//                 the scope a list decides (`writesByScan`).
+import type { Actor } from "../actor.ts";
+import { contentHash, strictContent, strictContentHash } from "../content-hash.ts";
+import { hashDigest, projectionKey } from "../crypto/digest-key.ts";
+import { parseEvent, parseItem, sealingProvider } from "../crypto/sealed.ts";
+import type { Db, Param, Row } from "../db/db.ts";
+import { valueList } from "../db/values.ts";
+import { storedHead } from "../events.ts";
+import { itemsById, lineage } from "../items.ts";
+import type { PlaneDeps } from "../plane.ts";
+import { clearSqlOf } from "../policy/clearance.ts";
+import type { Confirmation } from "../policy/promotion.ts";
+import type { MemoryItem } from "../schema.ts";
+import type { ApprovalRequest } from "./approvals.ts";
+import { memoMarks } from "./commit.ts";
+import { type DeclaredReading, declaredLookup } from "./consent.ts";
+import { lossy, reachedItems } from "./hits.ts";
+import { accessTime } from "./read.ts";
+import { requestsOn } from "./request-events.ts";
+
+/**
+ * The item under `id` as an act that names it by id takes it: whole when the
+ * actor reaches it (a scope it reads as a member, or a grant naming it) and
+ * neither its clearance nor a withhold keeps it, else undefined, whether the
+ * log holds it or never did (card TW11, as withheld.ts unlessHeld; card
+ * GV59d2: by the same statements and rows either way).
+ */
+export function reachedItem(
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  actor: Actor,
+  id: string,
+  at: string,
+): MemoryItem | undefined {
+  const { db, policy } = deps;
+  const clear = clearSqlOf(policy, actor, undefined);
+  return reachedItems(db, policy, actor, accessTime(db, at), clear, [id]).get(id);
+}
+
+/** One allowed write that held a content, as the log recorded it. */
+type Written = Pick<Confirmation, "item_id" | "actor" | "kind">;
+
+/** Events a scan of a scope's writes reads at a time. */
+const PAGE = 500;
+
+/**
+ * Every allowed write into `scope`, by the strict hash of what it wrote, each
+ * in log order: the scope's events by their scope index, a page at a time.
+ */
+export function writesByScan(db: Db, scope: string): Map<string, Written[]> {
+  const out = new Map<string, Written[]>();
+  const page = db.prepare(
+    `SELECT seq, body FROM events WHERE scope_to = ? AND seq > ? AND op = 'write' AND decision = 'allow' ORDER BY seq LIMIT ${PAGE}`,
+  );
+  for (let after = -1; ; ) {
+    const rows = page.all(scope, after);
+    for (const r of rows) {
+      const e = parseEvent(db, r.body);
+      if (!e.item || e.item.scope !== scope) continue;
+      const hash = strictContentHash(e.item.content);
+      const written = { item_id: e.item.id, actor: e.actor, kind: e.item.provenance.kind };
+      const had = out.get(hash);
+      if (had === undefined) out.set(hash, [written]);
+      else had.push(written);
+    }
+    if (rows.length < PAGE) return out;
+    after = Number(rows[rows.length - 1]?.seq);
+  }
+}
+
+/**
+ * Every actor of an allowed write or update of the items under `ids`, each
+ * once, in log order. By the events' column, but where that may stand for
+ * another id (hits.ts lossy) by the event itself: an author is barred from
+ * approving, so no one may be taken for another here.
+ */
+function writersOf(db: Db, ids: readonly string[]): string[] {
+  const from =
+    db.dialect === "postgres"
+      ? 'jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT seq, op, decision, actor, body FROM events WHERE item_id = t.value COLLATE "C" OFFSET 0) e'
+      : "json_each(?) t CROSS JOIN events e ON e.item_id = t.value";
+  const rows = db
+    .prepare(
+      `SELECT e.actor, CASE WHEN ${db.dialect === "postgres" ? "strpos(e.actor, CAST(? AS text))" : "instr(e.actor, ?)"} > 0 THEN e.body END AS body FROM ${from} WHERE e.op IN ('write', 'update') AND e.decision = 'allow' ORDER BY e.seq`,
+    )
+    .all("\ufffd", JSON.stringify([...new Set(ids)]));
+  const actor = (r: Row) =>
+    lossy(String(r.actor)) ? parseEvent(db, r.body).actor : String(r.actor);
+  return [...new Set(rows.map(actor))];
+}
+
+/**
+ * The lowest id of an active item of `cls` in `scope`, other than `item`,
+ * that holds its content under the strict form, if any (P5-5). Sought by the
+ * content digest the projection keeps (card GV3), which is of the merging
+ * form: every content equal under the strict form has the digest of
+ * strictContent, but one that holds a byte order mark, which is looked for in
+ * the bodies, and one whose digest this handle could not compute. Each is
+ * then compared by its content. Sealed content shows no mark, so on a log
+ * that seals, a person scope's items of the class are each compared.
+ */
+export function duplicateIn(
+  db: Db,
+  item: MemoryItem,
+  scope: string,
+  cls: MemoryItem["class"],
+): string | undefined {
+  const keyId = storedHead(db)?.key ?? null;
+  const key = keyId === null ? undefined : projectionKey(db, keyId);
+  const sought =
+    (keyId === null || key !== undefined) &&
+    !(sealingProvider(db) !== undefined && scope.startsWith("person:"));
+  const among = "scope = ? AND class = ? AND status = 'active'";
+  const params: Param[] = [scope, cls];
+  let sql = `SELECT id, body FROM items WHERE ${among}`;
+  if (sought) {
+    const hashes = [contentHash(item.content), contentHash(strictContent(item.content))];
+    const digests = hashes.flatMap((h) => [hashDigest(key, h), hashDigest(undefined, h)]);
+    const mark = db.dialect === "postgres" ? "strpos(body, ?) > 0" : "instr(body, ?) > 0";
+    sql = `${sql} AND content_digest IN ${valueList(db)}
+      UNION SELECT id, body FROM items WHERE ${among} AND content_digest IS NULL
+      UNION SELECT id, body FROM items WHERE ${among} AND ${mark}`;
+    params.push(JSON.stringify([...new Set(digests)]), scope, cls, scope, cls, "\uFEFF");
+  }
+  const hash = strictContentHash(item.content);
+  for (const r of db.prepare(`${sql} ORDER BY id`).all(...params)) {
+    const found = parseItem(db, r.body);
+    if (found.id !== item.id && strictContentHash(found.content) === hash) return found.id;
+  }
+  return undefined;
+}
+
+/** What the decisions of one moment ask of the log (see the module comment). */
+export class Evidence {
+  readonly #deps: Pick<PlaneDeps, "db" | "policy">;
+  readonly #at: string;
+  readonly #authors = new Map<string, string[]>();
+  readonly #writes = new Map<string, Map<string, Written[]>>();
+  readonly #requests: Map<string, readonly ApprovalRequest[]>;
+  /** The declared opt-outs the decisions consulted, each scope read once (card TW40). */
+  readonly consent: DeclaredReading;
+
+  /**
+   * `at` is the time the decisions are taken at. `requests` are the requests
+   * of items already read, each item's every one (request-events.ts
+   * RequestsRead.whole); `consent` is a reading the caller shares.
+   */
+  constructor(
+    deps: Pick<PlaneDeps, "db" | "policy">,
+    at: string,
+    requests: ReadonlyMap<string, readonly ApprovalRequest[]> = new Map(),
+    consent?: DeclaredReading,
+  ) {
+    this.#deps = deps;
+    this.#at = at;
+    this.#requests = new Map(requests);
+    this.consent = consent ?? declaredLookup(deps.db, memoMarks(deps.db));
+  }
+
+  /** Every request the log opened on `item`. */
+  requests(item: Pick<MemoryItem, "id">): readonly ApprovalRequest[] {
+    let got = this.#requests.get(item.id);
+    if (got === undefined) {
+      got = requestsOn(this.#deps.db, this.#deps.policy, [item.id], this.#at);
+      this.#requests.set(item.id, got);
+    }
+    return got;
+  }
+
+  /** Every actor of an allowed write or update of `item` or any version in its lineage (P5-1). */
+  authors(item: MemoryItem): string[] {
+    let got = this.#authors.get(item.id);
+    if (got === undefined) {
+      const { db } = this.#deps;
+      const ancestors = item.lineage.length === 0 ? [] : lineage(db, item.id).ancestors;
+      got = writersOf(db, [item.id, ...ancestors.map((a) => a.id)]);
+      this.#authors.set(item.id, got);
+    }
+    return got;
+  }
+
+  /** Every allowed write of `item`'s content in its scope, in log order (ADR 0026, item 2). */
+  confirmations(item: MemoryItem): Confirmation[] {
+    const { db } = this.#deps;
+    let writes = this.#writes.get(item.scope);
+    if (writes === undefined) {
+      writes = writesByScan(db, item.scope);
+      this.#writes.set(item.scope, writes);
+    }
+    const found = writes.get(strictContentHash(item.content)) ?? [];
+    const ids = found.map((w) => w.item_id);
+    const now = itemsById(db, ids);
+    return found.map((w) => ({ ...w, status: now.get(w.item_id)?.status ?? "retired" }));
+  }
+
+  /** An active item of `cls` in `scope`, other than `item`, holding its content (duplicateIn). */
+  duplicate(item: MemoryItem, scope: string, cls: MemoryItem["class"]): string | undefined {
+    return duplicateIn(this.#deps.db, item, scope, cls);
+  }
+}

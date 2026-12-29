@@ -1545,10 +1545,12 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
       body: { actor: ctx.asker, item_id: id, to: "team:x", review: true, reviewed_version: 1 },
     })),
   ],
-  approvals: ({ asker }) => [
-    { body: { actor: asker } },
-    { body: { actor: asker, kind: "user" } },
-    { body: { actor: asker, batch: "gv31", source: "ingest", facet: "projects" } },
+  approvals: (ctx) => [
+    { body: { actor: ctx.asker } },
+    { body: { actor: ctx.asker, kind: "user" } },
+    { body: { actor: ctx.asker, batch: "gv31", source: "ingest", facet: "projects" } },
+    // Card GV59d2: one item's, by every id.
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
   ],
   approvalsBatch: (ctx) => [
     { body: { actor: ctx.asker, batch: "gv31" } },
@@ -1716,10 +1718,12 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
   retain: ({ asker }) => SCOPES.map((scope) => ({ body: { actor: asker, scope } })),
   // A page after a seq (refused under the option), and one after A's first
   // read by its id, the cursor that names no position of the log.
-  events: ({ asker }) => [
-    { body: { actor: asker } },
-    { body: { actor: asker, after: 20 } },
-    { body: { actor: asker, after_id: "{read}" } },
+  // Card GV59d2: and one item's, by every id, held out of A's reach or never held.
+  events: (ctx) => [
+    { body: { actor: ctx.asker } },
+    { body: { actor: ctx.asker, after: 20 } },
+    { body: { actor: ctx.asker, after_id: "{read}" } },
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
   ],
   eventAttestations: ({ asker }) => [
     { body: { actor: asker } },
