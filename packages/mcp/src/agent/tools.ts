@@ -800,7 +800,10 @@ const declinedAct = (what: string): ToolResult =>
 
 /** The events naming `itemId` that the content actor may see, oldest first. */
 async function eventsOf(ctx: ToolContext, itemId: string): Promise<MemoryEvent[]> {
-  const answer = await post(ctx.client)("/api/v1/events", { body: { actor: ctx.content } });
+  // Card GV59d2: the item's own events, not the whole timeline.
+  const answer = await post(ctx.client)("/api/v1/events", {
+    body: { actor: ctx.content, item_id: itemId },
+  });
   return ((answer.data as { events?: MemoryEvent[] } | undefined)?.events ?? []).filter(
     (e) => e.item_id === itemId,
   );
@@ -826,7 +829,9 @@ const HELD_NOT_APPROVED = (ctx: ToolContext) =>
 /** The pending requests on `itemId` the authority actor may see. */
 async function queuedOn(ctx: ToolContext, itemId: string): Promise<Queued[]> {
   const answer = await ctx.asAuthority(() =>
-    post(ctx.authorityClient)("/api/v1/approvals", { body: { actor: ctx.authority } }),
+    post(ctx.authorityClient)("/api/v1/approvals", {
+      body: { actor: ctx.authority, item_id: itemId },
+    }),
   );
   return ((answer.data as { requests?: Queued[] } | undefined)?.requests ?? []).filter(
     (r) => r.item_id === itemId && r.state === "pending",
@@ -857,15 +862,18 @@ const CHECKED =
  * item, its version and scope, the rule that held it and why, as the plane
  * recorded it, and the target; a widening retires the version it moves.
  * Built only from what the actor may see, so a hidden id and an unknown one
- * plan alike.
+ * plan alike. `requests` are the item's pending ones (queuedOn), read once
+ * for the call. The call that carries the plan out makes the plan again, and
+ * is refused when it differs (profile.ts); the version it binds is pinned at
+ * the plane, under the log's lock, so nothing between the two is missed.
  */
 async function acceptPlan(
   ctx: ToolContext,
   verb: string,
   itemId: string,
   to: string | undefined,
+  requests: readonly Queued[],
 ): Promise<ConfirmPlan> {
-  const requests = await queuedOn(ctx, itemId);
   const request = requests.find((r) => to === undefined || r.target === to) ?? requests[0];
   // The request's own opening event, which a member who sees the request sees too.
   const opened =
@@ -2285,21 +2293,19 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     // the answer (an answer by grant names the item and its version).
     async confirm(args, ctx) {
       // Card TW18: a held answer is never approved; the plane refuses it at once, with no token.
-      if (
-        args.note === undefined &&
-        args.grant === undefined &&
-        (await queuedOn(ctx, String(args.item_id))).some((r) => r.hold !== undefined)
-      )
-        return undefined;
-      return args.note !== undefined || args.grant !== undefined
-        ? personPlan(ctx, {
-            act: "ask-answer",
-            id: String(args.item_id),
-            ...(args.note === undefined ? {} : { note: String(args.note) }),
-            ...(args.grant === undefined ? {} : { item_id: String(args.grant) }),
-            ...(args.expires === undefined ? {} : { expires: String(args.expires) }),
-          })
-        : acceptPlan(ctx, "approve", String(args.item_id), String(args.to));
+      if (args.note === undefined && args.grant === undefined) {
+        // One look at the queue serves the hold's check and the plan (card GV59d2).
+        const requests = await queuedOn(ctx, String(args.item_id));
+        if (requests.some((r) => r.hold !== undefined)) return undefined;
+        return acceptPlan(ctx, "approve", String(args.item_id), String(args.to), requests);
+      }
+      return personPlan(ctx, {
+        act: "ask-answer",
+        id: String(args.item_id),
+        ...(args.note === undefined ? {} : { note: String(args.note) }),
+        ...(args.grant === undefined ? {} : { item_id: String(args.grant) }),
+        ...(args.expires === undefined ? {} : { expires: String(args.expires) }),
+      });
     },
     async run(args, ctx) {
       if (args.note !== undefined || args.grant !== undefined) {
@@ -2544,7 +2550,10 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     toolset: "review",
     acts: actsOf("promote"),
     example: { item_id: "<an item id>", to: "team:<id>" },
-    confirm: (args, ctx) => acceptPlan(ctx, "promote", String(args.item_id), String(args.to)),
+    confirm: async (args, ctx) => {
+      const requests = await queuedOn(ctx, String(args.item_id));
+      return acceptPlan(ctx, "promote", String(args.item_id), String(args.to), requests);
+    },
     async run(args, ctx) {
       const answer = await ctx.asAuthority(() =>
         post(ctx.authorityClient)("/api/v1/promote", {

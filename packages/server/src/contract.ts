@@ -776,6 +776,11 @@ export const ApprovalsRequest = z.strictObject({
   source: BatchFilter.shape.source,
   facet: BatchFilter.shape.facet,
   kind: BatchFilter.shape.kind,
+  // Card GV59d2: a decision on one item asks about that item alone.
+  item_id: z.string().optional().meta({
+    description:
+      "Only the requests on this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike. Given alone, without batch, source, facet or kind.",
+  }),
 });
 
 /** A review-first mark as a held answer names it (card TW18). */
@@ -2249,6 +2254,11 @@ export const EventsRequest = z.strictObject({
     description: "Only events with a seq above this one.",
   }),
   after_id: afterId,
+  // Card GV59d2: one item's timeline, without the rest of the log.
+  item_id: z.string().optional().meta({
+    description:
+      "Only the events naming this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike.",
+  }),
 });
 export const EventsResponse = z.strictObject({ events: z.array(MemoryEvent) });
 

@@ -2303,6 +2303,8 @@ export interface components {
              * @enum {string}
              */
             kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @description Only the requests on this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike. Given alone, without batch, source, facet or kind. */
+            item_id?: string;
         };
         /** @description One request of the approval queue (card E2.19, ADR 0053), as Plane.approvals gives it to the actor: no item content, which the read filter withholds from a candidate. */
         QueuedRequest: {
@@ -4859,6 +4861,8 @@ export interface components {
             after?: number;
             /** @description Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after. */
             after_id?: string;
+            /** @description Only the events naming this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike. */
+            item_id?: string;
         };
         EventsResponse: {
             events: components["schemas"]["MemoryEvent"][];

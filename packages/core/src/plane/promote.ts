@@ -47,7 +47,6 @@
 // deny event is appended once the store holds that.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
-import { strictContentHash } from "../content-hash.ts";
 import { ensureScopeKey } from "../crypto/sealed.ts";
 import {
   bindingProblem,
@@ -58,15 +57,15 @@ import {
   sizeProblem,
   splitProblem,
 } from "../distill/validate.ts";
-import { allEvents, appendEvent, currentItems, itemsInScope } from "../events.ts";
-import { itemById, lineage } from "../items.ts";
+import { appendEvent } from "../events.ts";
+import { itemById, projectedInScope } from "../items.ts";
 import { applySafetyScan, releaseProblem } from "../lint/procedural.ts";
 import type { GateResult, PlaneDeps, PromoteOptions } from "../plane.ts";
 import { readableScope, STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import {
   APPROVAL_EXPIRED_ID,
   APPROVAL_REFUSED_ID,
-  type Confirmation,
+  canReach,
   evaluatePromotion,
   PROMOTE_MEMBERSHIP_ID,
   PROMOTE_OWNER_PERSON_ID,
@@ -92,68 +91,20 @@ import {
   settle,
   staleness,
 } from "./commit.ts";
-import { type DeclaredReading, declaredLookup } from "./consent.ts";
+import { declaredLookup } from "./consent.ts";
+import { Evidence, reachedItem } from "./evidence.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
 import { recordedFailure, storeWrite } from "./store-change.ts";
-import { unlessHeld, widenedRefusal, withholdLookup } from "./withheld.ts";
+import { itemLookup, unlessHeld, widenedRefusal } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
 export { PROMOTE_CONFLICT_ID };
 
-/** Every allowed write of `item`'s content in its scope, in log order (ADR 0026, item 2). */
-export function confirmationsOf(deps: PlaneDeps, item: MemoryItem): Confirmation[] {
-  const hash = strictContentHash(item.content);
-  return allEvents(deps.db).flatMap((e) =>
-    e.op === "write" &&
-    e.decision === "allow" &&
-    e.item &&
-    e.item.scope === item.scope &&
-    strictContentHash(e.item.content) === hash
-      ? [
-          {
-            item_id: e.item.id,
-            actor: e.actor,
-            kind: e.item.provenance.kind,
-            status: itemById(deps.db, e.item.id)?.status ?? "retired",
-          },
-        ]
-      : [],
-  );
-}
-
 /** Every actor of an allowed write or update of `item` or any version in its lineage (P5-1). */
-export function authorsOf(deps: PlaneDeps, item: MemoryItem): string[] {
-  const ids = new Set([item.id, ...lineage(deps.db, item.id).ancestors.map((a) => a.id)]);
-  const out = new Set<string>();
-  for (const e of allEvents(deps.db))
-    if (
-      (e.op === "write" || e.op === "update") &&
-      e.decision === "allow" &&
-      e.item_id !== null &&
-      ids.has(e.item_id)
-    )
-      out.add(e.actor);
-  return [...out];
-}
-
-/** An active item of `cls` in `scope`, other than `item`, holding its content (strict form), if any. */
-function duplicateOf(
-  deps: PlaneDeps,
-  item: MemoryItem,
-  scope: string,
-  cls: MemoryItem["class"],
-): string | undefined {
-  const hash = strictContentHash(item.content);
-  return currentItems(deps.db).find(
-    (i) =>
-      i.id !== item.id &&
-      i.scope === scope &&
-      i.class === cls &&
-      i.status === "active" &&
-      strictContentHash(i.content) === hash,
-  )?.id;
+export function authorsOf(deps: Pick<PlaneDeps, "db" | "policy">, item: MemoryItem): string[] {
+  return new Evidence(deps, "").authors(item);
 }
 
 /**
@@ -248,6 +199,12 @@ export interface Restore {
  * nothing is committed. decideAndCommit commits it; Plane.approvals asks it
  * whether an actor may approve a request now (card E2.19, verification
  * note N1), so the queue offers a decision only where promote would allow it.
+ *
+ * `evidence` is what this decision reads of the log (evidence.ts); a list or
+ * a plan gives every decision of it the same one, since nothing is written
+ * between them (card GV59d2). An actor the gate refuses before it asks for
+ * any evidence, one who does not reach the item or only by a grant, has none
+ * gathered: what the item's history is then costs nothing it could count.
  */
 export function promotionDecision(
   deps: PlaneDeps,
@@ -257,9 +214,14 @@ export function promotionDecision(
   at: string,
   options: PromoteOptions,
   restore?: Restore,
-  consent: DeclaredReading = declaredLookup(deps.db, memoMarks(deps.db)),
+  evidence: Evidence = new Evidence(deps, at),
 ): PromotionDecision {
   const { db, policy } = deps;
+  // evaluatePromotion's first two checks, which ask for no evidence.
+  const judged =
+    canReach(policy, actor, item, at) &&
+    (actor.memberships.includes(item.scope) ||
+      (actor.id === item.owner && item.scope === actor.id));
   const decided = applySafetyScan(
     policy,
     actor,
@@ -270,14 +232,11 @@ export function promotionDecision(
       item,
       { scope: toScope, at },
       {
-        confirmations: confirmationsOf(deps, item),
-        authors: authorsOf(deps, item),
-        duplicate: duplicateOf(
-          deps,
-          item,
-          toScope,
-          item.class === "episodic" ? "semantic" : item.class,
-        ),
+        confirmations: judged ? evidence.confirmations(item) : [],
+        authors: judged ? evidence.authors(item) : [],
+        duplicate: judged
+          ? evidence.duplicate(item, toScope, item.class === "episodic" ? "semantic" : item.class)
+          : undefined,
         review: options.review === true,
         // The record is derived here from the replay's outcomes, never taken
         // from the caller (card D3, ADR 0046 proposed), and the replay is
@@ -287,26 +246,29 @@ export function promotionDecision(
         // and target (card E2.19); only gathered when the policy has an
         // approval block. A drift restore is a fresh presentation: its
         // requests never close the version (review finding F4).
-        ...(restore === undefined ? closedRequestOf(deps, item, toScope, at) : {}),
+        ...(restore === undefined && judged
+          ? closedRequestOf(deps, item, toScope, at, evidence)
+          : {}),
         ...(options.reviewedVersion === undefined
           ? {}
           : { reviewedVersion: options.reviewedVersion }),
         // The opt-outs the person declared for the target (card TW40).
-        declared: consent.lookup,
+        declared: evidence.consent.lookup,
         // The person scope's items, only under procedures.person_content
         // (card TW42), for a procedural candidate's admission; read by its
         // scope, never the whole projection (card TW42's review fix pass).
-        ...(policy.procedures?.person_content === undefined ||
+        ...(!judged ||
+        policy.procedures?.person_content === undefined ||
         item.class !== "procedural" ||
         !item.scope.startsWith("person:")
           ? {}
-          : { personItems: itemsInScope(db, item.scope) }),
+          : { personItems: projectedInScope(db, item.scope) }),
       },
       // A restore is judged without its own retirement (card D4).
       // Looked up by index, one content at a time (card GV3).
       restore === undefined ? retiredContent(db, toScope) : retiredContent(db, toScope, item.id),
     ),
-    { release: options.release, target: toScope, authors: () => authorsOf(deps, item) },
+    { release: options.release, target: toScope, authors: () => evidence.authors(item) },
   );
   // Card TW16: a question asked of a person is answered or declined, never
   // promoted, whoever asks and whatever the gate would say; an actor the
@@ -380,9 +342,15 @@ async function decideAndCommit(
   const base = { ts: at, actor: actor.id, schema_version: 1 as const };
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
-  // An item a withhold keeps from the actor answers as an unknown id (card TW11).
-  const held = unlessHeld(db, actor, itemById(db, itemId), at, policy);
-  // A restore is judged as the candidate it was before its admission (card D4).
+  // An item a withhold keeps from the actor answers as an unknown id (card
+  // TW11), and so does one out of its reach (card GV59d2): the refusal below
+  // is the gate's own of such an item, field for field, and nothing is read
+  // that tells the two apart. A restore's item was found by its member, and
+  // is judged as the candidate it was before its admission (card D4).
+  const held =
+    restore === undefined
+      ? reachedItem(deps, actor, itemId, at)
+      : unlessHeld(db, actor, itemById(db, itemId), at, policy);
   const item =
     restore !== undefined && held !== undefined
       ? ({ ...held, status: "candidate" } as MemoryItem)
@@ -414,7 +382,8 @@ async function decideAndCommit(
   // the erasure check below (card TW40).
   const marksOf = memoMarks(db);
   const consent = declaredLookup(db, marksOf);
-  const d = promotionDecision(deps, actor, item, toScope, at, options, restore, consent);
+  const evidence = new Evidence(deps, at, undefined, consent);
+  const d = promotionDecision(deps, actor, item, toScope, at, options, restore, evidence);
   const visible = d.policy_id !== PROMOTE_MEMBERSHIP_ID;
   const common = {
     ...base,
@@ -506,7 +475,7 @@ async function decideAndCommit(
       return named.get(i);
     };
     const when = accessTime(db, at);
-    const withheld = withholdLookup(db, when, policy);
+    const withheld = itemLookup(db, when, policy);
     const view = {
       policy,
       at: when,
@@ -539,7 +508,8 @@ async function decideAndCommit(
       if (stale) return { stale };
       // A refusal or a recorded expiry another handle appended since the
       // decision is a gate deny, which staleness does not count (P50-4): the
-      // request is asked again under the lock (card E2.19, finding F1).
+      // request is asked again under the lock (card E2.19, finding F1), of the
+      // item's events as they stand then, never of what the decision read.
       const closedNow = restore === undefined ? closedRequestOf(deps, item, toScope, at) : {};
       if ("closedRequest" in closedNow) {
         const c = closedNow.closedRequest;

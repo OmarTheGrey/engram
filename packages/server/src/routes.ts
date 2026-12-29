@@ -48,6 +48,7 @@ import {
   heldAnswers,
   InvalidCallError,
   itemById,
+  itemEvents,
   type KeyLookup,
   labelledCounts,
   listConflicts,
@@ -958,12 +959,18 @@ export const ROUTES: readonly Route[] = [
     response: C.ApprovalsResponse,
     errors: [400],
     handler: async ({ workspace, body, now }) => {
-      const { actor, ...filter } = body;
+      const { actor, item_id, ...filter } = body;
       const at = now();
+      if (item_id !== undefined && Object.keys(filter).length > 0)
+        throw new InvalidCallError("approvals: item_id is given alone, without a batch filter");
       return {
         requests:
           Object.keys(filter).length === 0
-            ? await workspace.plane.approvals(actor, at)
+            ? await workspace.plane.approvals(
+                actor,
+                at,
+                item_id === undefined ? undefined : [item_id],
+              )
             : await batchQueue(workspace.deps, actor, at, filter),
         policy: policyLabel(workspace),
       };
@@ -984,7 +991,6 @@ export const ROUTES: readonly Route[] = [
     handler: async ({ workspace, body, now, delegated }) => {
       const at = now();
       const { actor, act, planned, reason, ...filter } = body;
-      const how = { delegated: delegated === true };
       if ((act === undefined) !== (planned === undefined))
         throw new InvalidCallError(
           "approvals/batch: act and planned are given together, or neither",
@@ -992,6 +998,8 @@ export const ROUTES: readonly Route[] = [
       if (reason !== undefined && act !== "reject")
         throw new InvalidCallError("approvals/batch: a reason is given with act reject only");
       const plan = planBatch(workspace.deps, actor, filter, at);
+      // The act is given this plan, made in the same turn, rather than making it again (card GV59d2).
+      const how = { delegated: delegated === true, plan };
       const done =
         act === undefined || planned === undefined
           ? null
@@ -1390,6 +1398,17 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const after = body.after ?? -1;
+      // One item's events are read by its index (card GV59d2), each as the timeline shows it.
+      if (body.item_id !== undefined) {
+        const own = itemEvents(workspace.deps, body.actor, body.item_id, now());
+        return {
+          events: afterCursor(
+            own.filter((e) => e.seq > after),
+            body.after_id,
+            (e) => e.id,
+          ),
+        };
+      }
       // The whole log, so a move out of a scope is found from the item's
       // earlier version (visible.ts, moveSources); the page is cut after.
       const events = workspace.plane.events();

@@ -113,6 +113,7 @@ export * from "./plane/findings.ts";
 // Card GV32b: policy and membership changes recorded, and their history.
 export * from "./plane/governance.ts";
 export * from "./plane/hold.ts";
+export { itemEvents } from "./plane/item-events.ts";
 export * from "./plane/knowledge.ts";
 export * from "./plane/notices.ts";
 export * from "./plane/person-acts.ts";

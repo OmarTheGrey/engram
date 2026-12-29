@@ -34,7 +34,7 @@ export const SHALLOW = "engram_shallow";
 
 /** Of a record, the fields a statement reads, its content as its facet alone. */
 function fields(record: Record<string, unknown>): Record<string, unknown> {
-  const { confidence, lineage, content, grants } = record;
+  const { confidence, lineage, version, content, grants } = record;
   const facet =
     content !== null && typeof content === "object" && !Array.isArray(content)
       ? (content as { facet?: unknown }).facet
@@ -44,15 +44,18 @@ function fields(record: Record<string, unknown>): Record<string, unknown> {
     lineage,
     content: typeof facet === "string" ? { facet } : {},
     grants,
+    version,
   };
 }
 
 /**
  * Of stored text, the fields the plane's statements read, as JSON its nesting
- * keeps no reader from: an item's `confidence`, `lineage`, `grants` and, of
- * the content, its `facet`, when it is a record and the facet a string; of an
- * event its `reason`, and those same fields of the item it carries (card
- * GV59d4). Null for text that is no JSON object.
+ * keeps no reader from: an item's `confidence`, `lineage`, `grants`, `version`
+ * and, of the content, its `facet`, when it is a record and the facet a
+ * string; of an event its `reason` and `policy_id` and, of the item it
+ * carries, those same fields with its `scope`, its `owner` and its
+ * provenance's `ref` (cards GV59d4 and GV59d2). Null for text that is no JSON
+ * object.
  */
 export function shallow(text: unknown): string | null {
   let body: Record<string, unknown>;
@@ -62,13 +65,23 @@ export function shallow(text: unknown): string | null {
     return null;
   }
   if (body === null || typeof body !== "object") return null;
-  const { reason, item } = body;
+  const { reason, policy_id } = body;
+  const item = body.item as
+    | (Record<string, unknown> & { provenance?: { ref?: unknown } })
+    | null
+    | undefined;
   return JSON.stringify({
     ...fields(body),
     reason,
+    policy_id,
     item:
       item !== null && typeof item === "object"
-        ? fields(item as Record<string, unknown>)
+        ? {
+            ...fields(item),
+            scope: item.scope,
+            owner: item.owner,
+            provenance: { ref: item.provenance?.ref },
+          }
         : undefined,
   });
 }

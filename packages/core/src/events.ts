@@ -509,6 +509,10 @@ function projectItem(
   const none = { items: 0, unkeyed: 0 };
   // checkConsistency guarantees an event carrying an item names it in item_id.
   if (!event.item_id) return none;
+  // Only an allowed event changes its item (applyEvent, erases), so any other
+  // reads no row: a refusal that names an item then costs what one naming an
+  // id the log never held does (card GV59d2).
+  if (event.decision !== "allow") return none;
   const row = storedRow(db, event.item_id);
   const before = row?.item;
   const was = row?.unkeyed === true ? 1 : 0;

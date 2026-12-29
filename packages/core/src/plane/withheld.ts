@@ -13,6 +13,7 @@ import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { clearanceOn, cleared } from "../policy/clearance.ts";
 import {
+  facetOfContent,
   holding,
   liftedRowId,
   ownRead,
@@ -25,6 +26,7 @@ import {
 } from "../policy/withhold.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../schema.ts";
 import { OFFBOARD_REPORT_ID } from "./commit.ts";
+import { heldOne } from "./hits.ts";
 import { accessTime, logHead, withholdMarked } from "./read.ts";
 import { withholdRows } from "./withhold-table.ts";
 
@@ -64,6 +66,35 @@ export function withholdLookup(
     if (!byOwner.has(item.owner))
       byOwner.set(item.owner, withheldFrom(withholdRows(db, item.owner), at));
     return byOwner.get(item.owner)?.(reader, item) ?? false;
+  };
+}
+
+/**
+ * withholdLookup's answer for a caller that shows or acts on one item (card
+ * GV59d2): of what the item's owner keeps back it reads one row about that
+ * item, the same width whatever else they do, where withholdLookup reads a row
+ * for each. As lazy, and as current.
+ */
+export function itemLookup(db: Db, at: string, policy: Policy | undefined): Withheld {
+  let marked: boolean | undefined;
+  const asked = new Map<string, ReturnType<typeof heldOne>>();
+  const on = policy !== undefined && clearanceOn(policy);
+  return (reader, item) => {
+    if (ownRead(reader, item)) return false;
+    if (on && !cleared(policy as Policy, reader, item)) return true;
+    if (marked === undefined) {
+      logHead(db);
+      marked = withholdMarked(db);
+    }
+    // A withhold covers what lies in its person's own scope (policy/withhold.ts covers).
+    if (!marked || item.scope !== item.owner) return false;
+    const key = `${item.id} ${item.owner}`;
+    let held = asked.get(key);
+    if (held === undefined) {
+      held = heldOne(db, item.owner, item.id, at);
+      asked.set(key, held);
+    }
+    return held.all || held.facet(facetOfContent(item.content));
   };
 }
 
@@ -117,7 +148,7 @@ export function unlessHeld(
   policy: Policy | undefined,
 ): MemoryItem | undefined {
   if (item === undefined || ownRead(actor, item)) return item;
-  return withholdLookup(db, accessTime(db, at), policy)(actor, item) ? undefined : item;
+  return itemLookup(db, accessTime(db, at), policy)(actor, item) ? undefined : item;
 }
 
 /**
