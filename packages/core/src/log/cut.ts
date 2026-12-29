@@ -949,10 +949,19 @@ export function encodeRollupFile(
   const { checkpoint, ...before } = doc;
   const head = JSON.stringify(before).slice(0, -1);
   const tail = JSON.stringify({ checkpoint }).slice(1);
-  return compressCut(
-    `${head},"events":[${events.join(",")}],"explanations":[${explanations.join(",")}],${tail}`,
-    codec,
-  );
+  // Joined once, so the whole text is in memory once beside its rows'.
+  const pieces = [`${head},"events":[`];
+  const list = (rows: readonly string[]) => {
+    for (const [i, row] of rows.entries()) {
+      if (i > 0) pieces.push(",");
+      pieces.push(row);
+    }
+  };
+  list(events);
+  pieces.push('],"explanations":[');
+  list(explanations);
+  pieces.push(`],${tail}`);
+  return compressCut(pieces.join(""), codec);
 }
 
 /** `doc` as a cut file's bytes. */
