@@ -50,6 +50,7 @@ import { pageOf } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { parseReadReason, readAskedOf, readByIdTarget, readValidAt } from "../plane/read-reason.ts";
 import { clauseIn } from "../policy/person-acts.ts";
+import { passOver } from "../progress.ts";
 import type { MemoryEvent } from "../schema.ts";
 import {
   chainCanonical,
@@ -216,6 +217,7 @@ function* readsOf(db: Db, from: number, through: number) {
     ]),
   );
   const chain = db.prepare(rowsBySeqSql(db, "chain", ["seq", "pos", "data"]));
+  const told = passOver(db, "events gone over for the rollup", () => through + 1);
   for (let next = from; ; ) {
     const asked = sizes.all(next, through);
     if (asked.length === 0) return;
@@ -253,6 +255,7 @@ function* readsOf(db: Db, from: number, through: number) {
         rows: (rows.get(String(e.body.id)) ?? []).sort((a, b) => a.rank - b.rank),
       };
     next = last + 1;
+    told(next);
   }
 }
 

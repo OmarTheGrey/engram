@@ -207,6 +207,7 @@ export * from "./policy/withhold.ts";
 // Card GV32b: a governed workspace's handle, stamped with its policy's sha256.
 export { stampHandle } from "./policy-stamp.ts";
 export * from "./portable.ts";
+export { onProgress, type Progress, passOver } from "./progress.ts";
 export { inReasonContext } from "./reason-context.ts";
 export * from "./receipt.ts";
 export * from "./replay.ts";

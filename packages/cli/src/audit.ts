@@ -64,6 +64,7 @@ import {
   UsageError,
 } from "./setup.ts";
 import { checkpointSigner, publicKeyText, signatureCheck } from "./signing.ts";
+import { tell } from "./telling.ts";
 
 const readText = (io: Io, flag: string, path: string) => {
   try {
@@ -254,6 +255,7 @@ async function exportCommand(args: string[], io: Io): Promise<number> {
   try {
     // Nothing is signed unless the log verifies first, every stored
     // checkpoint under the signer's own key (as log checkpoint signs).
+    tell(io, db, "audit export", "checking the hash chain, then counting the events");
     const statement = auditStatement(db, {
       from,
       to,
@@ -329,6 +331,7 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
     "the report cannot be recounted against what the log sealed",
   );
   try {
+    tell(io, db, "audit verify", "checking the hash chain, then counting the events again");
     const v = verifyAuditReport(db, envelope, {
       policy,
       verify: signatureCheck,

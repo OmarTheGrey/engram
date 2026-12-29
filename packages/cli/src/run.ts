@@ -44,6 +44,12 @@ export interface Io {
   stop?: AbortSignal;
   /** Whether the CLI's built form is there and current (card GV59c, bin/built.mjs), for doctor; unset where no process is started. */
   built?: () => BuiltState;
+  /**
+   * Where a line on how far a long work is goes (card GV59d6, telling.ts):
+   * stderr when absent. An MCP call sets it to its progress notifications, the
+   * TUI to nothing, since it shows a command's stderr once it has ended.
+   */
+  say?: (line: string) => void;
   /** Standard input, for `engram hook` (the hook's JSON) and `engram mcp` over stdio. */
   stdin?: NodeJS.ReadableStream;
   /** Standard output as a stream, for `engram mcp` over stdio. */

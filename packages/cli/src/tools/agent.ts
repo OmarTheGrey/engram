@@ -51,6 +51,7 @@ export function toolContext(launch: McpLaunch, ctx: AgentContext): ToolContext {
     ...(ctx.ask === undefined ? {} : { ask: ctx.ask.bind(ctx) }),
     // Card GV50's review: what the plan bound, as the confirm step showed it.
     ...(ctx.confirmed === undefined ? {} : { confirmed: ctx.confirmed }),
+    say: ctx.say,
   };
 }
 

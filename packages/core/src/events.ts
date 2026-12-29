@@ -20,6 +20,7 @@ import { clearTextIndex } from "./plane/text-index.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { stampedPolicy } from "./policy-stamp.ts";
+import { passOver } from "./progress.ts";
 import {
   HELD,
   type HeldBounds,
@@ -881,6 +882,7 @@ function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBoun
   let n = 0;
   const bounds = { ...HELD, ...given };
   const held = new RowsHeld(db, bounds);
+  const told = passOver(log, "events projected", () => lastSeq(log) + 1);
   // A page ends at a number of characters too (db/pages.ts), so wide events are not read hundreds at once.
   const sizes = log.prepare(
     `SELECT seq, octet_length(body) AS n FROM events WHERE seq > ? ORDER BY seq LIMIT ${bounds.events}`,
@@ -905,6 +907,7 @@ function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBoun
       n++;
     }
     from = last;
+    told(last + 1);
   }
   held.write();
   return n;

@@ -85,6 +85,7 @@ import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { dbTarget, inspectLog, logRefusal, openDb, openLog, UsageError } from "./setup.ts";
 import { checkpointSigner, publicKeyText, signatureCheck } from "./signing.ts";
+import { tell } from "./telling.ts";
 
 const readText = (io: Io, flag: string, path: string) => {
   try {
@@ -186,6 +187,7 @@ function verifyProjectionCommand(db: Db, io: Io, json: boolean): number {
     }
     useSealing(db, provider, false);
   }
+  tell(io, db, "log verify --projection", "rebuilding the projection from the events to compare");
   const r = verifyProjection(db);
   io.out(json ? `${JSON.stringify(r, null, 2)}\n` : projectionText(r));
   return PROJECTION_EXIT[r.verdict];
@@ -229,6 +231,7 @@ async function verifyCommand(args: string[], io: Io): Promise<number> {
   // Read only: no migration, no chain begun, nothing written.
   const db = openDb(target);
   try {
+    tell(io, db, "log verify", "checking the hash chain");
     const r = verifyChain(db, {
       verify: signatureCheck,
       held,
@@ -259,6 +262,7 @@ async function checkpointCommand(args: string[], io: Io): Promise<number> {
   const log = openLog(target, true);
   try {
     keepLogChain(log.db);
+    tell(io, log.db, "log checkpoint", "checking the hash chain before it is signed");
     // Nothing is signed unless the whole log verifies first: the chain, every
     // stored checkpoint, every held one, and, when signing, every signature
     // under the signer's own key, pinned (review fix pass, E1.6-2).
@@ -337,6 +341,7 @@ async function verifyWithSegments(
     if (refusal !== undefined) throw new Error(refusal);
     const db = openDb(target);
     try {
+      tell(io, db, "log verify", "checking the hash chain and the cut files");
       r = verifyWithCuts(db, files, options);
     } finally {
       db.close();
@@ -621,6 +626,7 @@ async function cutCommand(command: "rollup" | "seal", args: string[], io: Io): P
     const provider = ws.deps.keyProvider;
     if (provider !== undefined && sealingProvider(db) === undefined)
       useSealing(db, provider, shredding(ws.policy));
+    tell(io, db, `log ${command}`, "checking the hash chain, then cutting the log");
     const writer = cutWriter(folder);
     for (const line of leftoverCuts(folder)) io.err(`engram log ${command}: ${line}\n`);
     const made: CutResult[] = [];
@@ -725,6 +731,7 @@ async function rebuildCommand(args: string[], io: Io): Promise<number> {
   const { db } = ws.open(true);
   try {
     const snapshots = values.full !== true;
+    tell(io, db, "log rebuild", "rebuilding the projection from the log");
     const walk = snapshots && values.fast !== true && snapshotRows(db).length > 0;
     const r = rebuild(db, { snapshots, ...(walk ? { chain: walkChain(db) } : {}) });
     io.out(

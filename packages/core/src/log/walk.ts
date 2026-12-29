@@ -36,6 +36,7 @@ import type { Db, Row } from "../db/db.ts";
 import { PAGE_ROWS, pageOf } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { ERASURE_ID } from "../events.ts";
+import { passOver } from "../progress.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import {
   ATTESTATION_KEY,
@@ -640,10 +641,13 @@ export class ChainWalker {
 
   /** Every entry after the last one read, a page at a time. */
   private advance(): void {
+    const { db } = this;
+    const told = passOver(db, "chain entries checked", () => readHead(db)?.size ?? 0);
     for (;;) {
-      const rows = chainPage(this.db, this.pos + 1, Number.MAX_SAFE_INTEGER);
+      const rows = chainPage(db, this.pos + 1, Number.MAX_SAFE_INTEGER);
       if (rows.length === 0) return;
       this.readPage(rows);
+      told(this.tree.size);
     }
   }
 
