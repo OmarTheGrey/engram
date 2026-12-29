@@ -26,7 +26,7 @@
 // argument the log; a verification its own output); the hook guards them all.
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { INGEST_FOLDER, workspaceDotEngram } from "@engram/core";
+import { INGEST_FOLDER, workspaceDotEngram } from "@engram/core/places";
 
 /** The folder in the workspace's `.engram` a created API key's file goes in. */
 export const SECRETS_FOLDER = "secrets";

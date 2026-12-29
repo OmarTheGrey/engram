@@ -312,8 +312,8 @@ describe("a planted thing with no entry is found", () => {
       "packages/cli/src/hook.ts",
       (t: string) =>
         t.replace(
-          '  if (args[0] === "record")',
-          '  if (args[0] === "planted") return 0;\n  if (args[0] === "record")',
+          '  if (args[0] === "install")',
+          '  if (args[0] === "planted") return 0;\n  if (args[0] === "install")',
         ),
       [{ surface: "hook", name: "planted", what: "no entry" }],
     ],

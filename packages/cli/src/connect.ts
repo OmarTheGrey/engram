@@ -19,11 +19,14 @@ import {
   textIndexBuiltWords,
   type WorkspaceOptions,
 } from "@engram/server";
+import { SERVER_URL_ENV } from "./choices.ts";
 import type { Io } from "./run.ts";
+import { pending } from "./sending.ts";
 import { UsageError } from "./setup.ts";
 
-/** The variable that names a server when --server is not given. */
-export const SERVER_URL_ENV = "ENGRAM_SERVER_URL";
+export { SERVER_URL_ENV } from "./choices.ts";
+export { drainExports } from "./sending.ts";
+
 /**
  * The variable holding the bearer credential (an API key or a token) a call
  * to a named server sends (card E8.12, ADR 0042 decision 9). An environment
@@ -47,17 +50,6 @@ export const IN_PROCESS_URL = `http://127.0.0.1:${DEFAULT_PORT}`;
 const WORKSPACE_FLAGS = ["db", "root", "store", "policy", "import-valid-from"] as const;
 /** The export flags (card E8.13): a server exports its own decisions, so these too are in process only. */
 const EXPORT_FLAGS = ["otlp", "export-jsonl"] as const;
-
-/**
- * Decision exports still sending when their command returned; `run` awaits
- * them (drainExports) so an OTLP post is not cut off by the process ending.
- */
-const pending = new Set<Promise<void>>();
-
-/** Waits for every decision export a closed connection is still sending. */
-export async function drainExports(): Promise<void> {
-  while (pending.size > 0) await Promise.all([...pending]);
-}
 
 /** Reports a failed decision export on stderr: the call it followed is unaffected. */
 const exportFailure = (io: Pick<Io, "err">) => (e: unknown) =>

@@ -6,7 +6,7 @@
 // is `engram` only when the PATH's engram is this CLI and, on Windows, an
 // .exe (Claude Code's command-and-args form and Node's spawn without a shell
 // start no .cmd or .ps1 shim, and a hook that does not start fails open),
-// else this node and the absolute main.ts, with the reason; and store roots
+// else this node and the absolute bin/engram.mjs, with the reason; and store roots
 // are absolute, never ${CLAUDE_PROJECT_DIR}, whose expansion inside `args`
 // is not promised.
 //
@@ -23,13 +23,13 @@ import { redactSecrets, UsageError } from "../setup.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** What the snippet's command is resolved on: the platform, PATH, this node and this main.ts. */
+/** What the snippet's command is resolved on: the platform, PATH, this node and this engram.mjs. */
 export interface Host {
   platform: NodeJS.Platform;
   env: Env;
   /** The node running the TUI, process.execPath. */
   execPath: string;
-  /** The absolute packages/cli/src/main.ts of this checkout. */
+  /** The absolute packages/cli/bin/engram.mjs of this checkout, which runs the built form while it is current (ADR 0075). */
   main: string;
 }
 
@@ -38,7 +38,7 @@ export const thisHost = (env: Env, platform: NodeJS.Platform = process.platform)
   platform,
   env,
   execPath: process.execPath,
-  main: fileURLToPath(new URL("../main.ts", import.meta.url)),
+  main: fileURLToPath(new URL("../../bin/engram.mjs", import.meta.url)),
 });
 
 /** The command a harness runs: `command`, then `prefix` before the engram arguments. */
@@ -87,7 +87,7 @@ const real = (p: string) => {
 const same = (a: string, b: string, win: boolean) =>
   win ? real(a).toLowerCase() === real(b).toLowerCase() : real(a) === real(b);
 
-/** Whether a POSIX PATH engram runs this main.ts: it is that file, or a small script naming it. */
+/** Whether a POSIX PATH engram runs this engram.mjs: it is that file, or a small script naming it. */
 function runsThisMain(found: string, host: Host): boolean {
   if (same(found, host.main, false)) return true;
   try {
@@ -98,7 +98,7 @@ function runsThisMain(found: string, host: Host): boolean {
   }
 }
 
-/** The command the snippets name (8.14): `engram`, or this node and the absolute main.ts. */
+/** The command the snippets name (8.14): `engram`, or this node and the absolute engram.mjs. */
 export function resolveLaunch(host: Host): Launch {
   const absolute = (note: string): Launch => ({
     command: host.execPath,

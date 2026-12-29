@@ -6,17 +6,37 @@
 // ends while another is stuck is what is tested.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { entrySeconds, watched } from "../src/hook-guard.ts";
+import { unrecordedText } from "../src/hook-notes.ts";
 import { tempDir } from "./helpers.ts";
 
 const GUARD = new URL("../src/hook-guard.ts", import.meta.url).href;
 const WINDOWS = process.platform === "win32";
 /** The entry's timeout: two thirds of it is when the watch answers. */
 const GIVEN = 9;
+
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+/** The deciding process the last run left, by the number it wrote. */
+const leftBy = async (dir: string) => Number(await readFile(join(dir, "player.pid"), "utf8"));
+const runs: string[] = [];
+// One that has said a block is left to record it, and is stuck here: it is ended before its folder is removed.
+afterEach(async () => {
+  for (const dir of runs.splice(0)) {
+    const pid = existsSync(join(dir, "player.pid")) ? await leftBy(dir) : undefined;
+    if (pid !== undefined && alive(pid)) process.kill(pid, "SIGKILL");
+    await rm(dir, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
+  }
+}, 60_000);
 
 /** A process that decides nothing: `stuck` before or after it says a block, or dead. */
 const player = (dir: string) => `
@@ -27,14 +47,26 @@ if (mode === "late") {
   writeFileSync(${JSON.stringify(join(dir, "late.json"))}, readFileSync(0));
   process.exit(0);
 }
+writeFileSync(${JSON.stringify(join(dir, "player.pid"))}, String(process.pid));
 if (how === "dies") process.exit(3);
+const block = "\\u0001" + JSON.stringify({ early: true }) + "\\n";
+const lost = "\\u0002" + JSON.stringify({ store: "files", route: "path", as: "agent:x", why: "it ended", deny: { lost: true } });
+if (how === "says it and dies") { process.stdout.write(block + lost + "\\n", () => process.exit(3)); await new Promise(() => {}); }
+if (how === "dies as it says it") { process.stdout.write(block + lost.slice(0, 30), () => process.exit(3)); await new Promise(() => {}); }
+if (how === "says all three") { process.stdout.write(block + lost + '\\n{"last":true}\\n', () => process.exit(0)); await new Promise(() => {}); }
 if (how === "usage") { process.stderr.write("engram: unknown flag"); process.exit(2); }
-if (how === "allows") process.exit(0);
+if (how === "allows") { process.stdout.write("\\u0003\\n", () => process.exit(0)); await new Promise(() => {}); }
+if (how === "says nothing") process.exit(0);
+if (how === "says all three and stays") process.stdout.write(block + lost + '\\n{"last":true}\\n');
+if (how === "says part of the third and stays") process.stdout.write(block + lost + '\\n{"last":');
+if (how === "ends in its answer") { process.stdout.write(block + lost + '\\n{"last":', () => process.exit(0)); await new Promise(() => {}); }
+if (how === "ends in its only answer") { process.stdout.write('{"last":', () => process.exit(0)); await new Promise(() => {}); }
 if (how === "says first") process.stdout.write("\\u0001" + JSON.stringify({ early: true }) + "\\n");
 if (how === "says both") { process.stdout.write("\\u0001{\\"early\\":true}\\n{\\"last\\":true}\\n"); process.exit(0); }
 if (how === "loops") for (;;);
 // A disk call that does not return for some 21 seconds on Windows, and never elsewhere.
-setTimeout(() => ${
+if (how.endsWith("stays")) setInterval(() => {}, 1_000);
+else setTimeout(() => ${
   WINDOWS
     ? 'existsSync("\\\\\\\\192.0.2.77\\\\a\\\\x")'
     : `readFileSync(${JSON.stringify(join(dir, "pipe"))})`
@@ -43,6 +75,7 @@ setTimeout(() => ${
 
 async function watch(how: string) {
   const dir = await tempDir();
+  runs.push(dir);
   await mkdir(join(dir, ".claude"));
   await writeFile(
     join(dir, ".claude", "settings.json"),
@@ -127,8 +160,45 @@ describe("the hook's watch", () => {
   }, 60_000);
 
   it("gives the block it has said when it is stuck after it, and only the last answer when there are two", async () => {
-    expect(await watch("says first")).toMatchObject({ code: 0, out: '{"early":true}\n' });
+    const stuck = await watch("says first");
+    expect(stuck).toMatchObject({ code: 0, out: '{"early":true}\n' });
+    // It is left to finish its record, not ended.
+    expect(alive(await leftBy(stuck.dir))).toBe(true);
     expect(await watch("says both")).toMatchObject({ code: 0, out: '{"last":true}\n' });
+    expect(await watch("says all three")).toMatchObject({ code: 0, out: '{"last":true}\n' });
+  }, 60_000);
+
+  it("refuses and leaves a line for doctor when it ends after its block with no record made", async () => {
+    const r = await watch("says it and dies");
+    expect(r).toMatchObject({ code: 0, out: '{"lost":true}\n' });
+    expect(unrecordedText(r.dir)).toMatch(/^1 blocked call is not in the log, .*: it ended;/);
+    // Cut short in what it says, the block it had said still stands.
+    const cut = await watch("dies as it says it");
+    expect(cut).toMatchObject({ code: 0, out: '{"early":true}\n' });
+  }, 60_000);
+
+  it("answers as soon as the record is said, and not before the whole of it is here", async () => {
+    const r = await watch("says all three and stays");
+    expect(r).toMatchObject({ code: 0, out: '{"last":true}\n' });
+    // It is left to close the log and end, and its end is not waited for.
+    expect(r.ms).toBeLessThan(5_000);
+    expect(alive(await leftBy(r.dir))).toBe(true);
+    const part = await watch("says part of the third and stays");
+    expect(part).toMatchObject({ code: 0, out: '{"early":true}\n' });
+  }, 60_000);
+
+  it("passes on no answer that was cut short", async () => {
+    expect(await watch("ends in its answer")).toMatchObject({ code: 0, out: '{"lost":true}\n' });
+    const only = await watch("ends in its only answer");
+    expect(only.code).toBe(0);
+    expect(JSON.parse(only.out).hookSpecificOutput.permissionDecision).toBe("deny");
+  }, 60_000);
+
+  it("takes silence for no answer: a process that could not load the check may end so", async () => {
+    const r = await watch("says nothing");
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('"permissionDecision":"deny"');
+    expect(r.out).toContain("ended without an answer");
   }, 60_000);
 
   it("adds nothing to a call that goes on, and passes a wrong flag on as it is", async () => {
@@ -139,13 +209,7 @@ describe("the hook's watch", () => {
   it("watches the hook alone, and reads the time of its own entries", () => {
     expect(watched(["hook", "claude-code", "--root", "x"])).toBe("claude-code");
     expect(watched(["hook", "--root", "x", "codex"])).toBe("codex");
-    for (const args of [
-      ["hook", "install", "codex"],
-      ["hook", "decide", "codex"],
-      ["hook", "record"],
-      ["read"],
-      [],
-    ])
+    for (const args of [["hook", "install", "codex"], ["hook", "decide", "codex"], ["read"], []])
       expect(watched(args)).toBeUndefined();
     const entry = (more: object) => ({ command: "engram", args: ["hook", "codex"], ...more });
     const settings = (...hooks: object[]) => ({ hooks: { PreToolUse: [{ hooks }] } });

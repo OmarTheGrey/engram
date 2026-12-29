@@ -16,7 +16,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import {
   type AbsenceExplanation,
   type Actor,
@@ -171,38 +170,13 @@ import {
   readIdentities,
   readPassphrase,
 } from "./import/crypt.ts";
+import { type Options, parse } from "./parse.ts";
 import { OPTIONS, type OptionSpec } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { buildActor, checkNumber, checkTime, loadPolicy, MEMORY_DB, UsageError } from "./setup.ts";
 import { twinAnswerShown } from "./twin-label.ts";
 
-type Options = Readonly<Record<string, OptionSpec>>;
-
-/**
- * A flag parseArgs does not know (card E8.15a, docs/design/tui.md 12.2):
- * still a usage error with parseArgs' message, carrying the flag typed
- * (without its dashes); `run` prints the flag it was probably meant to be as
- * a second line.
- */
-export class UnknownOptionError extends UsageError {
-  readonly option: string;
-  constructor(message: string, option: string) {
-    super(message);
-    this.option = option;
-  }
-}
-
-export function parse<O extends Options>(args: string[], options: O, positionals: boolean) {
-  try {
-    return parseArgs({ args, options, allowPositionals: positionals, strict: true });
-  } catch (e) {
-    const message = (e as Error).message;
-    const flag = /^Unknown option '--([^'=]+)'/.exec(message)?.[1];
-    if ((e as { code?: string }).code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" && flag !== undefined)
-      throw new UnknownOptionError(message, flag);
-    throw new UsageError(message);
-  }
-}
+export { parse, UnknownOptionError } from "./parse.ts";
 
 /** The flag values a command parsed, typed by its options. */
 type Values<O extends Options> = ReturnType<typeof parse<O>>["values"];

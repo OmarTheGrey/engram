@@ -44,8 +44,9 @@ const patch = (path: string) =>
   `*** Begin Patch\n*** Add File: ${path}\n+one line\n+another line\n*** End Patch\n`;
 
 /**
- * The two hooks as a harness runs them: a process that watches and one that
- * decides (packages/cli/src/hook-guard.ts), with each kind of call that takes
+ * The two hooks as a harness runs them: a process that watches, and lets a
+ * call it can prove harmless go on itself (packages/cli/src/hook-short.ts),
+ * and one that decides the rest (hook-guard.ts), with each kind of call that takes
  * another path; and the hook's own processes, by the words its handler takes.
  */
 export const HOOKS: Readonly<Record<string, Spec>> = {
@@ -53,7 +54,7 @@ export const HOOKS: Readonly<Record<string, Spec>> = {
     class: "hook",
     inputs: ["text"],
     run: claude("Bash", { command: "ls" }),
-    note: "a harmless command, the common case: two processes",
+    note: "a harmless command, the common case: one process (card GV59c); a blocked one starts a second",
     variants: {
       long: { run: claude("Bash", { command: LONG }) },
       powershell: { run: claude("PowerShell", { command: "Get-ChildItem | Select-Object Name" }) },
@@ -93,17 +94,15 @@ export const HOOKS: Readonly<Record<string, Spec>> = {
       argv: ["hook", "decide", "claude-code", "--root", "$mem"],
       stdin: call("Bash", { command: "ls" }),
     },
-  },
-  record: {
-    class: "hook",
-    inputs: ["events"],
-    note: "the process that records a block; the hook waits 5 s for it at most",
-    run: {
-      by: "process",
-      argv: ["hook", "record", "--db", "$db"],
-      stdin: {
-        found: { command: "cat $mem/note_0.md", store: "engram", route: "command" },
-        actor: "$danaAgent",
+    variants: {
+      blocked: {
+        ...recorded,
+        note: "it records the block itself, in the place of a third process; the hook waits 5 s for it at most",
+        run: {
+          by: "process",
+          argv: ["hook", "decide", "claude-code", "--root", "$mem", "--db", "$db"],
+          stdin: call("Bash", { command: "cat $mem/note_0.md" }),
+        },
       },
     },
   },

@@ -689,14 +689,15 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
       bypass_blocked: 1,
     },
   },
-  "hook/record": {
+  "hook/decide": {
+    // GOES_ON (packages/cli/src/hook-guard.ts): to the process that watches it silence is no answer.
+    says: "^\\u0003\\s*$",
+  },
+  "hook/decide#blocked": {
     says: '"permissionDecision":"deny"',
     appends: {
       bypass_blocked: 1,
     },
-  },
-  "hook/decide": {
-    empty: "the call goes on: the hook says nothing and exits 0",
   },
   "hook/late": {
     appends: {

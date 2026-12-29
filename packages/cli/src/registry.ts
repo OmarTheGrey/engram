@@ -18,12 +18,12 @@ import {
   FACETS,
   GUARD_AUDIENCE_MAX,
   GUARD_CANDIDATES_MAX,
-  INTERVIEW,
-  ProvenanceKind,
-  ScopeLevel,
-} from "@engram/core";
-import { READER_NAMES } from "@engram/ingest";
-import { SERVER_URL_ENV } from "./connect.ts";
+  INTERVIEW_QUESTIONS,
+  PROVENANCE_KINDS,
+  READER_NAMES,
+  SCOPE_LEVELS,
+  SERVER_URL_ENV,
+} from "./choices.ts";
 import type { Io } from "./run.ts";
 
 /** A flag's control in a generated form (docs/design/tui.md 3.2). */
@@ -244,7 +244,7 @@ const LEVEL = flag({
   label: "Level",
   help: "the level the actor reads as",
   control: "choice",
-  choices: ScopeLevel.options,
+  choices: SCOPE_LEVELS,
   defaultText: "the actor's own level",
 });
 const MEMBER = flag({
@@ -1494,7 +1494,7 @@ export const OPTIONS = {
       label: "Question",
       help: "with --answer: answer this one question (role, team, skills, ...) and stop",
       control: "choice",
-      choices: INTERVIEW.questions.map((q) => q.id),
+      choices: INTERVIEW_QUESTIONS,
       card: "TW9",
     }),
     answer: flag({
@@ -1983,7 +1983,7 @@ export const OPTIONS = {
       label: "Source",
       help: "the provenance of what the key writes",
       control: "choice",
-      choices: ProvenanceKind.options,
+      choices: PROVENANCE_KINDS,
       card: "E8.12",
     }),
     expires: flag({

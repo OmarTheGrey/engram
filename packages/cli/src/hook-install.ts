@@ -23,7 +23,7 @@
 // `hooks` or `hooks.PreToolUse` has another shape.
 //
 // The entry (decided by ../tui/snippets.ts, the shape the TUI's setup screens
-// show): `matcher` "*", the command (`engram`, else this node and main.ts,
+// show): `matcher` "*", the command (`engram`, else this node and engram.mjs,
 // with the reason), every path flag absolute against the project, and
 // `onFailure` "block", so a hook that cannot run blocks the call (Claude Code
 // v2.1.295 and later; Codex's HookFailurePolicy at openai/codex ebd0765aafa2).

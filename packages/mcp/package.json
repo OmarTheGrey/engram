@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hook": "./src/hook.ts",
+    "./hook-check": "./src/hook-check.ts"
   },
   "scripts": {
     "test": "vitest run --passWithNoTests"

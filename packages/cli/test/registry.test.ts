@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PROVIDER_KEYS } from "../src/doctor.ts";
+import { HOOK_FLAGS } from "../src/hook-scope.ts";
 import {
   type CommandSpec,
   closest,
@@ -484,15 +485,29 @@ describe("the registry's entries", () => {
   it("holds every option object a handler parses with: no flag is typed outside the registry", () => {
     const src = join(HERE, "../src");
     for (const file of readdirSync(src).filter((f) => f.endsWith(".ts"))) {
-      if (file === "registry.ts") continue;
+      // hook-scope.ts holds one table more, which the next test holds to the registry.
+      if (file === "registry.ts" || file === "hook-scope.ts") continue;
       const text = readFileSync(join(src, file), "utf8");
       expect(text, file).not.toMatch(/type:\s*"(string|boolean)"/);
       for (const m of text.matchAll(/\bparse\(\s*args,\s*([^,]+),/g))
-        expect(m[1]?.trim(), file).toMatch(/^(OPTIONS(\.\w+|\["[\w -]+"\])|c\.options)$/);
+        expect(m[1]?.trim(), file).toMatch(
+          /^(OPTIONS(\.\w+|\["[\w -]+"\])|c\.options|HOOK_FLAGS)$/,
+        );
       // A plane command's parse config (commands.ts, read by runPlane as c.options) is the registry's too.
       for (const m of text.matchAll(/plane\(\{\s*options: ([^,]+),/g))
         expect(m[1], file).toMatch(/^OPTIONS(\.\w+|\["[\w -]+"\])$/);
     }
+  });
+
+  // Card GV59c: the hook runs before every tool call and does not load the registry.
+  it("holds the hook's own table of flags to its registry entry's", () => {
+    const parsed = Object.entries(OPTIONS.hook).map(([name, o]) => [
+      name,
+      { type: o.type, ...("multiple" in o ? { multiple: o.multiple } : {}) },
+    ]);
+    expect(Object.fromEntries(parsed)).toEqual(HOOK_FLAGS);
+    const text = readFileSync(join(HERE, "../src/hook-scope.ts"), "utf8");
+    expect(text.match(/type:\s*"(string|boolean)"/g)).toHaveLength(Object.keys(HOOK_FLAGS).length);
   });
 
   it("parses each entry with one config, the handler's, holding the entry's flags", () => {

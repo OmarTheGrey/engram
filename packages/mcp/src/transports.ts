@@ -43,7 +43,6 @@ import {
   serveMetadata,
   UsageError,
 } from "@engram/server";
-import { serve } from "@hono/node-server";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -467,42 +466,45 @@ export function serveHttp(
     resource: options.auth.insecureLoopback === true ? undefined : options.auth.resource,
   });
   if (refusal !== undefined) throw new UsageError(refusal);
-  return new Promise((resolveListening, reject) => {
-    let app: Hono | undefined;
-    const server = serve(
-      {
-        // The Node request rides along as env (card GV22: the client's
-        // address, for the wrong-key limit per address).
-        fetch: (request: Request, env: unknown) =>
-          app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
-        hostname: host,
-        port: options.port,
-      },
-      (info: AddressInfo) => {
-        if (isLoopbackHost(host) && !isLoopbackAddress(info.address)) {
-          server.close();
-          reject(notLoopbackBound(info.address));
-          return;
-        }
-        const { host: _host, port: _port, auth: serveAuth, asserted, ...limits } = options;
-        const base = baseUrl(isLoopbackHost(host) ? host : "127.0.0.1", info.port);
-        const auth: McpHttpAuth = {
-          ...appAuth(serveAuth, `${base}${MCP_PATH}`, "mcp_http"),
-          ...(asserted === undefined ? {} : { asserted }),
-        };
-        app = mcpHttpApp(makeServer, info.port, { ...limits, auth });
-        resolveListening({
-          url: `${base}${MCP_PATH}`,
-          port: info.port,
-          resource: auth.mode === "credentials" ? auth.resource : undefined,
-          close: () =>
-            new Promise((done, fail) => {
-              server.close((e) => (e ? fail(e) : done()));
-              (server as { closeAllConnections?: () => void }).closeAllConnections?.();
-            }),
-        });
-      },
-    );
-    server.once("error", reject);
-  });
+  return import("@hono/node-server").then(
+    ({ serve }) =>
+      new Promise((resolveListening, reject) => {
+        let app: Hono | undefined;
+        const server = serve(
+          {
+            // The Node request rides along as env (card GV22: the client's
+            // address, for the wrong-key limit per address).
+            fetch: (request: Request, env: unknown) =>
+              app ? app.fetch(request, env) : new Response("starting", { status: 503 }),
+            hostname: host,
+            port: options.port,
+          },
+          (info: AddressInfo) => {
+            if (isLoopbackHost(host) && !isLoopbackAddress(info.address)) {
+              server.close();
+              reject(notLoopbackBound(info.address));
+              return;
+            }
+            const { host: _host, port: _port, auth: serveAuth, asserted, ...limits } = options;
+            const base = baseUrl(isLoopbackHost(host) ? host : "127.0.0.1", info.port);
+            const auth: McpHttpAuth = {
+              ...appAuth(serveAuth, `${base}${MCP_PATH}`, "mcp_http"),
+              ...(asserted === undefined ? {} : { asserted }),
+            };
+            app = mcpHttpApp(makeServer, info.port, { ...limits, auth });
+            resolveListening({
+              url: `${base}${MCP_PATH}`,
+              port: info.port,
+              resource: auth.mode === "credentials" ? auth.resource : undefined,
+              close: () =>
+                new Promise((done, fail) => {
+                  server.close((e) => (e ? fail(e) : done()));
+                  (server as { closeAllConnections?: () => void }).closeAllConnections?.();
+                }),
+            });
+          },
+        );
+        server.once("error", reject);
+      }),
+  );
 }

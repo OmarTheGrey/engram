@@ -14,26 +14,9 @@ import {
   type DecisionSpan,
   decisionSpan,
   eventsAfter,
-  GENAI_SEMCONV,
   lastSeq,
   withGuardStages,
 } from "@engram/core";
-import {
-  type HrTime,
-  ROOT_CONTEXT,
-  SpanKind,
-  SpanStatusCode,
-  TraceFlags,
-  trace,
-} from "@opentelemetry/api";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
-import { resourceFromAttributes } from "@opentelemetry/resources";
-import {
-  type IdGenerator,
-  SimpleSpanProcessor,
-  type SpanExporter,
-  TracerProvider,
-} from "@opentelemetry/sdk-trace";
 import { UsageError } from "./workspace.ts";
 
 /** Names an OTLP traces endpoint when --otlp is not given, such as http://127.0.0.1:4318/v1/traces. */
@@ -207,80 +190,52 @@ export function jsonlSink(path: string): DecisionSink {
 }
 
 /**
- * A span time as OpenTelemetry's HrTime, seconds and nanoseconds, keeping
- * the microseconds a guard's stage span carries (card GV23), which a Date
- * would cut to the millisecond.
- */
-export function hrTimeOf(iso: string): HrTime {
-  const m = /^(.*?)(?:\.(\d{1,9}))?Z$/.exec(iso);
-  const seconds = Math.floor(Date.parse(`${m?.[1] ?? iso.slice(0, -1)}Z`) / 1000);
-  return [seconds, Number((m?.[2] ?? "").padEnd(9, "0"))];
-}
-
-/**
- * Sends spans to an OTLP/HTTP traces endpoint through the OpenTelemetry SDK:
- * one span per decision, ids, times, status and attributes as decisionSpan
- * gives them, the resource `service.name` engram and nothing else (no host,
- * process or command line), each exported as it ends. A failed export goes
- * to `onError`, never to the caller.
+ * Sends spans to an OTLP/HTTP traces endpoint (./otlp.ts, which says how). The
+ * OpenTelemetry SDK is loaded from here on (card GV59c): spans sent meanwhile
+ * are kept and go out in their order once it is there, and `close` waits for
+ * it, so none is lost. What fails goes to `onError`. When the SDK cannot be
+ * loaded nothing is kept from then on: each batch that goes nowhere is said.
  */
 export function otlpSink(
   url: string,
   onError: (e: unknown) => void = () => undefined,
+  /** Loads the SDK; replaced only by the test of one that cannot be loaded. */
+  load: () => Promise<Pick<typeof import("./otlp.ts"), "openTelemetrySink">> = () =>
+    import("./otlp.ts"),
 ): DecisionSink {
-  // The ids of the next span, set just before it starts: startSpan asks for
-  // the trace id and then the span id, synchronously.
-  let next: { trace: string; span: string } | undefined;
-  const ids: IdGenerator = {
-    generateTraceId: () => next?.trace ?? "0".repeat(32),
-    generateSpanId: () => next?.span ?? "0".repeat(16),
-  };
-  const inner = new OTLPTraceExporter({ url, timeoutMillis: OTLP_TIMEOUT_MS });
-  const reporting: SpanExporter = {
-    export(spans, done) {
-      inner.export(spans, (result) => {
-        // ExportResultCode.SUCCESS is 0.
-        if (result.code !== 0) onError(result.error ?? new Error(`OTLP export to ${url} failed`));
-        done(result);
-      });
+  let kept: DecisionSpan[] = [];
+  let sink: DecisionSink | undefined;
+  let failed: { e: unknown } | undefined;
+  const loaded = load().then(
+    ({ openTelemetrySink }) => {
+      try {
+        const opened = openTelemetrySink(url, onError);
+        const waiting = kept;
+        kept = [];
+        sink = opened;
+        opened.send(waiting);
+      } catch (e) {
+        if (sink === undefined) failed = { e };
+        onError(e);
+      }
     },
-    shutdown: () => inner.shutdown(),
-    forceFlush: () => inner.forceFlush(),
-  };
-  const provider = new TracerProvider({
-    resource: resourceFromAttributes({ "service.name": "engram" }),
-    idGenerator: ids,
-    spanProcessors: [new SimpleSpanProcessor({ exporter: reporting })],
-  });
-  const tracer = provider.getTracer("engram", undefined, {
-    schemaUrl: `https://opentelemetry.io/schemas/${GENAI_SEMCONV.semconv.slice(1)}`,
-  });
+    (e: unknown) => {
+      failed = { e };
+      kept = [];
+      onError(e);
+    },
+  );
   return {
     label: `otlp ${url}`,
     send(spans) {
-      for (const s of spans) {
-        next = { trace: s.trace_id, span: s.span_id };
-        // A stage span (card GV23) starts under its decision span: the SDK
-        // takes the trace from the parent and asks only for the span id.
-        const parent =
-          s.parent_span_id === undefined
-            ? ROOT_CONTEXT
-            : trace.setSpanContext(ROOT_CONTEXT, {
-                traceId: s.trace_id,
-                spanId: s.parent_span_id,
-                traceFlags: TraceFlags.SAMPLED,
-              });
-        const span = tracer.startSpan(
-          s.name,
-          { kind: SpanKind.INTERNAL, startTime: hrTimeOf(s.start_time), attributes: s.attributes },
-          parent,
-        );
-        next = undefined;
-        if (s.status === "error") span.setStatus({ code: SpanStatusCode.ERROR });
-        span.end(hrTimeOf(s.end_time));
-      }
+      if (sink !== undefined) sink.send(spans);
+      else if (failed === undefined) kept.push(...spans);
+      else if (spans.length > 0) onError(failed.e);
     },
-    close: () => provider.shutdown(),
+    async close() {
+      await loaded;
+      await sink?.close();
+    },
   };
 }
 

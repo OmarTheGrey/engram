@@ -6,9 +6,10 @@
 // armored, so an encrypted bundle is still text. Decryption takes identity
 // files (`AGE-SECRET-KEY-1...` lines, `#` comments allowed) or a passphrase
 // file; a passphrase is never a flag value, which a shell history would keep.
+// typage and its curves are loaded when a bundle is encrypted or opened (card
+// GV59c): every command that calls the plane loads this file.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { armor, Decrypter, Encrypter } from "age-encryption";
 import { UsageError } from "../setup.ts";
 
 const ARMOR_BEGIN = "-----BEGIN AGE ENCRYPTED FILE-----";
@@ -62,6 +63,7 @@ export async function encryptBundle(text: string, keys: Keys): Promise<string> {
   if (keys.recipients.length === 0 && keys.passphrase === undefined) return text;
   if (keys.recipients.length > 0 && keys.passphrase !== undefined)
     throw new UsageError("encrypt to --recipient keys or with --passphrase-file, not both");
+  const { armor, Encrypter } = await import("age-encryption");
   const e = new Encrypter();
   if (keys.passphrase !== undefined) e.setPassphrase(keys.passphrase);
   for (const r of keys.recipients) {
@@ -84,6 +86,7 @@ export async function decryptBundle(
     throw new UsageError(
       "the bundle is encrypted with age: give --identity <file> or --passphrase-file <file>",
     );
+  const { armor, Decrypter } = await import("age-encryption");
   const d = new Decrypter();
   for (const id of identities) d.addIdentity(id);
   if (passphrase !== undefined) d.addPassphrase(passphrase);

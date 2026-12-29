@@ -31,9 +31,10 @@
 // past the text or is empty is refused. Card TW25 calls it on every verbatim
 // span an injected model selects.
 import { createHash } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { contentHash, strictContentHash } from "./content-hash.ts";
 import { DEFAULT_NEAR_DUPLICATE_THRESHOLD, findNearDuplicates } from "./lint/near-duplicate.ts";
+import { INGEST_FOLDER, workspaceDotEngram } from "./places.ts";
 import { leastTrusted } from "./policy/promotion.ts";
 import { GuardFailure, SCAN_LIMIT, scan } from "./policy/secrets.ts";
 import type { MemoryItem } from "./schema.ts";
@@ -225,25 +226,7 @@ export function parseIngestRef(ref: string): IngestRef | undefined {
   };
 }
 
-/**
- * The folder in a workspace's `.engram` folder that holds every person's
- * source cache (packages/ingest/src/cache.ts), each in `personFolder(id)`;
- * the offboarding deletes the person's (packages/server/src/erase.ts).
- */
-export const INGEST_FOLDER = "ingest";
-
-/**
- * A workspace's `.engram` folder (card E8.20, finding E8.20-3; moved here
- * from packages/cli/src/secret-places.ts by card TW21 so the server's
- * erasure finds the same folder): the SQLite log's folder when that folder
- * is named `.engram`, else `<home>/.engram`; never the log's folder as such
- * (a log at `<home>/engram.db` makes no tool folder of the home). A path
- * rule only: nothing is read or made.
- */
-export function workspaceDotEngram(log: string | undefined, home: string): string {
-  if (log !== undefined && basename(dirname(log)) === ".engram") return dirname(log);
-  return join(home, ".engram");
-}
+export { INGEST_FOLDER, workspaceDotEngram };
 
 /** The folder of every person's source cache in a workspace: `<.engram>/ingest`. */
 export const ingestRoot = (log: string | undefined, home: string): string =>
