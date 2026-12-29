@@ -5,6 +5,10 @@
 // A cell never asked at its size counts as the same entry at another, and one
 // never asked at all as a guess; both are said apart, so the figure is read
 // for what it is. Times of a machine in use give a figure of a machine in use.
+//
+// The working-out alone came to about half of what the first baseline took, so
+// it is corrected by what a run did take: a part measured whole counts as what
+// it took, and any other by how far the working-out was from those of its kind.
 import { type Cell, uses } from "./bench.ts";
 import { decided } from "./enough.ts";
 import { GUESS, type Part, parts } from "./plan.ts";
@@ -17,6 +21,8 @@ export interface Estimate {
   /** Cells whose time is the same entry's at another size, and cells no one has timed. */
   elsewhere: number;
   guessed: number;
+  /** Cells whose own time in a run is what they count as. */
+  measured: number;
   by: { what: string; cells: number; seconds: number }[];
 }
 
@@ -84,13 +90,21 @@ function secondsOf(part: Part, of: (c: Cell) => number): number {
   }
 }
 
-export function estimate(cells: readonly Cell[], records: readonly SampleRecord[]): Estimate {
+/** What a part's working-out is corrected by: the kind of run its cells are. */
+const kindOf = (p: Part) => `${p.kind} ${p.cells[0]?.entry.run.by}`;
+
+/** `ran` are the records of runs that took every sample; a rehearsal's times are of one. */
+export function estimate(
+  cells: readonly Cell[],
+  records: readonly SampleRecord[],
+  ran: readonly SampleRecord[] = [],
+): Estimate {
   const exact = new Map<string, number>();
   const near = new Map<string, number>();
   const other = new Map<string, number>();
   const placed = (entry: string, size: unknown, backend: unknown) =>
     `${entry} | ${size} | ${backend}`;
-  for (const r of records) {
+  for (const r of [...records, ...ran]) {
     if (r.record !== "cell") continue;
     const { key, entry, size, backend, samples_ms } = r as CellRecord;
     if (samples_ms.length === 0) continue;
@@ -111,18 +125,40 @@ export function estimate(cells: readonly Cell[], records: readonly SampleRecord[
     }
     known.set(c, ms ?? GUESS[c.entry.run.by]);
   }
+  const took = new Map(
+    ran.flatMap((r) => (r.record === "cell" ? [[r.key, r.took_s] as const] : [])),
+  );
+  const all = parts(cells).map((p) => {
+    const worked = secondsOf(p, (c) => known.get(c) ?? 0);
+    const own = p.cells.map((c) => took.get(c.key));
+    const whole = own.every((s) => s !== undefined);
+    return { p, worked, real: whole ? own.reduce((n: number, s) => n + (s ?? 0), 0) : undefined };
+  });
+  /** How many times the working-out a kind took, over the parts that were run; over all of them for a kind that was not. */
+  const factor = (kind?: string) => {
+    const of = all.filter(
+      (x) => x.real !== undefined && (kind === undefined || kindOf(x.p) === kind),
+    );
+    const worked = of.reduce((n, x) => n + x.worked, 0);
+    return worked === 0 ? undefined : of.reduce((n, x) => n + (x.real ?? 0), 0) / worked;
+  };
+  const overall = factor() ?? 1;
+  const factors = new Map(
+    [...new Set(all.map((x) => kindOf(x.p)))].map((k) => [k, factor(k) ?? overall]),
+  );
   const by = new Map<string, Estimate["by"][number]>();
-  for (const p of parts(cells)) {
+  for (const { p, worked, real } of all) {
     const [{ entry }] = p.cells as [Cell, ...Cell[]];
     const what = `${entry.frozen === null ? "" : "frozen, "}${p.backend}, ${entry.surface}`;
     const row = by.get(what) ?? { what, cells: 0, seconds: 0 };
     row.cells += p.cells.length;
-    row.seconds += secondsOf(p, (c) => known.get(c) ?? 0);
+    row.seconds += real ?? worked * (factors.get(kindOf(p)) ?? 1);
     by.set(what, row);
   }
   const rows = [...by.values()];
   return {
     ...{ cells: cells.length, elsewhere, guessed, by: rows },
+    measured: cells.filter((c) => took.has(c.key)).length,
     seconds: rows.reduce((n, r) => n + r.seconds, 0),
   };
 }
@@ -130,7 +166,7 @@ export function estimate(cells: readonly Cell[], records: readonly SampleRecord[
 const minutes = (s: number) => `${(s / 60).toFixed(1)} min`;
 export const estimateText = (name: string, e: Estimate): string =>
   `${[
-    `the ${name} baseline: ${e.cells} cells, about ${minutes(e.seconds)}; ${e.elsewhere} of them by the same entry's time at another size, ${e.guessed} never timed and guessed`,
+    `the ${name} baseline: ${e.cells} cells, about ${minutes(e.seconds)}; ${e.measured} of them as long as they took in a run, ${e.elsewhere} by the same entry's time at another size, ${e.guessed} never timed and guessed`,
     "in the order it is run:",
     "cells        time  what",
     ...e.by.map(

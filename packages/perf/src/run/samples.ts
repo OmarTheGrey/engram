@@ -160,13 +160,13 @@ export interface Samples {
 /**
  * Opens a samples file to add to. One measured under another identity (other
  * code, another machine) is refused, naming what differs: its cells and the
- * new ones would not be one table. `again` forgets refused cells, so they
- * are tried once more.
+ * new ones would not be one table. `again` names cells whose refusal is
+ * forgotten, so that they are tried once more; every other refusal stands.
  */
 export function openSamples(
   path: string,
   header: { identity: Record<string, unknown> } & Record<string, unknown>,
-  again = false,
+  again: ReadonlySet<string> = new Set(),
 ): Samples {
   mkdirSync(dirname(path), { recursive: true });
   const held = existsSync(path) ? parseSamples(readFileSync(path, "utf8")) : [];
@@ -183,7 +183,7 @@ export function openSamples(
   const kept = held
     .slice(1)
     .filter((r): r is Measured => r.record !== "header")
-    .filter((r) => !again || r.record !== "refused");
+    .filter((r) => r.record !== "refused" || !again.has(r.key));
   const all: unknown[] = [first ?? { record: "header", ...header }, ...kept];
   writeFileSync(path, `${all.map((r) => JSON.stringify(r)).join("\n")}\n`);
   const done = new Set(kept.map((r) => r.key));

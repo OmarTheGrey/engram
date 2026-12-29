@@ -8,34 +8,95 @@
   "samples": "packages/perf/baseline/samples.jsonl",
   "result": "packages/perf/baseline/speed.json",
   "document": "docs/speed.md",
+  "planned": "packages/perf/baseline/planned.json",
   "quiet_limits": {
     "path": "research/configs/guard-quiet-limits.json",
     "sha256": "506b2c4a0a1e4d8ae8b20cc264d56dd688fc1918e3a770c9481db013ede713bd"
   },
   "limits_ms": {
-    "guard": { "p50": 10, "p99": 50 },
-    "hook": { "p95": 500 },
-    "command": { "p95": 500 },
-    "served": { "p95": 100 },
-    "start": { "p95": 500 },
-    "console-first": { "p95": 500 },
-    "console-page": { "p95": 200 },
-    "console-key": { "p95": 50 },
-    "tui-first": { "p95": 500 },
-    "tui-key": { "p95": 50 },
+    "guard": {
+      "p50": 10,
+      "p99": 50
+    },
+    "hook": {
+      "p95": 500
+    },
+    "command": {
+      "p95": 500
+    },
+    "served": {
+      "p95": 100
+    },
+    "start": {
+      "p95": 500
+    },
+    "console-first": {
+      "p95": 500
+    },
+    "console-page": {
+      "p95": 200
+    },
+    "console-key": {
+      "p95": 50
+    },
+    "tui-first": {
+      "p95": 500
+    },
+    "tui-key": {
+      "p95": 50
+    },
     "gateway": {},
     "whole": {},
     "developer": {}
   },
-  "support": { "p50": 3, "p95": 20, "p99": 100 },
+  "support": {
+    "p50": 3,
+    "p95": 20,
+    "p99": 100
+  },
   "first_output_ms": 500,
   "frequency": {
     "what": "Runs a day by one team of ten people, each with an agent beside them, on a working day. Every figure is an assumption made to rank the work, not a measurement: nobody's use was counted. The first rule whose pattern an entry's id matches is its own.",
     "rules": [
       {
-        "match": "^hook/(claude-code|codex)(#(powershell|read|edit|write|long|patch))?$",
-        "per_day": 5000,
-        "why": "before every tool call an agent makes: 500 a person"
+        "match": "^hook/claude-code$",
+        "per_day": 1500,
+        "why": "a shell command of an agent's: of 5,000 tool calls a day, 500 a person, split over the kinds of call"
+      },
+      {
+        "match": "^hook/claude-code#read$",
+        "per_day": 1500,
+        "why": "a file read, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#edit$",
+        "per_day": 700,
+        "why": "an edit, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#powershell$",
+        "per_day": 500,
+        "why": "a PowerShell command, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#write$",
+        "per_day": 200,
+        "why": "a file written whole, of the same 5,000"
+      },
+      {
+        "match": "^hook/claude-code#long$",
+        "per_day": 100,
+        "why": "a script passed inline, of the same 5,000"
+      },
+      {
+        "match": "^hook/codex$",
+        "per_day": 300,
+        "why": "a shell command under Codex, of the same 5,000"
+      },
+      {
+        "match": "^hook/codex#(patch|powershell)$",
+        "per_day": 100,
+        "why": "a patch, or a PowerShell command, under Codex, of the same 5,000"
       },
       {
         "match": "^hook/",
@@ -97,7 +158,11 @@
         "per_day": 50,
         "why": "any other route, tool or call: 5 a person"
       },
-      { "match": "", "per_day": 5, "why": "everything else: once every other day a person" }
+      {
+        "match": "",
+        "per_day": 5,
+        "why": "everything else: once every other day a person"
+      }
     ]
   },
   "limits": [

@@ -182,7 +182,9 @@ describe("a samples file", () => {
     appendFileSync(path, '{"record":"cell","key":"c | mid');
     // A run that goes on measures no cell again, and tries a refused one only when asked to.
     expect([...openSamples(path, header).done]).toEqual([cellKey("a", at), cellKey("b", at)]);
-    const again = openSamples(path, header, true);
+    // Another cell's repeat leaves this one's refusal where it is.
+    expect([...openSamples(path, header, new Set([cellKey("c", at)])).done]).toHaveLength(2);
+    const again = openSamples(path, header, new Set([cellKey("b", at)]));
     expect([...again.done]).toEqual([cellKey("a", at)]);
     for (const e of ["b", "c"]) again.add(cell(e));
     expect(readFileSync(path, "utf8")).toBe(readFileSync(whole, "utf8"));

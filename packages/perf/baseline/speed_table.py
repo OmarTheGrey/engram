@@ -40,7 +40,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -131,7 +130,8 @@ def main_cause(breakdown: Mapping[str, Any] | None) -> dict[str, Any] | None:
     if not working or float(breakdown["wall_ms"]) <= 0:
         return None
     name = max(sorted(working), key=lambda k: working[k])
-    under = breakdown.get("under") or []
+    # The database's own functions are under every statement: who asked for it says more.
+    under = [u for u in breakdown.get("under") or [] if "/core/src/db/" not in u["at"]]
     # Callers come first and hold what they call: the last that still has most of it says more.
     near = [u for u in under if float(u["ms"]) >= 0.6 * float(under[0]["ms"])]
     return {
@@ -190,6 +190,39 @@ def row(
         at = first.get("p50_ms", first.get("worst_ms"))
         out["first_output_within"] = at is not None and at <= float(config["first_output_ms"])
     return out
+
+
+def not_timed(config: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The plan's cells with no record, by surface: a run stopped before them."""
+    path = REPO / config["planned"]
+    planned = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    held = {r["key"] for r in records}
+    # A group's screen that gave way to its next is no gap: another of the group was timed.
+    left = [k for k in planned if k not in held and not k.startswith("tui/")]
+    by: dict[str, int] = {}
+    for key in left:
+        surface = key.split("/")[0]
+        by[surface] = by.get(surface, 0) + 1
+    return {"cells": len(left), "by_surface": by, "keys": left}
+
+
+def took(cells: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """How long each surface of each backend took, and what others used."""
+    by: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
+    for r in cells:
+        by.setdefault((r["backend"] or "no log", r["surface"]), []).append(r)
+    return [
+        {
+            "backend": backend,
+            "surface": surface,
+            "cells": len(of),
+            "minutes": sum(float(r["took_s"]) for r in of) / 60,
+            "other_mean_cores": sum(float(r["load"]["other_mean"]) for r in of) / len(of),
+            "other_mean_most": max(float(r["load"]["other_mean"]) for r in of),
+            "other_worst_second": max(float(r["load"]["other_worst"]) for r in of),
+        }
+        for (backend, surface), of in sorted(by.items())
+    ]
 
 
 def ranked(rows: Sequence[Mapping[str, Any]], frozen: bool) -> list[dict[str, Any]]:
@@ -269,6 +302,8 @@ def build(config: Mapping[str, Any], samples: Path) -> dict[str, Any]:
         "refused": [
             {k: r[k] for k in ("entry", *PLACE, "why")} for r in records if r["record"] == "refused"
         ],
+        "not_timed_yet": not_timed(config, records),
+        "took": took(cells),
         "frequency": config["frequency"],
         "limits": config["limits"],
     }
@@ -413,6 +448,24 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
             for r in result["frequency"]["rules"]
         ],
     )
+    spent = result["took"]
+    long = _table(
+        ["backend", "surface", "cells", "minutes", "others' cores", "most", "worst second"],
+        [
+            [r["backend"], r["surface"], str(r["cells"]), f"{r['minutes']:.1f}"]
+            + [f"{r[k]:.1f}" for k in ("other_mean_cores", "other_mean_most", "other_worst_second")]
+            for r in spent
+        ],
+    )
+    hours = sum(float(r["minutes"]) for r in spent) / 60
+    left = result["not_timed_yet"]
+    yet = (
+        "Every cell of the plan was reached."
+        if left["cells"] == 0
+        else f"{left['cells']} cells of the plan are not timed yet, the frozen products' entries: "
+        "the run was stopped before them and goes on from there. They are not left out by plan. "
+        "By surface: " + ", ".join(f"{k} {n}" for k, n in sorted(left["by_surface"].items())) + "."
+    )
     refused = _table(
         ["entry", "where", "why"],
         [
@@ -427,6 +480,8 @@ def document(result: Mapping[str, Any]) -> dict[str, str]:
         "frequency": assumed,
         "partitions": parts,
         "refused": refused if result["refused"] else "None.",
+        "yet": yet,
+        "took": f"{hours:.1f} hours in all.\n\n{long}",
         "rows": rows(False),
         "rows-frozen": rows(True),
     }
@@ -447,7 +502,9 @@ def adopt(config: Mapping[str, Any], run: Path) -> None:
     read_samples(run)
     target = REPO / config["samples"]
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(run, target)
+    # What a refused screen showed may hold a path, and with it whose machine it was.
+    text = re.sub(r"(Users\\+)[^\\\"]+", r"\1someone", run.read_text(encoding="utf-8"))
+    target.write_text(text, encoding="utf-8", newline="\n")
 
 
 def read(path: Path) -> str:
