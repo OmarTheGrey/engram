@@ -2875,6 +2875,30 @@ export async function runCase(
   }
 }
 
+/**
+ * Card GV72: the shared history served from one log per backend, and every
+ * request of the plan as A, for a test that asks each world the same thing.
+ * `ready` puts the ids earlier answers showed into a request, as runCase does.
+ */
+export async function worldsOf(opens: readonly OpenDb[], setup: Setup) {
+  const policy = setupPolicy(policyOf("clearance"), setup);
+  const asker = askerOf("person");
+  const worlds: Served[] = [];
+  const shown: Record<string, string> = {};
+  for (const open of opens) {
+    const world = await servedLog(open, policy, false, asker, setup);
+    Object.assign(shown, await writeShared(world));
+    worlds.push(world);
+  }
+  return {
+    worlds,
+    asker,
+    plan: callPlan({ asker, hidden: [hiddenItemId(1), hiddenItemId(2)] }),
+    ready: (req: Req) => substitute(req, shown),
+    note: (route: string, answer: Answer) => capture(route, answer, shown),
+  };
+}
+
 /** The memory bob's store holds before call `i` (runRoutes, `foreign`). */
 export const foreignId = (i: number) => uuid(7, 0, i);
 

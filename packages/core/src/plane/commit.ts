@@ -70,6 +70,7 @@ import { CONSENT_DECLARE_ID } from "../policy/consent.ts";
 import { STORE_FAILURE_ID, sameGrant, scopeLevel } from "../policy/evaluate.ts";
 import { GRANT_CONFLICT_ID } from "../policy/grants.ts";
 import type { Grant, MemoryEvent, MemoryItem } from "../schema.ts";
+import { idProblem } from "../text.ts";
 import { storeDelete, storeWrite } from "./store-change.ts";
 
 /** The rule of the event that marks an offboarding's erasure as begun (card E2.6). */
@@ -225,6 +226,7 @@ export const closesClause = (beginId: string) => `closes the erasure begun at ev
  * gate). One statement; the callers keep the ones they ask about.
  */
 export function scopeMarks(db: Db, scope: string): MemoryEvent[] {
+  if (idProblem(scope) !== null) return marksNaming(db, scope);
   return db
     .prepare(
       `SELECT body FROM events WHERE scope_from = ? AND op IN ('retire', 'gate')
@@ -232,6 +234,36 @@ export function scopeMarks(db: Db, scope: string): MemoryEvent[] {
     )
     .all(scope)
     .map((r) => parseEvent(db, r.body));
+}
+
+/** What a begin mark's reason starts with, before the person it names (offboard.ts). */
+export const BEGIN_WORDS = "offboarding of ";
+const BEGUN = new RegExp(`^${BEGIN_WORDS}([^]+?) begun: \\d+ items? to erase`);
+
+/**
+ * Whom a begin mark offboards: the person scope it names, or, for a person an
+ * older log names by an id no scope has (card GV72), the person its words name.
+ */
+export function offboardedBy(begin: MemoryEvent): string | null {
+  if (begin.scope_from !== null) return begin.scope_from;
+  const person = BEGUN.exec(begin.reason)?.[1];
+  return person === undefined || idProblem(person) === null ? null : person;
+}
+
+/** The marks of the offboardings of such a person, whom no scope names: by their words. */
+function marksNaming(db: Db, person: string): MemoryEvent[] {
+  return db
+    .prepare(
+      `SELECT body FROM events WHERE scope_from IS NULL AND op = 'retire'
+       AND item_id IS NULL AND decision = 'allow' ORDER BY seq`,
+    )
+    .all()
+    .map((r) => parseEvent(db, r.body))
+    .filter((e) =>
+      e.policy_id === OFFBOARD_BEGIN_ID
+        ? offboardedBy(e) === person
+        : e.policy_id === OFFBOARD_REPORT_ID && e.reason.startsWith(`offboarded ${person}: `),
+    );
 }
 
 /** Reads a scope's marks (scopeMarks), once per scope for one decision when memoised. */

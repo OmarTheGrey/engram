@@ -13,14 +13,20 @@
 //    judged each item in JavaScript, byte for byte.
 // 2. Every answer, the events and the refusals of an id that is none are the
 //    same on Postgres as on SQLite.
+//
+// Since card GV72 the write gate refuses content nested past 64 levels, so the
+// items that hold it are laid down as an older plane recorded them; an asker
+// whose own id holds such text is refused at the door (text-door.test.ts).
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { migrate } from "../../../src/db/migrate.ts";
 import { type Actor, createPlane, type GuardQuery, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
+import { CONTENT_NESTING_MAX, nestedDeeper } from "../../../src/text.ts";
 import { type Backend, forEachBackend, sqliteBackend } from "../../db/backends.ts";
 import { fakeKeyProvider } from "../../fakes/key-provider.ts";
 import { guard as guardBefore } from "../../helpers/guard-before/guard.ts";
+import { writtenBefore } from "../../helpers/older-log.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
 const nested = (() => {
@@ -79,31 +85,31 @@ async function world(backend: Backend, v: string, shred: boolean, withheld = tru
   let i = 0;
   for (const scope of ["team:x", DANA.id])
     for (const content of contents(v)) {
-      const { event } = await plane.write(
-        DANA,
-        item(++i, {
-          owner: DANA.id,
-          scope,
-          content,
-          confidence: 0.5 + i / 100,
-          lineage: i > 1 ? [id(i - 1)] : [],
-          provenance: {
-            kind: "user",
-            ref: v,
-            hash: `sha256:${"0".repeat(64)}`,
-            actor: DANA.id,
+      const given = item(++i, {
+        owner: DANA.id,
+        scope,
+        content,
+        confidence: 0.5 + i / 100,
+        lineage: i > 1 ? [id(i - 1)] : [],
+        provenance: {
+          kind: "user",
+          ref: v,
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: DANA.id,
+        },
+        grants: [
+          {
+            to: "person:gil",
+            class: "semantic",
+            mode: "read",
+            expires: "2027-06-01T00:00:00Z",
           },
-          grants: [
-            {
-              to: "person:gil",
-              class: "semantic",
-              mode: "read",
-              expires: "2027-06-01T00:00:00Z",
-            },
-          ],
-        } as Partial<MemoryItem>),
-        AT,
-      );
+        ],
+      } as Partial<MemoryItem>);
+      const tooDeep = nestedDeeper(content, CONTENT_NESTING_MAX);
+      const { event } = tooDeep
+        ? { event: writtenBefore(db, deps.newId, given) }
+        : await plane.write(DANA, given, AT);
       expect(event.decision, event.reason).toBe("allow");
     }
   if (withheld)
@@ -208,26 +214,5 @@ forEachBackend((backend) => {
           const mine = await asked(here);
           if (there !== undefined) expect(mine).toEqual(await asked(there));
         }, 120_000);
-
-    // An actor's id is text of any kind too, and a grant may name it.
-    test("an asker whose own id holds a lone surrogate is answered as the guard before answers it", async () => {
-      const { deps, plane } = await world(backend, "amber", false, false);
-      const odd = person("odd\ud83d");
-      const grants = [
-        { to: odd.id, class: "semantic", mode: "read", expires: "2027-06-01T00:00:00Z" },
-      ];
-      const over = { owner: DANA.id, scope: "team:x", content: "amber for the odd", grants };
-      await plane.write(DANA, item(50, over as Partial<MemoryItem>), AT);
-      const query = { question: "amber", k: 5, at: AT };
-      const before = await guardBefore(deps, odd, query);
-      const now = await plane.guard(odd, query);
-      expect(now.items.map((i) => i.id)).toEqual([id(50)]);
-      expect([now.items, now.explanations, now.filtered, now.event?.reason]).toEqual([
-        before.items,
-        before.explanations,
-        before.filtered,
-        before.event?.reason,
-      ]);
-    });
   });
 });

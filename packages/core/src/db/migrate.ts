@@ -4,6 +4,13 @@
 import { fillIndexedProjection, fillReachEpoch } from "../events.ts";
 import { clearTextIndex, fillTextIndex, reindexSigma } from "../plane/text-index.ts";
 import type { Db, Dialect } from "./db.ts";
+import {
+  overReadableBodies,
+  principalColumns,
+  type ReadsBodies,
+  rewrittenVersionOne,
+  storeRefColumns,
+} from "./migrate-bodies.ts";
 
 export interface Migration {
   id: number;
@@ -15,6 +22,11 @@ export interface Migration {
    * table at once.
    */
   fill?: (db: Db) => void;
+  /**
+   * The stored bodies its SQL reads, when it reads any: one its database's
+   * JSON reader refuses steps aside while it runs (card GV72, migrate-bodies.ts).
+   */
+  reads?: ReadsBodies;
 }
 
 /** The text of `m` for a backend speaking `dialect`. */
@@ -70,6 +82,7 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     id: 2,
     name: "items keyed by store_ref",
+    reads: { tables: ["items"], columns: storeRefColumns },
     // Several items may hold one ref: each version of an item is its own id
     // under the ref (Adapter.history), and a retired item keeps its ref, so
     // the index is not unique (decision D1 of the review fix pass). `seq` is
@@ -123,6 +136,7 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     id: 4,
     name: "schema version 1: read events carry their returned item ids",
+    reads: { tables: ["events", "items", "explanations"], rewrite: rewrittenVersionOne },
     // Upgrades a version 0 log to schema version 1 (schema.ts): every stored
     // event, item and explanation, and the item an event carries, says
     // version 1; and every read event gets `item_ids`, the items it returned
@@ -573,6 +587,7 @@ export const MIGRATIONS: readonly Migration[] = [
     // schema_version stays (AGENTS.md rule 5, ADR 0038's pattern).
     id: 14,
     name: "the indexed projection (card GV3)",
+    reads: { tables: ["events", "items"], columns: principalColumns },
     up: {
       sqlite: `
       ALTER TABLE items ADD COLUMN scope TEXT;
@@ -795,6 +810,7 @@ export const MIGRATIONS: readonly Migration[] = [
     // in appendEvent's transaction and rebuild() recomputes them.
     id: 17,
     name: "the sensitivity label's projection columns (card GV9)",
+    reads: { tables: ["items"] },
     up: {
       sqlite: `
       ALTER TABLE items ADD COLUMN sensitivity TEXT;
@@ -1260,7 +1276,9 @@ export function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): 
     if (seen.has(m.id)) continue;
     const ran = db.transaction(() => {
       if (ids().has(m.id)) return false;
-      db.exec(migrationText(m, db.dialect));
+      const sql = () => db.exec(migrationText(m, db.dialect));
+      if (m.reads === undefined) sql();
+      else overReadableBodies(db, m.reads, sql);
       m.fill?.(db);
       db.prepare("INSERT INTO schema_migrations (id, name) VALUES (?, ?)").run(m.id, m.name);
       return true;

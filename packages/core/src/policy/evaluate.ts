@@ -33,6 +33,7 @@ import type { Actor } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
 import { canonicalJson } from "../model.ts";
 import type { Grant, MemoryItem, Policy, ScopeLevel } from "../schema.ts";
+import { idProblem } from "../text.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { CONSENT_ID, consentRefusal, type DeclaredLookup, declaredRefusal } from "./consent.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
@@ -96,9 +97,15 @@ export function scopeLevel(scope: string): ScopeLevel {
   return (scope === "org" ? "org" : scope.split(":")[0]) as ScopeLevel;
 }
 
-/** A grant's `to` matches an actor id exactly, or by prefix when it ends in `*`. */
+/**
+ * A grant's `to` matches an actor id exactly, or by prefix when it ends in
+ * `*`. A pattern cut inside a character, which only a log older than card GV72
+ * may hold, names no one, as items.ts grantHolders seeks no such prefix.
+ */
 export function grantMatches(pattern: string, actorId: string): boolean {
-  return pattern.endsWith("*") ? actorId.startsWith(pattern.slice(0, -1)) : pattern === actorId;
+  return pattern.endsWith("*")
+    ? actorId.startsWith(pattern.slice(0, -1)) && pattern.isWellFormed()
+    : pattern === actorId;
 }
 
 /** valid_from <= at < valid_to (open when valid_to is null), compared as instants at full precision. */
@@ -151,9 +158,15 @@ function onlyStatusAndVersion(item: MemoryItem, existing: MemoryItem): boolean {
   return rest(item) === rest(existing);
 }
 
+/** A grant's holder as a reason names it; one an older log holds that is no sound id is described, never repeated (card GV72). */
+export function holderText(to: string): string {
+  const problem = idProblem(to);
+  return problem === null ? to : `a holder whose name ${problem}`;
+}
+
 /** A grant as a reason names it. */
 export function grantText(g: Grant): string {
-  return `grant to ${g.to} (class ${g.class ?? "any"}, mode ${g.mode}, expires ${g.expires ?? "never"})`;
+  return `grant to ${holderText(g.to)} (class ${g.class ?? "any"}, mode ${g.mode}, expires ${g.expires ?? "never"})`;
 }
 
 /**

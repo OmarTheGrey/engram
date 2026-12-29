@@ -14,11 +14,12 @@
 import type { Actor } from "../actor.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Param } from "../db/db.ts";
-import { valueList } from "../db/values.ts";
+import { listOf, valueList } from "../db/values.ts";
 import { itemById, readableScopes } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { clearSqlOf } from "../policy/clearance.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
+import { storable } from "../text.ts";
 import { type EventView, visibleEvents } from "../visible.ts";
 import { keptFrom, reachedItems } from "./hits.ts";
 import { accessTime } from "./read.ts";
@@ -39,10 +40,12 @@ export function itemEvents(
   itemId: string,
   now: string,
 ): MemoryEvent[] {
+  // An id no record can have (card GV72): answered as one the log never held.
+  if (!storable(itemId)) return [];
   const { db, policy } = deps;
   const at = accessTime(db, now);
   const clear = clearSqlOf(policy, actor, undefined);
-  const scopes = JSON.stringify(readableScopes(policy, actor).map((s) => s.toWellFormed()));
+  const scopes = listOf(readableScopes(policy, actor));
   const values = valueList(db);
   const me = db.dialect === "postgres" ? "CAST(? AS text)" : "?";
   const kept = keptFrom(db, actor, at, clear, {

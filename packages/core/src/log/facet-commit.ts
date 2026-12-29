@@ -40,6 +40,7 @@ import type { Db } from "../db/db.ts";
 import { CHANGES_ITEM, erases } from "../events.ts";
 import { facetOfContent, rowOfSetEvent } from "../policy/withhold.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
+import { storable } from "../text.ts";
 
 /** The words an erase event's commitments follow, then the key's id and the list in parentheses. */
 export const FACET_COMMIT_CLAUSE = "facets committed under digest key";
@@ -66,6 +67,7 @@ function commitment(key: DigestKey, itemId: string, copy: number, facet: string)
  * events' actor index, off the guard path: an offboarding runs it once.
  */
 export function withheldFacets(db: Db, person: string): Set<string> {
+  if (!storable(person)) return new Set();
   const facets = new Set<string>();
   for (const r of db
     .prepare("SELECT body FROM events WHERE actor = ? AND op = 'gate' AND decision = 'allow'")

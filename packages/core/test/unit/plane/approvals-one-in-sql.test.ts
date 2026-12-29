@@ -1,16 +1,24 @@
 // Card GV59d2: two principals a database cannot tell apart, at the approval
 // queue (card GV59d1's one-in-sql.test.ts is the same of the guard). A lone
 // surrogate in a parameter or a column is U+FFFD to a database, so
-// `person:a\ud83d` and `person:a\ufffd` are one value in SQL. Whose an item
-// is, who wrote it, whom a grant names, who may approve and who asked are
-// decided on the true record, in JavaScript: every answer and every event is
-// that of the code before the card (test/helpers/approvals-before), which
+// `person:a\ud83d` and `person:a\ufffd` are one value in SQL. Neither acts any
+// more (card GV72); an older log holds what they did. Whose an item is, who
+// wrote it, whom a grant names, who may approve, who asked and who confirmed
+// are decided on the true record, in JavaScript: every answer and every event
+// is that of the code before the card (test/helpers/approvals-before), which
 // read no column. On SQLite and embedded Postgres, sealed and not, each of
 // the two in either part.
+
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { InvalidCallError } from "../../../src/actor.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { currentItems } from "../../../src/events.ts";
+import { itemById } from "../../../src/items.ts";
+import { verifyProjection } from "../../../src/log/projection-verify.ts";
+import { approvalsReady } from "../../../src/plane/approval-events.ts";
+import { fillApprovals } from "../../../src/plane/approval-fill.ts";
+import { Evidence } from "../../../src/plane/evidence.ts";
 import { itemEvents } from "../../../src/plane/item-events.ts";
 import { withholdLookup } from "../../../src/plane/withheld.ts";
 import { type Actor, createPlane, type PlaneDeps } from "../../../src/plane.ts";
@@ -20,6 +28,7 @@ import { type Backend, forEachBackend } from "../../db/backends.ts";
 import { fakeKeyProvider } from "../../fakes/key-provider.ts";
 import * as before from "../../helpers/approvals-before/approvals.ts";
 import { promote as promoteBefore } from "../../helpers/approvals-before/promote.ts";
+import { namedBefore, writtenBefore } from "../../helpers/older-log.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
 const actor = (who: string, more: string[] = ["team:x"]): Actor => ({
@@ -32,8 +41,18 @@ const LONE = "person:a\ud83d";
 const MARK = "person:a\ufffd";
 const WRITER = actor("person:w");
 const DANA = actor("person:dana");
+const SAM = actor("person:sam", ["team:x", "team:far"]);
+/** Under which the two act, before the log is made an older one (helpers/older-log.ts). */
+const STANDS = ["person:a-one-in", "person:a-two-in"] as const;
 const POLICY: Policy = (() => {
   const base = testPolicy({
+    // So a person may be asked (card TW16), and any member may review for the team.
+    approval: {
+      routes: [
+        { scope: "person", approvers: ["owner"], expires_after: 604_800 },
+        { scope: "team", approvers: ["person"], expires_after: 604_800 },
+      ],
+    },
     sensitivity: {
       categories: ["general"],
       clearance: [{ reader: "person", reach: { general: "private" } }],
@@ -84,7 +103,7 @@ forEachBackend((backend) => {
               const { event } = await log.plane.write(by, it, AT);
               expect(event.decision, event.reason).toBe("allow");
             };
-            const [mine, theirs] = [actor(one), actor(other)];
+            const [mine, theirs] = STANDS.map((who) => actor(who)) as [Actor, Actor];
             // The writer's item, rewritten by one: an author of it, who may not approve it.
             await put(WRITER, 1, { content: "first" });
             await put(mine, 1, { content: "second", version: 2, owner: WRITER.id });
@@ -92,23 +111,61 @@ forEachBackend((backend) => {
             const label = { sensitivity: "sensitive", category: "general", schema_version: 2 };
             await put(mine, 2, label);
             await put(mine, 3, label);
-            const far = actor(one, ["team:x", "team:far"]);
+            const far = actor(mine.id, ["team:x", "team:far"]);
             await put(far, 3, { ...label, scope: "team:far" });
             // One the writer grants to one alone, where neither is a member.
             const grants = [
-              { to: one, class: "semantic", mode: "read", expires: "2027-06-01T00:00:00Z" },
+              { to: mine.id, class: "semantic", mode: "read", expires: "2027-06-01T00:00:00Z" },
             ];
             await put(actor(WRITER.id, ["team:far"]), 4, { scope: "team:far", grants });
+            // One of the other's, which one rewrote: written by both.
+            await put(theirs, 5, { content: "third" });
+            await put(mine, 5, { content: "fourth", version: 2, owner: theirs.id });
             await tell("one asks", log.plane.askPerson(mine, DANA.id, "which team owns it?", AT));
             await tell("the other asks", log.plane.askPerson(theirs, DANA.id, "and when?", AT));
-            for (const who of [mine, theirs, WRITER, DANA]) await tell("list", log.list(who));
-            for (const k of [2, 3, 4, 1])
-              for (const who of [mine, theirs]) await tell(`approve ${k}`, log.approve(who, k));
-            for (const who of [mine, theirs]) await tell("list", log.list(who));
+            const { db } = log.deps;
+            namedBefore(db, { [mine.id]: one, [theirs.id]: other });
+            const people = [WRITER, DANA, SAM];
+            for (const who of people) await tell("list", log.list(who));
+            // Each of the two asked, and DANA is told by whom.
+            const asked = (await log.list(DANA)).flatMap((r) => r.ask?.asker ?? []);
+            expect(asked).toEqual([one, other]);
+            for (const who of [one, other]) {
+              await expect(log.list(actor(who))).rejects.toThrow(InvalidCallError);
+              await expect((async () => log.approve(actor(who), 2))()).rejects.toThrow(
+                InvalidCallError,
+              );
+            }
+            // The same words, active, by each of the two: two confirmations of a third's.
+            const words = { content: "said by two", scope: "team:x" };
+            for (const [k, who] of [
+              [6, one],
+              [7, other],
+            ] as const)
+              writtenBefore(db, log.deps.newId, item(k, { ...words, owner: who }), who);
+            await put(WRITER, 8, words);
+            const confirmed = () =>
+              new Evidence(log.deps, AT)
+                .confirmations(itemById(db, id(8)) as MemoryItem)
+                .filter((c) => c.status === "active")
+                .map((c) => c.actor);
+            expect(approvalsReady(db)).toBe(true);
+            expect(confirmed()).toEqual([one, other]);
+            const authors = new Evidence(log.deps, AT).authors(itemById(db, id(5)) as MemoryItem);
+            expect(authors).toEqual([other, one]);
+            // And while the tables are behind the log, by the scan; and once they are filled again.
+            db.exec("UPDATE projection_head SET approvals = NULL WHERE k = 0");
+            expect(confirmed()).toEqual([one, other]);
+            const behind = await log.list(SAM);
+            expect(fillApprovals(db, { rows: 3 }).done).toBe(true);
+            expect(confirmed()).toEqual([one, other]);
+            expect(await log.list(SAM)).toEqual(behind);
+            expect(verifyProjection(db).first).toBeNull();
+            for (const k of [2, 3, 4, 1, 5, 8])
+              for (const who of [WRITER, SAM]) await tell(`approve ${k}`, log.approve(who, k));
+            for (const who of people) await tell("list", log.list(who));
             said.push([...out, ...log.plane.events().map((e) => JSON.stringify(e))]);
             if (old) continue;
-            const own = await log.plane.approvals(theirs, AT);
-            expect(new Set(own.map((r) => r.item_id))).toEqual(new Set([id(1)]));
             // One item's timeline is the whole one's events of it, for each of them.
             const events = log.plane.events();
             const items = new Map(currentItems(log.deps.db).map((i) => [i.id, i]));
@@ -118,9 +175,9 @@ forEachBackend((backend) => {
               current: (x: string) => items.get(x),
               withheld: withholdLookup(log.deps.db, AT, log.deps.policy),
             };
-            for (const who of [mine, theirs]) {
+            for (const who of people) {
               const seen = visibleEvents(who, events, view);
-              for (const k of [1, 2, 3, 4])
+              for (const k of [1, 2, 3, 4, 5, 6, 7, 8])
                 expect(itemEvents(log.deps, who, id(k), AT)).toEqual(
                   seen.filter((e) => e.item_id === id(k)),
                 );

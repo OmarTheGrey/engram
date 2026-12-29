@@ -25,7 +25,7 @@ import { contentHash, strictContent, strictContentHash } from "../content-hash.t
 import { formerDigest, hashDigest, projectionKey } from "../crypto/digest-key.ts";
 import { parseEvent, parseItem, sealingProvider } from "../crypto/sealed.ts";
 import type { Db, Param, Row } from "../db/db.ts";
-import { valueList } from "../db/values.ts";
+import { listOf, valueList } from "../db/values.ts";
 import { storedHead } from "../events.ts";
 import { byCode, itemsById, lineage } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
@@ -105,7 +105,7 @@ function writersOf(db: Db, ids: readonly string[]): string[] {
     .prepare(
       `SELECT e.actor, CASE WHEN ${db.dialect === "postgres" ? "strpos(e.actor, CAST(? AS text))" : "instr(e.actor, ?)"} > 0 THEN e.body END AS body FROM ${from} WHERE e.op IN ('write', 'update') AND e.decision = 'allow' ORDER BY e.seq`,
     )
-    .all("\ufffd", JSON.stringify([...new Set(ids)]));
+    .all("\ufffd", listOf(new Set(ids)));
   const actor = (r: Row) =>
     lossy(String(r.actor)) ? parseEvent(db, r.body).actor : String(r.actor);
   return [...new Set(rows.map(actor))];
@@ -204,7 +204,7 @@ function writesOfItems(db: Db, ids: readonly string[], scope: string, hash: stri
     .prepare(
       `SELECT e.body FROM ${from} WHERE e.op = 'write' AND e.decision = 'allow' AND e.scope_to = ? ORDER BY e.seq`,
     )
-    .all(JSON.stringify(ids), scope);
+    .all(listOf(ids), scope);
   return rows.flatMap((r) => {
     const e = parseEvent(db, r.body);
     if (!e.item || e.item.scope !== scope || strictContentHash(e.item.content) !== hash) return [];

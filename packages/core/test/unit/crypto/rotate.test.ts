@@ -186,6 +186,11 @@ forEachBackend((backend) => {
     // A provider whose key id is not the one the keys are under.
     const stranger = fakeKeyProvider({ seed: "stranger", kek: "kek-9" });
     const next = fakeKeyProvider({ seed: "next", kek: "kek-2" });
+    // An actor no event could name faithfully (card GV72).
+    for (const actor of ["person:ops\ud83d", "person:ops\u0000", "person:ops\ufffd"])
+      expect(() => rotateOperatorKey(db, old, next, { ...record(1), actor })).toThrow(
+        /give a principal/,
+      );
     expect(() => rotateOperatorKey(db, stranger, next, record(1))).toThrow(
       /wrapped under operator key kek-1, not kek-9/,
     );

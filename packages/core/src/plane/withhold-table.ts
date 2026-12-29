@@ -3,6 +3,7 @@
 // (read.ts) reads rows without importing the plane's withhold acts
 // (plane/withhold.ts), which import the read path's mark.
 import type { Db } from "../db/db.ts";
+import { listOf } from "../db/values.ts";
 import type { WithholdLevel, WithholdRow, WithholdTarget } from "../policy/withhold.ts";
 
 /** The side table's name (migration 10). */
@@ -128,10 +129,10 @@ export function withholdRowsReached(
   pauseOf: string | undefined,
 ): WithholdRow[] {
   if (!withholdTable(db)) return [];
-  const holderList = JSON.stringify([...holders]);
+  const holderList = listOf(holders);
   return db
     .prepare(reachedRowsSql(db))
-    .all(JSON.stringify([...scopes]), holderList, holderList, pauseOf ?? "")
+    .all(listOf(scopes), holderList, holderList, pauseOf ?? "")
     .map(rowOf);
 }
 

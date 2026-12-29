@@ -22,7 +22,7 @@ import type { Actor } from "../actor.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db, Param } from "../db/db.ts";
 import { storedField, storedJson } from "../db/stored-json.ts";
-import { valueList } from "../db/values.ts";
+import { listOf, valueList } from "../db/values.ts";
 import type { ClearSql } from "../policy/clearance.ts";
 import { APPROVAL_EXPIRED_ID, APPROVAL_REFUSED_ID } from "../policy/promotion.ts";
 import type { MemoryEvent, Policy } from "../schema.ts";
@@ -146,8 +146,7 @@ export interface RequestsRead {
   untold: ReadonlySet<string>;
 }
 
-const list = (values: readonly string[]) =>
-  JSON.stringify([...new Set(values)].map((v) => v.toWellFormed()));
+const list = (values: readonly string[]) => listOf(new Set(values));
 
 /** An item a request of the scopes was opened on. */
 interface Opened {

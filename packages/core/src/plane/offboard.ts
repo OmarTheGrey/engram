@@ -180,9 +180,11 @@ import {
   UNLABELLED_VERSION,
 } from "../schema.ts";
 import { sweepPersonRows } from "../side-tables.ts";
+import { idProblem, storable } from "../text.ts";
 import { isAsk, mayBeAsk } from "./ask-mark.ts";
 import {
   type Basis,
+  BEGIN_WORDS,
   closesClause,
   erasureOpen,
   HANDOVER_CONFLICT_ID,
@@ -206,6 +208,7 @@ import {
   outcomeOf,
 } from "./erasures.ts";
 import { shredClause } from "./former-contents.ts";
+import { namedInLog } from "./named-in-log.ts";
 import { forgetPrincipalSnapshots } from "./principal.ts";
 import { inWriteQueue } from "./queue.ts";
 import { recordedFailure, storeDelete, storeWrite } from "./store-change.ts";
@@ -325,11 +328,12 @@ interface Progress {
   next?: string;
 }
 
-function checkRequest(request: unknown): OffboardRequest {
+function checkRequest(request: unknown, named: string | undefined): OffboardRequest {
   const r = request as OffboardRequest;
   const bad = (what: string) => new InvalidCallError(`offboard: ${what}`);
   if (typeof r !== "object" || r === null) throw bad("the request is not an object");
-  if (!Scope.safeParse(r.person).success || scopeLevel(r.person) !== "person")
+  const held = named !== undefined && r.person === named && named.startsWith("person:");
+  if (!held && (!Scope.safeParse(r.person).success || scopeLevel(r.person) !== "person"))
     throw bad(`person ${JSON.stringify(r.person)} is not a person scope`);
   if (!Array.isArray(r.roles)) throw bad("roles is not a list");
   const seen = new Set<string>();
@@ -340,6 +344,8 @@ function checkRequest(request: unknown): OffboardRequest {
     seen.add(role.scope);
     if (!Principal.safeParse(role.successor).success || role.successor === r.person)
       throw bad(`${role.scope}: the successor must be a principal other than the leaver`);
+    const problem = idProblem(role.successor);
+    if (problem !== null) throw bad(`${role.scope}: the successor's id ${problem}`);
   }
   return r;
 }
@@ -370,9 +376,9 @@ export function offboardSubject(
   db: PlaneDeps["db"],
   person: string,
 ): { items: number; ids: string } {
-  const ids = db
-    .prepare("SELECT id FROM items WHERE scope = ?")
-    .all(person)
+  const ids = (
+    storable(person) ? db.prepare("SELECT id FROM items WHERE scope = ?").all(person) : []
+  )
     .map((r) => String(r.id))
     .sort();
   return {
@@ -391,6 +397,12 @@ async function run(
 ): Promise<DeletionReport> {
   const { db, adapter, newId } = deps;
   const { person, roles } = request;
+  // The person scope, as an event names it: none for a person an older log
+  // names by an id no scope has (card GV72). Such a person never had a scope of
+  // their own, so nothing is frozen, listed or shredded for them; what the log
+  // holds of them is what they asked others, their items in a role handed over
+  // and a mark that names them, each judged by its own text.
+  const place = idProblem(person) === null ? person : null;
   const base = {
     ts: at,
     actor: actor.id,
@@ -452,7 +464,7 @@ async function run(
         id: newId(),
         op: "retire",
         item_id: null,
-        scope_from: person,
+        scope_from: place,
         scope_to: null,
         decision: "deny",
         reason: refused.reason,
@@ -483,10 +495,10 @@ async function run(
       id: newId(),
       op: "retire",
       item_id: null,
-      scope_from: person,
+      scope_from: place,
       scope_to: null,
       decision: "allow",
-      reason: `offboarding of ${person} begun: ${erasing} item${erasing === 1 ? "" : "s"} to erase${handing ? `, handing over ${handing}` : ""}; until it completes, nothing in ${person} may change${ownClause}`,
+      reason: `${BEGIN_WORDS}${person} begun: ${erasing} item${erasing === 1 ? "" : "s"} to erase${handing ? `, handing over ${handing}` : ""}; until it completes, nothing in ${person} may change${ownClause}`,
       policy_id: OFFBOARD_BEGIN_ID,
     });
     return { projected, begun };
@@ -693,7 +705,7 @@ async function run(
         id: newId(),
         op: "retire",
         item_id: i.id,
-        scope_from: person,
+        scope_from: place,
         scope_to: null,
         decision: "deny",
         reason: `the erasure of ${i.id} with ${person} (${ERASURE_ID}) failed in the store: ${failed.get(refKey(i.store_ref as StoreRef))}; it is kept in the store, the projection and the log, and offboarding again once the store recovers erases it`,
@@ -883,7 +895,7 @@ async function run(
     .map((r) => String(r.scope))
     .filter((sc) => sc !== person)
     .sort();
-  for (const scope of [person, ...others]) {
+  for (const scope of [...(place === null ? [] : [place]), ...others]) {
     const head = logHead(db);
     let listed: MemoryItem[];
     try {
@@ -996,7 +1008,7 @@ async function run(
         id: newId(),
         op: "retire",
         item_id: null,
-        scope_from: person,
+        scope_from: place,
         scope_to: null,
         decision: "deny",
         reason,
@@ -1192,7 +1204,7 @@ async function run(
   const counted = `offboarded ${person}: ${ids.size} items erased, ${keptClause}${handover.reduce((n, h) => n + h.items.length, 0)} handed over in ${roles.length} role scope${roles.length === 1 ? "" : "s"}${leftClause}`;
   // Card E9.13: under shred, the key goes in the report's transaction, so a
   // crash before the report leaves both the key and the frozen scope.
-  const shred = shredding(deps.policy);
+  const shred = shredding(deps.policy) && place !== null;
   const shredNow = shred && keptBack.length === 0;
   const { report, versions, reason, sideRows } = db.transaction(() => {
     // The rows of person-keyed side tables naming the person go with the
@@ -1214,7 +1226,7 @@ async function run(
       id: newId(),
       op: "retire",
       item_id: null,
-      scope_from: person,
+      scope_from: place,
       scope_to: null,
       decision: "allow",
       reason: `${counted}${keyGone}; ${closesClause(begun.id)}`,
@@ -1308,8 +1320,11 @@ export async function offboard(
   at: string,
   delegation: Delegation = {},
 ): Promise<DeletionReport> {
-  checkCall(actor, at, "offboard");
-  const checked = checkRequest(request);
+  // Card GV72: the person an older log names by an id no call takes any more,
+  // whoever offboards them (a member of that name) or themself; no other id.
+  const named = namedInLog(deps.db, request?.person);
+  checkCall(actor, at, "offboard", named);
+  const checked = checkRequest(request, named);
   const problem = delegationProblem("offboard", delegation);
   if (problem !== null) throw new InvalidCallError(problem);
   // Card E9.13: shred needs the key provider (InvalidCallError before

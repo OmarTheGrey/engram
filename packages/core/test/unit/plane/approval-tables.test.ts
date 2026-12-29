@@ -19,6 +19,7 @@
 //   or rebuilt holds; and the fill brings the tables level again;
 // - a write that changes no words and opens no request runs no statement on
 //   either, and none costs a Postgres write a round trip.
+
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
@@ -65,6 +66,7 @@ import { fakeKeyProvider } from "../../fakes/key-provider.ts";
 import { seedFor } from "../../generators.ts";
 import { promote as promoteBefore } from "../../helpers/approvals-before/promote.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../../helpers/chain.ts";
+import { writtenBefore } from "../../helpers/older-log.ts";
 import { actor, POLICY } from "./former-policy.ts";
 import { AT, id, item } from "./helpers.ts";
 
@@ -1004,10 +1006,14 @@ forEachBackend((backend) => {
     // Deeper than SQLite's own reader goes: a record nested 1,005 times.
     let deep: unknown = "end";
     for (let k = 0; k < 1_005; k++) deep = { in: deep };
+    // Which only a log older than card GV72 holds: the write gate refuses it now.
     const sunk = { deep } as MemoryItem["content"];
-    await plane.write(dana, item(1, { ...own, content: sunk }), AT);
-    await plane.write(dana, item(2, { ...own, content: sunk, lineage: [id(1)] }), AT);
-    await plane.write(dana, item(3, { ...own, content: sunk }), AT);
+    for (const it of [
+      item(1, { ...own, content: sunk }),
+      item(2, { ...own, content: sunk, lineage: [id(1)] }),
+      item(3, { ...own, content: sunk }),
+    ])
+      writtenBefore(w.db, w.deps.newId, { ...it, status: "candidate" }, dana.id);
     await plane.promote(dana, id(2), dana.id, AT, { review: true });
     for (const [i, odd] of ODD.entries()) {
       const base = 10 * (i + 1);

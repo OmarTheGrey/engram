@@ -80,6 +80,7 @@ import {
 import { leastTrusted } from "../policy/promotion.ts";
 import { inReasonContext } from "../reason-context.ts";
 import { Id, type MemoryEvent, type MemoryItem } from "../schema.ts";
+import { idProblem } from "../text.ts";
 import { type CitationCheck, checkReply } from "../twin/citations.ts";
 import { Facet } from "../twin/facets.ts";
 import {
@@ -108,6 +109,7 @@ import {
   askRouteProblem,
 } from "./approvals.ts";
 import {
+  askerWords,
   deleteReviewMark,
   insertReviewMark,
   type ReviewMarkRow,
@@ -223,7 +225,7 @@ const targetWords = (row: Pick<ReviewMarkRow, "target" | "facet" | "asker">) =>
   row.target === "facet"
     ? `answers whose evidence holds a fact of the ${row.facet} facet`
     : row.target === "asker"
-      ? `answers to ${row.asker}`
+      ? askerWords(row.asker)
       : "every answer";
 
 function checkTarget(
@@ -251,6 +253,8 @@ function checkTarget(
       throw bad(
         `invalid asker ${JSON.stringify(asker)}; expected a principal id such as person:sam`,
       );
+    const problem = idProblem(asker);
+    if (problem !== null) throw bad(`the asker's id ${problem}`);
     if (asker === actor.id) throw bad("a person's own asks of their twin are never held");
     return { target: "asker", facet: null, asker };
   }

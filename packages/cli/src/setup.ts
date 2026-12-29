@@ -3,7 +3,7 @@
 // workspace's (packages/server/src/workspace.ts, plan PR 3 item 2), re-exported
 // here so the commands and doctor keep one import. No policy decision is made
 // here (AGENTS.md rule 1); the Plane makes them all.
-import { type Actor, Scope, ScopeLevel, scopeLevel, Timestamp } from "@engram/core";
+import { type Actor, idProblem, Scope, ScopeLevel, scopeLevel, Timestamp } from "@engram/core";
 import { UsageError } from "@engram/server";
 
 export {
@@ -65,13 +65,34 @@ export interface ActorFlags {
  * of `person:omar`); otherwise level person and no membership. `source` is
  * the provenance kind the plane records for what it writes (decision D4).
  */
+/**
+ * An id as an erasure or an export may give it (card GV72): as it stands, or,
+ * in double quotes, as JSON writes it, since no command line carries half of a
+ * surrogate pair or U+0000, which an older log may name a person by.
+ */
+export function quotedId(value: string): string {
+  if (!value.startsWith('"')) return value;
+  try {
+    const id: unknown = JSON.parse(value);
+    if (typeof id === "string") return id;
+  } catch {
+    // not JSON: refused below
+  }
+  throw new UsageError(`${value} begins with a quote but is no JSON string`);
+}
+
 export function buildActor(
   flags: ActorFlags,
   owner: string | undefined,
   source?: Actor["source"],
+  /** An id only an older log holds that this command may name (engram erase and export, card GV72). */
+  named?: string,
 ): Actor {
   const id = flags.as ?? (owner === undefined ? undefined : `person:${owner}`);
   if (id === undefined) throw new UsageError("give --as <principal> or --owner <id>");
+  const problem = id === named ? null : idProblem(id);
+  if (problem !== null)
+    throw new UsageError(`${flags.as === undefined ? "--owner" : "--as"} ${problem}`);
   const ownScope = Scope.safeParse(id).success ? id : undefined;
   let level = ownScope ? scopeLevel(ownScope) : "person";
   if (flags.level !== undefined) {
@@ -81,7 +102,8 @@ export function buildActor(
     level = parsed.data;
   }
   for (const m of flags.member ?? [])
-    if (!Scope.safeParse(m).success) throw new UsageError(`--member ${m} is not a scope`);
+    if (m !== named && !Scope.safeParse(m).success)
+      throw new UsageError(`--member ${m} is not a scope`);
   const memberships = flags.member ?? (ownScope ? [ownScope] : []);
   return source ? { id, level, memberships, source } : { id, level, memberships };
 }

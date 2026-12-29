@@ -13,11 +13,13 @@
 // holds items kept from the asker, by a withhold of the item or its facet or by
 // clearance, in a scope it does read (the method of GV59d1's
 // hidden-work.test.ts), for a member of the withholding person's scope too.
+
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { countingDb } from "../../bench/count.ts";
 import type { Actor } from "../../src/actor.ts";
+import { InvalidCallError } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { allEvents, appendEvent, currentItems } from "../../src/events.ts";
@@ -56,6 +58,7 @@ import { planSupersession, resolveSupersessionHead } from "../../src/supersede.t
 import { disclosedItem, itemVisibleTo, visibleEvents } from "../../src/visible.ts";
 import { type Backend, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
+import { namedBefore, writtenBefore } from "../helpers/older-log.ts";
 import { id, item, testPolicy } from "../unit/plane/helpers.ts";
 
 const RUNS = 120;
@@ -823,7 +826,20 @@ forEachBackend((backend) => {
   /** A value nested so deep. */
   const deep = (n: number): unknown => (n === 0 ? "words" : [deep(n - 1)]);
 
-  test("an item holding what a database's JSON does not take, and an asker named so, are answered for", async () => {
+  /** Every answer refuses to be asked by such a one, before it reads (card GV72). */
+  const refused = async (deps: PlaneDeps, plane: ReturnType<typeof createPlane>, who: Actor) => {
+    for (const ask of [
+      async () => listSources(deps, who, at(20)),
+      async () => listFindings(deps, who, at(20)),
+      async () => disclosures(deps, who, at(20)),
+      async () => plane.listScopes(who, at(20)),
+      async () => plane.explainAbsent(who, id(1), { at: at(20) }),
+      async () => plane.guard(who, { question: "words", at: at(20) }),
+    ])
+      await expect(ask(), String(ask)).rejects.toThrow(InvalidCallError);
+  };
+
+  test("an item holding what a database's JSON does not take, and one an older log names so, are answered for", async () => {
     // Half of a surrogate pair, a NUL, and a content nested deeper than SQLite's own reader goes.
     for (const odd of ["\ud83d", "\u0000", "deep"]) {
       const db = backend.open();
@@ -832,33 +848,46 @@ forEachBackend((backend) => {
       const write = (n: number, over: object) =>
         plane.write(DANA, item(n, { owner: DANA.id, ...over } as Partial<MemoryItem>), at(n));
       await write(1, { scope: DANA.id, content: `words ${odd}` });
-      await write(2, {
-        scope: DANA.id,
-        content: { facet: "tone", key: "k", value: odd === "deep" ? deep(1100) : `words ${odd}` },
-      });
+      if (odd === "deep")
+        // Content nested so deep, and a person named so, only an older log holds (card GV72).
+        writtenBefore(
+          db,
+          deps.newId,
+          item(2, {
+            ...{ owner: DANA.id, scope: DANA.id },
+            content: { facet: "tone", key: "k", value: deep(1100) },
+          } as Partial<MemoryItem>),
+          DANA.id,
+          at(2),
+        );
+      else
+        await write(2, {
+          scope: DANA.id,
+          content: { facet: "tone", key: "k", value: `words ${odd}` },
+        });
       await write(3, { scope: DANA.id, content: "words", lineage: [id(1)] });
       await write(4, { scope: "team:x", content: `words ${odd}` });
       const grant = { to: EVE.id, class: "semantic" as const, mode: "read" as const };
       await plane.changeGrants(DANA, id(1), { add: [{ ...grant, expires: at(90_000) }] }, at(6));
       await plane.read(EVE, { at: at(7) });
-      // An id with half a character: Postgres keeps the replacement mark, the event the id itself.
+      // An id with half a character or a NUL: a column keeps the replacement mark, the event the id itself.
+      const stand: Actor = { ...EVE, id: "person:e-stand-in-ve" };
       const asker: Actor = { ...EVE, id: `person:e${odd}ve` };
-      const guarded = await plane
-        .guard(asker, { question: "words", at: at(8) })
-        .then(() => true)
-        .catch(() => false);
-      // Postgres holds no text with a NUL, so such an asker is refused there before anything is written.
-      expect(guarded).toBe(odd !== "\u0000" || backend.name === "sqlite");
+      // Postgres holds no text with a NUL, so none such ever asked there: refused before anything was written.
+      const asks = odd !== "\u0000" || backend.name === "sqlite";
       // A grant to that very name, and a read through it: its owner is told by whom.
-      if (guarded) {
-        const add = [{ ...grant, to: asker.id, expires: at(90_000) }];
+      if (asks) {
+        await plane.guard(stand, { question: "words", at: at(8) });
+        const add = [{ ...grant, to: stand.id, expires: at(90_000) }];
         const given = await plane.changeGrants(DANA, id(1), { add }, at(9));
         expect(given.decision, given.event.reason).toBe("allow");
-        await plane.read(asker, { at: at(10) });
+        await plane.read(stand, { at: at(10) });
       }
       expect((await plane.withhold(DANA, { facet: "tone" }, at(11))).decision).toBe("allow");
+      namedBefore(db, { [stand.id]: asker.id });
+      if (odd !== "deep") await refused(deps, plane, asker);
       const events = allEvents(db);
-      for (const actor of [...ASKERS, ...(guarded ? [asker] : [])]) {
+      for (const actor of [...ASKERS, ...(odd === "deep" ? [asker] : [])]) {
         const view = viewAt(db, POLICY, at(20));
         const shown = shownBefore(db, actor, view);
         expect(listSources(deps, actor, at(20)), actor.id).toEqual(sourcesOf(shown));
@@ -876,7 +905,7 @@ forEachBackend((backend) => {
       }
       expect(disclosures(deps, DANA, at(20)).entries.map((e) => e.reader)).toEqual([
         EVE.id,
-        ...(guarded ? [asker.id] : []),
+        ...(asks ? [asker.id] : []),
       ]);
       expect(guardReasons(db)).toEqual(
         events.filter((e) => readGuard(e) !== null).map((e) => ({ op: "read", reason: e.reason })),
@@ -885,22 +914,16 @@ forEachBackend((backend) => {
     }
   });
 
-  /** A guard on the text index, which an asker with half a character in its id may ask on Postgres too (a plain read there is card GV72's). */
+  /** A guard on the text index. */
   const byIndex = (deps: PlaneDeps) => createPlane({ ...deps, retrieval: { pipeline: "index" } });
 
-  test("two askers a database takes for one are told each its own", async () => {
-    // A lone surrogate is kept as U+FFFD, so these two are one in SQL.
-    const [lone, mark] = ["\ud83d", "\ufffd"].map(
-      (c): Actor => ({
-        ...DANA,
-        id: `person:a${c}`,
-        memberships: ["team:x", DANA.id],
-      }),
+  test("what two people a database takes for one left in an older log is told of each as its own", async () => {
+    // A lone surrogate is kept as U+FFFD, so these two are one in SQL. Neither acts any more (card GV72).
+    const names = ["person:a\ud83d", "person:a\ufffd"] as const;
+    const [holder, other] = ["person:a-one-in", "person:a-two-in"].map(
+      (who): Actor => ({ ...DANA, id: who, memberships: ["team:x", DANA.id] }),
     ) as [Actor, Actor];
-    for (const [holder, other] of [
-      [lone, mark],
-      [mark, lone],
-    ] as const) {
+    for (const [one, two] of [names, [names[1], names[0]]] as const) {
       const db = backend.open();
       migrate(db);
       const { deps, plane } = planeOn(db);
@@ -922,14 +945,21 @@ forEachBackend((backend) => {
       await write(DANA, 4, { scope: DANA.id, lineage: [id(9)] });
       await plane.lint(holder, at(5), DANA.id);
       expect((await plane.withhold(DANA, { item_id: id(4) }, at(6))).decision).toBe("allow");
-      await byIndex(deps).guard(
-        { ...holder, memberships: ["team:x"] },
-        { question: "words", at: at(7) },
-      );
-      const events = allEvents(db);
-      const when = accessTime(db, at(20));
+      await write(other, 5, { scope: "team:x", lineage: [id(1)] });
+      for (const by of [holder, other])
+        await byIndex(deps).guard(
+          { ...by, memberships: ["team:x"] },
+          { question: "words", at: at(7) },
+        );
+      namedBefore(db, { [holder.id]: one, [other.id]: two });
       const own = (a: Actor): Actor => ({ ...a, memberships: [...a.memberships, a.id] });
-      for (const asker of [holder, other, own(holder), own(other), DANA]) {
+      for (const who of [one, two])
+        for (const as of [{ ...holder, id: who }, own({ ...holder, id: who })])
+          await refused(deps, plane, as);
+      const events = allEvents(db);
+      expect(new Set(events.map((e) => e.actor))).toEqual(new Set([one, two, DANA.id]));
+      const when = accessTime(db, at(20));
+      for (const asker of [DANA, SAM, { ...DANA, memberships: [DANA.id, "team:x", "team:y"] }]) {
         const view = viewAt(db, POLICY, at(20));
         const shown = shownBefore(db, asker, view);
         const what = `${backend.name} ${JSON.stringify(asker.id)}`;
@@ -939,7 +969,7 @@ forEachBackend((backend) => {
         expect((await plane.listScopes(asker, at(20))).scopes, what).toEqual(
           scopesBefore(db, asker, at(20)),
         );
-        for (const n of [1, 2, 3, 4]) {
+        for (const n of [1, 2, 3, 4, 5]) {
           expect(planSupersession(db, POLICY, asker, id(n), when), what).toEqual(
             planBefore(db, asker, id(n), when),
           );
@@ -953,47 +983,36 @@ forEachBackend((backend) => {
           );
         }
       }
-      expect(listFindings(deps, holder, at(20))).toHaveLength(1);
-      expect(listFindings(deps, other, at(20))).toEqual([]);
-      expect((await plane.explainAbsent(other, id(1), { at: at(20) })).answered).toBe(false);
       db.close();
     }
   });
 
-  test("an owner is told of a reader a database takes for the owner", async () => {
-    const [lone, mark] = ["\ud83d", "\ufffd"].map(
-      (c): Actor => ({
-        ...DANA,
-        id: `person:a${c}`,
-        memberships: [`person:a${c}`, "team:x"],
-      }),
-    ) as [Actor, Actor];
-    for (const [owner, reader] of [
-      [lone, mark],
-      [mark, lone],
-    ] as const) {
-      const db = backend.open();
-      migrate(db);
-      const { deps, plane } = planeOn(db);
-      const grants = [
-        { to: reader.id, class: "semantic" as const, mode: "read" as const, expires: at(90_000) },
-      ];
-      const w = await plane.write(
-        owner,
-        item(1, { scope: "team:x", owner: owner.id, content: "words", grants }),
-        at(1),
-      );
-      expect(w.event.decision, w.event.reason).toBe("allow");
+  test("an owner is told of two readers a database takes for one, each by their own id", async () => {
+    const names = ["person:a\ud83d", "person:a\ufffd"] as const;
+    const stands = ["person:a-one-in", "person:a-two-in"] as const;
+    const db = backend.open();
+    migrate(db);
+    const { deps, plane } = planeOn(db);
+    const grants = stands.map((to) => ({
+      ...{ to, class: "semantic" as const, mode: "read" as const },
+      expires: at(90_000),
+    }));
+    const w = await plane.write(
+      DANA,
+      item(1, { scope: "team:x", owner: DANA.id, content: "words", grants }),
+      at(1),
+    );
+    expect(w.event.decision, w.event.reason).toBe("allow");
+    for (const [k, who] of stands.entries())
       await byIndex(deps).guard(
-        { ...reader, memberships: [reader.id] },
-        { question: "words", at: at(2) },
+        { ...DANA, id: who, memberships: [who] },
+        { question: "words", at: at(2 + k) },
       );
-      const told = disclosures(deps, owner, at(5));
-      expect(told).toEqual(toldBefore(db, owner, at(5)));
-      expect(told.entries.map((e) => e.reader)).toEqual([reader.id]);
-      expect(disclosures(deps, reader, at(5)).entries).toEqual([]);
-      db.close();
-    }
+    namedBefore(db, { [stands[0]]: names[0], [stands[1]]: names[1] });
+    const told = disclosures(deps, DANA, at(5));
+    expect(told).toEqual(toldBefore(db, DANA, at(5)));
+    expect(new Set(told.entries.map((e) => e.reader))).toEqual(new Set(names));
+    db.close();
   });
 
   test("a grant that ended, or is of another class, adds nothing an asker could count", async () => {

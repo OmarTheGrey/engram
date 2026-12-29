@@ -177,6 +177,13 @@
 // event, its order, its reason and its rule are those of an adoption that
 // listed the whole store. Any other store, and a log that remembers nothing
 // of it, is listed whole, as before.
+//
+// Card GV72 (ADR 0079): a store holds what others wrote in it, so a record is
+// judged for its text before anything else is made of it: an owner or a place
+// in the store no database keeps as it is, or content nested too deep, is one
+// deny event (engram/write/text), once per content as any refusal is, and the
+// scope's other records are adopted. Before the card such an owner failed the
+// transaction on Postgres, and with it every read of the scope, by anyone.
 import { type Actor, InvalidCallError } from "../actor.ts";
 import { isNotDeletable, recordDigest } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
@@ -196,6 +203,7 @@ import { evaluateWrite, STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import { keptLabel } from "../policy/label.ts";
 import { shields } from "../policy/trust.ts";
 import { type MemoryEvent, type MemoryItem, MemoryItem as MemoryItemSchema } from "../schema.ts";
+import { TEXT_ID } from "../text.ts";
 import {
   ADOPT_ERASED_ID,
   ADOPTION_PREFIX,
@@ -224,6 +232,7 @@ import {
   type StoreView,
   type WholeCheck,
 } from "./store-marks.ts";
+import { followed } from "./text-gate.ts";
 import { adoptedItem, adoptWrite, refHolders, retiredContent } from "./write.ts";
 
 type Kind = MemoryItem["provenance"]["kind"];
@@ -343,6 +352,7 @@ export async function adoptStoreItems(
    */
   const unmatched = async (
     item: MemoryItem,
+    record: MemoryItem,
     policy: string,
     note: string,
     previous: MemoryEvent | null | undefined,
@@ -355,8 +365,9 @@ export async function adoptStoreItems(
     }
     if (
       fresh === undefined ||
-      recordDigest(fresh) === recordDigest(item) ||
-      adoptionNotes(fresh, adapter.derivedFields?.(fresh) ?? [], deps.digest).record !== note
+      recordDigest(fresh) === recordDigest(record) ||
+      adoptionNotes(followed(fresh), adapter.derivedFields?.(fresh) ?? [], deps.digest).record !==
+        note
     )
       return;
     const reason = `${prefix}the store's conditional delete found the record refused under ${policy} changed, though it holds what was refused but for its status or a field the store derives; a store that lists and reads a record differently never matches, so the record stays refused, and later adoptions try again${note}`;
@@ -377,8 +388,11 @@ export async function adoptStoreItems(
       }),
     );
   };
+  // `item` is the record as adoption compares it (followed); the store's own
+  // compare takes the digest of the record itself.
   const purgeOutcome = async (
     item: MemoryItem,
+    record: MemoryItem,
     policy: string,
     note: string,
     previous: MemoryEvent | null | undefined,
@@ -419,13 +433,15 @@ export async function adoptStoreItems(
       } catch {
         return false;
       }
-      const owed = (record: MemoryItem) =>
-        adoptionNotes(record, adapter.derivedFields?.(record) ?? [], deps.digest).record === note &&
-        erasedRefusal(deps, record, scopeErased)?.purge === true;
+      const owed = (now: MemoryItem) =>
+        adoptionNotes(now, adapter.derivedFields?.(now) ?? [], deps.digest).record === note &&
+        erasedRefusal(deps, now, scopeErased)?.purge === true;
       changed = await inWriteQueue(db, () =>
         db.transaction(() => {
           checked = logHead(db);
-          return stale(item.id, item.scope, since) || (fresh !== undefined && !owed(fresh));
+          return (
+            stale(item.id, item.scope, since) || (fresh !== undefined && !owed(followed(fresh)))
+          );
         }),
       );
     }
@@ -437,8 +453,8 @@ export async function adoptStoreItems(
         // "changed": the person edited the record since the listing, or
         // another handle wrote it; the next adoption judges what is there.
         // "absent": already gone, as a delete of a gone record is a no-op.
-        if ((await conditional(ref, recordDigest(item))) === "changed") {
-          await unmatched(item, policy, note, previous);
+        if ((await conditional(ref, recordDigest(record))) === "changed") {
+          await unmatched(item, record, policy, note, previous);
           return false;
         }
       } else await storeDelete(deps, ref);
@@ -588,12 +604,16 @@ export async function adoptStoreItems(
   const sameContent = (record: MemoryItem) =>
     goneKinds.get(mergingContentHash(record.content)) ?? [];
 
-  for (const [n, item] of listed.entries()) {
+  for (const [n, record] of listed.entries()) {
     // A long store is judged in turns, so a server answers meanwhile (card GV59d3).
     if (pass !== undefined && n % JUDGED_A_TURN === JUDGED_A_TURN - 1) await breath();
-    if (!item.store_ref) {
-      throw new Error(`adopt: ${adapter.name} listed item ${item.id} without a store_ref`);
+    if (!record.store_ref) {
+      throw new Error(`adopt: ${adapter.name} listed item ${record.id} without a store_ref`);
     }
+    // Card GV72: content nested deeper than the plane's own hashes follow is
+    // compared, hashed and told apart by its text alone; the gate below
+    // refuses the record itself, and the others of the scope are adopted.
+    const item = followed(record);
     const known = itemById(db, item.id);
     const history = eventsByItem(db, item.id);
     // Card GV62: a record that lost its label is the item as the plane holds it.
@@ -639,7 +659,8 @@ export async function adoptStoreItems(
     if (decided) {
       // Checked against the listing first: a change the log holds since it
       // leaves the record to the next adoption (E18-F4).
-      if (await purgeOutcome(item, ADOPT_ERASED_ID, note, lastWrite, head)) report.unchanged++;
+      if (await purgeOutcome(item, record, ADOPT_ERASED_ID, note, lastWrite, head))
+        report.unchanged++;
       else report.deferred++;
       continue;
     }
@@ -657,12 +678,13 @@ export async function adoptStoreItems(
     }
 
     let purge = false;
-    const adopted = await adoptWrite(deps, adopter, item, at, {
-      ref: item.store_ref,
+    const adopted = await adoptWrite(deps, adopter, record, at, {
+      ref: record.store_ref,
       prefix,
       suffix: note,
       listed: head,
-      refuse: (candidate) => {
+      refuse: (judged) => {
+        const candidate = item === record ? judged : item;
         const refusal =
           erasedRefusal(deps, candidate, scopeErased) ?? rekeyedRefusal(deps, candidate, vacated);
         purge = refusal?.purge === true;
@@ -692,7 +714,8 @@ export async function adoptStoreItems(
     if (purge) {
       // The refusal is committed; now the record goes, unless its item
       // changed since the refusal.
-      if (!(await purgeOutcome(item, event.policy_id, note, null, event.seq))) report.deferred++;
+      if (!(await purgeOutcome(item, record, event.policy_id, note, null, event.seq)))
+        report.deferred++;
       continue;
     }
     // In the write queue, like every change to items; the projection is
@@ -710,7 +733,12 @@ export async function adoptStoreItems(
         // the plane's own (I-4); or it is denied only for the source
         // adoption gives it, which the plane's item does not have (I-3). The
         // deny is recorded and the plane keeps the version it approved.
-        if (stripOnly || deniedOnlyForSource(deps, adopter, item, held, at, sameContent)) return;
+        if (stripOnly) return;
+        if (
+          event.policy_id !== TEXT_ID &&
+          deniedOnlyForSource(deps, adopter, item, held, at, sameContent)
+        )
+          return;
         // Under trust.protect_trusted an import-sourced adopter never
         // retires a more trusted item because the store's edit of it was
         // denied: the plane keeps the version it approved (card E2.11).
@@ -835,10 +863,12 @@ function retiredInScope(db: PlaneDeps["db"], scope: string): MemoryItem[] {
 function leftAlone(
   deps: PlaneDeps,
   adopter: Actor,
-  record: MemoryItem,
+  stored: MemoryItem,
   { item: known }: Standing,
   scopeErased: ScopeErased,
 ): boolean {
+  // As the loop above compares and hashes it (card GV72).
+  const record = followed(stored);
   const derived = deps.adapter.derivedFields?.(record) ?? [];
   const history = () => eventsByItem(deps.db, record.id);
   if (known !== undefined) {

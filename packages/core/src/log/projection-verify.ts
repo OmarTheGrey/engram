@@ -39,6 +39,7 @@ import type { Db, Row } from "../db/db.ts";
 import { migrate } from "../db/migrate.ts";
 import { PAGE_ROWS, pageOf } from "../db/pages.ts";
 import { openSqlite } from "../db/sqlite.ts";
+import { keepAs } from "../db/values.ts";
 import { projectInto } from "../events.ts";
 import { approvalsReady } from "../plane/approval-events.ts";
 import { isSealedContent, postingsOf } from "../plane/text-index.ts";
@@ -431,6 +432,7 @@ export function compareProjection(db: Db): ProjectionReport {
     migrate(copy);
     // The copy opens nothing (it holds no key): its digests are checked below
     // on the log's own handle.
+    keepAs(copy, db);
     projectInto(copy, db, firstKey);
 
     const counted: Record<string, number> = {};

@@ -17,6 +17,7 @@
 // that this wrapper stops seeing fails it.
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
+  columnText,
   type Db,
   forwardFence,
   forwardPrefetch,
@@ -149,7 +150,7 @@ export function attestingDb(db: Db): Db {
               params[1] ?? null,
               a.surface,
               a.method,
-              a.actor,
+              columnText(db, a.actor),
               a.issuer,
               a.subject,
               a.act ?? null,

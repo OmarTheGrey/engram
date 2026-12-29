@@ -55,6 +55,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { parseItem, SEALED_PREFIX } from "../crypto/sealed.ts";
+import { storedField } from "../db/stored-json.ts";
 import { failureWords } from "../db/unavailable.ts";
 import { valueList } from "../db/values.ts";
 import { itemById, readableScopes } from "../items.ts";
@@ -292,19 +293,13 @@ function facetItems(
   // The actor's own items by the owner index (card GV59d2); sealed content
   // shows no facet, so it is opened and judged below as every row is.
   const { db, policy } = deps;
-  const facetIs =
-    db.dialect === "postgres"
-      ? `(CAST(CAST(body AS json) #> '{content,facet}' AS text) = ? OR strpos(body, '"content":"${SEALED_PREFIX}') > 0)`
-      : `(json_extract(body, '$.content.facet') = ? OR instr(body, '"content":"${SEALED_PREFIX}') > 0)`;
+  // By storedField, which no text in another field of the body can fail (card GV72).
+  const facetIs = `(${storedField(db, "body", "content", "facet")} = ? OR ${db.dialect === "postgres" ? "strpos" : "instr"}(body, '"content":"${SEALED_PREFIX}') > 0)`;
   const rows = db
     .prepare(
       `SELECT body FROM items WHERE owner = ? AND scope IN ${valueList(db)} AND class = 'semantic' AND status <> 'retired' AND ${facetIs} ORDER BY id`,
     )
-    .all(
-      actor.id,
-      JSON.stringify(readableScopes(policy, actor)),
-      db.dialect === "postgres" ? JSON.stringify(facet) : facet,
-    );
+    .all(actor.id, JSON.stringify(readableScopes(policy, actor)), JSON.stringify(facet));
   return rows
     .map((r) => parseItem(db, r.body))
     .filter((i) => {

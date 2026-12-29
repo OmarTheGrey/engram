@@ -23,7 +23,7 @@
 import { refillDigests } from "./crypto/digest-key.ts";
 import type { Db, Param, Row } from "./db/db.ts";
 import { PAGE_ROWS } from "./db/pages.ts";
-import { itemsByIdsSql, rowsByKeySql, valueList } from "./db/values.ts";
+import { columnText, itemsByIdsSql, rowsByKeySql, valueList } from "./db/values.ts";
 import {
   type ApprovalEventRow,
   approvalTables,
@@ -143,24 +143,28 @@ export function writeReachEpoch(db: Db, seq: number): void {
 }
 
 /** The key of `item`'s count: its scope, class, status, stated level and stated category ('' for a label absent; card GV10's fix pass, migration 21). */
-const countKey = (item: MemoryItem) => [
-  item.scope,
+const countKey = (db: Db, item: MemoryItem) => [
+  columnText(db, item.scope),
   item.class,
   item.status,
   item.sensitivity ?? "",
   item.category ?? "",
 ];
 
-/** The items row of a new version, its cells in ITEM_COLUMNS' order. */
-const itemCells = (after: MemoryItem, c: VersionColumns): Param[] => [
+/**
+ * The items row of a new version, its cells in ITEM_COLUMNS' order. Each id
+ * and place as a column keeps it (card GV72, db/values.ts columnText): the
+ * body says whose it is.
+ */
+const itemCells = (db: Db, after: MemoryItem, c: VersionColumns): Param[] => [
   after.id,
   after.status,
   JSON.stringify(after),
-  after.store_ref?.adapter ?? null,
-  after.store_ref?.key ?? null,
+  after.store_ref ? columnText(db, after.store_ref.adapter) : null,
+  after.store_ref ? columnText(db, after.store_ref.key) : null,
   c.seq,
-  after.scope,
-  after.owner,
+  columnText(db, after.scope),
+  columnText(db, after.owner),
   after.class,
   after.valid_from,
   after.valid_to,
@@ -201,8 +205,14 @@ const DROP_COUNT =
 
 const tuple = (n: number) => `(${Array.from({ length: n }, () => "?").join(", ")})`;
 
-const grantCells = (item: MemoryItem): Param[][] =>
-  item.grants.map((g, pos) => [item.id, pos, g.to, g.class ?? null, g.expires ?? null]);
+const grantCells = (db: Db, item: MemoryItem): Param[][] =>
+  item.grants.map((g, pos) => [
+    item.id,
+    pos,
+    columnText(db, g.to),
+    g.class ?? null,
+    g.expires ?? null,
+  ]);
 
 /** Where project() reads and writes the projection's rows. */
 export interface ProjectionRows {
@@ -253,12 +263,12 @@ export function rowsNow(db: Db): ProjectionRows {
     },
     version(before, after, columns) {
       db.prepare(`${PUT_ITEMS}${tuple(ITEM_COLUMNS.length)}${OVER_ITEMS}`).run(
-        ...itemCells(after, columns),
+        ...itemCells(db, after, columns),
       );
       if ((before?.grants.length ?? 0) > 0)
         db.prepare("DELETE FROM item_grants WHERE item_id = ?").run(after.id);
       const insert = db.prepare(`${PUT_GRANTS}${tuple(5)}`);
-      for (const g of grantCells(after)) insert.run(...g);
+      for (const g of grantCells(db, after)) insert.run(...g);
       // Card GV5: the text index's row, as stored (no word of sealed content).
       indexVersion(db, before, after);
     },
@@ -272,7 +282,7 @@ export function rowsNow(db: Db): ProjectionRows {
       );
     },
     count(item, delta) {
-      const key = countKey(item);
+      const key = countKey(db, item);
       db.prepare(`${PUT_COUNTS}${tuple(6)}${OVER_COUNTS}`).run(...key, delta);
       if (delta < 0) db.prepare(DROP_COUNT).run(...key);
     },
@@ -540,7 +550,7 @@ export class RowsHeld implements ProjectionRows {
       this.#items.set(h.id, h);
     }
     h.item = after;
-    h.cells = itemCells(after, columns);
+    h.cells = itemCells(this.#db, after, columns);
     h.changed = true;
     h.versioned = true;
     this.#made += String(h.cells[BODY]).length;
@@ -558,7 +568,7 @@ export class RowsHeld implements ProjectionRows {
 
   count(item: MemoryItem, delta: number): void {
     // As the database keeps them: two that are one row there are one here.
-    const key = countKey(item).map(wellFormed);
+    const key = countKey(this.#db, item).map(wellFormed);
     const name = JSON.stringify(key);
     const c = this.#counts.get(name) ?? { key, delta: 0, fell: false };
     c.delta += delta;
@@ -646,7 +656,7 @@ export class RowsHeld implements ProjectionRows {
     putRows(
       db,
       PUT_GRANTS,
-      versioned.flatMap((h) => (h.item === undefined ? [] : grantCells(h.item))),
+      versioned.flatMap((h) => (h.item === undefined ? [] : grantCells(db, h.item))),
     );
     if (db.dialect === "postgres")
       reindex(

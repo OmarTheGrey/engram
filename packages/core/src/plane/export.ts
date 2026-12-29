@@ -31,6 +31,7 @@ import {
 } from "../portable.ts";
 import { type MemoryEvent, UNLABELLED_VERSION } from "../schema.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
+import { namedInLog } from "./named-in-log.ts";
 import { PORTABILITY_CLASSES } from "./origins.ts";
 import { accessTime } from "./read.ts";
 import { withholdLookup } from "./withheld.ts";
@@ -110,8 +111,11 @@ export async function exportBundle(
   at: string,
   options: BundleOptions = {},
 ): Promise<ExportResult> {
-  checkCall(actor, at, "export");
   const { db, policy, newId } = deps;
+  // Card GV72: a person an older log names by an id no call takes any more
+  // takes their memory with them all the same; whose it is, is judged below on
+  // each record's own text, so a look-alike gets none of it.
+  checkCall(actor, at, "export", namedInLog(db, actor?.id));
   return db.transaction(() => {
     // Each row as the exporter is shown it (card RD1, visible.ts): a row it
     // holds but does not own shows only the grants naming it, and no grantee

@@ -37,6 +37,7 @@ import {
   erasureReceipt,
   failureWords,
   InvalidCallError,
+  idProblem,
   ingestLogKey,
   logUnavailable,
   offboard,
@@ -218,7 +219,9 @@ export async function eraseWorkspace(
   try {
     const logCache =
       workspace.ingestRoot === undefined ? undefined : ingestCacheOf(workspace.ingestRoot, db);
-    if (logCache !== undefined)
+    // A folder is named by an id's bytes, in which one that holds half of a
+    // surrogate pair is its look-alike's (card GV72): no cache is theirs to take.
+    if (logCache !== undefined && idProblem(options.person) === null)
       outside = { ingest_cache_files: eraseIngestCache(logCache, options.person) };
   } catch (e) {
     outside = {
