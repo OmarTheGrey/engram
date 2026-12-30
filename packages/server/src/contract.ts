@@ -138,9 +138,15 @@ import { z } from "zod";
 /**
  * Who calls (ADR 0027 decision 5, ADR 0042): bound to the credential on a
  * server with credentials, as asserted in process and under the waiver; the
- * plane refuses a malformed one.
+ * plane refuses a malformed one. Its ids are any text here and judged by the
+ * app (app.ts, unsoundActor): the two routes by which a person an older log
+ * names leaves with their memory, or has it erased, take one no other does
+ * (card GV72).
  */
-export const Actor = ActorShape.meta({
+export const Actor = ActorShape.extend({
+  id: z.string().min(1),
+  memberships: z.array(z.string().min(1)),
+}).meta({
   description:
     "Who acts: id, the level it reads as, its member scopes, and the provenance kind of what it writes. On a server with credentials (ADR 0042) the id and level must be the credential's and the memberships a subset of its own, and the source sent is ignored for the credential's; in process and under --insecure-loopback it is taken as the caller asserts it.",
 });

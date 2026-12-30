@@ -346,8 +346,11 @@ describe("the core determinism rule", () => {
   test("the transport's clock readings are found at their pinned lines, so each file is read to its end", () => {
     const lines = (file: string) =>
       findings(readFileSync(join(root, "packages", "core", file), "utf8")).map((f) => f.line);
-    expect(lines("src/db/postgres-worker.ts")).toEqual([81, 90, 109, 405, 410, 421]);
-    expect(lines("src/db/postgres.ts")).toEqual([390, 395, 698, 727, 790, 810]);
+    expect(lines("src/db/postgres-worker.ts")).toEqual([95, 104, 123, 419, 424, 435]);
+    // The last two are card GV59d5's, in begin: a begin sent again after a lost
+    // name has what is left of its wait for the lock. A bound on a wait, as the
+    // others are: nothing is decided on it and nothing recorded.
+    expect(lines("src/db/postgres.ts")).toEqual([439, 444, 755, 784, 856, 876, 931, 950]);
   });
 
   test("every core source blanks to balanced brackets, so no string, comment or regex was misread", () => {

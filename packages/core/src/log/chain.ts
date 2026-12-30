@@ -70,6 +70,7 @@ import { createHash, hash as digestOf } from "node:crypto";
 import type { Db } from "../db/db.ts";
 import { rowsBySeqSql } from "../db/values.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
+import { keptAs } from "../text.ts";
 import { normalTimestamp } from "../time.ts";
 import { lintHead } from "./redact.ts";
 
@@ -545,7 +546,34 @@ export function attestationBySeqSql(db: Db): string | undefined {
  */
 const noted = new WeakMap<Db, AttestationRecord>();
 export function noteAttestation(db: Db, row: AttestationRecord): void {
-  noted.set(db, attestationRecord(row));
+  // Card GV72: as the column gives it back, so what is digested here is what a
+  // verification reads.
+  noted.set(db, attestationRecord({ ...row, actor: keptAs(row.actor, db.dialect) }));
+}
+
+/**
+ * Whether `row`, as the table gives it back, is the one `digest` was made of,
+ * beside an event by `actor` (card GV72). A log served between cards GV21 and
+ * GV72 digested an actor's id as it was given, where a column may keep it
+ * otherwise (text.ts keptAs): then, and only when the row holds exactly what a
+ * column keeps of the event's own actor, that actor stands in its place. The
+ * chain commits to the event's actor itself, so no other row passes by it.
+ * `kept` gives that form: the log's own database's, or either in a file,
+ * which does not say which it was cut from.
+ */
+export function attestationMatches(
+  row: AttestationRecord,
+  digest: string,
+  actor: unknown,
+  kept: (id: string) => readonly string[],
+): boolean {
+  if (attestationDigest(row) === digest) return true;
+  return (
+    typeof actor === "string" &&
+    row.actor !== actor &&
+    kept(actor).includes(row.actor) &&
+    attestationDigest({ ...row, actor }) === digest
+  );
 }
 function notedAttestation(db: Db, event: MemoryEvent): AttestationRecord | undefined {
   const row = noted.get(db);

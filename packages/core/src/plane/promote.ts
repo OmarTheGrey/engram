@@ -74,6 +74,7 @@ import {
   promotionRuleId,
 } from "../policy/promotion.ts";
 import { Id, type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
+import { TEXT_ID } from "../text.ts";
 import { slotAcceptRefusal } from "../twin/slots.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
 import { HOLD_PROMOTE_ID, isHeldAnswer } from "./answer-record.ts";
@@ -97,6 +98,7 @@ import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
 import { recordedFailure, storeWrite } from "./store-change.ts";
+import { textFindings, textReason } from "./text-gate.ts";
 import { itemLookup, unlessHeld, widenedRefusal } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
@@ -324,6 +326,27 @@ export function promotionDecision(
         transition: null,
         promoted: null,
         ...refused,
+      };
+  }
+  // Card GV72: a new version is a new item, which takes no text the gate
+  // refuses a write of; in its own item an older log's text stays as it is.
+  // Asked last, so nothing is said of an item to one another rule keeps it from.
+  if (decided.decision !== "deny" && (toScope !== item.scope || item.class === "episodic")) {
+    const made = decided.promoted ?? {
+      ...item,
+      provenance: { ...item.provenance, actor: actor.id },
+      grants: actor.id === item.owner ? item.grants : [],
+    };
+    const findings = textFindings(made, false);
+    if (findings.length > 0)
+      return {
+        ...decided,
+        decision: "deny",
+        check: "reviewer",
+        transition: null,
+        promoted: null,
+        reason: `a promotion of item ${item.id} makes a new item of it: ${textReason(findings)}; write it again with sound text`,
+        policy_id: TEXT_ID,
       };
   }
   return decided;

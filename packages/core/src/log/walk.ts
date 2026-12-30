@@ -38,10 +38,11 @@ import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { ERASURE_ID } from "../events.ts";
 import { passOver } from "../progress.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
+import { keptAs } from "../text.ts";
 import {
   ATTESTATION_KEY,
   type AttestationRecord,
-  attestationDigest,
+  attestationMatches,
   attestationsBetween,
   CHAIN_SEED,
   CHAIN_VERSION,
@@ -183,6 +184,10 @@ export class RowsChanged extends Error {
 }
 
 const COLUMNS = ["id", "op", "item_id", "actor", "scope_from", "scope_to", "decision"] as const;
+
+/** Whether a column holds what the body says, as the column keeps it: an older log's id may be cut or marked there (text.ts keptAs), and the body is what the chain commits to. */
+const keeps = (column: unknown, said: unknown, dialect: Db["dialect"]): boolean =>
+  column === said || (typeof said === "string" && column === keptAs(said, dialect));
 
 /** A JSON object: not null, not an array. */
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -743,7 +748,7 @@ export class ChainWalker {
     if (body.seq !== seq)
       this.fail("links", `event ${seq}'s body says seq ${String(body.seq)}: moved`, pos, seq);
     for (const column of COLUMNS)
-      if ((stored[column] ?? null) !== (body[column] ?? null))
+      if (!keeps(stored[column] ?? null, body[column] ?? null, this.db.dialect))
         this.fail(
           "links",
           `event ${seq}'s ${column} column (${String(stored[column])}) differs from its body (${String(body[column])})`,
@@ -853,7 +858,7 @@ export class ChainWalker {
             : `event ${seq} has an attestation row, but was chained without one: the row was added after`
           : row === undefined
             ? `event ${seq} was chained with an attestation, and its row is gone: deleted`
-            : attestationDigest(row) === digest
+            : attestationMatches(row, digest, body.actor, (id) => [keptAs(id, this.db.dialect)])
               ? null
               : `event ${seq}'s attestation row does not match the digest chained with it: edited`;
       if (detail !== null) this.attestation ??= { seq, pos, detail };

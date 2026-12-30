@@ -24,6 +24,7 @@
 import { projectionKey } from "../crypto/digest-key.ts";
 import { plainContent } from "../crypto/sealed.ts";
 import type { Db, Row } from "../db/db.ts";
+import { listOf } from "../db/values.ts";
 import { ERASURE_ID, erases, storedHead } from "../events.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 import {
@@ -57,7 +58,7 @@ export interface ApprovalFill {
 export const FILL_ROWS = 500;
 
 const CONTENT = "decision = 'allow' AND op IN ('write', 'update', 'promote')";
-const list = (values: readonly string[]) => JSON.stringify([...new Set(values)]);
+const list = (values: readonly string[]) => listOf(new Set(values));
 /** The event a stored text is; undefined for one that is no JSON object. */
 const parse = (body: unknown): MemoryEvent | undefined => {
   try {

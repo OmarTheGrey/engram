@@ -23,6 +23,7 @@
 //   engram/grant/stale       the change names the version it was planned on, and the item is at another (card TW12)
 import type { Actor } from "../actor.ts";
 import type { Grant, MemoryItem, Policy } from "../schema.ts";
+import { idProblem, TEXT_ID } from "../text.ts";
 import { compareTimestamps } from "../time.ts";
 import {
   expiryCapOn,
@@ -191,6 +192,10 @@ export function evaluateGrantChange(
       return deny(GRANT_UNCHANGED_ID, `remove[${i}]: item ${item.id} carries no ${grantText(g)}`);
   const kept = item.grants.filter((h) => !removed.some((g) => sameGrant(g, h)));
   for (const [i, g] of added.entries()) {
+    // Card GV72: a holder is named by a sound id, or two of them are one to a database.
+    const problem = idProblem(g.to);
+    if (problem !== null)
+      return deny(TEXT_ID, `add[${i}]: the grant is refused for its text: its holder ${problem}`);
     const defect = grantDefect(g, item, [...kept, ...added.slice(0, i)], at, expiryCapOn(policy));
     if (defect) return deny(defect.policy_id, `add[${i}]: ${defect.problem}`);
   }

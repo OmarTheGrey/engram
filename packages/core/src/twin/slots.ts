@@ -100,6 +100,7 @@ import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { parseItem, SEALED_PREFIX } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
+import { storedField } from "../db/stored-json.ts";
 import { itemById } from "../items.ts";
 import { overlaps, windowContains, windowOf } from "../lint/intervals.ts";
 import { proposeSupersession, type SupersessionProposal } from "../lint/supersession.ts";
@@ -130,6 +131,7 @@ import {
   Timestamp,
 } from "../schema.ts";
 import { closedVersion } from "../supersede.ts";
+import { storable } from "../text.ts";
 import { compareTimestamps } from "../time.ts";
 import { disclosedWrite } from "../visible.ts";
 import { checkProfileFact, Facet, type ProfileFact, ProfileFactRecord } from "./facets.ts";
@@ -388,26 +390,27 @@ const byStart = (a: MemoryItem, b: MemoryItem) =>
 
 /**
  * Whether an item's stored body may hold a profile fact of a facet and a key
- * (two parameters): the fields as the body holds them, or sealed content,
- * whose fields no statement can read. A caller judges each again (slotOf).
+ * (two parameters, each a JSON text): the fields as the body holds them, or
+ * sealed content, whose fields no statement can read. A caller judges each
+ * again (slotOf). Read by storedField (card GV72): a path taken of the body
+ * itself fails the statement for any text in it no database takes.
  */
 const maybeFact = (db: Pick<Db, "dialect">): string =>
-  db.dialect === "postgres"
-    ? `((CAST(CAST(body AS json) #> '{content,facet}' AS text) = ? AND CAST(CAST(body AS json) #> '{content,key}' AS text) = ?) OR strpos(body, '"content":"${SEALED_PREFIX}') > 0)`
-    : `((json_extract(body, '$.content.facet') = ? AND json_extract(body, '$.content.key') = ?) OR instr(body, '"content":"${SEALED_PREFIX}') > 0)`;
+  `((${storedField(db, "body", "content", "facet")} = ? AND ${storedField(db, "body", "content", "key")} = ?) OR ${db.dialect === "postgres" ? "strpos" : "instr"}(body, '"content":"${SEALED_PREFIX}') > 0)`;
 
 /**
  * The items of `slot` in `status`, in id order: its person's own in its scope,
  * by the scope index (card GV59d2; before, a read of every projected item).
  */
 function slotItems(db: Db, slot: Slot, status: "active" | "candidate"): MemoryItem[] {
-  // On Postgres a field is compared as its JSON text: a body may hold an escape no text can.
-  const field = (v: string) => (db.dialect === "postgres" ? JSON.stringify(v) : v);
+  // A slot no column can name holds nothing (card GV72).
+  if (!storable(slot.scope) || !storable(slot.person)) return [];
+
   return db
     .prepare(
       `SELECT body FROM items WHERE scope = ? AND class = 'semantic' AND status = ? AND owner = ? AND ${maybeFact(db)} ORDER BY id`,
     )
-    .all(slot.scope, status, slot.person, field(slot.facet), field(slot.key))
+    .all(slot.scope, status, slot.person, JSON.stringify(slot.facet), JSON.stringify(slot.key))
     .map((r) => parseItem(db, r.body))
     .filter((i) => {
       const s = slotOf(i);

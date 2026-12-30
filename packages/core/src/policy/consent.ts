@@ -83,6 +83,7 @@
 import type { Actor } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
 import type { Consent, MemoryItem, Policy } from "../schema.ts";
+import { storable } from "../text.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { type Delegation, planRefusal, plans } from "./person-acts.ts";
 
@@ -379,6 +380,9 @@ export function declarationProblems(o: OptOut): string[] {
   for (const t of [...(o.topic === undefined ? [] : [o.topic]), ...(o.except_topics ?? [])])
     if (t.length > TOPIC_LIMIT)
       out.push(`a topic or carve-out is longer than ${TOPIC_LIMIT} characters`);
+    // Card GV72: kept in a column of its own, which would hold other words than these.
+    else if (!storable(t))
+      out.push("a topic or carve-out holds U+0000 or half of a surrogate pair");
   if ((o.except_topics ?? []).length > CARVE_OUT_LIMIT)
     out.push(`except_topics holds more than ${CARVE_OUT_LIMIT} carve-outs`);
   return out;

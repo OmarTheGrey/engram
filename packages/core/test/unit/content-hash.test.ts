@@ -1,6 +1,7 @@
 // The normalised content hash (ADR 0018's exact rule), shared by the
 // retired-content gate (card E2.4), promotion's confirmations (E2.5) and the
 // duplicate lint (L1).
+import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   contentHash,
@@ -8,8 +9,10 @@ import {
   normaliseContent,
   normaliseContentMerging,
   normaliseContentStrict,
+  normaliseContentWords,
   strictContentHash,
 } from "../../src/content-hash.ts";
+import { CONTENT_NESTING_MAX } from "../../src/text.ts";
 
 describe("the merging (broad) and strict normal forms (review finding P5-12)", () => {
   test("the merging form joins compatibility forms and case; the strict form keeps them apart", () => {
@@ -79,6 +82,32 @@ describe("normaliseContent", () => {
 
   test("text never collides with structured content that prints the same", () => {
     expect(normaliseContent('{"a":1}')).not.toBe(normaliseContent({ a: 1 }));
+  });
+
+  // Card GV72: content nested deeper than the gate takes is walked without
+  // recursion, and its form is the one the recursion gave.
+  test("a form does not depend on the depth it is walked at", () => {
+    fc.assert(
+      fc.property(fc.jsonValue({ maxDepth: 4 }), fc.boolean(), (value, list) => {
+        for (const form of [normaliseContent, normaliseContentStrict, normaliseContentWords]) {
+          const own = form({ a: value } as never).slice("json:".length);
+          let deep: unknown = { a: value };
+          for (let i = 0; i < CONTENT_NESTING_MAX; i++) deep = list ? [deep] : { b: deep };
+          const [open, close] = list ? ["[", "]"] : ['{"b":', "}"];
+          const [before, after] = [open, close].map((s) => s.repeat(CONTENT_NESTING_MAX));
+          expect(form({ c: deep } as never)).toBe(`json:{"c":${before}${own}${after}}`);
+        }
+      }),
+      { seed: 72, numRuns: 200 },
+    );
+    const odd = JSON.parse('{"__proto__":{"b":" X "},"2":"B","1":"A"}');
+    let deep: unknown = odd;
+    for (let i = 0; i < 100; i++) deep = [deep];
+    const [before, after] = ["[", "]"].map((s) => s.repeat(100));
+    expect(normaliseContent({ c: deep } as never)).toBe(
+      `json:{"c":${before}{"1":"a","2":"b","__proto__":{"b":"x"}}${after}}`,
+    );
+    expect(normaliseContent(odd)).toBe('json:{"1":"a","2":"b","__proto__":{"b":"x"}}');
   });
 
   test("procedural content is structured content", () => {

@@ -32,7 +32,7 @@ import type { Actor } from "../actor.ts";
 import { parseItem, sealingProvider } from "../crypto/sealed.ts";
 import type { Db, Param, Row } from "../db/db.ts";
 import { storedField, storedJson } from "../db/stored-json.ts";
-import { valueList, valuesParam } from "../db/values.ts";
+import { listOf, valueList } from "../db/values.ts";
 import {
   clearCond,
   clearedKey,
@@ -192,7 +192,8 @@ function mayHold(db: Pick<Db, "dialect">, words: readonly string[]): Sql {
   };
 }
 
-const list = valuesParam;
+/** Values as one parameter, a JSON array: those a column can hold (db/values.ts). */
+const list = (values: readonly string[]) => listOf(values);
 
 /** What every statement of one guard is made for. */
 interface Asking {

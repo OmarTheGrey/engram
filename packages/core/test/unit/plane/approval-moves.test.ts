@@ -10,6 +10,7 @@
 //    a reference or a refusal's note, stops no list and no act.
 // 4. The last approver of two on two handles: one approval lands, and none
 //    after a refusal, a rewrite or an expiry the other handle made meanwhile.
+
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Db } from "../../../src/db/db.ts";
@@ -20,6 +21,7 @@ import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { forEachBackend } from "../../db/backends.ts";
 import { fakeKeyProvider } from "../../fakes/key-provider.ts";
 import * as before from "../../helpers/approvals-before/approvals.ts";
+import { writtenBefore } from "../../helpers/older-log.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
 const user = (name: string, ...more: string[]): Actor => ({
@@ -109,6 +111,11 @@ forEachBackend((backend) => {
   for (const shred of [false, true])
     test(`text a JSON reader refuses stops no list and no act${shred ? ", under shred" : ""}`, async () => {
       const { deps, plane } = opened(shred);
+      // Content nested so deep only an older log holds (card GV72).
+      const put = async (it: MemoryItem) => {
+        if (typeof it.content === "string") await allowed(plane.write(DANA, it, AT));
+        else writtenBefore(deps.db, deps.newId, { ...it, status: "candidate" }, DANA.id);
+      };
       // Past the thousand levels SQLite reads, and no deeper than the event's own schema can be checked.
       let deep: unknown = "end";
       for (let k = 0; k < 1_005; k++) deep = { in: deep };
@@ -128,7 +135,7 @@ forEachBackend((backend) => {
         const n = 10 * (i + 1);
         const own = { owner: DANA.id, scope: "team:platform" };
         const note = typeof text === "string" ? text : "deep";
-        await allowed(plane.write(DANA, item(n, { ...own, content: text }), AT));
+        await put(item(n, { ...own, content: text }));
         const ref = `doc/${note}`;
         const provenance = { ...item(1).provenance, ref };
         await allowed(plane.write(DANA, item(n + 1, { ...own, provenance }), AT));
@@ -136,10 +143,8 @@ forEachBackend((backend) => {
         await allowed(plane.refuse(BOB, id(n + 1), `no: ${note}`, AT) as never);
         await allowed(plane.promote(BOB, id(n + 2), "team:platform", AT, { review: true }));
         // And one that leaves the team with its request open.
-        await allowed(plane.write(DANA, item(n + 3, { ...own, content: text }), AT));
-        await allowed(
-          plane.write(DANA, item(n + 3, { ...own, scope: DANA.id, content: text }), AT),
-        );
+        await put(item(n + 3, { ...own, content: text }));
+        await put(item(n + 3, { ...own, scope: DANA.id, content: text }));
       }
       for (const reader of [BOB, DANA, user("sam", DANA.id)]) {
         const list = await plane.approvals(reader, AT);

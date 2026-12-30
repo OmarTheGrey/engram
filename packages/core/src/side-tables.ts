@@ -25,6 +25,7 @@ import { CONSENT_TABLE, sweepDeclared } from "./plane/consent.ts";
 import { REVIEW_MARK_TABLE, sweepReviewMarks } from "./plane/hold-table.ts";
 import { sweepVoiceLocks, VOICE_LOCK_TABLE } from "./plane/voice-lock-table.ts";
 import { sweepWithholds, WITHHOLD_TABLE } from "./plane/withhold-table.ts";
+import { idProblem } from "./text.ts";
 
 /** One registered table and how its rows naming a person are deleted. */
 export interface PersonKeyedTable {
@@ -77,7 +78,12 @@ export const PERSON_TABLES: readonly PersonKeyedTable[] = [
  */
 export function sweepPersonRows(db: Db, person: string): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const t of PERSON_TABLES) out[t.table] = t.sweep(db, person);
+  // A person an older log names by an id no scope has (card GV72) could set
+  // nothing for a person scope of theirs: only another's mark may name them,
+  // as the asker it holds answers to, and its sweep tells them from a look-alike.
+  const scoped = idProblem(person) === null;
+  for (const t of PERSON_TABLES)
+    out[t.table] = scoped || t.table === REVIEW_MARK_TABLE ? t.sweep(db, person) : 0;
   return out;
 }
 

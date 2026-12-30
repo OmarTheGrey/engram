@@ -10,6 +10,7 @@ import type { Db } from "../db/db.ts";
 import { ERASURE_ID, erases, eventsByItem, keptInStore, NOT_FOUND_CLAUSE } from "../events.ts";
 import { STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import type { MemoryEvent } from "../schema.ts";
+import { storable } from "../text.ts";
 import { PURGE_CLAUSE } from "./adopt.ts";
 import {
   ADOPT_ERASED_ID,
@@ -18,6 +19,7 @@ import {
   OFFBOARD_BEGIN_ID,
   OFFBOARD_REPORT_ID,
   OFFBOARD_SWEPT_ID,
+  offboardedBy,
   scopeMarks,
 } from "./commit.ts";
 
@@ -132,7 +134,9 @@ export function eventsOf(
     .map((r) => JSON.parse(String(r.body)) as MemoryEvent)
     .some(
       (e) =>
-        e.policy_id === OFFBOARD_BEGIN_ID && e.ts === begin.ts && e.scope_from !== begin.scope_from,
+        e.policy_id === OFFBOARD_BEGIN_ID &&
+        e.ts === begin.ts &&
+        offboardedBy(e) !== offboardedBy(begin),
     );
   if (!another) return [...events];
   return events.filter(
@@ -219,6 +223,8 @@ export interface LeftRecord {
  * so it holds whether or not the offboarding that erased them made its report.
  */
 export function leftRecords(db: Db, person: string, begin: number): LeftRecord[] {
+  // A person named by an id no scope has (card GV72) had no scope to erase.
+  if (!storable(person)) return [];
   const items = new Set(
     db
       .prepare(

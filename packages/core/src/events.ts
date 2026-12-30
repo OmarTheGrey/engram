@@ -8,6 +8,7 @@ import { parseEvent, parseItem, plainContent, storedEvent } from "./crypto/seale
 import type { Db, Row } from "./db/db.ts";
 import { noteAppended } from "./db/landed.ts";
 import { pageOf } from "./db/pages.ts";
+import { columnText, soughtAs } from "./db/values.ts";
 import { linkEvent } from "./log/chain.ts";
 import {
   type ChainWitness,
@@ -51,6 +52,7 @@ import {
   type SchemaVersion,
   UNLABELLED_VERSION,
 } from "./schema.ts";
+import { storable } from "./text.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
 
 export { type ProjectionHead, STORED_HEAD_SQL, storedHead } from "./projection-rows.ts";
@@ -680,7 +682,8 @@ export function appendEvent(db: Db, given: EventInput): MemoryEvent {
       event.id,
       event.op,
       event.item_id,
-      event.actor,
+      // An older log's own person, by their export (card GV72): the body says who.
+      columnText(db, event.actor),
       event.scope_from,
       event.scope_to,
       event.decision,
@@ -720,22 +723,29 @@ export function lastSeq(db: Db): number {
 
 /** The event with id `id`, or null; one indexed lookup, not a scan of the log. */
 export function eventById(db: Db, id: string): MemoryEvent | null {
+  if (!storable(id)) return null;
   return parse(db, db.prepare("SELECT body FROM events WHERE id = ?").all(id))[0] ?? null;
 }
 
 export function eventsByItem(db: Db, itemId: string): MemoryEvent[] {
-  return parse(
-    db,
-    db.prepare("SELECT body FROM events WHERE item_id = ? ORDER BY seq").all(itemId),
-  );
+  const rows = db
+    .prepare("SELECT body FROM events WHERE item_id = ? ORDER BY seq")
+    .all(soughtAs(db, itemId));
+  // By the id each event itself holds, as eventsByActor.
+  return parse(db, rows).filter((e) => e.item_id === itemId);
 }
 
+/** The events `actor` made, by the id each event itself holds: a column keeps half of a surrogate pair as U+FFFD (card GV72). */
 export function eventsByActor(db: Db, actor: string): MemoryEvent[] {
-  return parse(db, db.prepare("SELECT body FROM events WHERE actor = ? ORDER BY seq").all(actor));
+  const rows = db
+    .prepare("SELECT body FROM events WHERE actor = ? ORDER BY seq")
+    .all(soughtAs(db, actor));
+  return parse(db, rows).filter((e) => e.actor === actor);
 }
 
 /** Events whose source or target scope is `scope`. */
 export function eventsByScope(db: Db, scope: string): MemoryEvent[] {
+  if (!storable(scope)) return [];
   return parse(
     db,
     db

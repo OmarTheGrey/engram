@@ -30,6 +30,7 @@ The plane decides by policy, and the same call under the same policy gets the sa
 - Denied when the policy sets `procedures.person_content`: admitting a procedure that holds one of its person scope's own items (`engram/promote/person-content`), even when its replay passes. It stays a candidate, unchanged. Never reword, split or paraphrase it to get under the threshold. Tell the user the reason; whether to edit the procedure to remove what it carries is the user's decision, and an edited procedure is replayed again before it is presented. `memory_procedure_check` says so first: its `admission` names the rule that holds it (the example below).
 - Denied: reviewing your own write, or one whose owner you act as, in a shared scope where the review rules ask for someone else (ADR 0026).
 - Denied: a write past a budget or ceiling, or of a class or source the policy does not admit there.
+- Denied: an item or a grant that names someone by a broken character, or content nested more than 64 levels deep (`engram/write/text`). The reason names the field. Take the id again from the tool that gave it, or flatten the content; never guess the missing character.
 - Denied when the policy turns `protect_trusted` on: a model-sourced write that would change or evict a more trusted active item. Without it, sources are not ranked at write, and recall ranks by relevance, confidence and recency.
 
 ## A procedure that holds your own content

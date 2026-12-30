@@ -354,14 +354,21 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
             `holds Engram item ${JSON.stringify(id)} under the entity ${JSON.stringify(entity)}, not the one its id names; a copy or a rename of an Engram entity is not read`,
             entity,
           );
-        const parsed = MemoryItemSchema.safeParse({
-          ...(engram as Record<string, unknown>),
-          store_ref: { adapter: name, key },
-        });
-        if (!parsed.success) {
+        // Content nested thousands of levels deep runs the check out of stack
+        // (card GV72): that line holds no item, and the file's others are read.
+        let parsed: ReturnType<typeof MemoryItemSchema.safeParse> | undefined;
+        try {
+          parsed = MemoryItemSchema.safeParse({
+            ...(engram as Record<string, unknown>),
+            store_ref: { adapter: name, key },
+          });
+        } catch (e) {
+          if (!(e instanceof RangeError)) throw e;
+        }
+        if (parsed?.success !== true) {
           diagnostics.push({
             key,
-            reason: `line ${n + 1} does not hold a valid item: ${parsed.error.message}`,
+            reason: `line ${n + 1} does not hold a valid item: ${parsed?.error.message ?? "it is nested too deep to be checked"}`,
           });
           return { text, kind: "copy", id, record: value };
         }

@@ -63,6 +63,7 @@ import {
   type DeletionReport,
   envelopeText,
   holdsWrappedKeys,
+  idProblem,
   type KeyProvider,
   logUnavailable,
   logUnavailableWords,
@@ -103,6 +104,7 @@ import {
   loadPolicy,
   logRefusal,
   openDb,
+  quotedId,
   UsageError,
 } from "./setup.ts";
 import { checkpointSigner, publicKeyText, signatureCheck } from "./signing.ts";
@@ -295,9 +297,13 @@ function erasedText(
 
 export async function eraseCommand(args: string[], io: Io): Promise<number> {
   const { values } = parse(args, OPTIONS.erase, false);
-  const person = values.person;
-  if (person === undefined) throw new UsageError("give --person <person:id>, the scope to erase");
-  if (!PersonScope.safeParse(person).success)
+  if (values.person === undefined)
+    throw new UsageError("give --person <person:id>, the scope to erase");
+  // Card GV72: a person an older log names by an id no scope has is erased by
+  // that id, written as JSON writes it; the plane takes it if its log holds it.
+  const person = quotedId(values.person);
+  const old = person.startsWith("person:") && idProblem(person) !== null;
+  if (!old && !PersonScope.safeParse(person).success)
     throw new UsageError(`--person ${person} is not a person scope (person:<id>)`);
   const roles = handovers(values.handover ?? []);
   if (values.receipt !== undefined && values.key === undefined)
@@ -314,7 +320,12 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         `--key ${values.key} is not an Ed25519 private key in PEM: ${(e as Error).message}`,
       );
     }
-  const actor = buildActor(values, values.owner, "user");
+  const who = {
+    ...values,
+    ...(values.as === undefined ? {} : { as: quotedId(values.as) }),
+    ...(values.member === undefined ? {} : { member: values.member.map(quotedId) }),
+  };
+  const actor = buildActor(who, values.owner, "user", old ? person : undefined);
   const ws = openWorkspace({
     ...(values.db === undefined ? {} : { db: values.db }),
     ...(values.policy === undefined ? {} : { policy: values.policy }),

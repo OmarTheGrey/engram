@@ -13,6 +13,7 @@
 // `json:`, so text never collides with an object that prints the same.
 import { createHash } from "node:crypto";
 import type { MemoryItem } from "./schema.ts";
+import { CONTENT_NESTING_MAX, nestedDeeper } from "./text.ts";
 
 /**
  * Default-ignorable code points render as nothing: zero-width spaces and
@@ -33,17 +34,56 @@ const normaliseText = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-function canonical(value: unknown): unknown {
-  if (typeof value === "string") return normaliseText(value);
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, v]) => [k, canonical(v)]),
-    );
-  return value;
+/**
+ * `value` with its keys sorted at every depth and every string value read by
+ * `text`: the walk of the three forms below. Content nested deeper than the
+ * write gate takes, which an older log or a store may hold (card GV72), is
+ * walked without recursion, so its form does not depend on how much stack is
+ * left; the two walks give the same value.
+ */
+function canonicalBy(text: (s: string) => string): (value: unknown) => unknown {
+  const walk = (value: unknown): unknown => {
+    if (typeof value === "string") return text(value);
+    if (Array.isArray(value)) return value.map(walk);
+    if (value !== null && typeof value === "object")
+      return Object.fromEntries(sorted(value).map(([k, v]) => [k, walk(v)]));
+    return value;
+  };
+  return (value) =>
+    nestedDeeper(value, CONTENT_NESTING_MAX) ? walkedFlat(value, text) : walk(value);
 }
+
+const sorted = (value: object): [string, unknown][] =>
+  Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+function walkedFlat(value: unknown, text: (s: string) => string): unknown {
+  const root: unknown[] = [];
+  const left: [
+    holder: unknown[] | Record<string, unknown>,
+    key: string | number,
+    value: unknown,
+  ][] = [[root, 0, value]];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    const [holder, key, v] = next;
+    let out: unknown = v;
+    if (typeof v === "string") out = text(v);
+    else if (Array.isArray(v)) {
+      const list: unknown[] = new Array(v.length);
+      for (const [i, x] of v.entries()) left.push([list, i, x]);
+      out = list;
+    } else if (v !== null && typeof v === "object") {
+      const entries = sorted(v);
+      // Every key first, in order, so the values may come in any.
+      const record = Object.fromEntries(entries.map(([k]) => [k, null as unknown]));
+      for (const [k, x] of entries) left.push([record, k, x]);
+      out = record;
+    }
+    (holder as Record<string | number, unknown>)[key] = out;
+  }
+  return root[0];
+}
+
+const canonical = canonicalBy(normaliseText);
 
 /** The normal form of an item's content; two contents are the same exactly when these are equal. */
 export function normaliseContent(content: MemoryItem["content"]): string {
@@ -75,17 +115,7 @@ export const mergingContentHash = contentHash;
 
 const strictText = (s: string) => s.replace(/\s+/g, " ").trim();
 
-function strictCanonical(value: unknown): unknown {
-  if (typeof value === "string") return strictText(value);
-  if (Array.isArray(value)) return value.map(strictCanonical);
-  if (value !== null && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, v]) => [k, strictCanonical(v)]),
-    );
-  return value;
-}
+const strictCanonical = canonicalBy(strictText);
 
 /** The strict normal form: whitespace collapsed, nothing else; no NFKC, no case folding, nothing dropped. */
 export function normaliseContentStrict(content: MemoryItem["content"]): string {
@@ -127,17 +157,7 @@ const PUNCTUATION = /\p{P}+/gu;
 const wordsText = (s: string) =>
   normaliseText(s).replace(PUNCTUATION, " ").replace(/\s+/g, " ").trim();
 
-function wordsCanonical(value: unknown): unknown {
-  if (typeof value === "string") return wordsText(value);
-  if (Array.isArray(value)) return value.map(wordsCanonical);
-  if (value !== null && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, v]) => [k, wordsCanonical(v)]),
-    );
-  return value;
-}
+const wordsCanonical = canonicalBy(wordsText);
 
 /** The words normal form: the merging form, punctuation read as space (keys kept as written). */
 export function normaliseContentWords(content: MemoryItem["content"]): string {

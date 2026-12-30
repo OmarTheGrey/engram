@@ -35,7 +35,8 @@
 // are passed in, and every random byte comes from the providers.
 import type { Db } from "../db/db.ts";
 import { appendEvent } from "../events.ts";
-import { Id, type MemoryEvent, Principal, Timestamp } from "../schema.ts";
+import { Id, type MemoryEvent, Timestamp } from "../schema.ts";
+import { SoundId } from "../text.ts";
 import { DIGEST_KEY_BYTES, digestKeyAad } from "./digest-key.ts";
 import {
   checkLiveOperatorKey,
@@ -173,7 +174,7 @@ export function rotateOperatorKey(
   to: KeyProvider,
   record: { actor: string; at: string; id: string },
 ): Rotation {
-  if (!Principal.safeParse(record.actor).success)
+  if (!SoundId.safeParse(record.actor).success)
     throw new OperatorKeyError("a rotation is recorded by an actor: give a principal");
   if (!Timestamp.safeParse(record.at).success)
     throw new OperatorKeyError(`not an ISO 8601 UTC time: ${JSON.stringify(record.at)}`);

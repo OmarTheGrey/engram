@@ -127,6 +127,7 @@ import {
   OFFBOARD_BEGIN_ID,
   OFFBOARD_REPORT_ID,
   OFFBOARD_SWEPT_ID,
+  offboardedBy,
   scopeMarks,
 } from "./plane/commit.ts";
 import {
@@ -142,6 +143,7 @@ import { HANDOVER_ID, NOT_HANDED_OVER_ID } from "./plane/offboard.ts";
 import { CONSENT_DECLARE_ID } from "./policy/consent.ts";
 import { STORE_FAILURE_ID } from "./policy/evaluate.ts";
 import { type MemoryEvent, type Policy, Timestamp, UNLABELLED_VERSION } from "./schema.ts";
+import { idProblem, storable } from "./text.ts";
 
 export { STORE_OUTCOMES, type StoreOutcome };
 
@@ -330,11 +332,12 @@ function offboardingAt(db: Db, beginSeq: number, reportSeq: number): Offboarding
     return `seqs ${beginSeq} and ${reportSeq} are not an offboarding's begin and report`;
   const begin = eventAt(db, beginSeq);
   const report = eventAt(db, reportSeq);
+  const person = begin === undefined ? null : offboardedBy(begin);
   if (
     !begin ||
     begin.policy_id !== OFFBOARD_BEGIN_ID ||
     begin.decision !== "allow" ||
-    begin.scope_from === null
+    person === null
   )
     return `the event at seq ${beginSeq} is not an offboarding's begin mark (${OFFBOARD_BEGIN_ID})`;
   if (
@@ -353,10 +356,10 @@ function offboardingAt(db: Db, beginSeq: number, reportSeq: number): Offboarding
     .map((r) => parse(r.body))
     .filter((e) => e.actor === begin.actor && e.ts === begin.ts);
   return {
-    person: begin.scope_from,
+    person,
     begin,
     report,
-    events: eventsOf(db, begin.scope_from, begin, events),
+    events: eventsOf(db, person, begin, events),
   };
 }
 
@@ -614,6 +617,7 @@ interface KeyRow {
 }
 
 function keyRows(db: Db, scope: string): KeyRow[] {
+  if (!storable(scope)) return [];
   return db
     .prepare(
       "SELECT version, kek, wrapped, shredded_at FROM data_keys WHERE scope = ? ORDER BY version",
@@ -654,7 +658,8 @@ function shredOf(
   ob: Offboarding,
   wrapped: ReadonlyMap<number, WrappedKeyDigest>,
 ): ReceiptPredicate["shred"] {
-  if (!shredding(policy)) return null;
+  // A person an older log names by an id no scope has (card GV72) never had a key.
+  if (!shredding(policy) || idProblem(ob.person) !== null) return null;
   const named = SHREDDED.exec(ob.report.reason);
   if (named === null)
     return {
@@ -715,6 +720,11 @@ export function receiptLimits(
         out.push({
           target: "log",
           what: "the data key was kept, since items were not erased: nothing sealed under it is shredded until offboarding runs again",
+        });
+      if (mode === "shred" && shred === null)
+        out.push({
+          target: "log",
+          what: "the person had no person scope and so no data key (an id no scope has, card GV72), and none was shredded: what was erased, questions they asked others, was sealed under the keys of those others, which stay, so an earlier copy of it in free pages, the write-ahead log or a backup still opens with them",
         });
       if (mode === "shred")
         out.push({
@@ -1737,6 +1747,14 @@ export async function verifyErasureReceipt(
     const backend = (logs[0] as { backend: string }).backend;
     if (p.erasure_mode === "redact") push(slackCheck(backend, options.bytes));
     else if (p.shred?.state === "shredded") push(bytesCheck(p.shred, options.bytes));
+    // Card GV72: no key was theirs, so no byte of the log's file answers for it.
+    else if (p.shred === null)
+      push({
+        name: "bytes",
+        status: "unchecked",
+        detail:
+          "the person had no data key, so none was shredded, and what was erased was sealed under others' keys: its earlier copies in the log's file are not looked for",
+      });
     // Card GV69: a receipt that answers for an earlier erasure, whose key was
     // shredded before the issuer could read its wrapped form's digest.
     else if (p.shred?.state === "earlier" && p.earlier !== undefined)

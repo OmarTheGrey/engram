@@ -83,6 +83,7 @@ import type { Db } from "../db/db.ts";
 import { allEvents, currentItems } from "../events.ts";
 import { type AttestationRecord, readAttestations } from "../log/chain.ts";
 import { type MemoryEvent, type Policy, ProvenanceKind } from "../schema.ts";
+import { keptForms } from "../text.ts";
 import { type EventView, visibleEvents } from "../visible.ts";
 import { ADOPT_NARROWED_ID, ADOPTION_PREFIX } from "./commit.ts";
 import { accessTime } from "./read.ts";
@@ -224,7 +225,7 @@ export function verificationOf(
   const row = found !== undefined && found.event_id === event.id ? found : undefined;
   const blank = { surface: null, method: null, delegated: false, act: null };
   if (row === undefined) return { status: "unattested", ...blank, ...attestedSource(event, row) };
-  if (row.actor !== event.actor)
+  if (!keptForms(event.actor).includes(row.actor))
     return { status: "withheld", ...blank, source: null, source_basis: null };
   return {
     status: "attested",
@@ -280,7 +281,12 @@ export function attestationsShownTo(
     .map((shown) => {
       const original = made.get(shown.seq) ?? shown;
       const found = rows.get(shown.seq);
-      const row = found !== undefined && found.event_id === shown.id ? found : undefined;
+      const kept = found !== undefined && found.event_id === shown.id ? found : undefined;
+      // The row's column may keep the actor's own id as another's (card GV72).
+      const row =
+        kept !== undefined && keptForms(original.actor).includes(kept.actor)
+          ? { ...kept, actor: original.actor }
+          : kept;
       // An adoption's events are the reader's to see attested, whoever owns the store.
       if (original.reason.startsWith(ADOPTION_PREFIX) && row?.actor !== viewer.id)
         return none(shown, "withheld");

@@ -52,10 +52,11 @@ import {
 import { isSealed } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { type MemoryEvent, type MemoryItem, PersonScope } from "../schema.ts";
+import { keptForms } from "../text.ts";
 import {
   ATTESTATION_KEY,
   type AttestationRecord,
-  attestationDigest,
+  attestationMatches,
   CUT_VERSION,
   type CutPoint,
   chainCanonical,
@@ -590,7 +591,8 @@ function readSegment(f: SegmentFile, options: CutVerifyOptions, report: CutFileR
       const row = rows.get(e.seq as number);
       need(
         (row === undefined) === (data[ATTESTATION_KEY] === undefined) &&
-          (row === undefined || attestationDigest(row) === data[ATTESTATION_KEY]),
+          (row === undefined ||
+            attestationMatches(row, data[ATTESTATION_KEY] as string, body.actor, keptForms)),
         "attestations",
         `event ${e.seq}'s attestation row in the file is not the one its entry digests: edited, deleted or added`,
       );

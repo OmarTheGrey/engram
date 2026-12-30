@@ -27,7 +27,7 @@ import type { StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
 import { openItem, parseItem } from "./crypto/sealed.ts";
 import { boundedTransaction, type Db, type Param, type Row, SnapshotUseError } from "./db/db.ts";
-import { itemsByIdsSql, valueList, valuesParam } from "./db/values.ts";
+import { itemsByIdsSql, listOf, valueList } from "./db/values.ts";
 import { CHANGES_ITEM, erases } from "./events.ts";
 import { isRedactedContent } from "./log/redact.ts";
 import type { Partitioned } from "./plane/text-index.ts";
@@ -45,6 +45,7 @@ import {
   type ReachNow,
 } from "./projection-seam.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "./schema.ts";
+import { storable } from "./text.ts";
 
 type MemoryClass = MemoryItem["class"];
 
@@ -61,12 +62,18 @@ export function readableScopes(policy: Policy, actor: Actor): string[] {
 /**
  * Every grant `to` that matches `actor` (policy/evaluate.ts grantMatches):
  * its id exactly, and `<prefix>*` for every prefix of it, the empty one and
- * the whole id included. None when the policy does not honour grants.
+ * the whole id included. None when the policy does not honour grants. A
+ * prefix ends between two characters, never inside one: half of a character
+ * outside the basic plane is no text a database takes (card GV72).
  */
 export function grantHolders(policy: Policy, actor: Actor): string[] {
   if (!policy.read.honour_grants) return [];
-  const out = new Set([actor.id]);
-  for (let i = 0; i <= actor.id.length; i++) out.add(`${actor.id.slice(0, i)}*`);
+  const out = new Set([actor.id, "*"]);
+  let prefix = "";
+  for (const character of actor.id) {
+    prefix += character;
+    out.add(`${prefix}*`);
+  }
   return [...out];
 }
 
@@ -171,7 +178,7 @@ function countsOf(
   return db.dialect === "postgres"
     ? {
         sql: `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS s(value) CROSS JOIN LATERAL (SELECT scope, class, sensitivity, category, n FROM item_counts WHERE scope = s.value COLLATE "C" OFFSET 0) c WHERE true`,
-        params: [valuesParam(scopes)],
+        params: [listOf(scopes)],
       }
     : { sql: `item_counts WHERE scope IN (${marks(scopes.length)})`, params: [...scopes] };
 }
@@ -489,9 +496,7 @@ export function reachWork(db: Db): ReachWork {
 export function itemsById(db: Db, ids: readonly string[]): Map<string, MemoryItem> {
   const out = new Map<string, MemoryItem>();
   if (ids.length === 0) return out;
-  for (const r of db
-    .prepare(itemsByIdsSql(db, ["id", "body"]))
-    .all(JSON.stringify([...new Set(ids)])))
+  for (const r of db.prepare(itemsByIdsSql(db, ["id", "body"])).all(listOf(new Set(ids))))
     out.set(String(r.id), parseItem(db, r.body));
   return out;
 }
@@ -516,11 +521,7 @@ export function itemInReach(
     .prepare(
       `SELECT body FROM items WHERE id = ? AND (scope IN ${list} OR EXISTS (SELECT 1 FROM item_grants g WHERE g.item_id = items.id AND g.holder IN ${list}))`,
     )
-    .get(
-      id,
-      JSON.stringify(readableScopes(policy, actor)),
-      JSON.stringify(grantHolders(policy, actor)),
-    );
+    .get(id, listOf(readableScopes(policy, actor)), listOf(grantHolders(policy, actor)));
   return parse(db, row);
 }
 
@@ -600,7 +601,7 @@ export function scopesCount(
     db.dialect === "postgres"
       ? {
           sql: `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS s(value) CROSS JOIN LATERAL (SELECT scope, class, sensitivity, category FROM items WHERE scope = s.value COLLATE "C" AND owner = CAST(? AS text) COLLATE "C" OFFSET 0) i WHERE true`,
-          params: [valuesParam(scopes), clear?.owner ?? ""],
+          params: [listOf(scopes), clear?.owner ?? ""],
         }
       : {
           sql: `items WHERE owner = ? AND scope IN (${marks(scopes.length)})`,
@@ -705,10 +706,10 @@ function grantedToAudience(
        WHERE i.scope NOT IN ${list} AND (i.scope IN ${list} OR ${grantNames(db, "i.id")})${own.sql} ORDER BY i.id`,
     )
     .all(
-      JSON.stringify(holders),
-      JSON.stringify(audience.everyone),
-      JSON.stringify(readableScopes(policy, actor)),
-      JSON.stringify(grantHolders(policy, actor)),
+      listOf(holders),
+      listOf(audience.everyone),
+      listOf(readableScopes(policy, actor)),
+      listOf(grantHolders(policy, actor)),
       ...own.params,
     )) {
     const id = String(r.id);
@@ -763,10 +764,10 @@ function ownedAbove(
     )
     .all(
       ...low.owners,
-      JSON.stringify(audience.everyone),
+      listOf(audience.everyone),
       JSON.stringify(low.partitions),
-      JSON.stringify(readableScopes(policy, actor)),
-      JSON.stringify(grantHolders(policy, actor)),
+      listOf(readableScopes(policy, actor)),
+      listOf(grantHolders(policy, actor)),
       ...own.params,
     )
     .map(columnsOnly)
@@ -1168,7 +1169,7 @@ class IndexedReach implements Reach {
     if (unread.length > 0)
       for (const r of this.#db
         .prepare(itemsByIdsSql(this.#db, ["id", "seq", "body"]))
-        .all(JSON.stringify(unread)))
+        .all(listOf(unread)))
         rows.set(String(r.id), r);
     for (const id of unread) {
       const r = rows.get(id);
@@ -1673,6 +1674,8 @@ export function activeCount(db: Db, scope: string, cls: MemoryClass): number {
 }
 
 export function itemById(db: Db, id: string): MemoryItem | undefined {
+  // Card GV72: no item has such an id, and Postgres takes no parameter with U+0000.
+  if (!storable(id)) return undefined;
   return parse(db, db.prepare("SELECT body FROM items WHERE id = ?").get(id));
 }
 
@@ -1689,6 +1692,7 @@ export function itemById(db: Db, id: string): MemoryItem | undefined {
  * decision D1). A retired holder's lineage supersedes nothing.
  */
 export function itemByStoreRef(db: Db, ref: StoreRef): MemoryItem | undefined {
+  if (!storable(ref.key)) return undefined;
   const holders = db
     .prepare(
       `SELECT body FROM items WHERE store_adapter = ? AND store_key = ?
@@ -1708,6 +1712,7 @@ export function itemByStoreRef(db: Db, ref: StoreRef): MemoryItem | undefined {
 
 /** Every item holding `ref`, whatever its status, latest first; a holder with no seq last, on both backends. */
 export function itemsByStoreRef(db: Db, ref: StoreRef): MemoryItem[] {
+  if (!storable(ref.key)) return [];
   return db
     .prepare(
       "SELECT body FROM items WHERE store_adapter = ? AND store_key = ? ORDER BY seq DESC NULLS LAST",

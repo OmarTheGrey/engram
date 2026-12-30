@@ -23,7 +23,7 @@
 // binding is identity, not policy: the Plane still makes every decision with
 // the actor it is given (AGENTS.md rule 1).
 import { readFileSync } from "node:fs";
-import { type Actor, type ActRole, actingSource } from "@engram/core";
+import { type Actor, type ActRole, actingSource, SoundId } from "@engram/core";
 import {
   createLocalJWKSet,
   createRemoteJWKSet,
@@ -62,9 +62,11 @@ export const JWT_ALGORITHMS = [
 /** The clock skew allowed on exp and nbf, in seconds. */
 export const CLOCK_TOLERANCE_S = 30;
 
+// A subject and its issuer are recorded beside each event and tell one
+// session's principal from another's, so they are ids too (card GV72).
 export const SubjectEntry = z.strictObject({
-  issuer: z.string().min(1),
-  subject: z.string().min(1),
+  issuer: SoundId,
+  subject: SoundId,
   actor: HeldActor,
 });
 export const SubjectsFile = z.strictObject({

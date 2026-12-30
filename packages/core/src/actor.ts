@@ -3,7 +3,8 @@
 // an actor is supplied by the harness on every call and is never stored apart
 // from its id, which every event carries.
 import { z } from "zod";
-import { Principal, ProvenanceKind, ScopeLevel, Timestamp } from "./schema.ts";
+import { ProvenanceKind, ScopeLevel, Timestamp } from "./schema.ts";
+import { idProblem, SoundId } from "./text.ts";
 
 /** Who is asking, and in which capacity. */
 export interface Actor {
@@ -24,12 +25,15 @@ export interface Actor {
 
 /**
  * The shape every call's actor must have; checked before the store or the log
- * is touched. Extra fields a harness carries are allowed and ignored.
+ * is touched. Extra fields a harness carries are allowed and ignored. Its
+ * ids are whole characters without U+0000 or U+FFFD (text.ts, card GV72), so
+ * no two actors are one to a database. A key file and a subjects file hold
+ * the same shape (packages/server/src/keys.ts), and refuse at load.
  */
 export const ActorShape = z.object({
-  id: Principal,
+  id: SoundId,
   level: ScopeLevel,
-  memberships: z.array(z.string().min(1)),
+  memberships: z.array(SoundId),
   source: ProvenanceKind.optional(),
 });
 
@@ -45,9 +49,14 @@ export class InvalidCallError extends Error {
   }
 }
 
-/** Refuses a call whose actor or time no event could carry (decision D6). */
-export function checkCall(actor: unknown, at: unknown, method: string): void {
-  const a = ActorShape.safeParse(actor);
+/**
+ * Refuses a call whose actor or time no event could carry (decision D6).
+ * `named`: an id only an older log holds, which this call may name all the
+ * same, as its actor or a membership (plane/named-in-log.ts: a person's own
+ * export, and an offboarding of them).
+ */
+export function checkCall(actor: unknown, at: unknown, method: string, named?: string): void {
+  const a = ActorShape.safeParse(named === undefined ? actor : withoutNamed(actor, named));
   if (!a.success)
     throw new InvalidCallError(
       `Plane.${method}: invalid actor: ${a.error.issues.map((i) => `${i.path.join(".") || "actor"}: ${i.message}`).join("; ")}`,
@@ -56,6 +65,18 @@ export function checkCall(actor: unknown, at: unknown, method: string): void {
     throw new InvalidCallError(
       `Plane.${method}: invalid time ${JSON.stringify(at)}; expected a UTC ISO 8601 timestamp with a Z`,
     );
+}
+
+/** The actor as it is judged when it may be named by `named`: that id read as a sound one. */
+function withoutNamed(actor: unknown, named: string): unknown {
+  if (actor === null || typeof actor !== "object" || idProblem(named) === null) return actor;
+  const a = actor as Record<string, unknown>;
+  const read = (v: unknown) => (v === named ? "named-in-the-log" : v);
+  return {
+    ...a,
+    id: read(a.id),
+    memberships: Array.isArray(a.memberships) ? a.memberships.map(read) : a.memberships,
+  };
 }
 
 /**

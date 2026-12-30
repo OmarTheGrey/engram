@@ -38,6 +38,7 @@ export {
   logUnavailable,
   logUnavailableWords,
 } from "./db/unavailable.ts";
+export { columnText } from "./db/values.ts";
 export * from "./diff.ts";
 export * from "./discover.ts";
 export * from "./distill/drift.ts";
@@ -219,6 +220,14 @@ export * from "./schema.ts";
 export * from "./side-tables.ts";
 export * from "./simulate.ts";
 export * from "./supersede.ts";
+export {
+  CONTENT_NESTING_MAX,
+  idProblem,
+  nestedDeeper,
+  SoundId,
+  storable,
+  TEXT_ID,
+} from "./text.ts";
 export * from "./time.ts";
 export * from "./twin/citations.ts";
 export * from "./twin/facets.ts";

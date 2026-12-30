@@ -3996,7 +3996,9 @@ export const REGISTRY: readonly CommandSpec[] = [
     allowPositionals: false,
     helpSection: [
       "erase options (card E9.14; on this machine only; never --server):",
-      "  --person <person:id>        the person scope to erase: every item, version and status",
+      "  --person <person:id>        the person scope to erase: every item, version and status; an",
+      "                              id an older log holds with a broken character is given in",
+      "                              double quotes, as JSON writes it (card GV72)",
       "  --handover <role>=<who>     a role scope the person holds and its successor; repeatable",
       "  --as <principal> [--level] [--member <scope>]...   who offboards: a user-sourced member",
       "                              of the person scope and of every role handed over",

@@ -173,7 +173,15 @@ import {
 import { type Options, parse } from "./parse.ts";
 import { OPTIONS, type OptionSpec } from "./registry.ts";
 import type { Io } from "./run.ts";
-import { buildActor, checkNumber, checkTime, loadPolicy, MEMORY_DB, UsageError } from "./setup.ts";
+import {
+  buildActor,
+  checkNumber,
+  checkTime,
+  loadPolicy,
+  MEMORY_DB,
+  quotedId,
+  UsageError,
+} from "./setup.ts";
 import { tell } from "./telling.ts";
 import { twinAnswerShown } from "./twin-label.ts";
 
@@ -4689,8 +4697,13 @@ export const EXPORT = plane({
     const actor = buildActor(
       subject !== undefined && values.as === undefined && values.owner === undefined
         ? { ...values, as: subject }
-        : values,
+        : values.as === undefined
+          ? values
+          : { ...values, as: quotedId(values.as) },
       values.owner,
+      undefined,
+      // Card GV72: a person an older log names so takes their memory by that id.
+      values.as === undefined ? undefined : quotedId(values.as),
     );
     const refusal = subject === undefined ? undefined : subjectRefusal(actor, subject);
     if (refusal !== undefined) throw new UsageError(refusal);

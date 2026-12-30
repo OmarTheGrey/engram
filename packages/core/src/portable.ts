@@ -50,7 +50,7 @@ import type { Actor } from "./actor.ts";
 import { contentHash } from "./content-hash.ts";
 import { parseEvent, parseItem } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
-import { rowsByKeySql } from "./db/values.ts";
+import { rowsByKeySql, soughtAs } from "./db/values.ts";
 import { currentItems, eventsByItem } from "./events.ts";
 import { itemsById } from "./items.ts";
 import { confirmedClause } from "./plane/confirm-link.ts";
@@ -294,7 +294,7 @@ export class ExportReads {
     if (!this.#items.has(id)) {
       // Asked for as SQL keeps it, where two ids that differ by a surrogate
       // with no pair are one, and taken only when it is the one asked for.
-      const stored = id.toWellFormed();
+      const stored = soughtAs(this.#db, id);
       const item = itemsById(this.#db, [stored]).get(stored);
       this.#items.set(id, item?.id === id ? item : undefined);
     }
@@ -303,11 +303,15 @@ export class ExportReads {
 
   /** The rows of `actor`'s bundle: bundleRows over the whole log. */
   bundle(policy: Policy, actor: Actor): BundleRow[] {
+    // Sought as the columns keep the id, which for a person only an older log
+    // names is their look-alike's too (card GV72); `exportable` then tells
+    // each record by the id it holds itself.
+    const kept = soughtAs(this.#db, actor.id);
     const own = this.#db
       .prepare(
         "SELECT body FROM items WHERE scope = ? UNION SELECT body FROM items WHERE owner = ?",
       )
-      .all(actor.id, actor.id)
+      .all(kept, kept)
       .map((r) => parseItem(this.#db, r.body))
       .filter((item) => exportable(policy, actor, item));
     for (const item of own) {
@@ -315,7 +319,7 @@ export class ExportReads {
       this.#events.set(item.id, []);
     }
     // Each id once as SQL keeps it, or an event of two that are one there is read twice.
-    const ids = [...new Set(own.map((item) => item.id.toWellFormed()))];
+    const ids = [...new Set(own.map((item) => soughtAs(this.#db, item.id)))];
     const events: MemoryEvent[] = [];
     for (let at = 0; at < ids.length; at += EVENTS_OF) {
       const some = ids.slice(at, at + EVENTS_OF);
@@ -909,7 +913,7 @@ export function subjectAccessOf(
     .prepare(
       "SELECT body FROM events WHERE actor = ? UNION ALL SELECT body FROM events WHERE op = 'gate' AND actor <> ?",
     )
-    .all(subject.id, subject.id)
+    .all(soughtAs(db, subject.id), soughtAs(db, subject.id))
     .map((r) => parseEvent(db, r.body));
   const classed = new ExportReads(db).classed(subject.id);
   const report = subjectAccessReport(policy, subject, rows, items, view, at, own, classed);

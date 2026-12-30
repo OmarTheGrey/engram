@@ -39,6 +39,7 @@ import {
   clause,
   GUARD_RATE_ID,
   InvalidCallError,
+  idProblem,
   inLanding,
   inReasonContext,
   type KeyLookup,
@@ -46,6 +47,7 @@ import {
   logUnavailable,
   logUnavailableWords,
   NotImplementedYet,
+  nestedDeeper,
   UnknownFindingError,
   UnknownReadError,
   UnreportedErasureError,
@@ -396,6 +398,29 @@ export function createApp(workspace: Workspace, options: AppOptions): Hono {
   return app;
 }
 
+/** The deepest a request's body is nested (card GV72): its check runs out of stack some way past it. */
+export const BODY_NESTING_MAX = 1_000;
+
+/**
+ * Card GV72: the routes whose plane call decides itself whether it takes an
+ * id only an older log holds (core's plane/named-in-log.ts). Every other
+ * refuses an unsound actor here, the routes that never call the plane included.
+ */
+const NAMES_OLD_IDS: ReadonlySet<string> = new Set(["export", "exportSubject", "erase"]);
+
+/** Why the actor a request claims to be is refused for its text, or null (core's idProblem). */
+function unsoundActor(actor: Parameters<typeof bindActor>[1] | undefined): string | null {
+  if (actor === undefined) return null;
+  for (const [where, id] of [
+    ["actor.id", actor.id],
+    ...actor.memberships.map((m, i) => [`actor.memberships.${i}`, m] as const),
+  ] as const) {
+    const problem = idProblem(id);
+    if (problem !== null) return `${where}: ${problem}`;
+  }
+  return null;
+}
+
 /** The actor a parsed body names, if it has one. */
 const bodyActor = (body: unknown) =>
   (body as { actor?: Parameters<typeof bindActor>[1] } | undefined)?.actor;
@@ -424,6 +449,14 @@ function register(
       } catch {
         return failure(400, "bad_request", "the body is not JSON");
       }
+      // Card GV72: deeper than any schema's own walk of it goes; an item's
+      // content between the gate's limit and this one is the plane's to refuse.
+      if (nestedDeeper(raw, BODY_NESTING_MAX))
+        return failure(
+          400,
+          "bad_request",
+          `the body is nested more than ${BODY_NESTING_MAX} levels deep`,
+        );
       const parsed = r.request.safeParse(raw);
       if (!parsed.success)
         return failure(
@@ -444,6 +477,8 @@ function register(
     if (options.auth?.mode === "credentials" && principal === undefined && r.id !== "health")
       return failure(401, "unauthorized", "this server needs a bearer credential (ADR 0042)");
     const claimed = bodyActor(body);
+    const unsound = NAMES_OLD_IDS.has(r.id) ? null : unsoundActor(claimed);
+    if (unsound !== null) return failure(400, "bad_request", unsound);
     if (principal !== undefined && claimed !== undefined) {
       const bound = bindActor(principal.actor, claimed, {
         delegate: principal.delegated === true,

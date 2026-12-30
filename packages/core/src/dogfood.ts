@@ -470,6 +470,7 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/write/secret",
   "engram/write/source-isolation",
   "engram/write/store-failure",
+  "engram/write/text",
   "engram/write/version",
 ];
 

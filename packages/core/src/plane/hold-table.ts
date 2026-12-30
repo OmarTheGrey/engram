@@ -4,6 +4,7 @@
 // (twin-answer.ts) reads marks without importing the hold's acts (hold.ts),
 // which import the responder.
 import type { Db } from "../db/db.ts";
+import { idProblem } from "../text.ts";
 
 /** The side table's name (migration 13). */
 export const REVIEW_MARK_TABLE = "review_marks";
@@ -99,6 +100,33 @@ export function deleteReviewMark(db: Db, id: string): void {
   db.prepare(`DELETE FROM ${REVIEW_MARK_TABLE} WHERE id = ?`).run(id);
 }
 
+/** The words a mark on one asker's asks is said in, in the event that sets it (hold.ts). */
+export const askerWords = (asker: string | null): string => `answers to ${asker}`;
+
+/**
+ * Deletes the marks naming as asker a person an older log names by an id no
+ * call takes any more (card GV72). The column keeps half of a surrogate pair
+ * as U+FFFD, so it may name a look-alike: the event that set each mark says
+ * whom, in full.
+ */
+function sweepAskerMarks(db: Db, person: string): number {
+  if (!reviewMarkTable(db)) return 0;
+  // Postgres holds no text with U+0000, so no mark there names such an asker.
+  if (db.dialect === "postgres" && person.includes("\u0000")) return 0;
+  let n = 0;
+  for (const r of db
+    .prepare(
+      `SELECT m.id, e.body FROM ${REVIEW_MARK_TABLE} m JOIN events e ON e.seq = m.set_seq WHERE m.asker = ?`,
+    )
+    .all(person)) {
+    const { reason } = JSON.parse(String(r.body)) as { reason: string };
+    if (!reason.includes(` ${askerWords(person)} review-first (mark ${r.id})`)) continue;
+    deleteReviewMark(db, String(r.id));
+    n++;
+  }
+  return n;
+}
+
 /**
  * Deletes every mark naming `person`: of their twin, set by them, or naming
  * them as the asker it holds answers to. Returns the rows deleted. The
@@ -106,6 +134,7 @@ export function deleteReviewMark(db: Db, id: string): void {
  * (side-tables.ts).
  */
 export function sweepReviewMarks(db: Db, person: string): number {
+  if (idProblem(person) !== null) return sweepAskerMarks(db, person);
   return Number(
     db
       .prepare(`DELETE FROM ${REVIEW_MARK_TABLE} WHERE person = ? OR set_by = ? OR asker = ?`)

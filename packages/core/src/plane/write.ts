@@ -56,6 +56,7 @@ import type { PlaneDeps, WriteCheckResult, WriteResult } from "../plane.ts";
 import type { DeclaredLookup } from "../policy/consent.ts";
 import {
   evaluateWrite,
+  holderText,
   readableScope,
   SCHEMA_ID,
   STORE_FAILURE_ID,
@@ -80,6 +81,7 @@ import {
   ProvenanceKind,
   Scope,
 } from "../schema.ts";
+import { storable, TEXT_ID } from "../text.ts";
 import { compareTimestamps } from "../time.ts";
 import { HOLD_WRITE_ID, isHeldAnswer } from "./answer-record.ts";
 import { ASK_WRITE_ID, isAsk } from "./ask-mark.ts";
@@ -106,6 +108,7 @@ import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
 import { recordedFailure, storeWrite } from "./store-change.ts";
+import { type TextFinding, textFindings, textReason, withinStack } from "./text-gate.ts";
 import { unlessHeld, widenedRefusal } from "./withheld.ts";
 
 export { checkCall, WRITE_CONFLICT_ID };
@@ -636,7 +639,7 @@ export function adoptedItem(
   const grantNote =
     dropped.length === 0
       ? ""
-      : `; adoption dropped ${dropped.map((g) => `the grant to ${g.to}`).join(", ")}, which the plane never recorded for item ${item.id} (${known ? "its item there does not carry it" : "it holds no item of that id"}); the plane narrows, never widens`;
+      : `; adoption dropped ${dropped.map((g) => `the grant to ${holderText(g.to)}`).join(", ")}, which the plane never recorded for item ${item.id} (${known ? "its item there does not carry it" : "it holds no item of that id"}); the plane narrows, never widens`;
   return [{ ...item, provenance, grants: kept } as MemoryItem, `${provenanceNote}${grantNote}`];
 }
 
@@ -657,7 +660,7 @@ export function refProblem(
   adopted: boolean,
   vacated: ReadonlySet<string> = new Set(),
 ): string | null {
-  if (!StoreRefShape.safeParse(ref).success)
+  if (!StoreRefShape.safeParse(ref).success || !storable(ref.adapter) || !storable(ref.key))
     return `the store returned a malformed ref ${JSON.stringify(ref)}`;
   if (ref.adapter !== deps.adapter.name)
     return `the store ${deps.adapter.name} returned a ref of adapter ${ref.adapter}`;
@@ -735,7 +738,14 @@ export interface Adoption {
 
 /** What the gate decides about a write, before anything is committed. */
 type Decided =
-  | { kind: "schema"; item_id: string | null; scope_to: string | null; reason: string }
+  | {
+      /** Refused for its shape (the schema) or its text (text-gate.ts), so there may be no item to speak of. */
+      kind: "schema";
+      item_id: string | null;
+      scope_to: string | null;
+      reason: string;
+      policy_id: typeof SCHEMA_ID | typeof TEXT_ID;
+    }
   | {
       /** Refused by the plane after the gate allowed: the scope is being erased, or the id was. */
       kind: "refused";
@@ -983,6 +993,36 @@ export function judgeWrite(
 }
 
 /**
+ * Whether the version the plane holds under `input`'s own id carries every
+ * one of `findings` (card GV72): an older log may hold an item whose owner or
+ * content the gate refuses now, and its members still close it, correct it and
+ * take a grant off it. Only the same words in the same item, where it lies,
+ * are kept: never a new id, a copy, another field or another scope, whose
+ * readers never had them. A writer who may not read that item is
+ * refused as if it were not there, so the answer tells nothing of it; adoption
+ * compares the store's record with the plane's own.
+ */
+function carried(
+  deps: PlaneDeps,
+  actor: Actor,
+  input: unknown,
+  findings: readonly TextFinding[],
+  at: string,
+  adopting: boolean,
+): boolean {
+  const id = validOrNull(input, "id", Id);
+  const held = id === null ? undefined : itemById(deps.db, id);
+  if (held === undefined || held.scope !== validOrNull(input, "scope", Scope)) return false;
+  if (
+    !adopting &&
+    (!readableScope(deps.policy, actor, held.scope) ||
+      unlessHeld(deps.db, actor, held, at, deps.policy) === undefined)
+  )
+    return false;
+  return findings.every((f) => f.carriedBy(held));
+}
+
+/**
  * The gate's decision on a write, pure: the call is checked (throwing
  * InvalidCallError), the item validated, its provenance set and the policy
  * evaluated against the projected item of the same id; an allowed write is
@@ -1001,17 +1041,25 @@ function decideWrite(
   holdAct = false,
 ): Decided {
   checkCall(actor, at, "write");
-  const parsed = MemoryItem.safeParse(input);
+  const unfit = (reason: string, policy_id: typeof SCHEMA_ID | typeof TEXT_ID): Decided => ({
+    kind: "schema",
+    item_id: validOrNull(input, "id", Id),
+    scope_to: validOrNull(input, "scope", Scope),
+    reason,
+    policy_id,
+  });
+  // Card GV72: ids no two of which a database makes one, and content no reader
+  // of the log stops in, unless the version the plane holds carries it already.
+  const findings = textFindings(input, adopting);
+  if (findings.length > 0 && !carried(deps, actor, input, findings, at, adopting))
+    return unfit(textReason(findings), TEXT_ID);
+  const parsed = withinStack(() => MemoryItem.safeParse(input), undefined);
+  if (parsed === undefined) return unfit(textReason(findings), TEXT_ID);
   if (!parsed.success) {
     const problems = parsed.error.issues
       .map((i) => `${i.path.join(".") || "item"}: ${i.message}`)
       .join("; ");
-    return {
-      kind: "schema",
-      item_id: validOrNull(input, "id", Id),
-      scope_to: validOrNull(input, "scope", Scope),
-      reason: `the item fails the schema: ${problems}`,
-    };
+    return unfit(`the item fails the schema: ${problems}`, SCHEMA_ID);
   }
   // The head first: a change appended after it, even before the projection is
   // read below, then counts as a change since the decision (commit.ts).
@@ -1152,7 +1200,7 @@ export function checkWrite(
 ): WriteCheckResult {
   const decided = decideWrite(deps, actor, input, at, false, () => [], undefined, holdAct);
   if (decided.kind === "schema")
-    return { decision: "deny", reason: decided.reason, policy_id: SCHEMA_ID };
+    return { decision: "deny", reason: decided.reason, policy_id: decided.policy_id };
   if (decided.kind === "refused")
     return {
       decision: "deny",
@@ -1196,7 +1244,7 @@ function appendRefusal(
       scope_to: decided.scope_to,
       decision: "deny",
       reason: mark(decided.reason),
-      policy_id: SCHEMA_ID,
+      policy_id: decided.policy_id,
     });
     return { item: null, event, retention: [] };
   }
@@ -1515,14 +1563,18 @@ export function adoptWrite(
     if (listedId !== null && touchedSince(db, listedId, adoption.listed)) return null;
     if (listedScope !== null && erasureBegunSince(db, listedScope, adoption.listed)) return null;
     const decided = decideWrite(deps, actor, input, at, true, adoption.sameContent);
-    if (decided.kind !== "schema") {
-      const refusal = adoption.refuse?.(decided.item) ?? null;
+    // A record refused for its text may be one an offboarding erased and left
+    // in the store before card GV72: that refusal, and its purge, come first.
+    const judged =
+      decided.kind !== "schema" ? decided.item : decided.policy_id === TEXT_ID ? input : undefined;
+    if (judged !== undefined && listedId !== null && listedScope !== null) {
+      const refusal = adoption.refuse?.(judged) ?? null;
       if (refusal) {
         const event = appendEvent(db, {
           ...writeBase(actor, at),
           id: newId(),
-          item_id: decided.item.id,
-          scope_to: decided.item.scope,
+          item_id: listedId,
+          scope_to: listedScope,
           decision: "deny",
           reason: mark(refusal.reason),
           policy_id: refusal.policy_id,

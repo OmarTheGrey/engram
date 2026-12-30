@@ -93,10 +93,10 @@ import {
   MemoryClass,
   type MemoryEvent,
   type MemoryItem,
-  Principal,
   Scope,
   UNLABELLED_VERSION,
 } from "../schema.ts";
+import { idProblem, SoundId, storable } from "../text.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
 import { isAsk } from "./ask-mark.ts";
@@ -218,7 +218,7 @@ function checkWithin(within: unknown): void {
     (!Array.isArray(w.scopes) || w.scopes.some((x) => !Scope.safeParse(x).success))
   )
     fail("scopes must be a list of scopes");
-  if (w.owner !== undefined && !Principal.safeParse(w.owner).success)
+  if (w.owner !== undefined && !SoundId.safeParse(w.owner).success)
     fail("owner must be a principal");
   if (
     w.classes !== undefined &&
@@ -1670,9 +1670,15 @@ export function withholdMarked(db: PlaneDeps["db"]): boolean {
  */
 export function storedExplanations(deps: PlaneDeps, actor: Actor, readId: string): Explanation[] {
   const { db } = deps;
-  const row = db.prepare("SELECT op, actor FROM events WHERE id = ?").get(readId);
+  // Card GV72: an id no event could have is an unknown one, on Postgres too,
+  // which takes no parameter with U+0000; and whose the read is, the event
+  // itself says, since a column may keep another's id as this one.
+  if (typeof readId !== "string" || !storable(readId)) throw new UnknownReadError(readId);
+  const row = db.prepare("SELECT op, actor, body FROM events WHERE id = ?").get(readId);
   if (row?.op !== "read") throw new UnknownReadError(readId);
-  if (row.actor !== actor?.id) throw new ExplainDeniedError(readId);
+  const reader = (JSON.parse(String(row.body)) as MemoryEvent).actor;
+  if (row.actor !== actor?.id || reader !== actor.id || idProblem(reader) !== null)
+    throw new ExplainDeniedError(readId);
   return db
     .prepare("SELECT body FROM explanations WHERE read_id = ? ORDER BY rank")
     .all(readId)

@@ -72,6 +72,7 @@ import { erases, eventsByItem } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
 import type { MemoryItem } from "../schema.ts";
 import { logHead, OFFBOARD_REPORT_ID } from "./commit.ts";
+import { followed } from "./text-gate.ts";
 
 export const STORE_MARKS_TABLE = "store_marks";
 
@@ -458,7 +459,7 @@ async function standings(db: Db, ids: readonly string[]): Promise<Map<string, St
 const agrees = (record: MemoryItem, held: MemoryItem | undefined): boolean =>
   held !== undefined &&
   held.scope === record.scope &&
-  strictContentHash(held.content) === strictContentHash(record.content);
+  strictContentHash(held.content) === strictContentHash(followed(record).content);
 
 /**
  * What a search of the store reads in its place (plane/read.ts storeHits): the
