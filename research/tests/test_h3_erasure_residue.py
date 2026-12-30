@@ -171,7 +171,10 @@ def test_the_mode_of_each_outcome_must_be_the_configs() -> None:
 # TW18 (migration 13) and others before it did not rerun them, and the rows
 # drifted unnoticed until make test-repro (docs/log/2026-12-21-residue-rows-
 # failure-drift-unnoticed.md). This pin fails in make test instead.
-ROWS_GENERATED_AT_MIGRATIONS = 22
+ROWS_GENERATED_AT_MIGRATIONS = 24
+# Beside them log-other holds one row an erasure leaves in store_marks, which
+# counts the erasures and names nobody (card GV59d3, plane/store-marks.ts).
+ERASURE_COUNT_ROWS = 1
 MIGRATE = REPO / "packages" / "core" / "src" / "db" / "migrate.ts"
 RERUN = (
     "rerun both rows by their script, each alone: uv run python "
@@ -219,10 +222,9 @@ def test_the_pin_agrees_with_the_committed_rows() -> None:
     assert int(shred["persons"]) == persons
     assert set(redact["runs"]) == set(shred["runs"])
     for run, r in redact["runs"].items():
-        # Under redaction log-other is the migration rows alone.
-        assert r["searched"]["log-other"] == persons * ROWS_GENERATED_AT_MIGRATIONS, (
-            f"{run}: {RERUN}"
-        )
+        # Under redaction log-other is the migration rows and the erasures' count.
+        rows = ROWS_GENERATED_AT_MIGRATIONS + ERASURE_COUNT_ROWS
+        assert r["searched"]["log-other"] == persons * rows, f"{run}: {RERUN}"
         # Under shred it holds the same rows and, besides, one data_keys row
         # per shredded person scope, so the two rows move together or one of
         # them is stale.
