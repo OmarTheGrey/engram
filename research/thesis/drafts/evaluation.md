@@ -958,25 +958,25 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-25, PC17, finding.** The card names its result `research/results/gv-ablations.json`. When it was built, a MANIFEST row had to match one hypothesis's results pattern (`test_prereg.py`), and none matches `gv-`. The patterns are in the registration's hypothesis fields, which this card may not edit. The file was first filed under `h1-`, as the benchmark's manifest and the arms' cost are, for the pattern alone. Card GV46 has since given `gv-` rows a rule of their own: a row may serve no hypothesis when it is named as its config is and that config makes a registered experiment's table with its card. This one does, so it has the card's name, and no file under the first name is left. Card GV6's `gv-durability.json` passes the same rule by its proposal.[^1387][^1388][^1389]
 
-**2026-12-26, GV21, measurement, supersedes 2026-12-25-gv10-measurement-erasure-residue-shred.** The shred row rerun after the redaction row, on the same tree (09eab29c3), card GV21's migration 22 included; the pin at 22. Migration 22, the lease's table, adds 20 migration rows per run. Every run, on SQLite and embedded Postgres and for each of the four stores: `searched.log-other` 820 to 840. Nothing else moved: keys shredded, wrapped-key persons per byte tier, live and byte tiers and the floor are as before. Only `outcomes_sha256` changes with it. sha256 042de1eb.... Shred's residue is as before GV21; the two rows moved together, as the pin's test requires.[^1390][^1391][^1392][^1393][^1394]
+**2026-12-26, GV30, decision.** `test_every_govern_result_the_claims_cite_is_registered_or_proposed` failed on `h1-crosswalk.json` once its rows C56 to C58 existed. The crosswalk is now left out of that rule by name, and a test of its own holds it to measuring nothing: card R4's config with no experiment, and no number but counts of its own rows. The rule takes any config that names a GV card for a Govern measurement. The crosswalk names tests by title, and the titles carry card ids. It has nothing to register, and no card of this round edits the pre-registration. Leaving the ids out of the rows would have passed the rule by hiding what it looks for. Every other cited result is held as before. This narrows a check that guards the registration, so the review should look at it first; it is a commit of its own and can be dropped with the three rows.[^1390][^1391][^1392]
 
-**2026-12-26, GV21, measurement, supersedes 2026-12-25-gv10-measurement-erasure-residue.** The redaction row rerun with card GV21's migration 22, on GV21 over card GV34 (09eab29c3); the pin at 22. Migration 22, the lease's table, adds 20 migration rows per run. Every run, on SQLite and embedded Postgres and for each of the four stores: `searched.log-other` 420 to 440. Nothing else moved: no live or byte tier, retained count or floor. Only `outcomes_sha256` changes with it. sha256 d9a86e75.... Redaction's residue is as before GV21. What the card changed after that commit keeps its state in memory and writes nothing new to a log or a store.[^1395][^1396][^1397][^1398][^1399]
+**2026-12-26, GV30, finding.** `test_every_govern_config_that_writes_a_result_is_registered_or_proposed` fails on the merged branch: card GV36's `gateway-ttft.json` names a results file that the pre-registration neither registers nor proposes. The rule is card GV29's. Card GV36 was merged with its whole pytest run still owed, so the test was first seen failing here. It fails in the same way on post-dogfood at 30f93f7c3 without card GV30, whose other 482 cases pass. No figure is affected: the bench has never been run for a result. Neither the test nor the config was changed to make it pass. The lead decides: a proposal beside P9 to P12 for the gateway's time to the first word, as card GV29 wrote for the others, or no results file for it. No card of this round may edit that document.[^1393][^1394][^1395]
 
-**2026-12-26, GV30, decision.** `test_every_govern_result_the_claims_cite_is_registered_or_proposed` failed on `h1-crosswalk.json` once its rows C56 to C58 existed. The crosswalk is now left out of that rule by name, and a test of its own holds it to measuring nothing: card R4's config with no experiment, and no number but counts of its own rows. The rule takes any config that names a GV card for a Govern measurement. The crosswalk names tests by title, and the titles carry card ids. It has nothing to register, and no card of this round edits the pre-registration. Leaving the ids out of the rows would have passed the rule by hiding what it looks for. Every other cited result is held as before. This narrows a check that guards the registration, so the review should look at it first; it is a commit of its own and can be dropped with the three rows.[^1400][^1401][^1402]
+**2026-12-26, GV30, measurement, supersedes 2026-12-26-gv30-measurement-crosswalk-owner-words.** MANIFEST row `research/results/h1-crosswalk.json` rerun at card GV30's last rebase, over card GV21's. Card GV21 changed claim C44's words and card GV30 added C56 to C58, so neither branch's file was the merged one. A support artefact. 58 claims, 55 evidenced by 149 tests in 47 files, 3 not evidenced, 37 obligations. C44 reads as card GV21 left it, C56 to C58 as this card did. sha256 `eb6d6606...`. None; the register, the ledger and the page follow.[^1396][^1397][^1398][^1399][^1400]
 
-**2026-12-26, GV30, finding.** `test_every_govern_config_that_writes_a_result_is_registered_or_proposed` fails on the merged branch: card GV36's `gateway-ttft.json` names a results file that the pre-registration neither registers nor proposes. The rule is card GV29's. Card GV36 was merged with its whole pytest run still owed, so the test was first seen failing here. It fails in the same way on post-dogfood at 30f93f7c3 without card GV30, whose other 482 cases pass. No figure is affected: the bench has never been run for a result. Neither the test nor the config was changed to make it pass. The lead decides: a proposal beside P9 to P12 for the gateway's time to the first word, as card GV29 wrote for the others, or no results file for it. No card of this round may edit that document.[^1403][^1404][^1405]
+**2026-12-26, GV55, finding.** One sentence of `research/configs/guard-workload.json` is no longer true. It says the embedded server is started "with only max_connections set"; since card GV55 it is also started with `log_min_messages=log`. The latency harness starts its server with the core tests' helper, and the helper gained the flag (docs/log/2026-12-26-gv55-finding-log-pipe-fills.md). The file is left as it is, since the pre-registration pins its hash. The flag decides only which messages the server writes to its own log. It changes no setting the config names (`synchronous_commit`, `fsync`), and no table measured with that config is committed. Whoever next amends the config corrects the sentence.[^1401][^1402][^1403]
 
-**2026-12-26, GV30, measurement, supersedes 2026-12-26-gv30-measurement-crosswalk-owner-words.** MANIFEST row `research/results/h1-crosswalk.json` rerun at card GV30's last rebase, over card GV21's. Card GV21 changed claim C44's words and card GV30 added C56 to C58, so neither branch's file was the merged one. A support artefact. 58 claims, 55 evidenced by 149 tests in 47 files, 3 not evidenced, 37 obligations. C44 reads as card GV21 left it, C56 to C58 as this card did. sha256 `eb6d6606...`. None; the register, the ledger and the page follow.[^1406][^1407][^1408][^1409][^1410]
+**2026-12-26, PC17, change, supersedes 2026-12-25-pc17-change-partial-latency-status.** An overloaded latency cell settles only on the registered number of runs, all quiet. Before, one overloaded run, or five on a noisy machine, settled it (independent recheck). A noisy machine overloads by itself, so an overload there says nothing of the arm. Too few runs give `insufficient` and a run that was not quiet `not quiet`, before an overload is read. Card GV2's harness ended a cell at its first overloaded run, so no overloaded cell could have reached five; the ablations now ask it for every run. The half reads `measured` only when every cell is; otherwise its status, which the register shows, says how many cells were measured and how many overloaded. Any other cell leaves it `partial`. The timing run takes somewhat longer where an arm overloads.[^1404][^1405][^1406][^1407]
 
-**2026-12-26, GV55, finding.** One sentence of `research/configs/guard-workload.json` is no longer true. It says the embedded server is started "with only max_connections set"; since card GV55 it is also started with `log_min_messages=log`. The latency harness starts its server with the core tests' helper, and the helper gained the flag (docs/log/2026-12-26-gv55-finding-log-pipe-fills.md). The file is left as it is, since the pre-registration pins its hash. The flag decides only which messages the server writes to its own log. It changes no setting the config names (`synchronous_commit`, `fsync`), and no table measured with that config is committed. Whoever next amends the config corrects the sentence.[^1411][^1412][^1413]
+**2026-12-26, PC17, failure.** The scripts project exited 1 at the rebased head: `vitest-exit-code.test.ts` starts a nested run with the embedded Postgres, whose test passed and whose teardown then failed with EBUSY on the server's folder. Run alone it failed once more, then passed twice. The library deletes the folder once, as the server stops, while Windows may still hold a file in it. Card PC15 logged the same on 2026-12-23. It is no time limit, and nothing in this card touches that helper. Card GV21's branch already waits and tries again (commit 27e096796), so no second fix is written here. Until card GV21 merges, any run that starts the embedded server may exit 1 with every test passed. The core project is one of them.[^1408][^1409]
 
-**2026-12-26, PC17, change, supersedes 2026-12-25-pc17-change-partial-latency-status.** An overloaded latency cell settles only on the registered number of runs, all quiet. Before, one overloaded run, or five on a noisy machine, settled it (independent recheck). A noisy machine overloads by itself, so an overload there says nothing of the arm. Too few runs give `insufficient` and a run that was not quiet `not quiet`, before an overload is read. Card GV2's harness ended a cell at its first overloaded run, so no overloaded cell could have reached five; the ablations now ask it for every run. The half reads `measured` only when every cell is; otherwise its status, which the register shows, says how many cells were measured and how many overloaded. Any other cell leaves it `partial`. The timing run takes somewhat longer where an arm overloads.[^1414][^1415][^1416][^1417]
+**2026-12-26, PC17, failure.** A latency cell kept only the requests that completed. Five quiet runs with 400 of 10,500 guards failed in each would have read `measured`, with a 99.9th percentile and no word of the failures (last recheck). The harness used to end a cell at a failed run; making every run removed that, and the hidden cells never had it. Card GV2's script already had the rule and was not followed. A cell with an errored request, or a denied write, is `errored`, and one with a request abandoned outside an overload `abandoned`: counts and no figure. A hidden guard answered with no time is counted too. The half stays partial, and its line, which the register shows, says how many cells are what. Tests hold each case in both kinds of cell. No timing had been taken, so no figure was wrong.[^1410][^1411][^1412]
 
-**2026-12-26, PC17, failure.** The scripts project exited 1 at the rebased head: `vitest-exit-code.test.ts` starts a nested run with the embedded Postgres, whose test passed and whose teardown then failed with EBUSY on the server's folder. Run alone it failed once more, then passed twice. The library deletes the folder once, as the server stops, while Windows may still hold a file in it. Card PC15 logged the same on 2026-12-23. It is no time limit, and nothing in this card touches that helper. Card GV21's branch already waits and tries again (commit 27e096796), so no second fix is written here. Until card GV21 merges, any run that starts the embedded server may exit 1 with every test passed. The core project is one of them.[^1418][^1419]
+**2026-12-26, PC17, failure.** A note written into the result said audience probes enter no figure. They count in the answers compared, the slots and the work. The note on copies read as if card GV11 would keep them all, and the demonstration's claim said a copied fact does not reach its asker, beside a row that shows it does (independent recheck). The notes had no test behind them, and the claims were searched for one phrase only. The result counts the probes by kind, and how many copies the clearance table would withhold under their originals' labels: 77 of 136 at most, a bound and no result of a mechanism. Tests hold the notes and claims to those counts. The claim now says a copied fact reaches its asker. The result was rerun after card GV46 merged, with the notes corrected; no figure moved.[^1413][^1414][^1415][^1416]
 
-**2026-12-26, PC17, failure.** A latency cell kept only the requests that completed. Five quiet runs with 400 of 10,500 guards failed in each would have read `measured`, with a 99.9th percentile and no word of the failures (last recheck). The harness used to end a cell at a failed run; making every run removed that, and the hidden cells never had it. Card GV2's script already had the rule and was not followed. A cell with an errored request, or a denied write, is `errored`, and one with a request abandoned outside an overload `abandoned`: counts and no figure. A hidden guard answered with no time is counted too. The half stays partial, and its line, which the register shows, says how many cells are what. Tests hold each case in both kinds of cell. No timing had been taken, so no figure was wrong.[^1420][^1421][^1422]
+**2026-12-30, GV59, measurement, supersedes 2026-12-26-gv21-measurement-erasure-residue-shred.** The shred row after migrations 23 and 24, on 030fd793b; the pin at 24. Searched per person: two migration rows and the erasure count, 40 rows of `approval_events`, none of `former_contents` or `approval_fill` once the persons had gone. No erased text or hash was in them. Every run, on SQLite and embedded Postgres and for each of the four stores: `searched.log-other` 840 to 900 and `searched.projection` up 800. Nothing else moved: keys shredded, wrapped keys in the bytes, live and byte tiers and the floor. Only `outcomes_sha256` changes with it. sha256 67e7e454.... Shred's residue, in the tables and in the raw bytes, is as it was before the two migrations.[^1417][^1418][^1419][^1420][^1421]
 
-**2026-12-26, PC17, failure.** A note written into the result said audience probes enter no figure. They count in the answers compared, the slots and the work. The note on copies read as if card GV11 would keep them all, and the demonstration's claim said a copied fact does not reach its asker, beside a row that shows it does (independent recheck). The notes had no test behind them, and the claims were searched for one phrase only. The result counts the probes by kind, and how many copies the clearance table would withhold under their originals' labels: 77 of 136 at most, a bound and no result of a mechanism. Tests hold the notes and claims to those counts. The claim now says a copied fact reaches its asker. The result was rerun after card GV46 merged, with the notes corrected; no figure moved.[^1423][^1424][^1425][^1426]
+**2026-12-30, GV59, measurement, supersedes 2026-12-26-gv21-measurement-erasure-residue.** The redaction row after migrations 23 and 24, on 030fd793b; the pin at 24. Searched per person: two migration rows and the erasure count, 40 rows of `approval_events`, none of `former_contents` or `approval_fill`. No erased text or hash was in them. `searched.log-other` 440 to 500 and `searched.projection` up 800 in every run. What tables, events and stores hold is as before, as is Postgres. SQLite's raw bytes moved, of 200 canaries: write-ahead log, files and Mem0 145 to 109, Letta and MCP memory 144 to 111; main file, Mem0 117 to 120, a rise; anywhere, files 146 to 127, MCP memory 148 to 132, Mem0 158 to 155. sha256 364b5de3.... As before, erased text stays in a SQLite log's files under redaction until it is overwritten. `engram erase --reclaim` removes it. Why the bytes moved is a finding of its own.[^1422][^1423][^1424][^1425][^1426]
 
 [^1]: `docs/roadmap.md`
 [^2]: `docs/tasks/E9.5.md`
@@ -2367,40 +2367,40 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^1387]: `research/tests/test_prereg.py`
 [^1388]: `research/results/MANIFEST.md`
 [^1389]: `docs/tasks/PC17.md`
-[^1390]: `research/results/h3-erasure-residue-shred.json`
-[^1391]: `research/results/MANIFEST.md`
-[^1392]: `research/configs/h3-erasure-residue-shred.json`
-[^1393]: `research/tests/test_h3_erasure_residue.py`
-[^1394]: `uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue-shred.json --out research/results/h3-erasure-residue-shred.json`
-[^1395]: `research/results/h3-erasure-residue.json`
-[^1396]: `research/results/MANIFEST.md`
-[^1397]: `research/configs/h3-erasure-residue.json`
-[^1398]: `research/tests/test_h3_erasure_residue.py`
-[^1399]: `uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue.json --out research/results/h3-erasure-residue.json`
-[^1400]: `research/tests/test_prereg.py`
-[^1401]: `research/configs/crosswalk.json`
-[^1402]: `research/results/h1-crosswalk.json`
-[^1403]: `research/configs/gateway-ttft.json`
-[^1404]: `research/tests/test_prereg.py`
-[^1405]: `docs/research/preregistration.md`
-[^1406]: `research/results/h1-crosswalk.json`
-[^1407]: `research/configs/crosswalk.json`
-[^1408]: `research/results/MANIFEST.md`
-[^1409]: `docs/compliance/README.md`
-[^1410]: `uv run python research/scripts/crosswalk.py --config research/configs/crosswalk.json --out research/results/h1-crosswalk.json --table docs/compliance/README.md`
-[^1411]: `research/configs/guard-workload.json`
-[^1412]: `packages/core/test/db/embedded-postgres.ts`
-[^1413]: `docs/research/preregistration.md`
-[^1414]: `research/scripts/ablations.py`
-[^1415]: `research/tests/test_ablations.py`
-[^1416]: `packages/core/bench/guard.ts`
-[^1417]: `packages/core/test/bench/guard-harness.test.ts`
-[^1418]: `packages/core/test/db/embedded-postgres.ts`
-[^1419]: `scripts/test/vitest-exit-code.test.ts`
-[^1420]: `research/scripts/ablations.py`
-[^1421]: `research/tests/test_ablations.py`
-[^1422]: `research/scripts/perf_budget.py`
-[^1423]: `research/configs/ablations.json`
-[^1424]: `research/configs/claims.json`
-[^1425]: `research/scripts/ablations.py`
-[^1426]: `research/tests/test_ablations.py`
+[^1390]: `research/tests/test_prereg.py`
+[^1391]: `research/configs/crosswalk.json`
+[^1392]: `research/results/h1-crosswalk.json`
+[^1393]: `research/configs/gateway-ttft.json`
+[^1394]: `research/tests/test_prereg.py`
+[^1395]: `docs/research/preregistration.md`
+[^1396]: `research/results/h1-crosswalk.json`
+[^1397]: `research/configs/crosswalk.json`
+[^1398]: `research/results/MANIFEST.md`
+[^1399]: `docs/compliance/README.md`
+[^1400]: `uv run python research/scripts/crosswalk.py --config research/configs/crosswalk.json --out research/results/h1-crosswalk.json --table docs/compliance/README.md`
+[^1401]: `research/configs/guard-workload.json`
+[^1402]: `packages/core/test/db/embedded-postgres.ts`
+[^1403]: `docs/research/preregistration.md`
+[^1404]: `research/scripts/ablations.py`
+[^1405]: `research/tests/test_ablations.py`
+[^1406]: `packages/core/bench/guard.ts`
+[^1407]: `packages/core/test/bench/guard-harness.test.ts`
+[^1408]: `packages/core/test/db/embedded-postgres.ts`
+[^1409]: `scripts/test/vitest-exit-code.test.ts`
+[^1410]: `research/scripts/ablations.py`
+[^1411]: `research/tests/test_ablations.py`
+[^1412]: `research/scripts/perf_budget.py`
+[^1413]: `research/configs/ablations.json`
+[^1414]: `research/configs/claims.json`
+[^1415]: `research/scripts/ablations.py`
+[^1416]: `research/tests/test_ablations.py`
+[^1417]: `research/results/h3-erasure-residue-shred.json`
+[^1418]: `research/results/MANIFEST.md`
+[^1419]: `research/configs/h3-erasure-residue-shred.json`
+[^1420]: `research/tests/test_h3_erasure_residue.py`
+[^1421]: `uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue-shred.json --out research/results/h3-erasure-residue-shred.json`
+[^1422]: `research/results/h3-erasure-residue.json`
+[^1423]: `research/results/MANIFEST.md`
+[^1424]: `research/configs/h3-erasure-residue.json`
+[^1425]: `research/tests/test_h3_erasure_residue.py`
+[^1426]: `uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue.json --out research/results/h3-erasure-residue.json`

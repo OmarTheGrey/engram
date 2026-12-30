@@ -129,11 +129,11 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-25 | GV53 | none | research/results/h2-frontier-axes.json | research/configs/frontier-axes.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | GV53 | none | research/results/h1-pilot-design.json | research/configs/pilot-design.json | none | docs/log/2026-12-25-gv53-measurement-data-gated-rows.md |
 | 2026-12-25 | PC17 | none | research/results/gv-ablations.json | research/configs/ablations.json | none | docs/log/2026-12-25-pc17-measurement-ablations.md |
-| 2026-12-26 | GV21 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-26-gv21-measurement-erasure-residue-shred.md |
-| 2026-12-26 | GV21 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-26-gv21-measurement-erasure-residue.md |
 | 2026-12-26 | GV24 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-26-gv24-measurement-leakage-rebased.md |
 | 2026-12-26 | GV30 | none | research/results/h1-crosswalk.json | research/configs/crosswalk.json | none | docs/log/2026-12-26-gv30-measurement-crosswalk-merged.md |
 | 2026-12-26 | GV34 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-26-gv34-measurement-leakage-stacked.md |
 | 2026-12-26 | GV34 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-26-gv34-measurement-rls-row.md |
 | 2026-12-29 | GV59 | none | research/results/gv-ablations.json | research/configs/ablations.json | none | docs/log/2026-12-29-gv59d1-measurement-ablations-work.md |
 | 2026-12-29 | GV59 | none | research/results/gv-rls-baseline.json | research/configs/rls-baseline.json | none | docs/log/2026-12-29-gv59d1-measurement-rls-work.md |
+| 2026-12-30 | GV59 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-30-gv59d3-measurement-erasure-residue-shred.md |
+| 2026-12-30 | GV59 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-30-gv59d3-measurement-erasure-residue.md |

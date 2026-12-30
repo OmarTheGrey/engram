@@ -39,12 +39,15 @@ describe.skipIf(url === undefined)("a log in a WIN1252 database", () => {
     await server.unsafe(sql);
     await server.end();
   };
-  beforeAll(() =>
-    admin(
-      `CREATE DATABASE ${name} ENCODING 'WIN1252' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0`,
-    ),
+  // A database made and dropped: 6 s alone, and once past 60 s with other suites running.
+  beforeAll(
+    () =>
+      admin(
+        `CREATE DATABASE ${name} ENCODING 'WIN1252' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0`,
+      ),
+    180_000,
   );
-  afterAll(() => admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`));
+  afterAll(() => admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`), 180_000);
 
   test("takes every act on text it has", async () => {
     const place = new URL(url as string);
