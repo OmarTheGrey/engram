@@ -886,7 +886,7 @@ export const LOG_CHECKPOINT: CliTool = {
 function cutFolderArg(
   ctx: ToolContext,
   args: Record<string, unknown>,
-): { folder: string; made: string | undefined } {
+): { folder: string; made: readonly string[] } {
   const parent = workspaceFolder(ctx);
   const cuts = join(parent, CUTS_FOLDER);
   // Card GV52 (GV18's sixth review, point 1): a link or junction at cuts/
@@ -910,9 +910,32 @@ function cutFolderArg(
       `out ${String(args.out)} lies outside the cuts folder (${cuts}): a cut's file holds every actor's read events and explanation rows (a segment, the chain's bodies), so this tool writes it only there, where the PreToolUse hook keeps an agent's shell and file tools out; give a new folder inside it, or no out for cuts/<time> (the operator's own engram log rollup or seal --out, in a terminal, writes anywhere)`,
     );
   const folder = given ?? checkedPath(ctx, "out", freshCuts(ctx, cuts), "out");
-  // The first folder this call made, so a refused cut takes back what it made.
-  const made = mkdirSync(folder, { recursive: true });
-  return { folder, made };
+  return { folder, made: makeFolders(folder) };
+}
+
+/**
+ * Makes `folder` and those above it that are missing, one at a time, and
+ * returns the ones it made, the outermost first: one another process makes
+ * meanwhile is not among them. So of two cuts given one `out` at once, one
+ * made it. If that one is refused and takes it back before the other has
+ * written in it, the other finds no folder and fails, its file not written and
+ * the log's lock let go; once a file is in it, it is not empty and stays.
+ */
+export function makeFolders(folder: string): string[] {
+  const missing: string[] = [];
+  for (let at = folder; !existsSync(at) && dirname(at) !== at; at = dirname(at)) missing.push(at);
+  const made: string[] = [];
+  for (const at of missing.reverse())
+    try {
+      mkdirSync(at);
+      made.push(at);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
+        unmake(made);
+        throw e;
+      }
+    }
+  return made;
 }
 
 /** Whether `p` is itself a link or junction, a dangling one included. */
@@ -932,20 +955,18 @@ const samePath = (a: string, b: string): boolean =>
 
 /**
  * Takes back the folders a refused cut made (card GV52, GV18's sixth review,
- * point 4): from `folder` up to `made`, the first one this call made, each
- * only while empty, so nothing the cut did not make is touched.
+ * point 4): those `made` names, the innermost first, each only while empty.
+ * It walks no path of its own, so a folder the call did not make is never
+ * removed, however the two are named (card GV54, item 8).
  */
-function unmake(folder: string, made: string | undefined): void {
-  if (made === undefined) return;
-  for (let at = folder; ; at = dirname(at)) {
+export function unmake(made: readonly string[]): void {
+  for (const at of made.toReversed())
     try {
-      if (readdirSync(at).length > 0) return;
+      if (linkAt(at) || readdirSync(at).length > 0) return;
       rmdirSync(at);
     } catch {
       return;
     }
-    if (samePath(at, made) || dirname(at) === at) return;
-  }
 }
 
 /**
@@ -1000,7 +1021,7 @@ async function cutTool(
       ctx,
     );
   } catch (e) {
-    unmake(folder, made);
+    unmake(made);
     throw e;
   }
   const answer = answerOf(tool.name, r, { 0: command === "rollup" ? "rolled up" : "sealed" });
@@ -1009,7 +1030,7 @@ async function cutTool(
   const cuts = (jsonOf(r.out)?.cuts ?? []) as { file: string }[];
   const paths = cuts.map((c) => join(folder, c.file));
   if (!answer.ok) {
-    unmake(folder, made);
+    unmake(made);
     return cuts.length === 0
       ? answer
       : { ...answer, structured: { ...answer.structured, folder, paths, cuts } };

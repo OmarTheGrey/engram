@@ -174,6 +174,9 @@ describe("engram read", () => {
       allowed: 4,
       denied: 0,
       unchanged: 0,
+      refused: 0,
+      refused_by_rule: {},
+      refusals_more: 0,
       deferred: 0,
       retired: 0,
     });

@@ -132,7 +132,7 @@ describe("offboarding a person whose memory is an adopted Claude Code folder", (
     // A second adoption appends nothing: the same records were denied already.
     const n = allEvents(db).length;
     const third = await adoptStoreItems(deps, dana, "person:dana", LATER);
-    expect(third.unchanged).toBe(4);
+    expect(third).toMatchObject({ denied: 0, unchanged: 0, refused: 4 });
     expect(allEvents(db)).toHaveLength(n);
     rebuild(db);
     expect(currentItems(db)).toEqual([]);

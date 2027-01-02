@@ -48,11 +48,38 @@ describe("the inspector's calls on the fixture workspace", () => {
     const { read } = await inspect(seen, viewer, true);
     expect(asked).toEqual([{ actor: viewer }, { actor: viewer, full_check: true }]);
     expect(checkedWords(read)).toMatch(/^The server read every file of its store/);
-    const adoption = { listed: 4, allowed: 1, denied: 0, retired: 2 };
+    const adoption = {
+      listed: 4,
+      allowed: 1,
+      denied: 0,
+      retired: 2,
+      refused: 0,
+      refusals: [],
+      refusals_more: 0,
+    };
     const own = { sync: { adoption } } as unknown as typeof read;
     expect(checkedWords(own)).toBe(
       "Every file of the store was read, 4 memories: 1 changed and taken in, 0 refused by policy, 2 gone and retired.",
     );
+    // What an earlier pass refused is named too, and is not "nothing" (card GV54, item 20).
+    const refusals = ["a.md", "b.md", "c.md", "d.md"].map((key) => ({
+      key,
+      policy_id: "x/secret",
+    }));
+    const standing = (n: number) =>
+      checkedWords({
+        sync: {
+          adoption: {
+            ...{ listed: 9, allowed: 0, denied: 0, retired: 0, refused: n },
+            refusals: refusals.slice(0, n),
+          },
+        },
+      } as unknown as typeof read);
+    expect(standing(1)).toBe(
+      "Every file of the store was read, 9 memories: nothing had changed; 1 was refused when last judged, and is judged again once changed: a.md (x/secret).",
+    );
+    expect(standing(4)).toContain("4 were refused when last judged, and are judged again once");
+    expect(standing(4)).toMatch(/c\.md \(x\/secret\) and 1 more\.$/);
   });
 
   it("puts in the lanes exactly what the viewer may read, by scope", async () => {

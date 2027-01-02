@@ -901,8 +901,13 @@ describe("the trust floors (invariant 8)", () => {
       protectionProblem(trusting, someone("user"), held, event({ item: kindOf("user") })),
     ).toBeUndefined();
     expect(
-      protectionProblem(trusting, someone("tool"), { ...held, status: "candidate" }, rewrite),
+      protectionProblem(trusting, someone("tool"), { ...held, status: "retired" }, rewrite),
     ).toBeUndefined();
+    // One held for review is judged as an active one is (card GV54, item 22).
+    const waits = { ...held, status: "candidate" } as const;
+    expect(protectionProblem(trusting, someone("tool"), waits, rewrite)).toContain(
+      "rewrote candidate user item",
+    );
     expect(protectionProblem(policy, someone("tool"), held, rewrite)).toBeUndefined();
     const evict = event({ op: "evict", item: undefined });
     expect(protectionProblem(trusting, someone("user"), held, evict, "model")).toContain(

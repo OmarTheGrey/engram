@@ -22,9 +22,13 @@
 // - The store's own memories are adopted as its owner before every read,
 //   whoever reads (decision D8): adoption decides by the write gate, not by a
 //   time, and without it no reader sees a memory written into the store
-//   outside the plane. Adoption is core's adoptStoreItems, unchanged.
-// - What goes back to the reader: the whole report to the store's owner;
-//   anyone else gets only the sweeps it made as itself, since the store's
+//   outside the plane. Adoption is core's adoptStoreItems, unchanged. It is
+//   never the act of whoever is about to read, its owner included, so a call
+//   lost after it names no event of it (db/landed.ts; card GV54, item 21).
+// - What goes back to the reader: the whole report to the store's owner,
+//   where it reads the store's scope: the same person in a role context is
+//   another reader, whose timeline shows none of that scope (visible.ts), and
+//   is told of no file in it. Anyone else gets only the sweeps it made as itself, since the store's
 //   report names the owner's item ids, reasons and a content hash (review
 //   finding R3-3).
 //
@@ -33,7 +37,9 @@
 // a Plane.retain call, so every retirement it makes is an event with its
 // reason and rule (AGENTS.md rule 3).
 import type { Actor } from "../actor.ts";
+import { outsideLanding } from "../db/landed.ts";
 import type { Plane, PlaneDeps, RetentionReport } from "../plane.ts";
+import { readableScope } from "../policy/evaluate.ts";
 import { type AdoptReport, adoptStoreItems } from "./adopt.ts";
 import type { StoreCheckup, StoreView, WholeCheck } from "./store-marks.ts";
 
@@ -97,6 +103,7 @@ export async function syncBeforeRead(
     return done;
   };
   const isOwner = store !== undefined && reader.id === store.owner.id;
+  const told = isOwner && readableScope(store.deps.policy, reader, store.scope);
   // Retention first (ADR 0025), then adoption (decision D8).
   if (store !== undefined && isOwner) await sweepAs(store.owner, store.scope);
   for (const scope of request.sweep ?? []) own.push(await sweepAs(reader, scope));
@@ -104,18 +111,21 @@ export async function syncBeforeRead(
   const adoption =
     store === undefined
       ? null
-      : await adoptStoreItems(store.deps, store.owner, store.scope, now, {
-          ...(request.check === undefined ? {} : { check: request.check }),
-          ...(request.onWhole === undefined ? {} : { onWhole: request.onWhole }),
-          ...(request.idle === true ? { idle: true } : {}),
-          onView: (v) => {
-            view = v;
-          },
-        });
+      : await outsideLanding(() =>
+          adoptStoreItems(store.deps, store.owner, store.scope, now, {
+            ...(request.check === undefined ? {} : { check: request.check }),
+            ...(request.onWhole === undefined ? {} : { onWhole: request.onWhole }),
+            ...(request.idle === true ? { idle: true } : {}),
+            ...(told ? {} : { untold: true }),
+            onView: (v) => {
+              view = v;
+            },
+          }),
+        );
   const report = { sweeps, adoption };
   return {
     report,
-    forReader: isOwner ? report : { sweeps: own, adoption: null },
+    forReader: told ? report : { sweeps: own, adoption: null },
     ...(view === undefined ? {} : { view }),
   };
 }

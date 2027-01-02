@@ -3,11 +3,16 @@
 // decision is mirrored into the session. A command, not a tool.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Actor, allEvents, type MemoryEvent } from "@engram/core";
+import { type Actor, allEvents, loadPreset, type MemoryEvent, type Policy } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
 import { tempFolder } from "../../../../scripts/test/temp.ts";
-import { FULL_CHECK_COMMAND, registerFullCheck, runFullCheck } from "../../src/full-check.ts";
+import {
+  FULL_CHECK_COMMAND,
+  REFUSED_STATUS,
+  registerFullCheck,
+  runFullCheck,
+} from "../../src/full-check.ts";
 
 const dirs: string[] = [];
 afterAll(() => {
@@ -19,13 +24,17 @@ const person = (name: string): Actor => ({
   memberships: [`person:${name}`],
 });
 
-function session(actor: Actor) {
+function session(actor: Actor, guards?: Policy["content_guards"]) {
   const dir = tempFolder("engram-gv59d3-pi-");
   dirs.push(dir);
   const root = join(dir, "memory");
   mkdirSync(root);
   let n = 0;
+  const policy = join(dir, "policy.yaml");
+  if (guards !== undefined)
+    writeFileSync(policy, JSON.stringify({ ...loadPreset("medium"), content_guards: guards }));
   const workspace = openWorkspace({
+    ...(guards === undefined ? {} : { policy }),
     cwd: dir,
     home: dir,
     env: {},
@@ -44,8 +53,12 @@ function session(actor: Actor) {
     mirror: (e: MemoryEvent) => mirrored.push(e),
     now: () => "2027-06-01T12:00:00Z",
   };
-  const ctx = { ui: { notify: (m: string) => told.push(m) } } as never;
-  return { root, workspace, deps, ctx, mirrored, told };
+  const status = new Map<string, string | undefined>();
+  const ui = {
+    notify: (m: string) => told.push(m),
+    setStatus: (key: string, text: string | undefined) => status.set(key, text),
+  };
+  return { root, workspace, deps, ctx: { ui } as never, mirrored, told, status };
 }
 
 describe("/engram-full-check", () => {
@@ -64,10 +77,45 @@ describe("/engram-full-check", () => {
     s.workspace.close();
   });
 
+  // Card GV54, item 20: what the policy keeps out stays told, in the footer
+  // by count and rule alone, until the file is mended.
+  it("keeps a refused file in the footer until it is taken in", async () => {
+    const s = session(person("dana"), { secrets: "block" });
+    const file = join(s.root, "a.md");
+    writeFileSync(file, "pushes with ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+    writeFileSync(join(s.root, "b.md"), "The second note.");
+    const first = await runFullCheck(s.deps, s.ctx);
+    expect(first).toContain("1 changed and taken in, 1 refused by policy");
+    for (let n = 0; n < 2; n++) {
+      const line = s.status.get(REFUSED_STATUS);
+      expect(line).toBe(
+        "engram: 1 record of the memory store was refused when last judged: 1 under engram/write/secret; until its content changes and it is judged again, memory holds an earlier version or none",
+      );
+      expect(await runFullCheck(s.deps, s.ctx)).toContain(
+        "nothing had changed; 1 refused when last judged, and not judged again until changed",
+      );
+    }
+    expect(s.mirrored.filter((e) => e.decision === "deny")).toHaveLength(1);
+    writeFileSync(file, "pushes with a deploy key, kept apart");
+    expect(await runFullCheck(s.deps, s.ctx)).toContain("1 changed and taken in, 0 refused");
+    expect(s.status.get(REFUSED_STATUS)).toBeUndefined();
+    s.workspace.close();
+  });
+
   it("tells a person whose store it is not that it was read, and no count", async () => {
     const s = session(person("eve"));
     writeFileSync(join(s.root, "a.md"), "Dana's note.");
     expect(await runFullCheck(s.deps, s.ctx)).toBe("Every file of the store was read");
+    expect(s.status.size).toBe(0);
+    s.workspace.close();
+  });
+
+  it("tells the owner in a role context no count either, whose session shows none of that scope", async () => {
+    const role: Actor = { id: "person:dana", level: "role", memberships: ["role:lead"] };
+    const s = session(role, { secrets: "block" });
+    writeFileSync(join(s.root, "a.md"), "pushes with ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8");
+    expect(await runFullCheck(s.deps, s.ctx)).toBe("Every file of the store was read");
+    expect(s.status.size).toBe(0);
     s.workspace.close();
   });
 

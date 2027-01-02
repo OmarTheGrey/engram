@@ -72,6 +72,7 @@ import {
   ProvenanceKind,
   parseCaseSuite,
   type QueuedRequest,
+  type RefusedRecord,
   type RenderedTwinAnswer,
   type ReviewMark,
   Scope,
@@ -148,6 +149,7 @@ import {
   policyHistoryLines,
   policyLines,
   preview,
+  printable,
   printableLines,
   profileNoticeLine,
   reviewLines,
@@ -635,9 +637,13 @@ interface StoreSync {
     allowed: number;
     denied: number;
     unchanged: number;
+    refused: number;
+    refused_by_rule: Record<string, number>;
     deferred: number;
     retired: number;
-    denials: { item_id: string; reason: string; policy_id: string }[];
+    denials: RefusedRecord[];
+    refusals: RefusedRecord[];
+    refusals_more: number;
     retirements: { item_id: string; reason: string }[];
     evictions: MemoryEvent[];
   };
@@ -646,17 +652,29 @@ interface StoreSync {
 /** The lines a read prints for its store's sweep and adoption. */
 function syncLines(sync: StoreSync): string[] {
   const a = sync.adoption;
+  // A file's name is whatever its maker called it, and the reasons quote names.
+  const line = (text: string) => `  ${printable(text)}`;
+  const refused = (how: string) => (d: RefusedRecord) =>
+    line(`${how} ${d.item_id} (${d.key}): ${d.reason} (${d.policy_id})`);
   return [
     `store ${sync.store.name} at ${sync.store.root}`,
     `retention: ${sync.retention.expired.length} expired, ${sync.retention.evicted.length} evicted`,
     ...sync.retention.events.map(eventLine),
     `imported ${a.allowed + a.denied} of ${plural(a.listed, "memory", "memories")}: ` +
-      `${a.allowed} allowed, ${a.denied} denied, ${a.unchanged} already in the log${a.deferred > 0 ? `, ${a.deferred} left to the next adoption` : ""}`,
-    ...a.denials.map((d) => `  denied ${d.item_id}: ${d.reason} (${d.policy_id})`),
-    ...a.retirements.map((x) => `  retired ${x.item_id}: ${x.reason}`),
-    ...a.evictions.map(
-      (e) =>
-        `  ${e.decision === "ask" ? "asked" : "evicted"} ${e.item_id ?? "(no item)"} during adoption: ${e.reason} (${e.policy_id})`,
+      `${a.allowed} allowed, ${a.denied} denied, ${a.unchanged} already in the log${a.refused > 0 ? `, ${a.refused} refused when last judged` : ""}${a.deferred > 0 ? `, ${a.deferred} left to the next adoption` : ""}`,
+    ...a.denials.map(refused("denied")),
+    ...a.refusals.map(refused("refused")),
+    ...(a.refusals_more > 0 ? [`  and ${a.refusals_more} more refused`] : []),
+    ...(a.refused > 0
+      ? [
+          "  a refused record is judged again once its content changes; until then the log holds an earlier version of it or none",
+        ]
+      : []),
+    ...a.retirements.map((x) => line(`retired ${x.item_id}: ${x.reason}`)),
+    ...a.evictions.map((e) =>
+      line(
+        `${e.decision === "ask" ? "asked" : "evicted"} ${e.item_id ?? "(no item)"} during adoption: ${e.reason} (${e.policy_id})`,
+      ),
     ),
   ];
 }
@@ -732,7 +750,9 @@ export const READ = plane({
     const sync = r.sync;
     if (p.json) {
       const counts = sync
-        ? (({ denials: _d, retirements: _r, evictions: _e, ...rest }) => rest)(sync.adoption)
+        ? (({ denials: _d, refusals: _f, retirements: _r, evictions: _e, ...rest }) => rest)(
+            sync.adoption,
+          )
         : null;
       return {
         code: 0,
@@ -752,6 +772,7 @@ export const READ = plane({
             : null,
           imported: counts,
           denials: sync?.adoption.denials ?? [],
+          refusals: sync?.adoption.refusals ?? [],
           retirements: sync?.adoption.retirements ?? [],
           evictions: (sync?.adoption.evictions ?? []).map(brief),
           returned: r.items.length,

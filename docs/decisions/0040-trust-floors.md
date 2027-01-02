@@ -44,3 +44,14 @@ Supersedes: nothing. It amends ADR 0004 (decision D4: the plane sets provenance 
 - ADR 0004 (decision D4); ADR 0007; ADR 0025; cards RV4 and RV7.
 - dent8's ADR 0011; Veracium's unattested-write floor.
 - `docs/tasks/lead-decisions.md`, item 51.
+
+## Amendment, 2027-01-02 (card GV54, item 22): an item held for review is shielded too
+
+Decision 3 shields active items. A person's write held for review was no such item, so under `trust.protect_trusted` an agent, or a tool, that may write in the scope could replace the person's words while they waited. The replacement was held in its turn under its own kind, so nothing landed unseen. But the reviewer was asked about other words than the person's, and the person's were gone from the queue.
+
+1. **`protect_trusted` keeps a held item as it keeps an active one**: a source less trusted than the item's kind neither rewrites nor retires it (`engram/write/downgrade`). Its owner acting as user may, as before. So may a source as trusted, whose rewrite opens a new request.
+2. **What moves.** Only a policy with the option on: `medium-trust`, and any an operator writes. Strict, medium and permissive do not have it, and decide as before.
+3. **The eighth invariant** now speaks of active and held items, and the oracle judges both.
+4. **The ceiling's comparison loses its one exception**: a stricter policy that holds a write no longer allows a rewrite the looser one refuses.
+
+Leaving it was considered: the approval pins the version it read, so no approval lands on other words. It was rejected because a review is worth what its reader is shown, and an agent could empty a person's queue of what the person wrote.

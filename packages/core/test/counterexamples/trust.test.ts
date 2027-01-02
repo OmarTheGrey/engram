@@ -907,7 +907,7 @@ describe("E2.11 the owner's rules under the trust options", () => {
     // The same store content is not gated again on the next adoption.
     const events = plane.events().length;
     const again = await adoptStoreItems(deps, owner(), SCOPE, LATER);
-    expect(again).toMatchObject({ allowed: 0, denied: 0, unchanged: 1 });
+    expect(again).toMatchObject({ allowed: 0, denied: 0, unchanged: 0, refused: 1 });
     expect(plane.events()).toHaveLength(events);
     // The owner makes the edit through the plane, as user.
     const made = await plane.write(

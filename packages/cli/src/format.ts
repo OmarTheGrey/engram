@@ -228,7 +228,7 @@ export function scopeText(e: Pick<MemoryEvent, "scope_from" | "scope_to">): stri
  * overrides, zero-width) and no line or paragraph separator, newlines as
  * spaces, so a row edited in the database cannot drive the terminal.
  */
-const printable = (text: string): string =>
+export const printable = (text: string): string =>
   stripControls(text)
     .replace(/[\p{Cf}\p{Zl}\p{Zp}]/gu, "")
     .replace(/\s*\n\s*/g, " ");

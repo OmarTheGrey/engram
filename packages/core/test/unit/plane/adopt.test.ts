@@ -65,7 +65,7 @@ describe("adoptStoreItems", () => {
       [id(2), "write", "deny"],
     ]);
     expect(report.denials).toEqual([
-      { item_id: id(2), reason: events[1]?.reason, policy_id: events[1]?.policy_id },
+      { item_id: id(2), key: id(2), reason: events[1]?.reason, policy_id: events[1]?.policy_id },
     ]);
     expect(events[1]?.policy_id).toBe("test/write/person");
   });
@@ -109,7 +109,14 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ listed: 2, allowed: 0, denied: 0, unchanged: 2, retired: 0 });
+    expect(again).toMatchObject({
+      listed: 2,
+      allowed: 0,
+      denied: 0,
+      unchanged: 1,
+      refused: 1,
+      retired: 0,
+    });
     expect(allEvents(db).length).toBe(before);
   });
 
@@ -120,7 +127,7 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ allowed: 1, unchanged: 1 });
+    expect(again).toMatchObject({ allowed: 1, unchanged: 0, refused: 1 });
     expect(itemById(db, id(1))?.content).toBe("fact number 1, revised");
     expect(allEvents(db).at(-1)).toMatchObject({ item_id: id(1), op: "write", ts: LATER });
   });
@@ -135,7 +142,7 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ allowed: 0, unchanged: 2 });
+    expect(again).toMatchObject({ allowed: 0, unchanged: 1, refused: 1 });
     expect(allEvents(db).length).toBe(before);
   });
 
@@ -146,7 +153,7 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ allowed: 1, unchanged: 1 });
+    expect(again).toMatchObject({ allowed: 1, unchanged: 1, refused: 0 });
     expect(itemById(db, id(2))?.status).toBe("active");
   });
 
@@ -238,7 +245,7 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(derived, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ allowed: 0, denied: 0, retired: 0, unchanged: 2 });
+    expect(again).toMatchObject({ allowed: 0, denied: 0, retired: 0, unchanged: 1, refused: 1 });
     expect(allEvents(db)).toHaveLength(before);
     expect(itemById(db, id(1))?.valid_from).toBe("2026-10-01T00:00:00Z");
   });
@@ -250,7 +257,7 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ allowed: 1, unchanged: 1 });
+    expect(again).toMatchObject({ allowed: 1, unchanged: 0, refused: 1 });
     expect(itemById(db, id(1))?.valid_from).toBe(LATER);
   });
 
@@ -265,6 +272,33 @@ describe("adoptStoreItems", () => {
 
     expect(again).toMatchObject({ allowed: 1 });
     expect(itemById(db, id(1))?.status).toBe("active");
+  });
+
+  // Card GV73: what another is refused under an id changes nothing of its record.
+  test("re-adopts a retracted item though a stranger tried its id meanwhile", async () => {
+    const { deps, inner, db, plane } = await seeded();
+    await adoptStoreItems(deps, owner, "person:omar", AT);
+    await inner.delete(ref(1));
+    await adoptStoreItems(deps, owner, "person:omar", AT);
+    const eve = {
+      ...{ id: "person:eve", level: "person" as const, memberships: ["person:eve"] },
+      source: "user" as const,
+    };
+    for (const n of [1, 2]) {
+      const mine = item(n, { scope: "person:omar", owner: eve.id });
+      expect((await plane.write(eve, mine, AT)).event.decision).toBe("deny");
+      expect((await plane.promote(eve, id(n), "org", AT)).decision).toBe("deny");
+    }
+    await inner.write(item(1, { scope: "person:omar" }));
+
+    const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
+
+    // The refused one is judged again after any write under its id, and then stands.
+    expect(again).toMatchObject({ allowed: 1, denied: 1, refused: 0 });
+    expect(itemById(db, id(1))?.status).toBe("active");
+    expect(await adoptStoreItems(deps, owner, "person:omar", LATER)).toMatchObject({
+      ...{ allowed: 0, denied: 0, unchanged: 1, refused: 1 },
+    });
   });
 
   test("does not bring back an item retired by anything but adoption", async () => {
@@ -286,7 +320,7 @@ describe("adoptStoreItems", () => {
 
     const again = await adoptStoreItems(deps, owner, "person:omar", LATER);
 
-    expect(again).toMatchObject({ allowed: 0, unchanged: 2 });
+    expect(again).toMatchObject({ allowed: 0, unchanged: 1, refused: 1 });
     expect(itemById(db, id(1))?.status).toBe("retired");
   });
 

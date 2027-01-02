@@ -7,7 +7,7 @@
 // Explain is `engram explain <readId>`: the inspector's explain view
 // (explainView), or the CLI's error and, when the read's event is known, who
 // made it. Nothing here decides: every word about a decision is the answer's.
-import { sentenceReadHint } from "@engram/core";
+import { refusedWords, sentenceReadHint } from "@engram/core";
 import type { ExplainResponse, Explanation, MemoryEvent, ReadResponse } from "@engram/sdk";
 import {
   buildLanes,
@@ -312,13 +312,23 @@ export class ReadScreen extends RichScreen {
           `   retention: ${s.retention.expired.length} expired, ${s.retention.evicted.length} evicted`,
           `   imported ${a.allowed + a.denied} of ${a.listed}: ${a.allowed} allowed, ${a.denied} denied, ${a.unchanged} already in the log`,
         );
-      } else
+        // What an earlier adoption refused, and the store holds as it was (card GV54, item 20).
+        const standing = refusedWords({ denials: [], refused_by_rule: a.refused_by_rule });
+        if (standing !== undefined) {
+          const named = a.refusals.slice(0, 3).map((x) => oneLine(x.key));
+          const more = a.refused - named.length;
+          out.push(...para(standing, width, "   "));
+          out.push(cut(`   ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`, width));
+        }
+      } else {
         out.push(
           cut(
             ` store ${oneLine(s.store.name)} ${shortPath(s.store.root, ctx.io)}: ${a.allowed + a.denied} imported, ${a.allowed} allowed, ${a.denied} denied; ${s.retention.expired.length} expired`,
             width,
           ),
         );
+        if (a.refused > 0) out.push(cut(`   ${a.refused} refused when last judged`, width));
+      }
     }
     if (wide) out.push(...para(oneLine(e.reason), width, "   "));
     const rest = height - out.length;

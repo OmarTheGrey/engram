@@ -336,7 +336,7 @@ Each member's own Claude Code memory, read through the plane with `engram read` 
 | | member 3 | | | | | | medium | |
 | | member 4 | | | | | | medium | |
 
-How the columns are read from the command's output: `imported N of M memories: A allowed, D denied, U already in the log` gives memories listed (M), adopted (A) and denied (D); `K items returned, F filtered` gives the last two. The owner's denied count is listed minus adopted, since the log entry records 2 listed and 2 adopted. The member rows are placeholders until each member puts their name in.
+How the columns are read from the command's output: `imported N of M memories: A allowed, D denied, U already in the log` gives memories listed (M), adopted (A) and denied (D), and a later read adds `R refused when last judged` while the store holds some as they were refused; `K items returned, F filtered` gives the last two. The owner's denied count is listed minus adopted, since the log entry records 2 listed and 2 adopted. The member rows are placeholders until each member puts their name in.
 
 ### The step for each member
 

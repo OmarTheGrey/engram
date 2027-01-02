@@ -16,10 +16,10 @@
 // a sweep's, and so told eve that dana's store held something. An asker is now
 // told of its own acts and of nothing else, whatever a request comes to do
 // beside them; and nothing says that something was left out. An act is its own by
-// the id it was made under, which is not quite the rule of its timeline: a store
-// whose owner is asking is adopted under the asker's own id, so that adoption's
-// event is named to it, in a role context of the same id too, whose timeline does
-// not show it (card GV54, item 21). It is the person's own event, by its id alone.
+// the id it was made under. What is made under the asker's id and is not its act
+// runs outside its landing (outsideLanding): the adoption of a store before a
+// read, whose owner may be the one asking, in a role context of the same id too,
+// whose timeline would not show it (card GV54, item 21).
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /** What of an event says whose act it was. */
@@ -53,7 +53,8 @@ export function withLanding<T>(asker: string | undefined, fn: (l: Landing) => T)
 
 /**
  * Runs `fn` outside any call's landing: what it appends is the process's own
- * record (a policy or a membership change), whoever's id it is recorded under.
+ * record (a policy or a membership change, a store adopted before a read),
+ * whoever's id it is recorded under.
  */
 export const outsideLanding = <T>(fn: () => T): T => running.exit(fn);
 

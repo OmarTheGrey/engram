@@ -6,7 +6,8 @@
 //   caller claimed (plane/write.ts `withPlaneProvenance`). It applies before
 //   anything reads the kind: the write gate, the confirmations a promotion
 //   counts and the retired-content rule all see the floored kind.
-// - `protect_trusted`: a source less trusted than an active item's kind never
+// - `protect_trusted`: a source less trusted than the kind of an active item,
+//   or of one held for review (card GV54, item 22), never
 //   rewrites or retires it (`engram/write/downgrade`, policy/evaluate.ts), and
 //   a budget eviction never chooses a victim more trusted than the write, or
 //   the sweep, that triggered it (policy/retention.ts, plane/retention.ts);
@@ -76,9 +77,10 @@ export function unattestedFloor(
 
 /**
  * Does `protect_trusted` keep `victim` from a change or a removal by `actor`
- * acting at trust `kind`? Yes when the option is on, the victim is active,
- * `kind` is less trusted than the victim's kind, and the actor is not the
- * victim's owner acting as user.
+ * acting at trust `kind`? Yes when the option is on, the victim is active or
+ * held for review, `kind` is less trusted than the victim's kind, and the
+ * actor is not the victim's owner acting as user. A held one is kept so that
+ * what its reviewer reads is what its writer wrote.
  */
 export function shields(
   policy: Policy,
@@ -88,7 +90,7 @@ export function shields(
 ): boolean {
   return (
     protectOn(policy) &&
-    victim.status === "active" &&
+    victim.status !== "retired" &&
     lessTrusted(kind, victim.provenance.kind) &&
     !ownerAsUser(actor, victim)
   );
@@ -97,7 +99,7 @@ export function shields(
 /**
  * Why `protect_trusted` denies writing `item` over `existing`, the projected
  * item of its id, or null: the write's kind, as the plane records it (after
- * the floor), is less trusted than an active item it rewrites or retires.
+ * the floor), is less trusted than an active or held item it rewrites or retires.
  */
 export function downgradeProblem(
   policy: Policy,
@@ -107,7 +109,11 @@ export function downgradeProblem(
 ): string | null {
   if (!existing || !shields(policy, actor, item.provenance.kind, existing)) return null;
   const what = item.status === "retired" ? "retires" : "rewrites";
-  return `a ${item.provenance.kind} write ${what} item ${item.id}, an active ${existing.provenance.kind} item, more trusted: a less trusted source never changes or removes a more trusted item (trust.protect_trusted); only its owner ${existing.owner}, acting as user, may`;
+  const standing =
+    existing.status === "active"
+      ? `an active ${existing.provenance.kind} item`
+      : `a ${existing.provenance.kind} item held for review`;
+  return `a ${item.provenance.kind} write ${what} item ${item.id}, ${standing}, more trusted: a less trusted source never changes or removes a more trusted item (trust.protect_trusted); only its owner ${existing.owner}, acting as user, may`;
 }
 
 /**

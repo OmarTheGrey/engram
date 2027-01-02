@@ -61,9 +61,13 @@ describe("adopting a Claude Code memory folder", () => {
       allowed: 4,
       denied: 0,
       unchanged: 0,
+      refused: 0,
+      refused_by_rule: {},
       deferred: 0,
       retired: 0,
       denials: [],
+      refusals: [],
+      refusals_more: 0,
       retirements: [],
       evictions: [],
     });

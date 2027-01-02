@@ -40,8 +40,10 @@ export {
   type AdoptOptions,
   type AdoptReport,
   adoptStoreItems,
+  type RefusedRecord,
   rememberStore,
 } from "./plane/adopt.ts";
+export { refusedWords } from "./plane/refused.ts";
 
 import type { StoreView } from "./plane/store-marks.ts";
 

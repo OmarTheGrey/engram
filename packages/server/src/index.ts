@@ -96,6 +96,7 @@ export {
 export {
   adoptionFailureReporter,
   adoptionFailureSpan,
+  adoptionRefusedReporter,
   type DecisionExport,
   type DecisionSink,
   EXPORT_JSONL_ENV,

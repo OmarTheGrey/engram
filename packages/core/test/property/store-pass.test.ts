@@ -10,6 +10,7 @@
 // The history: writes, retirements by ttl and by budget, and grant changes
 // through the plane; records written, edited, put back, denied, stripped of a
 // grant they claim, moved to another scope and deleted in the store itself;
+// what an outsider tries under the same ids, each refused;
 // an offboarding; stamps lost; a handle of its own that knows nothing of the
 // first's memory; and marks damaged in the log.
 //
@@ -22,7 +23,7 @@ import type { Adapter } from "../../src/adapter.ts";
 import { type DigestKeyring, keepDigestKey } from "../../src/crypto/digest-key.ts";
 import type { Db } from "../../src/db/db.ts";
 import { allEvents } from "../../src/events.ts";
-import { adoptStoreItems } from "../../src/plane/adopt.ts";
+import { type AdoptReport, adoptStoreItems } from "../../src/plane/adopt.ts";
 import { changeGrants } from "../../src/plane/grants.ts";
 import { offboard } from "../../src/plane/offboard.ts";
 import type { StoreView } from "../../src/plane/store-marks.ts";
@@ -98,6 +99,7 @@ type Op =
       as: "same" | "edited" | "low" | "claims" | "moved" | "model";
     }
   | { op: "gone"; n: number }
+  | { op: "tries"; n: number; promote: boolean }
   | { op: "doubt"; n: number }
   | { op: "adopt"; full: boolean }
   | {
@@ -137,6 +139,10 @@ const arbOp: fc.Arbitrary<Op> = fc.oneof(
   },
   { weight: 2, arbitrary: fc.record({ op: fc.constant("gone" as const), n }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("doubt" as const), n }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({ op: fc.constant("tries" as const), n, promote: fc.boolean() }),
+  },
   {
     weight: 8,
     arbitrary: fc.record({
@@ -186,6 +192,7 @@ interface Seen {
   skipped: number;
   allowed: number;
   denied: number;
+  refused: number;
   retired: number;
   evicted: number;
   erased: number;
@@ -251,6 +258,14 @@ async function step(side: Side, o: Op, at: string, adoptedView: boolean): Promis
       return void (await store.write(await edited(side, o)));
     case "gone":
       return store.delete({ adapter: store.name, key: id(o.n) });
+    case "tries": {
+      const mine = item(o.n, { scope: OMAR, owner: "person:eve", content: "another's words" });
+      const r = o.promote
+        ? await plane.promote(READERS.eve, id(o.n), "org", at)
+        : await plane.write(READERS.eve, mine, at);
+      expect(r.event.decision).toBe("deny");
+      return r.event.reason;
+    }
     case "doubt":
       return void side.survey?.stamps.delete(id(o.n));
     case "adopt":
@@ -309,12 +324,17 @@ async function run(backend: Backend, ops: readonly Op[], seen: Seen, views: bool
         allEvents(before.base),
       );
       if (o.op === "adopt") {
-        const r = now as { listed: number; allowed: number; denied: number; retired: number };
+        const r = now as AdoptReport;
         const read = after.survey?.reads.splice(0).flat().length ?? 0;
         const held = after.survey?.stamps.size ?? 0;
         if (!o.full && held > 0 && read < held) seen.skipped++;
         seen.allowed += r.allowed;
         seen.denied += r.denied;
+        seen.refused += r.refused;
+        // Every record is in one count, and each refusal is named (fewer than the report's fifty here).
+        expect(r.allowed + r.denied + r.unchanged + r.refused).toBeLessThanOrEqual(r.listed);
+        expect(r.refusals).toHaveLength(r.refused);
+        expect(Object.values(r.refused_by_rule).reduce((n, m) => n + m, 0)).toBe(r.refused);
         seen.retired += r.retired;
       }
       if (o.op === "read" && o.words.length > 0)
@@ -338,6 +358,7 @@ forEachBackend((backend) => {
           skipped: 0,
           allowed: 0,
           denied: 0,
+          refused: 0,
           retired: 0,
           evicted: 0,
           erased: 0,

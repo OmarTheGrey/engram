@@ -11,8 +11,9 @@
 #   person scope. Person scope admits external here, which medium does not,
 #   so such a writer still writes there at the lowest trust: a floor, not a
 #   refusal (ADR 0040, alternatives).
-# - trust.protect_trusted: a source less trusted than an active item's kind
-#   never rewrites or retires it (engram/write/downgrade), and a budget
+# - trust.protect_trusted: a source less trusted than the kind of an active
+#   item, or of one held for review, never rewrites or retires it
+#   (engram/write/downgrade), and a budget
 #   eviction never chooses a victim more trusted than the write or sweep that
 #   triggered it; a write that would need one is denied. The item's owner
 #   acting as user is exempt.
