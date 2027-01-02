@@ -49,6 +49,12 @@ export const fit = (text: string, width: number) =>
 export const cut = (text: string, width: number) =>
   width <= 0 ? "" : truncateToWidth(text, width, "...", true);
 
+/** A table's cell: `text` cut with `...` one short of `width`, so it never runs into the next. */
+export const cell = (text: string, width: number) => `${cut(text, width - 1)} `;
+
+/** The width of a text field's box that may be `most` wide: twice that on a wide terminal. */
+export const fieldWidth = (width: number, most = 40) => (width >= 160 ? most * 2 : most);
+
 /** `text` wrapped at `width`, each line cut to it in case a word is longer. */
 export const wrap = (text: string, width: number): string[] =>
   width <= 0 ? [] : wrapTextWithAnsi(text, width).map((l) => truncateToWidth(l, width, ""));

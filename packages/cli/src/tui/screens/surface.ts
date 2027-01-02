@@ -13,7 +13,7 @@
 import type { CommandSpec, Values } from "../../registry.ts";
 import { actorNow, madeAsLines, madeAsOther } from "../actor.ts";
 import { type Field, Form, type FormError, rerunArgv } from "../forms.ts";
-import { clean, cut, fit, para, rows, visibleWidth, wrap } from "../layout.ts";
+import { clean, cut, fieldWidth, fit, para, rows, visibleWidth, wrap } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { CommandRow, Ctx, Screen } from "../screen.ts";
 import type { StatusKind } from "../theme.ts";
@@ -196,6 +196,8 @@ export abstract class SurfaceScreen implements Screen {
     this.view = "rich";
     this.json = undefined;
     this.note = undefined;
+    // What the person went on with while it ran stays in sight and focused (card GV59e2).
+    if (this.ctx.moved()) return;
     this.follow = false;
     this.scroll = Number.MAX_SAFE_INTEGER;
     this.atResult = true;
@@ -678,7 +680,7 @@ export abstract class SurfaceScreen implements Screen {
         const label = fit(`${r.label ?? f.label}${f.required ? " *" : ""}`, LABEL);
         const hint = this.hintOf(f, r.hint);
         // One input width a screen, so the boxes line up; a hint that does not fit is cut.
-        const inputWidth = Math.max(16, Math.min(40, width - LABEL - 40));
+        const inputWidth = Math.max(16, Math.min(fieldWidth(width), width - LABEL - 40));
         const text = ` ${on ? ">" : " "} ${label} ${this.control(f, on, inputWidth)}  ${hint}`;
         const lines = [on && !inText ? t.reverse(cut(text, width)) : cut(text, width)];
         if (this.error?.field === f.id)

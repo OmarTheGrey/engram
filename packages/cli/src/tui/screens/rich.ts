@@ -15,7 +15,7 @@ import { redactSecrets } from "../../setup.ts";
 import { actorKeyNow, actorKeyOfResult, actorNow, madeAsLines, madeAsOther } from "../actor.ts";
 import type { TextField } from "../fields.ts";
 import { type Field, type FieldValue, Form, type FormError, rerunArgv } from "../forms.ts";
-import { box, clean, cut, fit, para, rows, visibleWidth, wrap } from "../layout.ts";
+import { box, clean, cut, fieldWidth, fit, para, rows, visibleWidth, wrap } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { CommandRow, Ctx, Screen, ScreenKind } from "../screen.ts";
 import type { StatusKind, Theme } from "../theme.ts";
@@ -35,6 +35,25 @@ export const firstLines = (lines: readonly string[], n: number): string[] => lin
 
 /** One line of text as a single row: newlines as spaces. */
 export const oneLine = (text: string) => safe(text).replace(/\s*\n\s*/g, " ");
+
+/**
+ * A memory's content as a row says it: one line, and a fact filed under a
+ * facet and a key as `expertise.releases: release engineering`, never as the
+ * JSON it is stored as. Anything else is shown as it is.
+ */
+export function contentRow(content: string): string {
+  if (!content.startsWith('{"facet":')) return oneLine(content);
+  try {
+    const o = JSON.parse(content) as Record<string, unknown>;
+    const { facet, key, value } = o;
+    const words = Array.isArray(value) ? value.join("; ") : value;
+    if (Object.keys(o).length === 3 && typeof key === "string" && typeof words === "string")
+      return oneLine(`${String(facet)}.${key}: ${words}`);
+  } catch {
+    // Not one: as it is.
+  }
+  return oneLine(content);
+}
 
 /** The JSON body of the last call to a route that answered 2xx, as the command received it. */
 export function answerOf<T>(r: RunResult | undefined, route: RegExp): T | undefined {
@@ -299,13 +318,18 @@ export abstract class RichScreen implements Screen {
   /** Whether `focus` was set through current() since the last move, so an id lookup is right. */
   private held = false;
 
-  /** Focuses a stop by id; false when the screen has none of that id now. */
+  /**
+   * Focuses a stop by id; false when the screen has none of that id now. An
+   * answer that finds the person gone on leaves the focus where they put it.
+   */
   focusOn(id: string): boolean {
     const at = this.stops().findIndex((s) => s.id === id);
     if (at < 0) return false;
-    this.focus = at;
+    if (!this.keepsFocus) this.focus = at;
     return true;
   }
+  /** Set by an answer that came after the person had gone on, until their next key. */
+  private keepsFocus = false;
 
   focused(): string | undefined {
     return this.current()?.id;
@@ -342,6 +366,7 @@ export abstract class RichScreen implements Screen {
   }
 
   async action(name: string, ctx: Ctx): Promise<boolean> {
+    this.keepsFocus = false;
     const stale = this.staleAs(ctx);
     if (stale !== undefined && STALE_KEYS.has(name)) {
       ctx.say(`that answer was made as ${stale}; r runs it again as you`);
@@ -448,12 +473,42 @@ export abstract class RichScreen implements Screen {
       if (this.error.field !== undefined) this.focusOn(this.error.field);
       return undefined;
     }
-    const result = await ctx.act(this.command_, argv, this.form.flagValues(), extra);
-    if (result === undefined) return undefined;
+    return this.taking(ctx, () => ctx.act(this.command_, argv, this.form.flagValues(), extra));
+  }
+
+  /**
+   * Keeps what a command of this screen answered as its result. What the
+   * person typed while it ran stands, and the form is then no longer the one
+   * that was run; where they went, and the view they opened, stand too.
+   */
+  protected async taking<T extends RunResult | undefined>(
+    ctx: Ctx,
+    asked: () => Promise<T>,
+  ): Promise<T> {
+    const before = this.argvNow(ctx).join("\0");
+    const result = await asked();
+    if (result === undefined) return result;
     this.result = result;
-    this.edited = false;
-    this.views.mode = "rich";
+    const moved = ctx.moved();
+    this.edited = moved && this.argvNow(ctx).join("\0") !== before;
+    if (!moved) this.views.mode = "rich";
+    this.keepsFocus = moved;
     return result;
+  }
+
+  /**
+   * Called before an act that takes its words from the screen's own fields:
+   * what it returns empties them once the act was made, but for a field
+   * typed into since.
+   */
+  protected spending(...ids: readonly string[]): () => void {
+    const sent = ids.map((id) => this.extras.get(id)?.value);
+    return () => {
+      for (const [i, id] of ids.entries()) {
+        const field = this.extras.get(id);
+        if (field?.value === sent[i]) field?.set("");
+      }
+    };
   }
 
   /** The form's error, where it names no field: at the top, in the CLI's words. */
@@ -469,7 +524,7 @@ export abstract class RichScreen implements Screen {
     const f = this.field(id);
     if (f === undefined) return "";
     const on = this.current()?.id === id && this.views.mode === "rich";
-    const inputWidth = Math.max(10, Math.min(40, width - label - 30));
+    const inputWidth = Math.max(10, Math.min(fieldWidth(width), width - label - 30));
     const text = ` ${on ? ">" : " "} ${fit(f.label, label)} ${control(this.form, f, on, inputWidth)}  ${hint ?? (f.defaultText ? `default ${f.defaultText}` : f.help)}`;
     return on && !this.inField() ? ctx.theme.reverse(cut(text, width)) : cut(text, width);
   }
@@ -506,7 +561,7 @@ export abstract class RichScreen implements Screen {
   protected extraRow(_ctx: Ctx, id: string, label: string, width: number, hint: string): string {
     const on = this.current()?.id === id;
     const editor = this.extras.get(id);
-    const inputWidth = Math.max(10, Math.min(40, width - label.length - 30));
+    const inputWidth = Math.max(10, Math.min(fieldWidth(width), width - label.length - 30));
     return cut(
       ` ${on ? ">" : " "} ${fit(label, 14)} [ ${editor?.render(inputWidth, on) ?? ""} ]  ${hint}`,
       width,

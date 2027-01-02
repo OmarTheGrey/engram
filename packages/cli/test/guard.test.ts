@@ -9,6 +9,7 @@
 // follow-up), and the tests that compare the two ask it so. A
 // deadline is refused, exit 2, naming the card that builds it; a purpose
 // the policy does not list is refused, exit 1 (card GV10).
+
 import { readFileSync, writeFileSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -23,6 +24,7 @@ import {
   parsePolicy,
   readGuard,
 } from "@engram/core";
+import { answerFields } from "@engram/mcp";
 import { createKey, type Listening, listen, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import type { Fetch } from "../src/connect.ts";
@@ -795,11 +797,14 @@ describe("engram mcp runs the background adoption (fix pass, finding 6)", () => 
         );
         const result = r.message.result as {
           content: { text: string }[];
-          structuredContent: { adoption: { interval_ms: number; age_ms: number | null } };
+          _meta?: unknown;
         };
         answer = {
           text: result.content[0]?.text ?? "",
-          adoption: result.structuredContent.adoption,
+          adoption: answerFields(result)?.adoption as {
+            interval_ms: number;
+            age_ms: number | null;
+          },
         };
         if (answer.adoption.age_ms !== null) break;
         await new Promise((wait) => setTimeout(wait, 50));

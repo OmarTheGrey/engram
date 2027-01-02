@@ -5,7 +5,9 @@
 export type { AgentTool, Annotations, ToolContext, ToolResult } from "./agent/kit.ts";
 // The kit card E8.20's extra tools are built with (ADR 0060 decision 12).
 export {
+  ANSWER_META,
   answered,
+  answerFields,
   CONFIRM_TTL_MS,
   ConfirmTokens,
   canonical,

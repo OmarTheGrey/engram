@@ -849,6 +849,13 @@ const REAL_CLOCK: AdoptionClock = {
   },
 };
 
+/** Whether `e` is what the log answers once it was closed, by either of its drivers, and nothing else of it or of a store. */
+const logClosed = (e: unknown) =>
+  e instanceof Error &&
+  /^(database is not open|statement has been finalized|postgres Db is closed: close\(\) was called)$/.test(
+    e.message,
+  );
+
 /** The background adoption of `workspace`'s store (BackgroundAdoption), or undefined with no store. */
 export function backgroundAdoption(
   workspace: Pick<Workspace, "deps" | "plane" | "store">,
@@ -890,7 +897,10 @@ export function backgroundAdoption(
       .catch((e: unknown) => {
         stats.failures++;
         stats.last_error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-        options.onError?.(e);
+        // A pass the stop gave up on meets a closed log: that is the stop, and no failure to tell
+        // of (card GV59e2: each session that ended during a long pass left the words on stderr).
+        // Any other failure is told, a store's above all.
+        if (!(stats.stopped_hung && logClosed(e))) options.onError?.(e);
       })
       .finally(() => {
         running = undefined;

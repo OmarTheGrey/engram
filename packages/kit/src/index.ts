@@ -358,6 +358,13 @@ export interface EngramKit<Plain = Recall, Guarded = GuardedRecall> {
   readonly actor: Readonly<Actor>;
   /** The kit's guard option (card GV35), or undefined: what `recall(text)` sends. */
   readonly guard: Readonly<KitGuard> | undefined;
+  /**
+   * Makes the credential check now (GET /viewer), which the first call
+   * otherwise waits for (card GV59e2): an application that asks it as it
+   * starts has its first model call wait for one request and not two. It
+   * rejects as that call would, and asks nothing once it has passed.
+   */
+  ready(): Promise<void>;
   /** Writes one item through the write gate; EngramRejected when the plane does not store it. */
   remember(input: RememberInput): Promise<MemoryItem>;
   /**
@@ -507,13 +514,20 @@ export function createKit(
    * asks again.
    */
   let checked: Promise<void> | undefined;
+  /** Whether it passed: a recall then sends its request at once, in the turn it is asked. */
+  let passed = false;
   const ready = (): Promise<void> => {
     if (checked === undefined) {
       const pending = checkCredential(client, actor);
       checked = pending;
-      pending.catch((e: unknown) => {
-        if (!(e instanceof EngramCredentialRefused) && checked === pending) checked = undefined;
-      });
+      pending.then(
+        () => {
+          passed = true;
+        },
+        (e: unknown) => {
+          if (!(e instanceof EngramCredentialRefused) && checked === pending) checked = undefined;
+        },
+      );
     }
     return checked;
   };
@@ -580,7 +594,7 @@ export function createKit(
     text: string,
     options?: RecallOptions,
   ): Promise<Recall | GuardedRecall | DeadlineRecall> {
-    await ready();
+    if (!passed) await ready();
     if (options !== undefined || kitGuard !== undefined) return guarded(text, options ?? {});
     const answer = await client.POST("/api/v1/read", { body: { actor: caller(), text } });
     if (answer.data === undefined) throw callError(answer);
@@ -627,6 +641,7 @@ export function createKit(
   return {
     actor,
     guard: kitGuard,
+    ready,
     recall: recall as EngramKit<Recall | DeadlineRecall, GuardedRecall | DeadlineRecall>["recall"],
     async remember(input) {
       await ready();

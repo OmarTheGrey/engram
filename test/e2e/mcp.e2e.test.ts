@@ -94,7 +94,9 @@ describe.each(harnesses)("the MCP handshake from the $name fixture", ({ name, se
     ]);
     expect(h.instructions).toContain("Call memory_context first");
     expect(h.write).toEqual({
-      text: expect.stringMatching(/^stored \S+ in person:dana as active$/),
+      text: expect.stringMatching(
+        /^stored \S+ in person:dana as active\nrule: \S+\/write\/person$/,
+      ),
       isError: false,
     });
     expect(h.read).toContain(content);

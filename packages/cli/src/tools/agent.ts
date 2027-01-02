@@ -10,6 +10,7 @@
 import {
   type ToolContext as AgentContext,
   type AgentTool,
+  answered,
   errorResult,
   type ToolResult,
   withheld,
@@ -59,6 +60,22 @@ export function toolContext(launch: McpLaunch, ctx: AgentContext): ToolContext {
 export const planText = (plan: ToolPlan) =>
   `${plan.steps.join("; ")} (resolved: ${JSON.stringify(plan.resolved)})`;
 
+/**
+ * What a CLI tool's words say that its fields do not, as an answer in data
+ * carries it (card GV59e2): the `summary`, which is left out when it only
+ * names the tool and its verdict, and the `next` step.
+ */
+function headline(name: string, text: string, structured: Record<string, unknown>) {
+  const said = text.startsWith(`${name}: `) ? text.slice(name.length + 2) : text;
+  const lines = said.split("\n");
+  const next = lines.filter((l) => l.startsWith("next: ")).map((l) => l.slice("next: ".length));
+  const summary = lines.filter((l) => !l.startsWith("next: ")).join("\n");
+  return {
+    ...(summary === structured.verdict ? {} : { summary }),
+    ...(next.length === 0 ? {} : { next: next.join("; ") }),
+  };
+}
+
 /** One CliTool as an agent-profile tool. */
 export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
   const { title, ...hints } = tool.annotations;
@@ -75,10 +92,7 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
           ...tool.inputSchema,
           properties: {
             ...tool.inputSchema.properties,
-            confirm: {
-              type: "string",
-              description: "the confirm token the first call answered with its plan",
-            },
+            confirm: { type: "string" },
           },
         }) as unknown as AgentTool["parameters"],
     annotations: hints,
@@ -106,7 +120,10 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
     async run(args, ctx): Promise<ToolResult> {
       const answer = await runTool(tool, args, toolContext(launch, ctx));
       const structured = withheld(answer.structured) as Record<string, unknown>;
-      if (answer.ok) return { text: answer.text, structured };
+      if (answer.ok)
+        return answer.words === true
+          ? { text: answer.text, structured }
+          : answered({ ...headline(tool.name, answer.text, structured), ...structured });
       const outcome = answer.outcome ?? "invalid";
       return errorResult(
         outcome,

@@ -309,10 +309,15 @@ export function engramMemory(
   }: {
     params: LanguageModelV4CallOptions;
   }): Promise<LanguageModelV4CallOptions> {
-    const prompt = defusePrompt(params.prompt);
     const text = lastUserText(params.prompt);
-    if (text === undefined) return { ...params, prompt };
-    const r = await recallFor(text);
+    if (text === undefined) return { ...params, prompt: defusePrompt(params.prompt) };
+    // The guard first, and the prompt defused while it is asked (card GV59e2):
+    // the second needs nothing of the first. Both are awaited before the
+    // model is called, and a guard that fails still ends the call.
+    const asked = recallFor(text);
+    asked.catch(() => undefined);
+    const prompt = defusePrompt(params.prompt);
+    const r = await asked;
     // Card GV35: a guard that decided nothing, or admitted nothing, adds nothing.
     if (r.details === null || r.details.items.length === 0) return { ...params, prompt };
     const lead = prompt.findIndex((m) => m.role !== "system");

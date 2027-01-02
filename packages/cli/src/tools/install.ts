@@ -10,15 +10,8 @@
 // a print-only run. Writing a harness's config is an operator's act, made as
 // the authority actor; a call that writes takes a confirm token whose plan
 // lists every file it would write, from a print-only run of the same request.
-import {
-  HARNESS_ALIASES,
-  type InstallHost,
-  InstallRefusal,
-  type InstallReport,
-  installEngram,
-  MCP_HARNESSES,
-  requestOf,
-} from "../mcp-install.ts";
+import { HARNESS_ALIASES, MCP_HARNESSES } from "../choices.ts";
+import type { InstallHost, InstallReport, InstallRequest } from "../mcp-install.ts";
 import {
   authorityOf,
   type CliTool,
@@ -104,9 +97,15 @@ const hostOf = (ctx: ToolContext): InstallHost => ({
 });
 
 /** The installer's run of this call, `print` forced when asked; a refusal said, nothing written. */
-function install(args: Record<string, unknown>, ctx: ToolContext, print: boolean): InstallReport {
+async function install(
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+  print: boolean,
+): Promise<InstallReport> {
+  // Loaded by the call and not by each session's start (card GV59e2).
+  const { InstallRefusal, installEngram, requestOf } = await import("../mcp-install.ts");
   const words = installArgs(print ? { ...args, print: true } : args, ctx);
-  let req: ReturnType<typeof requestOf>["req"];
+  let req: InstallRequest;
   try {
     req = requestOf(words, ctx.io).req;
   } catch (e) {
@@ -145,7 +144,7 @@ export const INSTALL: CliTool = {
     // A print-only run writes nothing, so it takes no token.
     if (args.print === true) return undefined;
     authorityOf(ctx, "installing into a harness");
-    const seen = install(args, ctx, true);
+    const seen = await install(args, ctx, true);
     const writes = seen.changes.filter((c) => c.action !== "unchanged" && c.action !== "printed");
     return {
       tool: this.name,
@@ -168,7 +167,7 @@ export const INSTALL: CliTool = {
   },
   async run(args, ctx) {
     if (args.print !== true) authorityOf(ctx, "installing into a harness");
-    const report = install(args, ctx, args.print === true);
+    const report = await install(args, ctx, args.print === true);
     const written = report.changes.filter(
       (c) => c.action === "created" || c.action === "updated" || c.action === "removed",
     );

@@ -147,11 +147,11 @@ export class WithholdScreen extends RichScreen {
       this.problem = error.message;
       return;
     }
+    const spent = this.spending("item", "facet", "for");
     const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues());
     if (result === undefined) return;
     this.decided = { spec, result };
-    if (which === "withhold")
-      for (const id of ["item", "facet", "for"]) this.extras.get(id)?.set("");
+    if (which === "withhold") spent();
     await this.load(ctx, this.rerunLine(ctx));
   }
 

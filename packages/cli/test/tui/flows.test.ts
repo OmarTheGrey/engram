@@ -107,7 +107,8 @@ describe("Read and explain (8.5, 8.6)", () => {
     expect(h.screen()).toBe("read");
     const text = await h.text();
     // Decision first, then the lanes and the selected item's explanation.
-    expect(text).toMatch(/read 0193\S+ {2}✓ allow {3}4 items returned, 0 fil/);
+    expect(text).toMatch(/read 0193\S+ {2}✓ allow\s/);
+    expect(text).toMatch(/ 4 items returned, 0 filtered\s/);
     expect(text).toMatch(/│ > {2}1 {2}semantic/);
     expect(text).toContain("Person scope");
     expect(text).toContain("admitted by");

@@ -8,7 +8,7 @@
 import type { CommandSpec, Values } from "../../registry.ts";
 import { madeAsLines, madeAsOther } from "../actor.ts";
 import { type Field, Form, type FormError, rerunArgv } from "../forms.ts";
-import { clean, cut, fit, para, rows, wrap } from "../layout.ts";
+import { clean, cut, fieldWidth, fit, para, rows, wrap } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { CommandRow, Ctx, Screen } from "../screen.ts";
 
@@ -112,7 +112,8 @@ export class FormScreen implements Screen {
     }
     const argv = this.form.argv(ctx.ws);
     const result = await ctx.act(this.form.spec, argv, this.form.flagValues());
-    if (result !== undefined)
+    // Not over what was typed meanwhile: the answer is said, and ctrl+y opens it (card GV59e2).
+    if (result !== undefined && !ctx.moved())
       ctx.push(new ResultScreen(this.form.spec, result, this.form.flagValues()));
   }
 
@@ -259,7 +260,7 @@ export class FormScreen implements Screen {
       head.push(...para(`${t.status("fail", this.error.message)}`, width), "");
     const lines: string[] = [];
     let focusLine = 0;
-    const inputWidth = Math.max(12, Math.min(44, width - LABEL - 24));
+    const inputWidth = Math.max(12, Math.min(fieldWidth(width, 44), width - LABEL - 24));
     for (const [i, r] of this.rowsOf().entries()) {
       const on = i === this.focus;
       if (on) focusLine = lines.length;

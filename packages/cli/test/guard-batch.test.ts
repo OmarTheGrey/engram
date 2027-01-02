@@ -8,10 +8,12 @@
 // Card GV53: engram_doctor over a running engram serve states the mode that
 // server's connection reports, by doctor's own status and words.
 // Temporary homes only.
+
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { openPostgres } from "@engram/core";
+import { answerFields } from "@engram/mcp";
 import { describe, expect, it } from "vitest";
 import { serverOfItsOwn } from "../../core/test/db/own-server.ts";
 import { checkDurabilityMode, durabilityWords } from "../src/doctor.ts";
@@ -216,7 +218,7 @@ describe("engram mcp and engram mcp install with --guard-batch and --durability 
       );
       expect(d.message.result?.isError, JSON.stringify(d.message)).not.toBe(true);
       const checks = (
-        (d.message.result?.structuredContent ?? { checks: [] }) as {
+        (answerFields(d.message.result ?? {}) ?? { checks: [] }) as {
           checks: { name: string; status: string; detail: string }[];
         }
       ).checks;
@@ -298,7 +300,7 @@ async function doctorOver(flags: string[]) {
       },
       id,
     );
-    const answer = d.message.result?.structuredContent as {
+    const answer = answerFields(d.message.result ?? {}) as {
       warned: number;
       checks: { name: string; status: string; detail: string }[];
     };

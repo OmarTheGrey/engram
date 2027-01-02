@@ -21,6 +21,7 @@ import { UsageError } from "../setup.ts";
 import { type App, startTui, type TuiOptions } from "./app.ts";
 import { offered } from "./asks.ts";
 import { lineMode, type SessionHandoff } from "./line.ts";
+import { backgroundRunner } from "./runner.ts";
 import { loadSaved, type SavedOptions } from "./saved.ts";
 import type { Ran } from "./screen.ts";
 import type { Launch } from "./snippets.ts";
@@ -246,7 +247,11 @@ export async function tuiCommand(args: string[], given0: Io, deps: TuiDeps = {})
         handoff = end.handoff;
       } else {
         const terminal = deps.terminal ?? processTerminal();
+        // On the real console a command runs beside the keys, on a thread that
+        // is loaded once the first screen is there (card GV59e2).
+        const beside = deps.terminal === undefined ? backgroundRunner() : undefined;
         const { app } = startTui({
+          ...(beside ? { run: beside.run } : {}),
           terminal,
           io,
           given,
@@ -256,7 +261,13 @@ export async function tuiCommand(args: string[], given0: Io, deps: TuiDeps = {})
           ...(handoff ? { handoff } : {}),
         });
         deps.onApp?.(app);
+        const soon = beside === undefined ? undefined : setTimeout(beside.start, 50);
+        soon?.unref();
         const summary = await app.done;
+        clearTimeout(soon);
+        if (beside !== undefined && beside.running() > 0)
+          io.err("engram tui: a command is still finishing; ctrl+c stops it\n");
+        beside?.stop();
         if (deps.terminal === undefined)
           (io.stdin as { pause?: () => void } | undefined)?.pause?.();
         ran.push(...summary.ran);

@@ -397,8 +397,8 @@ describe("important 5: the governance tools' allow paths", () => {
       expect(r.text, tool).not.toContain("ZEBRAWORDS");
       expect(JSON.stringify(r.structured), tool).not.toContain("ZEBRAWORDS");
     }
-    expect((await call("memory_findings", {})).text).toContain('"evidence_withheld": true');
-    expect((await call("memory_events", {})).text).toContain('"reason_withheld": true');
+    expect((await call("memory_findings", {})).text).toContain('"evidence_withheld":true');
+    expect((await call("memory_events", {})).text).toContain('"reason_withheld":true');
     const r = await act("memory_resolve_conflict", { finding_id: finding.id });
     expect(r.plan).toContain(
       `close item ${id(501)}, its valid_to set to 2026-10-10T00:00:00.000Z, superseded by item ${id(502)}`,

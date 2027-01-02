@@ -8,6 +8,7 @@
 // to the person until seen, the person asked in the client where it can be
 // and never required. Confirming a learned voice goes through card TW8's
 // route as it stands (card TW62 opens it to a delegated agent).
+
 import { readFileSync } from "node:fs";
 import {
   CONFIRM_DELEGATED_ID,
@@ -22,6 +23,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { describe, expect, it } from "vitest";
+import { answerFields } from "../src/agent/kit.ts";
 import { agentTools } from "../src/agent/profile.ts";
 import { createMcpServer } from "../src/server.ts";
 import { agentClient, agentWorkspace, DANA_X } from "./agent-helpers.ts";
@@ -91,7 +93,7 @@ async function askingClient(
     return {
       text: r.content.map((c) => c.text ?? "").join("\n"),
       isError: r.isError === true,
-      structured: r.structuredContent ?? {},
+      structured: answerFields(r) ?? {},
     };
   };
   const act = async (name: string, args: Record<string, unknown>) => {
@@ -243,6 +245,8 @@ describe("the voice tools (card TW19)", () => {
     expect(labelled.text).toContain(
       "An AI twin of dana drafted this on dana's behalf. dana has not reviewed it.",
     );
+    // What is passed on exactly ends the answer.
+    expect(labelled.text).toMatch(/Thursday\.\n\nThanks,\nDana$/);
     expect(labelled.structured.stamp).toMatchObject({
       path: "draft",
       generated: true,

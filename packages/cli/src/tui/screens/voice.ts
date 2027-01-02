@@ -86,9 +86,7 @@ export class VoiceScreen extends RichScreen {
     const errors = this.form.validate(ctx.ws, ctx.io);
     this.error = errors[0];
     if (this.error !== undefined) return;
-    this.result = await ctx.runNow(argv);
-    this.edited = false;
-    this.views.mode = "rich";
+    await this.taking(ctx, () => ctx.runNow(argv));
   }
 
   /** The voice core answered, when it did. */
@@ -119,6 +117,7 @@ export class VoiceScreen extends RichScreen {
 
   /** Labels the typed draft, addressed to you, from a temporary file removed after. */
   private async label(ctx: Ctx): Promise<void> {
+    if (ctx.working()) return;
     const [draft, model] = [this.typed("draft"), this.typed("model")];
     if (draft === "" || model === "") {
       this.problem = "type a draft and the model that wrote it (provider/model-id), then Label";

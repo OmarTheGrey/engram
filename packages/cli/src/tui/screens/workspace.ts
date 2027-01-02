@@ -13,7 +13,7 @@ import { ScopeLevel } from "@engram/core";
 import { OPTIONS } from "../../registry.ts";
 import { buildActor, dbTarget, redactSecrets } from "../../setup.ts";
 import { TextField } from "../fields.ts";
-import { cut, fit, para, rows, wrap } from "../layout.ts";
+import { cut, fieldWidth, fit, para, rows, wrap } from "../layout.ts";
 import { forgetFlow } from "../overlays.ts";
 import { isPostgres, POSTGRES_NOT_SAVED } from "../saved.ts";
 import type { CommandRow, Ctx, Screen } from "../screen.ts";
@@ -379,7 +379,7 @@ export class WorkspaceScreen implements Screen {
     const lines: string[] = [];
     const live = this.live();
     const focused = this.row();
-    const inputWidth = Math.max(12, Math.min(40, width - 50));
+    const inputWidth = Math.max(12, Math.min(fieldWidth(width), width - 50));
     let refusalShown = false;
     let focusLine = 0;
     for (const r of ROWS) {

@@ -23,7 +23,7 @@ import type { CommandSpec, Values, Writes } from "../registry.ts";
 import type { Io } from "../run.ts";
 import { redactSecrets } from "../setup.ts";
 import { commandLine, cutAround, detectShell, middleCut, type Shell } from "./argv.ts";
-import { askedOnce, confirmationFor, onceKey, parseLine } from "./asks.ts";
+import { askedOnce, confirmationFor, onceKey, parseLine, specOfWords } from "./asks.ts";
 import { type Clipboard, createClipboard } from "./clipboard.ts";
 import { actionFor, RICH } from "./keys.ts";
 import { clean, cut, fit, overlay, rows, visibleWidth } from "./layout.ts";
@@ -34,7 +34,7 @@ import {
   PaletteOverlay,
   registerWorkspaceScreen,
 } from "./overlays.ts";
-import { type RunResult, runCommand } from "./runner.ts";
+import { type Runner, type RunResult, runCommand } from "./runner.ts";
 import {
   forgetSaved,
   isPostgres,
@@ -45,7 +45,7 @@ import {
 } from "./saved.ts";
 import type { CommandRow, ConfirmRequest, Ctx, Handoff, Overlay, Ran, Screen } from "./screen.ts";
 import { FirstRunScreen } from "./screens/first-run.ts";
-import { FormScreen } from "./screens/form.ts";
+import { FormScreen, ResultScreen } from "./screens/form.ts";
 import { HomeScreen } from "./screens/home.ts";
 import { memoryScreen } from "./screens/memory.ts";
 import { surfaceScreen } from "./screens/surfaces.ts";
@@ -102,6 +102,8 @@ export interface StartOptions {
   skipSavedFlags?: boolean;
   /** The timers of the busy line (10.2): real ones by default, a test's hand in tests. */
   timers?: Timers;
+  /** What runs a command: this thread by default, one beside it on the real console (card GV59e2). */
+  run?: Runner;
   /** A reviewer handoff line mode handed back (verification R-1): taken up again, for this session. */
   handoff?: { reviewer: string; members: readonly string[]; target: string };
 }
@@ -132,8 +134,19 @@ const REAL_TIMERS: Timers = {
 };
 
 /** The pause before the pane shows a busy line, and the busy indicator's beat (10.2). */
-export const BUSY_AFTER_MS = 300;
+export const BUSY_AFTER_MS = 200;
 export const BUSY_FRAME_MS = 120;
+/** What the hints row says once esc has left a command that still runs (10.2). */
+const STILL_FINISHING = "the call is still finishing; a line here says when it has";
+/** Ends an action with words for the person: nothing of it goes on, and nothing went wrong. */
+class Said extends Error {}
+/** Ends the action that waited for a command esc has left. */
+class LeftRunning extends Said {
+  constructor() {
+    super(STILL_FINISHING);
+  }
+}
+
 /** The busy indicator's four frames: ASCII, so every terminal shows them. */
 export const BUSY_FRAMES = ["-", "\\", "|", "/"] as const;
 
@@ -188,6 +201,14 @@ export class App implements Component, Ctx {
   /** The busy line (10.2): shown once a call has run BUSY_AFTER_MS; its frame. */
   private busyShown = false;
   private busyFrame = 0;
+  private busySaid: string | undefined;
+  /** Leaves the command that is running (esc): what waited for it ends, and the command goes on. */
+  private leaveRunning: (() => void) | undefined;
+  /** The run the busy line is of. */
+  private runs: object | undefined;
+  /** Lets the keys behind the one being handled go on: its command has begun. */
+  private release: (() => void) | undefined;
+  private readonly run: Runner;
   private busyTimers: Cancel[] = [];
 
   /**
@@ -227,6 +248,7 @@ export class App implements Component, Ctx {
     this.busyTimers = [];
     this.busyShown = false;
     this.busyFrame = 0;
+    this.busySaid = undefined;
   }
 
   /** The busy line: the marker, then the command being run, its name and positionals. */
@@ -239,7 +261,9 @@ export class App implements Component, Ctx {
       if (w.startsWith("-")) break;
       words.push(w);
     }
-    return cut(` ${marker} running ${this.shown(words)}`, width);
+    // How far a long command says it is, as the CLI writes it on stderr (card GV59d6).
+    const said = this.busySaid === undefined ? "" : `: ${clean(this.busySaid)}`;
+    return cut(` ${marker} running ${this.shown(words)}${said}`, width);
   }
 
   private stack: Screen[] = [];
@@ -271,6 +295,7 @@ export class App implements Component, Ctx {
     this.colorMode = colorModeFor(o.io.env);
     this.theme = makeTheme(paletteFor(choice, o.io.env, o.scheme), this.glyphSet, this.colorMode);
     this.timers = o.timers ?? REAL_TIMERS;
+    this.run = o.run ?? runCommand;
     this.shell = detectShell(o.io.env);
     const loaded = this.noSaved ? {} : loadSaved(o.io.home);
     this.savedOptions = loaded.saved?.options ?? {};
@@ -331,21 +356,27 @@ export class App implements Component, Ctx {
 
   // Ctx.
 
+  // Going to another screen leaves a command that runs, as esc does: what
+  // waits for its answer acts on the screen it was asked from.
   push(screen: Screen): void {
+    this.leaveRunning?.();
     this.stack.push(screen);
     const opened = screen.opened?.bind(screen);
     if (opened !== undefined) this.enqueue(() => opened(this));
   }
   pop(): boolean {
     if (this.stack.length <= 1) return false;
+    this.leaveRunning?.();
     this.stack.pop()?.close?.();
     return true;
   }
   home(): void {
+    this.leaveRunning?.();
     for (const s of this.stack) s.close?.();
     this.stack = [new HomeScreen()];
   }
   replace(screen: Screen): void {
+    this.leaveRunning?.();
     this.stack[this.stack.length - 1]?.close?.();
     this.stack[this.stack.length - 1] = screen;
   }
@@ -597,6 +628,7 @@ export class App implements Component, Ctx {
       this.say(`${why}: open its screen from Home; c copies the command to run in a shell`);
       return undefined;
     }
+    if (this.working()) return undefined;
     // What the command changes, judged from the command line being run, as run will parse it.
     const flags = this.flagsOf(spec, argv, values);
     const writes = spec.writes(flags, {});
@@ -609,7 +641,14 @@ export class App implements Component, Ctx {
       }
       if (askedOnce(spec)) this.readonce.add(onceKey(spec, flags));
     }
-    return this.runNow(argv);
+    try {
+      return await this.runNow(argv);
+    } catch (e) {
+      // esc left it: the screen that asked goes on as after a cancelled action.
+      if (!(e instanceof LeftRunning)) throw e;
+      this.say(STILL_FINISHING);
+      return undefined;
+    }
   }
 
   /**
@@ -629,20 +668,102 @@ export class App implements Component, Ctx {
     return server === undefined ? values : { ...values, server };
   }
 
+  /** Keys a screen was given, and how many it had been given when the running action began. */
+  private acted = 0;
+  private actedBefore = 0;
+  /** The key being handled asked for a second command: it did nothing, so it is not counted. */
+  private turnedAway = false;
+  moved(): boolean {
+    return this.acted !== this.actedBefore;
+  }
+  working(): boolean {
+    if (this.busy === undefined) return false;
+    this.turnedAway = true;
+    this.say(this.stillRunning(this.busy));
+    return true;
+  }
+  private stillRunning(argv: readonly string[]): string {
+    return `${this.named(argv)} still runs, nothing else was started   esc goes on without it`;
+  }
+  /** A command by its name alone, without what it was given. */
+  private named(argv: readonly string[]): string {
+    return `engram ${specOfWords(argv)?.name ?? argv[0] ?? ""}`;
+  }
+
+  /** The last answer that came after the person had gone on, for ctrl+y. */
+  private late: RunResult | undefined;
+  /** Says that a command answered, where the person is now, and keeps its answer for ctrl+y. */
+  private arrived(result: RunResult): void {
+    this.late = result;
+    this.say(
+      result.lost === true
+        ? `stopped before it answered: ${this.named(result.argv)}   ctrl+y says more`
+        : `finished: ${this.named(result.argv)}   exit ${result.code}   ctrl+y shows its answer`,
+    );
+  }
+  openLate(): void {
+    const spec = this.late === undefined ? undefined : specOfWords(this.late.argv);
+    if (this.late === undefined || spec === undefined)
+      this.say("no answer came late: each is on the screen that asked for it");
+    else this.push(new ResultScreen(spec, this.late, {}));
+  }
+
   async runNow(argv: readonly string[]): Promise<RunResult> {
+    if (this.working()) throw new Said(this.stillRunning(this.busy ?? []));
+    // This run's own mark: one that was left ends after the next may have begun.
+    const mine = {};
+    this.runs = mine;
     this.busy = argv;
     this.startBusy();
     this.redraw();
-    try {
-      const result = await runCommand(argv, this.io);
-      this.ran.push({ argv: [...argv], code: result.code });
-      this.results.push(result);
-      if (argv[0] === "doctor") this.lastDoctor = { code: result.code, at: this.io.now() };
-      this.recheck();
-      return result;
-    } finally {
+    const end = () => {
+      if (this.runs !== mine) return;
+      this.runs = undefined;
+      this.leaveRunning = undefined;
       this.busy = undefined;
       this.stopBusy();
+    };
+    let left = false;
+    const call = this.run(argv, this.io, (line) => {
+      // The last line it said, drawn with the busy line; nothing once esc has left it.
+      if (left || this.busy !== argv) return;
+      this.busySaid = line.trim();
+      if (this.busyShown) this.redraw();
+    }).then((result) => {
+      this.ran.push({ argv: [...argv], code: result.code });
+      if (argv[0] === "doctor") this.lastDoctor = { code: result.code, at: this.io.now() };
+      if (!left) this.results.push(result);
+      return result;
+    });
+    const leaving = new Promise<never>((_done, leave) => {
+      this.leaveRunning = () => {
+        left = true;
+        end();
+        leave(new LeftRunning());
+      };
+    });
+    // The keys after the one that asked are handled now, not once this has answered (10.2).
+    this.release?.();
+    try {
+      const result = await Promise.race([call, leaving]);
+      this.recheck();
+      if (this.moved()) this.arrived(result);
+      return result;
+    } catch (e) {
+      // Said where the person is now, and only said: what they see meanwhile is not replaced.
+      if (left)
+        void call.then(
+          (r) => {
+            if (this.stopped) return;
+            this.arrived(r);
+            this.recheck();
+            this.redraw();
+          },
+          () => undefined,
+        );
+      throw e;
+    } finally {
+      end();
     }
   }
 
@@ -650,7 +771,7 @@ export class App implements Component, Ctx {
     // A look draws its ids apart from the session's, so the next action's are the plain command's.
     let n = 0;
     const newId = () => `00000000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
-    return runCommand(argv, { ...this.io, newId });
+    return this.run(argv, { ...this.io, newId });
   }
 
   // Input.
@@ -669,18 +790,34 @@ export class App implements Component, Ctx {
       setImmediate(() => this.quit());
       return;
     }
+    // esc while a command runs leaves it (10.2), ahead of any key not handled yet; over the
+    // help or the palette it closes that first.
+    if (
+      this.leaveRunning !== undefined &&
+      this.parked === 0 &&
+      this.overlays.length === 0 &&
+      matchesKey(data, "escape")
+    ) {
+      this.leaveRunning();
+      return;
+    }
     // While a confirmation waits, the action that asked is parked on the main
     // chain; the keys that answer it go on a side chain, or nothing could answer.
     this.enqueue(() => this.dispatch(data));
   }
 
-  /** Runs `work` after every key and click before it, or beside a confirmation that waits. */
+  /**
+   * Runs `work` after every key and click before it, or beside a confirmation
+   * that waits. A key whose action runs a command is done with once the
+   * command has begun (runNow): the next ones act while it works.
+   */
   private enqueue(work: () => Promise<void>): void {
     const onSide = this.parked > 0;
     const run = () =>
       work()
         .catch((e: unknown) => {
-          this.message = `internal error: ${e instanceof Error ? e.message : String(e)}`;
+          const said = e instanceof Error ? e.message : String(e);
+          this.message = e instanceof Said ? said : `internal error: ${said}`;
         })
         .then(() => this.redraw());
     if (onSide) {
@@ -690,8 +827,14 @@ export class App implements Component, Ctx {
       });
     } else {
       this.mainActive++;
-      this.pending = this.pending.then(run).finally(() => {
-        this.mainActive--;
+      this.pending = this.pending.then(() => {
+        const begun = new Promise<void>((go) => {
+          this.release = go;
+        });
+        const whole = run().finally(() => {
+          this.mainActive--;
+        });
+        return Promise.race([whole, begun]);
       });
     }
   }
@@ -730,6 +873,8 @@ export class App implements Component, Ctx {
     const screen = this.top();
     const a = actionFor(data, screen.kind, screen.inField());
     switch (a) {
+      case "late":
+        return this.openLate();
       case "quit-now":
       case "quit":
         // As ctrl+c does, after pi-tui has finished with this input: quitting inside it while a
@@ -760,8 +905,22 @@ export class App implements Component, Ctx {
         else if (!(await screen.action("back", this))) this.pop();
         return;
     }
-    if (a !== undefined && (await screen.action(a, this))) return;
-    screen.raw(data, this);
+    await this.counted(async () => {
+      if (a !== undefined && (await screen.action(a, this))) return;
+      screen.raw(data, this);
+    });
+  }
+
+  /** Does what a key asks of a screen, counted as the person's own act on it (moved). */
+  private async counted(act: () => unknown): Promise<void> {
+    this.acted++;
+    // What a key begins is measured from that key; one given while a command runs moved on from it.
+    if (this.busy === undefined) this.actedBefore = this.acted;
+    this.turnedAway = false;
+    const acting = act();
+    // Said at once or never: a key is turned away before it waits for anything.
+    if (this.turnedAway) this.acted--;
+    await acting;
   }
 
   /**
@@ -782,7 +941,8 @@ export class App implements Component, Ctx {
       this.enqueue(async () => {
         const top = this.overlays.at(-1);
         if (top !== undefined) await top.action(name, this);
-        else if (WHEELED.has(this.top().kind)) await this.top().action(name, this);
+        else if (WHEELED.has(this.top().kind))
+          await this.counted(() => this.top().action(name, this));
       });
       return true;
     }
@@ -794,7 +954,7 @@ export class App implements Component, Ctx {
     const count = this.lastClick?.row === row && now - this.lastClick.at < 500 ? 2 : 1;
     this.lastClick = count === 2 ? undefined : { row, at: now };
     this.enqueue(async () => {
-      await screen.clickAt?.(row, count, this);
+      await this.counted(() => screen.clickAt?.(row, count, this));
     });
     return true;
   }
@@ -854,6 +1014,9 @@ export class App implements Component, Ctx {
 
   private hintsRow(width: number): string {
     if (this.message !== undefined) return cut(` ${this.message}`, width);
+    // The one key that acts on a command under way, once it has said that it works (10.2).
+    if (this.busyShown && this.leaveRunning !== undefined)
+      return cut(" keys act while it runs   esc goes on without it", width);
     const screen = this.top();
     const own = screen.hints(this);
     const back = screen.kind === "loop" ? "esc Home" : "esc back";

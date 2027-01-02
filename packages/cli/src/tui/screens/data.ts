@@ -205,6 +205,7 @@ export class ImportScreen extends SurfaceScreen {
     ctx: Ctx,
     argv: readonly string[],
   ): Promise<RunResult | undefined> {
+    if (ctx.working()) return undefined;
     const actor = ctx.ws.actorLabel().replace(/ \(.*\)$/, "");
     const file = String(this.form.get(this.source === "bundle" ? "pos:bundle" : "claude"));
     const n = this.source === "bundle" ? bundleRows(ctx.io.cwd, file) : undefined;

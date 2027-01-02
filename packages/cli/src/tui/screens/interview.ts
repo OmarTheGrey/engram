@@ -100,8 +100,11 @@ export class InterviewScreen extends RichScreen {
     if ((await this.run(ctx, argv)) === undefined) return;
     const listed = answerOf<{ state: InterviewState }>(this.result, STATE_ROUTE)?.state;
     if (listed === undefined) return;
+    const first = this.state === undefined;
     this.state = listed;
     this.showSaved = false;
+    // The question the person went on with meanwhile, and its answer, stay.
+    if (!first && ctx.moved()) return;
     const open = listed.questions.findIndex((q) => q.current === null);
     this.index = open < 0 ? 0 : open;
     this.typed = [];
@@ -157,6 +160,7 @@ export class InterviewScreen extends RichScreen {
       this.problem = error.message;
       return;
     }
+    const [line, listed] = [this.extras.get("answer")?.value, this.typed.length];
     const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues());
     if (result === undefined) return;
     this.saved = result;
@@ -166,6 +170,9 @@ export class InterviewScreen extends RichScreen {
     this.state = a.state;
     // A conflict keeps the question and what was typed, on the state read now.
     if (a.outcome === "conflict") return;
+    // Nor is a question gone to, or an answer typed on, while this one was saved taken away.
+    const on = this.question()?.id === q.id && this.typed.length === listed;
+    if (!on || this.extras.get("answer")?.value !== line) return;
     this.extras.get("answer")?.set("");
     if (a.outcome === "unchanged" || a.event?.decision === "allow") this.advance();
   }

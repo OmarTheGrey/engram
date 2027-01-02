@@ -20,15 +20,15 @@ import {
 } from "@engram/view";
 import { explanationLines, plural } from "../../format.ts";
 import { type CommandSpec, command, type Values } from "../../registry.ts";
-import { box, cut, fit, para, rows } from "../layout.ts";
+import { box, cut, fit, para, rows, visibleWidth } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { Ctx } from "../screen.ts";
 import { shortPath } from "../workspace.ts";
 import {
   answerOf,
+  contentRow,
   decisionHead,
   errorLines,
-  firstLine,
   oneLine,
   RichScreen,
   requestOf,
@@ -295,11 +295,13 @@ export class ReadScreen extends RichScreen {
       return out;
     }
     const e = answer.event;
+    const head = ` read ${e.id}  ${t.status(e.decision, e.decision)}`;
+    const counts = `${plural(answer.items.length, "item")} returned${typeof answer.filtered === "number" ? `, ${answer.filtered} filtered` : ""}${wide ? ` at ${e.ts} under ${oneLine(answer.policy)}` : ""}`;
+    // How many came back is never cut: on a narrow screen it has a row of its own.
     out.push(
-      cut(
-        ` read ${e.id}  ${t.status(e.decision, e.decision)}   ${plural(answer.items.length, "item")} returned${typeof answer.filtered === "number" ? `, ${answer.filtered} filtered` : ""}${wide ? ` at ${e.ts} under ${oneLine(answer.policy)}` : ""}`,
-        width,
-      ),
+      ...(visibleWidth(head) + visibleWidth(counts) + 3 <= width
+        ? [`${head}   ${counts}`]
+        : [cut(head, width), cut(` ${counts}`, width)]),
     );
     if (answer.sync !== null) {
       const s = answer.sync;
@@ -325,7 +327,7 @@ export class ReadScreen extends RichScreen {
       const hint = sentenceReadHint(requestOf<{ text?: string }>(r, READ_ROUTE)?.text);
       out.push(
         "",
-        ` No items returned. ${oneLine(e.reason)}`,
+        ...para(`No items returned. ${oneLine(e.reason)}`, width),
         ...(hint === null ? [] : ["", ...para(`${hint}; G asks the guard the question.`, width)]),
         "",
         " ctrl+o changes who you act as; Home's Write a memory writes one.",
@@ -359,7 +361,7 @@ export class ReadScreen extends RichScreen {
         const on = row.item.id === chosen?.id;
         if (on) at = lines.length;
         const text = cut(
-          ` ${on ? ">" : " "} ${String(row.item.rank ?? "-").padStart(2)}  ${fit(row.item.class, 10)}${fit(row.item.provenance, 8)}${oneLine(row.item.content)}`,
+          ` ${on ? ">" : " "} ${String(row.item.rank ?? "-").padStart(2)}  ${fit(row.item.class, 10)}${fit(row.item.provenance, 8)}${contentRow(row.item.content)}`,
           width - 2,
         );
         const focused = this.current()?.id === "lanes";
@@ -385,7 +387,7 @@ export class ReadScreen extends RichScreen {
       ...(item === undefined
         ? []
         : [cut(` source ${item.provenance.kind} ${oneLine(item.provenance.ref)}`, width - 2)]),
-      cut(` > ${firstLine({ content: chosen.content })}`, width - 2),
+      cut(` > ${contentRow(chosen.content)}`, width - 2),
     ];
     const n = items.findIndex((i) => i.id === chosen.id) + 1;
     return box(ctx.theme, `Explain  item ${n} of ${items.length}`, lines, width, height);

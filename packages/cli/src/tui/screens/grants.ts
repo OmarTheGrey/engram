@@ -146,7 +146,8 @@ export class GrantsScreen extends RichScreen {
     this.form.setValue("add", []);
     this.form.setValue("remove", []);
     if (r === undefined) return;
-    this.pending = [];
+    // A change added while this one ran waits for the next.
+    this.pending = this.pending.filter((c) => !changes.includes(c));
     this.last = decisionOf(r) === "allow" ? { item: this.itemId(), changes } : undefined;
     // Off the fields, so u, c, v and J act on the answer; the list as the answer now has it.
     this.shownList = this.grants(ctx)?.grants ?? [];
@@ -197,6 +198,7 @@ export class GrantsScreen extends RichScreen {
 
   /** ctrl+s: the pending change and the draft, if one is typed, in one call. */
   private async send(ctx: Ctx): Promise<void> {
+    if (ctx.working()) return;
     const draft = this.draftChange();
     if (draft === "bad") return;
     const changes = [...this.pending, ...(draft === undefined ? [] : [draft])];
@@ -212,6 +214,7 @@ export class GrantsScreen extends RichScreen {
   }
 
   private async undo(ctx: Ctx): Promise<void> {
+    if (ctx.working()) return;
     const last = this.last;
     if (last === undefined || last.item !== this.itemId()) {
       ctx.say(

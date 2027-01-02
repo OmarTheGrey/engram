@@ -4,12 +4,14 @@
 // over a socket or a pipe, so an example no one could run, or one answered
 // with nothing, is found here and not by card GV59b's harness. Nothing here
 // is timed.
+
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { type Io, uuidv7 } from "@engram/cli";
 import { openPostgres, openSqlite } from "@engram/core";
+import { answerFields } from "@engram/mcp";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -321,8 +323,8 @@ export function asker() {
     const call = async (a: Record<string, Json>) =>
       (await client.callTool({ name, arguments: a })) as Said;
     const first = await call(args);
-    return first.structuredContent?.outcome === "plan"
-      ? call({ ...args, confirm: first.structuredContent.confirm as Json })
+    return answerFields(first)?.outcome === "plan"
+      ? call({ ...args, confirm: answerFields(first)?.confirm as Json })
       : first;
   };
   const mcp = async (w: World, entry: Entry, own: Values): Promise<Asked> => {
@@ -349,8 +351,8 @@ export function asker() {
     const r = await tool(client, p.name, p.arguments);
     return {
       text: r.content.map((c) => c.text ?? "").join("\n"),
-      data: r.structuredContent,
-      refused: r.isError === true || denied(r.structuredContent),
+      data: answerFields(r),
+      refused: r.isError === true || denied(answerFields(r)),
       code: 0,
     };
   };

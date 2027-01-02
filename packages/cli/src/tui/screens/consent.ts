@@ -140,11 +140,11 @@ export class ConsentScreen extends RichScreen {
       this.problem = error.message;
       return;
     }
+    const spent = this.spending("topic", "for", "until");
     const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues());
     if (result === undefined) return;
     this.decided = { spec, result };
-    if (which === "declare")
-      for (const id of ["topic", "for", "until"]) this.extras.get(id)?.set("");
+    if (which === "declare") spent();
     await this.load(ctx, this.rerunLine(ctx));
   }
 

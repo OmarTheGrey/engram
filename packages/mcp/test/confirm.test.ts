@@ -9,6 +9,7 @@
 // Under confirmation.delegated off the plane refuses it
 // (engram/confirm/delegated); under --authority model it is the content
 // actor's, refused by its source.
+
 import { readFileSync } from "node:fs";
 import {
   CONFIRM_DELEGATED_ID,
@@ -22,6 +23,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { describe, expect, it } from "vitest";
+import { answerFields } from "../src/agent/kit.ts";
 import { agentTools } from "../src/agent/profile.ts";
 import { createMcpServer } from "../src/server.ts";
 import { agentClient, agentWorkspace, DANA_X } from "./agent-helpers.ts";
@@ -71,7 +73,7 @@ async function askingClient(
     return {
       text: r.content.map((c) => c.text ?? "").join("\n"),
       isError: r.isError === true,
-      structured: r.structuredContent ?? {},
+      structured: answerFields(r) ?? {},
     };
   };
   /** The two calls of a person act: its plan, then the act with the plan's token. */

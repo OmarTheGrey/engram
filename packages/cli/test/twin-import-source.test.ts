@@ -138,11 +138,11 @@ function expectClosed(w: Awaited<ReturnType<typeof walk>>) {
   const decision = (w.imported.structured.decisions as { kind: string }[])[0];
   expect(decision?.kind).toBe("model");
   // The tool tells the agent so, and names the person's way: as_person (card TW62).
-  expect(w.imported.text).toMatch(
+  expect(w.imported.structured.summary).toMatch(
     /rows you import are your own content \(source model\), which cannot be granted to anyone$/m,
   );
-  expect(w.imported.text).toMatch(
-    /^next: to import a person's own list as theirs, when they ask, call memory_import again with as_person$/m,
+  expect(w.imported.structured.next).toBe(
+    "to import a person's own list as theirs, when they ask, call memory_import again with as_person",
   );
   expect(w.imported.structured).not.toHaveProperty("plan");
   // Nothing an agent with a shell could copy (review of 2026-12-05, 4c).

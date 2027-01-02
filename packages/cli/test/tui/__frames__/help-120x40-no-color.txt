@@ -20,7 +20,7 @@
 │ 3 Audit   │   ? (ctrl+g in a field)  this help             ; or alt+p (alt+p in a field)  commands       │           │
 │   [e] Even│   ctrl+o  workspace                            esc  back                                     │           │
 │   [f] Veri│   c (alt+c in a field)  copy the command line  ctrl+l  redraw the screen                     │           │
-│ 4 Data    │   ctrl+c  quit now                                                                           │           │
+│ 4 Data    │   ctrl+c  quit now                             ctrl+y  the answer that came late             │           │
 │   [x] Expo│   The mouse is off (--no-mouse): the terminal's own selection works.                         │           │
 │   [i] Impo│   In a text field every printable key types; ctrl+g opens this help.                         │           │
 │   [I] Scan│ engram read [query]                                                                          │           │

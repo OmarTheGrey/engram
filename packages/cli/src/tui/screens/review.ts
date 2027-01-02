@@ -193,10 +193,11 @@ export class ReviewScreen extends RichScreen {
     }
     // The confirmation's words are the command's own, in ./asks.ts since card TUI-W, so the
     // palette's form and line mode ask in the same words.
+    const spent = this.spending("refusal");
     const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues());
     if (result === undefined) return;
     this.decided = { spec, result };
-    if (which !== "approve" && which !== "release") this.extras.get("refusal")?.set("");
+    if (which !== "approve" && which !== "release") spent();
     await this.load(ctx, this.rerunLine(ctx));
   }
 
@@ -395,6 +396,7 @@ export class ReviewScreen extends RichScreen {
         width,
       ),
     );
+    const title = out.length - 1;
     if (all.length === 0)
       out.push(
         "",
@@ -417,6 +419,12 @@ export class ReviewScreen extends RichScreen {
       const tail = 12 + (this.decided === undefined ? 0 : 4);
       const room = Math.max(1, Math.min(all.length, height - out.length - tail));
       this.start = windowOf(this.selected, all.length, room, this.start);
+      // Which of them are on the screen, when not all are: nothing else said there were more.
+      if (room < all.length)
+        out[title] = cut(
+          `${(out[title] ?? "").trimEnd()}; ${this.start + 1} to ${this.start + room} shown`,
+          width,
+        );
       all.slice(this.start, this.start + room).forEach((q, i) => {
         const at = this.start + i === this.selected;
         const line = this.row(ctx, q, at, width);

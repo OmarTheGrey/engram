@@ -33,7 +33,7 @@ import { type CommandSpec, command, type Values } from "../../registry.ts";
 import { madeAsOther } from "../actor.ts";
 import { TextField } from "../fields.ts";
 import { Form } from "../forms.ts";
-import { cut, fit, para } from "../layout.ts";
+import { cell, cut, fit, para } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { Ctx } from "../screen.ts";
 import { ExplainScreen, openOnItem } from "./read.ts";
@@ -182,6 +182,8 @@ export class EventsScreen extends RichScreen {
     // Only while this screen is the one drawn (review finding 10).
     if (this.polling || this.closed || ctx.top() !== this) return;
     this.polling = true;
+    // An answer that comes after the list was loaded again is dropped: it would say its events twice.
+    const shown = this.result;
     try {
       // After a change of actor, follow starts again as the actor now: all its events, then after them.
       if (madeAsOther(ctx.ws, this.result) !== undefined) {
@@ -190,7 +192,7 @@ export class EventsScreen extends RichScreen {
             ctx.ws,
           ),
         );
-        if (!this.closed && answerOf(r, EVENTS_ROUTE) !== undefined) {
+        if (!this.closed && this.result === shown && answerOf(r, EVENTS_ROUTE) !== undefined) {
           this.result = r;
           this.more = [];
           this.moreAttested = [];
@@ -213,7 +215,7 @@ export class EventsScreen extends RichScreen {
       });
       const r = await ctx.peek(form.argv(ctx.ws));
       const fresh = answerOf<{ events: MemoryEvent[] }>(r, EVENTS_ROUTE)?.events ?? [];
-      if (!this.closed && fresh.length > 0) {
+      if (!this.closed && this.result === shown && fresh.length > 0) {
         this.more.push(...fresh);
         this.moreAttested.push(
           ...(answerOf<{ attestations: EventAttestation[] }>(r, ATTESTATIONS_ROUTE)?.attestations ??
@@ -384,8 +386,8 @@ export class EventsScreen extends RichScreen {
       const time = e.ts.slice(11, 19);
       const who = attested ? `${whose(e)} ` : "";
       const text = wide
-        ? ` ${mark}${seqText(e).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${fit(e.actor, 16)}${who}${fit(scopeText(e), 23)} ${fit(safe(e.policy_id), 33)} ${oneLine(e.reason)}`
-        : ` ${mark}${seqText(e).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${who}${fit(scopeText(e), 15)} ${safe(e.policy_id)}`;
+        ? ` ${mark}${seqText(e).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${cell(e.actor, 16)}${who}${cell(scopeText(e), 24)}${cell(safe(e.policy_id), 34)}${oneLine(e.reason)}`
+        : ` ${mark}${seqText(e).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${who}${cell(scopeText(e), 16)}${safe(e.policy_id)}`;
       out.push(
         this.start + i === at && on === "events" ? t.reverse(cut(text, width)) : cut(text, width),
       );
@@ -402,9 +404,12 @@ export class EventsScreen extends RichScreen {
           ["reason", oneLine(chosen.reason)],
           ...(attested ? attestationFields(marks.get(chosen.id), chosen.actor === me) : []),
         ];
+        // Wide enough for the longest label there is: "policy sha256" ran into its value.
+        const label = chosen.policy_sha256 === undefined ? 11 : 14;
         for (const [k = "", v = ""] of rows) {
-          const [first = "", ...rest] = para(oneLine(v), width - 12, "");
-          out.push(cut(` ${fit(k, 11)}${first}`, width), ...rest.map((l) => `            ${l}`));
+          const [first = "", ...rest] = para(oneLine(v), width - label - 1, "");
+          const under = " ".repeat(label + 1);
+          out.push(cut(` ${fit(k, label)}${first}`, width), ...rest.map((l) => `${under}${l}`));
         }
       } else {
         out.push(

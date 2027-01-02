@@ -10,9 +10,11 @@
 // sealed one, and one a server is serving. View as asks what that guard would
 // be given, so it finds what it would. `engram read` and memory_read keep
 // their match and say so when a sentence finds nothing. Temporary homes only.
+
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, MIGRATIONS, migrate, openSqlite, parsePolicy } from "@engram/core";
+import { answerFields } from "@engram/mcp";
 import { afterEach, describe, expect, it } from "vitest";
 import { freshSchema, openInSchema, postgresUrl } from "../../core/test/db/backends.ts";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
@@ -146,7 +148,7 @@ async function tool(url: string, name: string, args: Record<string, unknown>) {
   expect(r.result?.isError, JSON.stringify(r)).not.toBe(true);
   return {
     text: (r.result.content as { text: string }[]).map((c) => c.text).join("\n"),
-    structured: r.result.structuredContent as { count: number; items: unknown[] },
+    structured: answerFields(r.result) as { count: number; items: unknown[] },
   };
 }
 

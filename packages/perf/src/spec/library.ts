@@ -170,6 +170,9 @@ export const STORES: Readonly<
 
 /** The adapter kit's calls (createKit), over the generated client. */
 export const KIT: Readonly<Record<string, CallSpec>> = {
+  ready: c("GET /viewer", [], {
+    note: "the credential check, which the first call otherwise waits for; asked once, then answered from the kit",
+  }),
   recall: c("POST /read", ["release freeze"], {
     note: "a read, as a kit built with no guard makes it",
     variants: { guard: { like: "POST /guard", note: "a kit built with a guard and its deadline" } },

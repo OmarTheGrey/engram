@@ -115,10 +115,20 @@ export interface ConfirmPlan {
 /** The header a delegated act carries to a served workspace (ADR 0060 decision 5). */
 export { DELEGATION_HEADER } from "@engram/server";
 
-/** A tool's answer: text for every client, structured content for those that read it. */
+/**
+ * A tool's answer, said once (card GV59e2, ADR 0060's amendment of it). A
+ * harness gives its model one of an MCP result's two parts and drops the
+ * other: Claude Code and Codex the structured content when there is any,
+ * others the text. So neither part may say what the other leaves out. An
+ * answer in data (`data`, made by `answered`) is its JSON in both; an answer
+ * in words (a read in its memory tag, a plan, a refusal) is its text, and its
+ * fields go under ANSWER_META, for a program and never for a model.
+ */
 export interface ToolResult {
   text: string;
   structured?: Record<string, unknown>;
+  /** The structured content is the whole answer, and `text` its JSON. */
+  data?: true;
   isError?: boolean;
   /**
    * The `next:` line the dispatch appends, rendered for the session's listing;
@@ -340,12 +350,98 @@ export function decided(
   return errorResult(event.decision === "ask" ? "hold" : "deny", refusal(event), {}, structured);
 }
 
-/** Pretty JSON, as the c7 profile prints an answer. */
-export const json = (value: unknown) => JSON.stringify(value, null, 2);
+/** The key of a result's `_meta` that holds the fields of an answer in words (ToolResult); its prefix is reversed, as MCP asks of one. */
+export const ANSWER_META = "dev.engram/answer";
 
-/** A plain answer: its JSON as text and as structured content. */
+/** The fields of a tool's answer, for a program: in data its structured content, in words under ANSWER_META. */
+export const answerFields = (result: {
+  structuredContent?: unknown;
+  _meta?: unknown;
+}): Record<string, unknown> | undefined =>
+  (result.structuredContent ??
+    (result._meta as Record<string, unknown> | undefined)?.[ANSWER_META]) as
+    | Record<string, unknown>
+    | undefined;
+
+/** JSON with no spaces: an agent pays for each one, and they say nothing. */
+export const json = (value: unknown) => JSON.stringify(value);
+
+/** An answer in data: its JSON as text and as structured content, lean. */
 export function answered(value: Record<string, unknown>): ToolResult {
-  return { text: json(value), structured: value };
+  const structured = lean(value) as Record<string, unknown>;
+  return { text: json(structured), structured, data: true };
+}
+
+/** The fields of a record whose null or empty value says only that there is none. */
+const SAYS_NONE = {
+  item: ["valid_to", "ttl", "grants", "lineage"],
+  event: ["item_id", "scope_from", "scope_to", "item"],
+  explanation: ["grants_used"],
+  request: ["closed_by", "closed_at", "closed_under", "closer"],
+} as const;
+
+/** Which record of the plane's `o` is, by the fields it always has; undefined for anything else. */
+function recordOf(o: Record<string, unknown>): keyof typeof SAYS_NONE | undefined {
+  const has = (...keys: string[]) => keys.every((k) => k in o);
+  if (has("id", "scope", "owner", "provenance", "status")) return "item";
+  if (has("id", "ts", "op", "decision", "policy_id")) return "event";
+  if (has("item_id", "rank", "score", "policy_id")) return "explanation";
+  if (has("item_id", "target", "opened_by", "state")) return "request";
+  return undefined;
+}
+
+/**
+ * `value` without what an agent can learn nothing from, in the plane's own
+ * records and nowhere else (a policy's `ttl: null` is a rule): the schema's
+ * version and the store's own key, a field that is null or empty to say there
+ * is none, and, in an item beside the event that names it, the id and the
+ * scope the event has said.
+ */
+export function lean(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(lean);
+  if (value === null || typeof value !== "object") return value;
+  const o = value as Record<string, unknown>;
+  const record = recordOf(o);
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) {
+    if (record !== undefined) {
+      if (k === "schema_version" || (record === "item" && k === "store_ref")) continue;
+      const none = v === null || (Array.isArray(v) && v.length === 0);
+      if (none && (SAYS_NONE[record] as readonly string[]).includes(k)) continue;
+    }
+    out[k] = lean(v);
+  }
+  if (record === "event" && out.item !== undefined) {
+    const item = { ...(out.item as Record<string, unknown>) };
+    if (item.id === out.item_id) delete item.id;
+    if (item.scope === out.scope_to) delete item.scope;
+    out.item = item;
+  }
+  return out;
+}
+
+/**
+ * A tool's schema as it is listed and checked (card GV59e2): the same values
+ * allowed in fewer bytes. TypeBox writes a choice between words as a union of
+ * constants and a record as a pattern that matches every key; `enum` and a
+ * plain object say the same, and a harness whose model takes no `const` reads
+ * them too.
+ */
+export function compactSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(compactSchema);
+  if (schema === null || typeof schema !== "object") return schema;
+  const { anyOf, patternProperties, ...rest } = schema as Record<string, unknown>;
+  const out = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, compactSchema(v)]));
+  if (patternProperties !== undefined) {
+    const any = json(patternProperties) === '{"^.*$":{}}';
+    if (!any) out.patternProperties = compactSchema(patternProperties);
+  }
+  if (!Array.isArray(anyOf)) return out;
+  const each = anyOf as Record<string, unknown>[];
+  const type = each[0]?.type;
+  return typeof type === "string" && each.every((s) => json(s) === json({ type, const: s.const }))
+    ? { type, enum: each.map((s) => s.const), ...out }
+    : { anyOf: compactSchema(each), ...out };
 }
 
 /** The lints whose findings carry a model's words (the model tier and the NLI tier). */

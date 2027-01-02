@@ -3,8 +3,10 @@
 // Postgres helper): launch the server a harness config names, then
 // initialize (reading the server's instructions), list tools, write, read,
 // and explain that read.
+
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { answerFields } from "../src/agent/kit.ts";
 
 export interface Handshake {
   server: { name: string; version: string } | undefined;
@@ -64,7 +66,7 @@ export async function handshake(
       extra.push({
         text: r.content.map((c) => c.text ?? "").join("\n"),
         isError: r.isError === true,
-        structured: r.structuredContent ?? {},
+        structured: answerFields(r) ?? {},
       });
     }
     return {

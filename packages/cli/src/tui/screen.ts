@@ -219,6 +219,16 @@ export interface Ctx {
   ): Promise<RunResult | undefined>;
   /** Runs a command with no confirmation: the caller has asked (the first loop's steps). */
   runNow(argv: readonly string[]): Promise<RunResult>;
+  /**
+   * Whether the person acted on the screen while the command that just
+   * answered was running (card GV59e2): what they typed and where they went
+   * then stands, and the answer moves neither.
+   */
+  moved(): boolean;
+  /** Whether a command is running, said when one is: a second is not started beside it. */
+  working(): boolean;
+  /** Opens the last answer that came after the person had gone on. */
+  openLate(): void;
   /** Records a command run outside runNow (a server the Serve screen ran until stopped, card E8.15d). */
   record(ran: Ran): void;
   /**

@@ -918,7 +918,7 @@ describe("the machine tools", () => {
     }
     // Every mode a server can state, by doctor's own status and words; the verdict is
     // recomputed, so the durability check failing here says no check failed.
-    const judged = (viewer: Parameters<typeof serversDurability>[2]) => {
+    const judged = async (viewer: Parameters<typeof serversDurability>[2]) => {
       const answer = {
         ok: true,
         text: "engram_doctor: a check failed",
@@ -933,7 +933,7 @@ describe("the machine tools", () => {
           ],
         },
       };
-      const a = serversDurability(answer, "http://127.0.0.1:9", viewer);
+      const a = await serversDurability(answer, "http://127.0.0.1:9", viewer);
       expect(a.text).toBe("engram_doctor: every check passed");
       expect(a.structured).toMatchObject({ verdict: "every check passed", exit: 0, failed: 0 });
       const c = (a.structured.checks as { name: string; status: string; detail: string }[]).find(
@@ -941,19 +941,28 @@ describe("the machine tools", () => {
       );
       return { status: c?.status, detail: c?.detail ?? "", warned: a.structured.warned };
     };
-    expect(judged({ answered: true, mode: "full" })).toMatchObject({ status: "ok", warned: 0 });
-    expect(judged({ answered: true, mode: "normal" })).toMatchObject({ status: "warn", warned: 1 });
+    expect(await judged({ answered: true, mode: "full" })).toMatchObject({
+      status: "ok",
+      warned: 0,
+    });
+    expect(await judged({ answered: true, mode: "normal" })).toMatchObject({
+      status: "warn",
+      warned: 1,
+    });
     // A log kept in memory survives less than normal, so it is a warning too (final review of card GV53).
-    const memory = judged({ answered: true, mode: "memory" });
+    const memory = await judged({ answered: true, mode: "memory" });
     expect(memory).toMatchObject({ status: "warn", warned: 1 });
     expect(memory.detail).toMatch(/nothing survives/);
-    expect(judged({ answered: true, mode: "other" })).toMatchObject({ status: "warn", warned: 1 });
+    expect(await judged({ answered: true, mode: "other" })).toMatchObject({
+      status: "warn",
+      warned: 1,
+    });
     // A server that states no mode (older than the field) leaves it the server's to state.
-    const unstated = judged({ answered: true });
+    const unstated = await judged({ answered: true });
     expect(unstated.status).toBe("skip");
     expect(unstated.detail).toMatch(/the server's to state.*does not state it on GET \/viewer/);
     // One that refused the question or could not be reached is not said to have answered it.
-    const silent = judged({ answered: false, why: "refused it (HTTP 401)" });
+    const silent = await judged({ answered: false, why: "refused it (HTTP 401)" });
     expect(silent.status).toBe("skip");
     expect(silent.detail).toMatch(/the server's to state.*refused it \(HTTP 401\)/);
     expect(silent.detail).not.toMatch(/does not state/);
