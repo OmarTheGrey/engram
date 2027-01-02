@@ -3,11 +3,11 @@
 // its reads or the words of its items; its files are, byte for byte before they
 // are compressed, those the code before wrote; on Postgres its session is not
 // taken for one that stopped, and one that did stop is still ended.
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, inject, onTestFinished, test } from "vitest";
+import { readFileSync, statSync } from "node:fs";
+import { afterEach, describe, expect, inject, test } from "vitest";
+import { closeAtEnd } from "../../../../../scripts/test/temp.ts";
 import type { Db } from "../../../src/db/db.ts";
+import { migrate } from "../../../src/db/migrate.ts";
 import type { PostgresOptions } from "../../../src/db/postgres.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { appendEvent } from "../../../src/events.ts";
@@ -18,7 +18,12 @@ import { sealSegment } from "../../../src/log/segment.ts";
 import { reclaimSqlite } from "../../../src/log/sqlite-bytes.ts";
 import { verifyChain } from "../../../src/log/verify.ts";
 import { onProgress } from "../../../src/progress.ts";
-import { forEachBackend, freshSchema, openInSchema } from "../../db/backends.ts";
+import {
+  forEachBackend,
+  freshSchema,
+  migratedSqliteFile,
+  openInSchema,
+} from "../../db/backends.ts";
 import { seededKeeper } from "../../helpers/chain.ts";
 import { cutBoth, cutLog, cutting, shredPolicy } from "../../helpers/cut-log.ts";
 import { AT, id } from "../plane/helpers.ts";
@@ -68,7 +73,7 @@ function counted(db: Db) {
 forEachBackend((backend) => {
   describe("a cut", () => {
     test("writes the files it wrote before, and leaves a log that verifies", () => {
-      const db = backend.open();
+      const db = backend.migrated();
       cutLog(db);
       expect(cutBoth(db)).toEqual(BEFORE);
       expect(verifyChain(db).first_break).toBeNull();
@@ -77,7 +82,7 @@ forEachBackend((backend) => {
 
     test("asks as much of four hundred reads as of two hundred, but for a page of each kind", () => {
       const asked = (reads: number) => {
-        const db = backend.open();
+        const db = backend.migrated();
         cutLog(db, { reads, wide: 20 });
         const { handle, total } = counted(db);
         rollupReads(handle, cutting().options);
@@ -93,7 +98,7 @@ forEachBackend((backend) => {
     }, 120_000);
 
     test("ends a page of reads before one too wide to share it", () => {
-      const db = backend.open();
+      const db = backend.migrated();
       // Two of these reads hold wide rows: of 3 million characters, and of 4.5, more than a page may.
       cutLog(db, { reads: 190 });
       const { handle, total } = counted(db);
@@ -103,7 +108,7 @@ forEachBackend((backend) => {
 
     test("looks for the words of its items by the page, however many there are", () => {
       const words = (items: number) => {
-        const db = backend.open();
+        const db = backend.migrated();
         cutLog(db, { items, reads: 10, wide: 20 });
         const { handle, total } = counted(db);
         rollupReads(handle, cutting().options);
@@ -119,15 +124,9 @@ forEachBackend((backend) => {
 // not shorten it, SQLite said nothing of that, and a word another process deleted
 // and reclaimed between two parts of the run stayed in the file.
 test("between two parts of a run another handle's reclaim leaves nothing of what it deleted", () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-cut-work-"));
-  const path = join(dir, "log.db");
-  const a = openSqlite(path);
-  const b = openSqlite(path);
-  onTestFinished(() => {
-    a.close();
-    b.close();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  const path = migratedSqliteFile();
+  const a = closeAtEnd(openSqlite(path));
+  const b = closeAtEnd(openSqlite(path));
   cutLog(a, { wide: 20 });
   const WORD = "quetzalcoatlus";
   a.exec("CREATE TABLE apart (t TEXT)");
@@ -180,6 +179,7 @@ describe.skipIf(!("url" in pg))(
     const log = (options: PostgresOptions) => {
       const schema = freshSchema();
       const other = keep(openInSchema(url, schema));
+      migrate(other);
       cutLog(other, { items: 1_700, reads: 20, wide: 20 });
       const db = keep(openInSchema(url, schema, options));
       keepChain(db, seededKeeper(61));

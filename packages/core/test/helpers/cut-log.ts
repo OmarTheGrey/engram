@@ -4,7 +4,6 @@
 // held to what the code before wrote.
 import { createHash } from "node:crypto";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { appendEvent } from "../../src/events.ts";
 import { keepChain } from "../../src/log/chain.ts";
 import { decompressCut } from "../../src/log/cut.ts";
@@ -53,10 +52,9 @@ export interface CutLogOptions {
   wide?: number;
 }
 
-/** Fills `db`, a new database, and keeps its chain. */
+/** Fills `db`, a fresh migrated log, and keeps its chain. */
 export function cutLog(db: Db, options: CutLogOptions = {}): void {
   const { items = 40, reads = 300, wide = 1_500_000 } = options;
-  migrate(db);
   keepChain(db, seededKeeper(59));
   const explain = db.prepare(
     "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",

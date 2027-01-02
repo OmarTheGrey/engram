@@ -3,7 +3,6 @@
 // many the log holds. Counted, on SQLite and embedded Postgres.
 import { expect, test } from "vitest";
 import type { Db, Param } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import {
   DEFAULT_AUDIT_SCOPE,
@@ -23,7 +22,6 @@ const MEMBER = { id: "person:b", memberships: ["team:y"] };
 
 /** A log of three recorded changes, two of memberships, among `others` gate events that name their rule in words. */
 function governed(db: Db, others: number) {
-  migrate(db);
   let n = 0;
   const newId = () => id(++n);
   const gates = (count: number) =>
@@ -78,7 +76,7 @@ function counted(db: Db) {
 forEachBackend((backend) => {
   test("the policy history reads as many rows over 5,000 other gate events as over 100, and goes over none of them", () => {
     const cost = (others: number) => {
-      const db = backend.open();
+      const db = backend.migrated();
       governed(db, others);
       expect(fillTimeline(db)).toBe(true);
       const recorded = db

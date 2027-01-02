@@ -1,22 +1,21 @@
 // What engram doctor waits for and asks (card GV59g): a check that waits holds
 // back no other, the log is opened once whatever is asked of it, and each
 // check that fails says what to do next. Counted, never timed.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { createLettaAdapter } from "@engram/adapters";
 import { digestKeyReport, openPostgres, openSqlite } from "@engram/core";
 import { inspection } from "@engram/server";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Check, checkLettaAdapter, NEXT_STEPS } from "../src/doctor.ts";
 import { type Io, run } from "../src/run.ts";
 import { parseDoctor } from "../src/tui/screens/machine.ts";
 import { cli, NOW, REPO, readArgs, tempDir, testId } from "./helpers.ts";
 import { freshDatabase, postgresTarget } from "./postgres.ts";
 
-const work = mkdtempSync(join(tmpdir(), "engram-doctor-work-"));
-afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+const work = tempFolder("engram-doctor-work-");
 
 const PROBES: NonNullable<Io["doctorProbes"]> = {
   "adapter mem0": async () => ["ok", "a fixture probe"],
