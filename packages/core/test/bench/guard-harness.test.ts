@@ -13,6 +13,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { createFakeAdapter } from "@engram/adapters";
 import { afterAll, describe, expect, test } from "vitest";
 import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
@@ -43,6 +44,7 @@ import {
   poissonSchedule,
   type Transport,
 } from "../../bench/open-loop.ts";
+import { seedItems } from "../../bench/seed-loader.ts";
 import {
   askedBy,
   askerChooser,
@@ -53,6 +55,11 @@ import {
   reachShares,
   topicWord,
 } from "../../bench/workload.ts";
+import type { Actor } from "../../src/actor.ts";
+import { migrate } from "../../src/db/migrate.ts";
+import { openSqlite } from "../../src/db/sqlite.ts";
+import { createPlane, type PlaneDeps } from "../../src/plane.ts";
+import { loadPreset } from "../../src/policy/load.ts";
 import { useServerOfItsOwn } from "../db/own-server.ts";
 import { quickGuardConfig } from "./quick-config.ts";
 
@@ -847,21 +854,75 @@ describe("the harness, run tiny", () => {
     });
   }, 300_000);
 
-  test("--retrieval index (card GV67) serves the table's own cells on the text index and is named an override; without it they are as the protocol states them", async () => {
+  test("the table's own cells find by the text index, and the header says so; --retrieval plane is an override, and a variant that names none is asked as before", async () => {
     const one = { histories: [0], samples: 10 };
     const fetched = async (over: object) => {
       const rs = await records("sqlite", { ...one, ...over });
       const probe = rs.find((r) => r.record === "guard-probe") as GuardRecord;
       const rows = (probe.guards as { rows: number[] }).rows;
-      return { header: rs[0]?.overrides, rows: rows.reduce((a, b) => a + b, 0) };
+      const header = rs[0] as GuardRecord;
+      return {
+        ran: header.retrieval,
+        overrides: header.overrides,
+        rows: rows.reduce((a, b) => a + b, 0),
+      };
     };
-    const index = await fetched({ retrieval: "index" });
-    const plane = await fetched({});
-    expect(index.header).toMatchObject({ retrieval: "index" });
-    expect(plane.header).not.toHaveProperty("retrieval");
+    const index = await fetched({});
+    const named = await fetched({ retrieval: "index" });
+    const plane = await fetched({ retrieval: "plane" });
+    expect([index.ran, named.ran, plane.ran]).toEqual(["index", "index", "plane"]);
+    // Naming the default narrows nothing; the plane's own match does.
+    for (const x of [index, named]) expect(x.overrides).not.toHaveProperty("retrieval");
+    expect(plane.overrides).toMatchObject({ retrieval: "plane" });
     // The same guards read what matches, not everything in reach.
+    expect(index.rows).toBe(named.rows);
     expect(index.rows).toBeLessThan(plane.rows);
+    const arm = await fetched({ variant: { name: "an arm" } });
+    expect(arm).toMatchObject({ ran: "plane", rows: plane.rows });
+    const own = { name: "its own", deps: { retrieval: { pipeline: "index" } } };
+    expect((await fetched({ variant: own })).ran).toBe("index");
   }, 300_000);
+
+  // The lead's word of 2027-01-02: the table measures the guard by the
+  // product's default. What is decided must be what the plane's match decided.
+  test("a guard of the workload decides alike by the text index and by the plane's own match", async () => {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    const policy = loadPreset(workload.policy);
+    let n = 0;
+    const newId = () => `019c0000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
+    const adapter = createFakeAdapter({ search: false });
+    await seedItems({ db, adapter, policy }, guardPopulation(workload, 1000), {
+      at: workload.at,
+      newId,
+    });
+    const over = (retrieval: Partial<PlaneDeps>) =>
+      createPlane({ db, adapter, policy, newId, ...retrieval });
+    const byIndex = over({ retrieval: { pipeline: "index" } });
+    const byMatch = over({});
+    const askers = guardAskers(workload);
+    let items = 0;
+    for (const a of askedBy(workload, askerChooser(workload), generator([59]), 80)) {
+      const ask = {
+        question: topicWord(workload, a.topic),
+        k: workload.questions.k,
+        at: workload.at,
+      };
+      const decided = async (plane: typeof byIndex) => {
+        const g = await plane.guard(askers[a.asker] as Actor, ask);
+        items += g.items.length;
+        return {
+          ids: g.items.map((i) => i.id),
+          rules: g.explanations.map((e) => [e.rank, e.policy_id, e.grants_used, e.validity]),
+          filtered: g.filtered,
+          event: [g.event?.decision, g.event?.policy_id, g.event?.reason],
+        };
+      };
+      expect(await decided(byIndex)).toEqual(await decided(byMatch));
+    }
+    expect(items).toBeGreaterThan(200);
+    db.close();
+  }, 120_000);
 
   test("a run whose queue grows past the overload rule stops; the queued requests come back abandoned, none errored", async () => {
     const tight = JSON.parse(readFileSync(quick, "utf8"));

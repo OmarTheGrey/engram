@@ -79,7 +79,7 @@ forEachBackend((backend) => {
       exec: (sql) => a.exec(sql),
       prepare(sql) {
         const statement = a.prepare(sql);
-        if (sql !== "SELECT id FROM schema_migrations") return statement;
+        if (sql !== "SELECT id, name FROM schema_migrations ORDER BY id") return statement;
         return {
           ...statement,
           run: (...p) => statement.run(...p),

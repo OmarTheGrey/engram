@@ -94,6 +94,11 @@
 //   answer. Any other error is thrown as before.
 // - A session keeps at most NAMES_MAX, those a failure left in doubt counted,
 //   and a new session starts with none.
+// - One read inside the transaction is named too (card GV59g), where its caller
+//   said with the begin that it would ask it (Prefetch.later). It is sent between
+//   a savepoint and its release, so a name lost there is undone by going back to
+//   the savepoint, which undoes nothing else, and the read is sent again unnamed;
+//   from then on the handle names nothing, as above.
 //
 // The worker is loaded by its .ts path through Node's type stripping, which
 // works in this workspace; a build of core that ships under node_modules needs
@@ -158,6 +163,9 @@ export const NAMES_MAX = 64;
  */
 export const statementName = (text: string): string =>
   `engram_${createHash("sha256").update(text).digest("hex").slice(0, 56)}`;
+
+/** The savepoint a kept read inside a transaction is sent after (card GV59g); nestedTransactions names its own sp<n>. */
+const NAMED_READ = "engram_kept";
 
 /** What a kept statement may fail with where the session is not the one the name was given on: it is not there, it is there already, its columns are others now. */
 const NAME_LOST = new Set(["26000", "42P05", "0A000"]);
@@ -792,6 +800,8 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   let kept = new Map<string, StatementResult & { ok: true }>();
   let keptReads = new Map<string, readonly string[]>();
   let forNextBegin: Prefetch[] = [];
+  /** The texts the transaction's caller said it would ask inside it (Prefetch.later, card GV59g). */
+  let later = new Set<string>();
 
   /** Voids every answer kept or held that reads `table` (every one, for undefined). */
   const voidReads = (table: string | undefined) => {
@@ -813,14 +823,17 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     keptReads = new Map();
   };
 
+  /** Whether each parameter is sent with no type of its own: a string, a number or a null. */
+  const isUntyped = (params: readonly Param[]) =>
+    params.every((v) => v === null || typeof v === "string" || typeof v === "number");
+
+  const nameLost = (r: StatementResult & { ok: false }) =>
+    NAME_LOST.has(r.code ?? "") ? new NameLostError(r.message) : undefined;
+
   /** A prefetched read as a held statement; `first`, whether it goes with the begin, where one may have a name (card GV59d5). */
   const prefetchItem = (p: Prefetch, first = false): Held => {
-    const sql = rewrites.get(p.sql, () => rewritePlaceholders(p.sql));
-    // A string, a number and a null are sent with no type of their own.
-    const untyped = p.params.every(
-      (v) => v === null || typeof v === "string" || typeof v === "number",
-    );
-    const named = first && p.kept === true && !wire.unnamed && untyped;
+    const sql = textOf(p.sql);
+    const named = first && p.kept === true && !wire.unnamed && isUntyped(p.params);
     return {
       item: {
         ...{ kind: "query", sql, params: [...p.params] },
@@ -908,13 +921,15 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     forNextBegin = [];
     forget();
     broken = undefined;
+    later = new Set(waiting.flatMap((p) => (p.later === true ? [textOf(p.sql)] : [])));
     // The begin goes first, so the prefetches run under the lock.
-    held = waiting.map((p) => {
-      const h = prefetchItem(p, true);
-      if (h.item.kind === "query" && h.item.name !== undefined)
-        h.failure = (r) => (NAME_LOST.has(r.code ?? "") ? new NameLostError(r.message) : undefined);
-      return h;
-    });
+    held = waiting
+      .filter((p) => p.later !== true)
+      .map((p) => {
+        const h = prefetchItem(p, true);
+        if (h.item.kind === "query" && h.item.name !== undefined) h.failure = nameLost;
+        return h;
+      });
     const lead: Held = {
       item: { kind: "exec", sql: text },
       // Card GV7: the lock not taken in the bound; card GV21: or not while a
@@ -960,7 +975,16 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   const control = (sql: string) => {
     if (/^SAVEPOINT\b|^RELEASE\b/i.test(sql)) {
       if (broken !== undefined) throw new DbConnectionLostError(`postgres: ${broken}`);
-      held.push({ item: { kind: "exec", sql } });
+      // Card GV59g: a savepoint still held when it is let go was never needed.
+      // What was written since goes in one batch with what follows, and if any of
+      // it fails nobody can go back to that savepoint any more, with it or without.
+      const opened = /^RELEASE\b/i.test(sql)
+        ? held.findLastIndex(
+            (h) => h.item.sql === sql.replace(/^RELEASE(?: SAVEPOINT)?/i, "SAVEPOINT"),
+          )
+        : -1;
+      if (opened >= 0) held.splice(opened, 1);
+      else held.push({ item: { kind: "exec", sql } });
       return;
     }
     if (sql === "COMMIT") {
@@ -1018,6 +1042,34 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
   // a bounded least recently used cache (statement-cache.ts); a text the
   // rewrite refuses throws on every prepare, as before, and is never kept.
   const rewrites = new StatementCache<string>();
+  function textOf(sql: string): string {
+    return rewrites.get(sql, () => rewritePlaceholders(sql));
+  }
+
+  /**
+   * A read its transaction's begin announced (Prefetch.later), under its name:
+   * sent after a savepoint, whose release goes with what follows, so a name the
+   * session turns out not to have is undone alone and the read sent unnamed.
+   */
+  const readNamed = (
+    text: string,
+    params: Param[],
+  ): (StatementResult & { ok: true }) | undefined => {
+    held.push({ item: { kind: "exec", sql: `SAVEPOINT ${NAMED_READ}` } });
+    const item: Item = { kind: "query", sql: text, params, name: statementName(text) };
+    try {
+      const r = flush({ item, failure: nameLost });
+      held.push({ item: { kind: "exec", sql: `RELEASE ${NAMED_READ}` } });
+      return r;
+    } catch (e) {
+      if (!(e instanceof NameLostError)) throw e;
+      wire.unnamed = true;
+      held.push({
+        item: { kind: "exec", sql: `ROLLBACK TO ${NAMED_READ}; RELEASE ${NAMED_READ}` },
+      });
+      return flush({ item: { kind: "query", sql: text, params } });
+    }
+  };
 
   /**
    * A statement whose rows are asked for. Inside the outermost transaction: a
@@ -1043,7 +1095,10 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
         return found;
       }
     }
-    const r = flush({ item: { kind: "query", sql: text, params } });
+    const named = table === null && !wire.unnamed && later.has(text) && isUntyped(params);
+    const r = named
+      ? readNamed(text, params)
+      : flush({ item: { kind: "query", sql: text, params } });
     if (r === undefined) throw new Error("postgres worker answered no statement");
     return r;
   };
@@ -1052,7 +1107,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
     dialect: "postgres",
     exec,
     prepare(sql): Statement {
-      const text = rewrites.get(sql, () => rewritePlaceholders(sql));
+      const text = textOf(sql);
       const table = writtenTable(sql);
       return {
         run: (...p: Param[]) => {
@@ -1093,7 +1148,7 @@ export function openPostgres(url: string, options: PostgresOptions = {}): Db {
         return;
       }
       if (broken !== undefined) return;
-      held.push(...reads.map((p) => prefetchItem(p)));
+      held.push(...reads.filter((p) => p.later !== true).map((p) => prefetchItem(p)));
     },
     snapshot<T>(fn: () => T): T {
       if (snapping) return fn();

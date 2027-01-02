@@ -12,6 +12,7 @@ import {
   isServerTimeout,
   openPostgres,
   type PostgresOptions,
+  postgresWire,
   rewritePlaceholders,
 } from "../../src/db/postgres.ts";
 import { allEvents } from "../../src/events.ts";
@@ -107,6 +108,65 @@ describe.skipIf(url === undefined)("openPostgres", () => {
     expect(() => db.prepare("SELECT pg_sleep(5)").get()).toThrow(DbTimeoutError);
     expect(Date.now() - started).toBeLessThan(4000);
     expect(db.prepare("SELECT 1 AS one").get()).toEqual({ one: 1 });
+  });
+
+  // Card GV59g: an append inside a guard's transaction sent a savepoint and its
+  // release around writes that go in one batch whatever they are.
+  test("a nested transaction whose writes are still held sends no savepoint, and one that is needed is there", () => {
+    const db = keep(openInSchema(pgUrl, freshSchema()));
+    db.exec("CREATE TABLE t (n INTEGER PRIMARY KEY)");
+    const insert = db.prepare("INSERT INTO t (n) VALUES (?)");
+    const rows = () =>
+      db
+        .prepare("SELECT n FROM t ORDER BY n")
+        .all()
+        .map((r) => r.n);
+    const statements = (fn: () => void) => {
+      const before = postgresWire(db)?.statements ?? 0;
+      fn();
+      return (postgresWire(db)?.statements ?? 0) - before;
+    };
+    const nested = (fn: () => void) => () => db.transaction(() => db.transaction(fn));
+    // The begin, the write and the commit, however deep it lies.
+    expect(statements(nested(() => insert.run(1)))).toBe(3);
+    expect(statements(nested(() => db.transaction(() => insert.run(2))))).toBe(3);
+    // What was sent before the release leaves the savepoint on the server: it is let go there.
+    expect(
+      statements(
+        nested(() => {
+          insert.run(3);
+          expect(rows()).toEqual([1, 2, 3]);
+        }),
+      ),
+    ).toBe(6);
+    // A nested failure undoes its own writes alone, one the server finds included.
+    db.transaction(() => {
+      insert.run(4);
+      db.transaction(() => insert.run(5));
+      expect(() =>
+        db.transaction(() => {
+          insert.run(6);
+          throw new Error("undone");
+        }),
+      ).toThrow("undone");
+      expect(() =>
+        db.transaction(() => {
+          insert.run(7);
+          insert.run(1);
+          rows();
+        }),
+      ).toThrow(/duplicate key/);
+      insert.run(8);
+    });
+    expect(rows()).toEqual([1, 2, 3, 4, 5, 8]);
+    // A write still held when its transaction ends fails the outer one, as it did.
+    expect(() =>
+      db.transaction(() => {
+        insert.run(9);
+        db.transaction(() => insert.run(1));
+      }),
+    ).toThrow(/duplicate key/);
+    expect(rows()).toEqual([1, 2, 3, 4, 5, 8]);
   });
 
   test("a statement the server does not cancel hits the client's backstop: DbTimeoutError, and the Db is closed", () => {

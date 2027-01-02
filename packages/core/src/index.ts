@@ -12,7 +12,13 @@ export * from "./crypto/sealed.ts";
 export * from "./db/db.ts";
 export * from "./db/durability.ts";
 export * from "./db/lease.ts";
-export { MIGRATIONS, type Migration, migrate, migrationText } from "./db/migrate.ts";
+export {
+  LogNewerError,
+  MIGRATIONS,
+  type Migration,
+  migrate,
+  migrationText,
+} from "./db/migrate.ts";
 export {
   isServerTimeout,
   openPostgres,

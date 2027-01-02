@@ -3,8 +3,9 @@
 // plans, under names (src/db/postgres.ts). What is held here, on embedded
 // Postgres:
 //
-// 1. Nothing else is named: not a write, not a read inside the transaction,
-//    not one outside it. The names are few and bounded, whatever is asked.
+// 1. Nothing else is named: not a write, not a read inside the transaction but
+//    the one the begin announced (card GV59g: what the guard returns), not one
+//    outside it. The names are few and bounded, whatever is asked.
 // 2. A name is one text: a digest of it, on every session, and the rows it
 //    answers with are those of the search path of now.
 // 3. A session that is not the one the name was given on (a pooler nobody
@@ -13,7 +14,8 @@
 //    again unnamed, once, for good on that handle. The caller sees one answer
 //    and the log one decision, both what a handle that never names gives. A
 //    lost connection starts a session with no names, and a migration that
-//    leaves the columns asked for alone is no error at all.
+//    leaves the columns asked for alone is no error at all. The one read named
+//    later is undone alone, by its savepoint.
 // 4. A declared pooler is never sent a name. Any other error is thrown as
 //    before, once, and leaves the other names of its batch as they were.
 // 5. Every read a guard sends ahead is kept, the fetch among them, and none
@@ -200,10 +202,13 @@ describe.skipIf(url === undefined)("the plans a guard's reads keep on Postgres",
     const answers = [];
     for (let i = 0; i < 4; i++) answers.push(shown(await ask(plane)));
     const names = held(db);
-    // Each read it sent ahead, and no other: the fetch, which costs the most,
-    // the reach's and the record's.
+    // Each read it sent ahead or announced, and no other: the fetch, which costs
+    // the most, the reach's, the record's and that of what the guard returns.
     expect(texts(names)).toEqual([...sent].sort());
-    for (const part of ["FROM item_text WHERE", "by_grant AS", "item_counts", "chain_head"])
+    for (const part of [
+      ...["FROM item_text WHERE", "by_grant AS", "item_counts", "chain_head"],
+      "1 AS named",
+    ])
       expect(texts(names).filter((t) => t.includes(part)).length, part).toBeGreaterThan(0);
     for (const { name, statement } of names) {
       expect(name).toBe(statementName(statement));
@@ -246,7 +251,7 @@ describe.skipIf(url === undefined)("the plans a guard's reads keep on Postgres",
     const words = Array.from({ length: 20 }, (_, i) => `word${i}`);
     const sent = new Set<string>();
     for (const [policy, most] of [
-      [POLICY, 13 + 17],
+      [POLICY, 14 + 17],
       [CLEARED, NAMES_MAX],
     ] as const) {
       const plane = planeOver(watched(db, sent), policy, policy === POLICY ? 0 : 100_000);
@@ -338,6 +343,49 @@ describe.skipIf(url === undefined)("the plans a guard's reads keep on Postgres",
       // first guard has read no head, so it sends nothing ahead).
       expect(trips.slice(1).filter((t) => t > 3)).toEqual([5]);
       expect(trips.slice(-2)).toEqual([3, 3]);
+    });
+
+  // Card GV59g: the read of what a guard returns is named after its begin, whose
+  // names the session all has, so only this one can be found gone there.
+  const RETURNED =
+    "SELECT name, statement FROM pg_prepared_statements WHERE statement LIKE '%1 AS named%'";
+  const GONE: [string, number, (db: Db, other: { name: string; text: string }) => void][] = [
+    ["is not the session's any more", 3, (db, { name }) => db.exec(`DEALLOCATE ${name}`)],
+    [
+      "was given it by another client",
+      // Before this handle has sent it: its first guard has no head to send anything after.
+      1,
+      (db, { name, text }) => db.exec(`PREPARE ${name} AS ${text}`),
+    ],
+  ];
+  for (const [when, at, lose] of GONE)
+    test(`the name of what a guard returns ${when}: that read alone is undone, and the guard is one decision`, async () => {
+      const first = await log();
+      for (let i = 0; i < 2; i++) await ask(first.plane);
+      const row = first.db.prepare(RETURNED).get();
+      const returned = { name: String(row?.name), text: String(row?.statement) };
+      expect(returned.name).toBe(statementName(returned.text));
+
+      const { db, plane } = await log();
+      const answers: unknown[] = [];
+      const trips: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        if (i === at) lose(db, returned);
+        const before = wire(db).roundTrips;
+        answers.push(shown(await ask(plane)));
+        trips.push(wire(db).roundTrips - before);
+      }
+      expect(wire(db).unnamed).toBe(true);
+      const same = await plainly(6);
+      expect(answers).toEqual(same.answers);
+      expect(guards(db)).toEqual(same.events);
+      // One exchange more, which goes back to the savepoint and asks again; what
+      // the begin brought ahead is asked again by the record, once in the handle's life.
+      expect(
+        trips.slice(at + 1).every((t) => t === 3),
+        trips.join(),
+      ).toBe(true);
+      expect(trips[at]).toBeGreaterThan(3);
     });
 
   test("a lost connection: the next session has no names, is given them, and answers alike", async () => {

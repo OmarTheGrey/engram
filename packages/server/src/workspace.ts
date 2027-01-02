@@ -160,8 +160,8 @@ export function keepLogDigestKey(db: Db, provider?: KeyProvider): DigestKeyring 
  * file opened read-only): undefined when there is no Engram log to ask.
  * Never the key.
  */
-export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined {
-  return readOnly(target, digestKeyReport);
+export function inspectDigestKey(target: Inspected): DigestKeyReport | undefined {
+  return asked(target, digestKeyReport);
 }
 
 /**
@@ -169,8 +169,8 @@ export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined 
  * OKP), by SELECT queries only: undefined when there is no Engram log to ask.
  * Never a key.
  */
-export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undefined {
-  return readOnly(target, operatorKeyReport);
+export function inspectOperatorKeys(target: Inspected): OperatorKeyReport | undefined {
+  return asked(target, operatorKeyReport);
 }
 
 /**
@@ -178,8 +178,8 @@ export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undef
  * exist and whether every projected item has its row and no other row is
  * held, by SELECT queries only; undefined when there is no Engram log.
  */
-export function inspectTextIndex(target: DbTarget): TextIndexState | undefined {
-  return readOnly(target, textIndexState);
+export function inspectTextIndex(target: Inspected): TextIndexState | undefined {
+  return asked(target, textIndexState);
 }
 
 /**
@@ -187,8 +187,8 @@ export function inspectTextIndex(target: DbTarget): TextIndexState | undefined {
  * file's stamp had not shown when a recheck found them, by SELECT queries
  * only; undefined when there is no Engram log, or one with no marks' table yet.
  */
-export function inspectMissedEdits(target: DbTarget): number | undefined {
-  return readOnly(target, (db) => (storeMarksTable(db) ? missedEdits(db) : undefined));
+export function inspectMissedEdits(target: Inspected): number | undefined {
+  return asked(target, (db) => (storeMarksTable(db) ? missedEdits(db) : undefined));
 }
 
 /**
@@ -197,44 +197,116 @@ export function inspectMissedEdits(target: DbTarget): number | undefined {
  * by SELECT queries only, creating nothing (no lock file); undefined when
  * there is no Engram log. A replica's URL is refused when it connects.
  */
-export function inspectLease(target: DbTarget): LeaseReport | undefined {
-  const file = target.backend === "sqlite" && target.path !== MEMORY_DB ? target.path : undefined;
-  return readOnly(target, (db) => leaseReport(db, file));
+export function inspectLease(target: Inspected): LeaseReport | undefined {
+  const at = "target" in target ? target.target : target;
+  const file = at.backend === "sqlite" && at.path !== MEMORY_DB ? at.path : undefined;
+  return asked(target, (db) => leaseReport(db, file));
 }
 
-/** `ask` over the log at `target` by SELECT queries only (a SQLite file opened read-only); undefined when there is no Engram log. */
-function readOnly<T>(
-  target: DbTarget,
-  ask: (db: Pick<Db, "dialect" | "prepare">) => T,
-): T | undefined {
-  const state = inspectLog(target);
-  if (state.state !== "engram") return undefined;
-  if (target.backend === "sqlite") {
-    const raw = new DatabaseSync(target.path, { readOnly: true });
-    try {
-      return ask({
-        dialect: "sqlite",
-        prepare: (sql) => {
-          const s = raw.prepare(sql);
-          return {
-            run: () => {
-              throw new Error("a read-only inspection reads only");
-            },
-            get: (...p: Param[]) => s.get(...p) as Row | undefined,
-            all: (...p: Param[]) => s.all(...p) as Row[],
-          };
-        },
-      } as Pick<Db, "dialect" | "prepare">);
-    } finally {
-      raw.close();
-    }
-  }
-  const db = openDb(target);
+type ReadOnlyDb = Pick<Db, "dialect" | "prepare">;
+
+/**
+ * One reading of a log for every check `engram doctor` makes of it (card
+ * GV59g): opened at the first question, once, and by SELECT queries only (a
+ * SQLite file read-only, and not at all when it does not exist). Each check
+ * used to open the log twice, which on Postgres is two connections. A log
+ * that cannot be opened is asked once too, and every later question gets the
+ * same error, so a server that does not answer is waited for once.
+ */
+export interface LogInspection {
+  target: DbTarget;
+  /** What the target holds; throws, naming the target, when it cannot be opened. */
+  state(): LogState;
+  /** `ask` of the log; undefined when there is no Engram log. */
+  ask<T>(ask: (db: ReadOnlyDb) => T): T | undefined;
+  /** The open Postgres connection, for what asks about a connection as such; undefined on SQLite. */
+  connection(): Db | undefined;
+  close(): void;
+}
+
+/** A log's target, opened for one question, or an inspection that stays open for many. */
+export type Inspected = DbTarget | LogInspection;
+
+function asked<T>(target: Inspected, ask: (db: ReadOnlyDb) => T): T | undefined {
+  if ("target" in target) return target.ask(ask);
+  const once = inspection(target);
   try {
-    return ask(db);
+    return once.ask(ask);
   } finally {
-    db.close();
+    once.close();
   }
+}
+
+/** A SQLite file read-only, as the part of a Db an inspection asks. */
+const readOnlySqlite = (raw: DatabaseSync): ReadOnlyDb =>
+  ({
+    dialect: "sqlite",
+    prepare: (sql) => {
+      const s = raw.prepare(sql);
+      return {
+        run: () => {
+          throw new Error("a read-only inspection reads only");
+        },
+        get: (...p: Param[]) => s.get(...p) as Row | undefined,
+        all: (...p: Param[]) => s.all(...p) as Row[],
+      };
+    },
+  }) as ReadOnlyDb;
+
+export function inspection(target: DbTarget): LogInspection {
+  type Opened = { state: LogState; db?: ReadOnlyDb; connection?: Db; close(): void };
+  const look = (): Opened => {
+    try {
+      if (target.backend === "sqlite") {
+        if (target.path === MEMORY_DB || !existsSync(target.path))
+          return { state: { state: "absent" }, close: () => undefined };
+        const raw = new DatabaseSync(target.path, { readOnly: true });
+        try {
+          return {
+            state: inspectSqlite(raw),
+            db: readOnlySqlite(raw),
+            close: () => raw.close(),
+          };
+        } catch (e) {
+          raw.close();
+          throw e;
+        }
+      }
+      const db = openDb(target);
+      try {
+        return { state: inspectPostgres(db), db, connection: db, close: () => db.close() };
+      } catch (e) {
+        db.close();
+        throw e;
+      }
+    } catch (e) {
+      throw named(target, e);
+    }
+  };
+  let held: { opened: Opened } | { failed: unknown } | undefined;
+  const opened = (): Opened => {
+    if (held === undefined)
+      try {
+        held = { opened: look() };
+      } catch (e) {
+        held = { failed: e };
+      }
+    if ("failed" in held) throw held.failed;
+    return held.opened;
+  };
+  return {
+    target,
+    state: () => opened().state,
+    ask(ask) {
+      const { state, db } = opened();
+      return state.state !== "engram" || db === undefined ? undefined : ask(db);
+    },
+    connection: () => opened().connection,
+    close() {
+      if (held !== undefined && "opened" in held) held.opened.close();
+      held = undefined;
+    },
+  };
 }
 
 /**
@@ -246,9 +318,10 @@ function readOnly<T>(
  * not exist yet. Postgres is asked on a connection opened with the mode.
  */
 export function inspectDurability(
-  target: DbTarget,
+  inspected: Inspected,
   durability?: Durability,
 ): DurabilityReport | undefined {
+  const target = "target" in inspected ? inspected.target : inspected;
   if (target.backend === "sqlite" && target.path !== MEMORY_DB) {
     if (!existsSync(target.path)) return undefined;
     const db = openSqlite(target.path, { readOnly: true });
@@ -259,6 +332,10 @@ export function inspectDurability(
       db.close();
     }
   }
+  // A connection of its own only where the mode is set on one: full sets nothing (openDb).
+  const held =
+    "target" in inspected && durability !== "normal" ? inspected.connection() : undefined;
+  if (held !== undefined) return durabilityReport(held);
   const db = openDb(target, durability);
   try {
     return durabilityReport(db);
@@ -315,29 +392,24 @@ function named(target: DbTarget, e: unknown): Error {
   return new Error(message.startsWith(target.label) ? message : `${target.label}: ${message}`);
 }
 
-/** The SQLite file's contents, opened read-only; never created, never changed. */
-function inspectSqliteFile(path: string): LogState {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    return classify({
-      tables: db
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+/** The contents of a SQLite file opened read-only. */
+function inspectSqlite(db: DatabaseSync): LogState {
+  return classify({
+    tables: db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map((r) => String(r.name)),
+    columns: () =>
+      db
+        .prepare("SELECT name FROM pragma_table_info('schema_migrations')")
         .all()
         .map((r) => String(r.name)),
-      columns: () =>
-        db
-          .prepare("SELECT name FROM pragma_table_info('schema_migrations')")
-          .all()
-          .map((r) => String(r.name)),
-      rows: () =>
-        db.prepare("SELECT id, name FROM schema_migrations").all() as {
-          id: number;
-          name: string;
-        }[],
-    });
-  } finally {
-    db.close();
-  }
+    rows: () =>
+      db.prepare("SELECT id, name FROM schema_migrations").all() as {
+        id: number;
+        name: string;
+      }[],
+  });
 }
 
 /** An open Postgres Db's contents in its schema, by SELECT queries only. */
@@ -367,20 +439,13 @@ function inspectPostgres(db: Db): LogState {
  * is opened read-only (and not at all when it does not exist), Postgres sees
  * SELECT queries only. Never migrates. An error names the target.
  */
-export function inspectLog(target: DbTarget): LogState {
+export function inspectLog(target: Inspected): LogState {
+  if ("target" in target) return target.state();
+  const once = inspection(target);
   try {
-    if (target.backend === "sqlite")
-      return target.path === MEMORY_DB || !existsSync(target.path)
-        ? { state: "absent" }
-        : inspectSqliteFile(target.path);
-    const db = openDb(target);
-    try {
-      return inspectPostgres(db);
-    } finally {
-      db.close();
-    }
-  } catch (e) {
-    throw named(target, e);
+    return once.state();
+  } finally {
+    once.close();
   }
 }
 

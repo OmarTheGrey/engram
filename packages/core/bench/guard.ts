@@ -34,8 +34,12 @@
 // --insecure-loopback, the decision export on with an in-process sink), over
 // a workspace built as the opener builds one (workspaceOf with the attesting
 // handle, the chain, the digest key and the performance.now timer) with a
-// store without search, so the fetch stage is the plane's own match, and with
-// the background adoption running every 60 seconds on the main thread, as
+// store without search. The table's guards find their candidates by the
+// plane's text index, the product's default since card GV67 (the lead's word of
+// 2027-01-02, proposal P9); the plane's own match is an override, --retrieval
+// plane, and a table on it calls itself no result. The header says which ran
+// (`retrieval`), whatever the workload file's `store` sentence says of a store.
+// The background adoption runs every 60 seconds on the main thread, as
 // `engram serve` runs it. Each guard's five stage times come from the
 // export's span of its read event (engram.guard.<stage>_ms), never from the
 // served response, which carries none (card GV1's fix pass); its statements
@@ -223,11 +227,11 @@ export interface Overrides {
   /** Card GV7's cells (card GV53): the deadlines, in milliseconds, a deadline run measures. */
   deadlines?: number[];
   /**
-   * How the guards find their candidates. Absent, a deadline run's by the
-   * text index and the table's own cells (the probe and the load) by the
-   * plane's match, as card GV2's protocol states them; given for those (card
-   * GV67), it is an override like any other, so the header names it and
-   * perf_budget.py calls the table narrowed and not a result.
+   * How the guards find their candidates. Absent, by the text index, the
+   * table's own cells (the probe and the load) and a deadline run's alike; a
+   * variant's, unless its deps say, by the plane's match (retrievalRun). The
+   * plane's match given for the table is an override like any other, so the
+   * header names it and perf_budget.py calls the table narrowed and not a result.
    */
   retrieval?: DeadlineRetrieval;
   /**
@@ -275,6 +279,29 @@ const recorded = (o: Overrides): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries({ ...o, variant: o.variant?.name }).filter(([, v]) => v !== undefined),
   );
+
+/** The table's overrides as its header records them: the index, its default, is none even when it is named. */
+const tableRecorded = (o: Overrides): Record<string, unknown> => {
+  const { retrieval, ...rest } = o;
+  return recorded(
+    retrieval === undefined || (retrieval === "index" && o.variant === undefined)
+      ? rest
+      : { ...rest, retrieval },
+  );
+};
+
+/**
+ * How the table's guards find their candidates (the lead's word of 2027-01-02,
+ * proposal P9): by the text index, as the product does. A variant (card PC17)
+ * is an arm of its own, which says so in its deps or is asked as it always was,
+ * by the plane's match.
+ */
+const retrievalOf = (o: Overrides): DeadlineRetrieval =>
+  o.retrieval ?? (o.variant === undefined ? "index" : "plane");
+
+/** What a header says ran: a variant's own retrieval where its deps name one. */
+const retrievalRun = (o: Overrides): string =>
+  o.variant?.deps?.retrieval?.pipeline ?? retrievalOf(o);
 
 export const REPO = resolve(import.meta.dirname, "../../..");
 
@@ -1574,7 +1601,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
           ? await sqliteHost(o.durability)
           : await postgresHost(options.pgUrl, o.durability),
       );
-    const overrides = recorded(o);
+    const overrides = tableRecorded(o);
     const identity = identityNow(block, Object.fromEntries(hosts.map((h) => [h.name, h.info])));
     yield {
       record: "guard-header",
@@ -1582,6 +1609,7 @@ export async function* runGuardBench(options: BenchOptions): AsyncGenerator<Guar
       workload_sha256: block.workload.sha256,
       protocol: block.protocol,
       quiet: workload.quiet,
+      retrieval: retrievalRun(o),
       overrides,
       node: process.version,
       machine: machine(),
@@ -2203,7 +2231,7 @@ async function* probeWork(
     workload,
     lastId,
     block.protocol.request_timeout_ms,
-    o.retrieval,
+    retrievalOf(o),
     o.variant,
   );
   try {
@@ -2325,7 +2353,7 @@ async function oneRun(
     workload,
     lastId,
     block.protocol.request_timeout_ms,
-    o.retrieval,
+    retrievalOf(o),
     o.variant,
   );
   try {
@@ -2532,7 +2560,8 @@ export function partRecord(earlier: readonly GuardRecord[], header: GuardRecord)
   } catch (e) {
     throw new Error(`--append: this invocation's ${(e as Error).message}`);
   }
-  const differ = ["protocol", "quiet"].filter(
+  // Cells found by two searches are two tables.
+  const differ = ["protocol", "quiet", "retrieval"].filter(
     (f) => JSON.stringify(first?.[f]) !== JSON.stringify(header[f]),
   );
   if (differ.length > 0)
@@ -2549,7 +2578,7 @@ export function partRecord(earlier: readonly GuardRecord[], header: GuardRecord)
   };
 }
 /** --retrieval as given: the text index, or the plane's own match. */
-function retrievalOf(value: string): DeadlineRetrieval {
+function retrievalGiven(value: string): DeadlineRetrieval {
   if (value !== "index" && value !== "plane")
     throw new Error(`--retrieval must be index or plane, not ${value}`);
   return value;
@@ -2620,7 +2649,7 @@ async function main() {
     ...(values.durability === undefined ? {} : { durability: checkDurability(values.durability) }),
     ...(values.hidden === undefined ? {} : { hidden: list(values.hidden) }),
     ...(values.deadlines === undefined ? {} : { deadlines: list(values.deadlines) }),
-    ...(values.retrieval === undefined ? {} : { retrieval: retrievalOf(values.retrieval) }),
+    ...(values.retrieval === undefined ? {} : { retrieval: retrievalGiven(values.retrieval) }),
   };
   if (values.parity && values.deadlines !== undefined)
     throw new Error("--parity and --deadlines measure different cells: give one of them");

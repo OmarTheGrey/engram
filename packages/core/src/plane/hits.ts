@@ -30,7 +30,7 @@
 // another class.
 import type { Actor } from "../actor.ts";
 import { parseItem, sealingProvider } from "../crypto/sealed.ts";
-import type { Db, Param, Row } from "../db/db.ts";
+import type { Db, Param, Prefetch, Row } from "../db/db.ts";
 import { storedField, storedJson } from "../db/stored-json.ts";
 import { listOf, valueList } from "../db/values.ts";
 import {
@@ -607,7 +607,8 @@ export function reachByHits(db: Db, policy: Policy, actor: Actor, ask: HitsAsk):
 /**
  * The statements a guard with no audience makes of its reach before its fetch,
  * for a backend that sends them with the transaction's begin (prefetch.ts):
- * the very text and parameters run a moment later, with the tables each reads.
+ * the very text and parameters run a moment later, with the tables each reads,
+ * and the text alone of the one that reads what it returns.
  */
 export function hitsStatements(
   db: Db,
@@ -620,7 +621,7 @@ export function hitsStatements(
     /** The deadline's bound on the granted items it matches, guessed. */
     examined: number | undefined;
   },
-): { sql: string; params: Param[]; reads: string[] }[] {
+): Prefetch[] {
   const { words, clear } = ask;
   const a: Asking = { db, policy, actor, at: ask.at, clear };
   const reads = ["items", "item_grants", "item_counts", "item_text_rows", "withholds"];
@@ -635,7 +636,11 @@ export function hitsStatements(
     if (opens) out.push(sealedStatement(a, foreign(scopes, actor), true));
     out.push(grantedStatement(a, opens ? { sql: ` AND ${sealedMark(db)}`, params: [] } : NONE));
   }
-  return out.map((s) => ({ ...s, reads }));
+  return [
+    ...out.map((s) => ({ ...s, reads })),
+    // What the guard returns is not known yet; its statement is one text whatever that is (card GV59g).
+    { sql: returnedStatement(a, [], [], false).sql, params: [], reads, later: true },
+  ];
 }
 
 /**

@@ -324,11 +324,20 @@ function value(v: unknown): unknown {
 // Card GV55: the result may begin with holes. postgres.js 3.4.9 counts the
 // rows it places in a counter it sets back only when a command completes, so
 // after a statement that failed with some rows already sent the next one's
-// rows start that far in. `filter` leaves the holes out, `map` keeps them.
+// rows start that far in: the holes are left out. The driver made the rows for
+// this answer alone, so what has to change in one is changed in place (card
+// GV59g: a guard's fetch gives some hundred rows, and few values change).
 function rows(result: readonly Record<string, unknown>[]): Record<string, unknown>[] {
-  return result
-    .filter(() => true)
-    .map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, value(v)])));
+  const out: Record<string, unknown>[] = [];
+  for (const r of result) {
+    if (r === undefined) continue;
+    for (const k in r) {
+      const v = r[k];
+      if (typeof v !== "string" && typeof v !== "number" && v !== null) r[k] = value(v);
+    }
+    out.push(r);
+  }
+  return out;
 }
 
 /**

@@ -496,6 +496,7 @@ def guard_header(cfg: Mapping[str, Any]) -> dict[str, Any]:
         "workload_sha256": cfg["guard"]["workload"]["sha256"],
         "protocol": cfg["guard"]["protocol"],
         "quiet": QUIET,
+        "retrieval": "index",
         "overrides": {},
         "node": "v24",
         "machine": MACHINE,
@@ -824,6 +825,22 @@ def test_a_narrowed_protocol_is_marked_a_smoke(tmp_path: Path) -> None:
     parts = guard_header(cfg) | {"overrides": {"sizes": [1000], "histories": [0]}}
     table = perf_budget.build(cfg, samples, write(tmp_path / "p.jsonl", [parts]))["guard"]
     assert table["status"] == "measured under the protocol"
+
+
+def test_a_table_found_by_the_planes_own_match_is_no_result(tmp_path: Path) -> None:
+    """The lead's word of 2027-01-02: the table measures the product's default, the text index."""
+    cfg = guard_config(tmp_path)
+    samples = write(tmp_path / "s.jsonl", records())
+    header = guard_header(cfg)
+    table = perf_budget.build(cfg, samples, write(tmp_path / "i.jsonl", [header]))["guard"]
+    assert (table["retrieval"], table["status"]) == ("index", "measured under the protocol")
+    asked = header | {"retrieval": "plane", "overrides": {"retrieval": "plane"}}
+    # A header from before it names no search, and was the plane's own match.
+    older = {k: v for k, v in header.items() if k != "retrieval"}
+    for name, h in (("p", asked), ("o", older)):
+        table = perf_budget.build(cfg, samples, write(tmp_path / f"{name}.jsonl", [h]))["guard"]
+        assert (table["retrieval"], table["narrowed"]) == ("plane", ["retrieval"])
+        assert "not a result" in table["status"]
 
 
 def test_the_guard_rerun_check_compares_measured_cells_within_the_bands(tmp_path: Path) -> None:

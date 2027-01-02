@@ -388,8 +388,11 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
   const known = fresh ? new Map<string, Buffer>() : undefined;
   /** engram/ and its lists are still to be committed, with the first item. */
   let layoutDue = fresh;
-  const gTry = async (args: string[], input?: string) =>
-    runner([...SAFE, ...args], {
+  // Git starts a process of its own after each commit to see whether the
+  // repository wants tidying; one made a moment ago and removed after never does.
+  const own = fresh ? [...SAFE, "-c", "maintenance.auto=false"] : SAFE;
+  const gTry = async (args: string[], input?: string | Promise<string>) =>
+    runner([...own, ...args], {
       cwd: root,
       env: args[0] === "commit" ? await identity() : {},
       input,
@@ -660,6 +663,17 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     if (branch !== undefined && branch !== ".invalid") return;
     if ((await gTry(["symbolic-ref", "--quiet", "HEAD"])).code !== 0)
       throw new RepositoryBusyError(root, "has a detached HEAD");
+  }
+
+  /** Whether the branch HEAD names is there as a file, so something was committed; false when the files do not say. */
+  async function committed(): Promise<boolean> {
+    try {
+      const head = await readFile(join(gitDir, "HEAD"), "utf8");
+      const ref = /^ref: (refs\/heads\/[\w./-]+)\s*$/.exec(head)?.[1];
+      return ref !== undefined && (await lstat(join(gitDir, ref))).isFile();
+    } catch {
+      return false;
+    }
   }
 
   /** The bytes HEAD holds at each path, undefined where it holds none (or there is no HEAD). */
@@ -974,19 +988,32 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
       const id = keyOf(ref);
       const key = `${DIR}/${id}.md`;
       const log = ["log", "--reverse", "--format=%H", "--", key];
-      const logged = await gTry(log);
+      const commitsOf = (r: GitResult) => r.stdout.toString("utf8").split("\n").filter(Boolean);
+      const wanted = (shas: string[]) => shas.map((s) => `${s}:${key}\n`).join("");
+      const listing = gTry(log);
+      // The reader of the versions starts beside the listing and is told them
+      // when git has them (card GV59g): a process takes longer to start than
+      // either takes to answer. One that fails is asked again below, as any is.
+      const early = (await committed())
+        ? gTry(
+            ["cat-file", "--batch"],
+            listing.then(
+              (r) => (r.code === 0 ? wanted(commitsOf(r)) : ""),
+              () => "",
+            ),
+          ).catch(() => undefined)
+        : undefined;
+      const logged = await listing;
       // It fails too where nothing was ever committed, which is no failure.
       if (
         logged.code !== 0 &&
         (await gTry(["rev-parse", "--verify", "--quiet", "HEAD"])).code !== 0
       )
         return [];
-      const shas = (logged.code === 0 ? logged.stdout : await g(log))
-        .toString("utf8")
-        .split("\n")
-        .filter(Boolean);
+      const shas = commitsOf(logged.code === 0 ? logged : { ...logged, stdout: await g(log) });
+      const read = logged.code === 0 ? await early : undefined;
       if (shas.length === 0) return [];
-      const out = await g(["cat-file", "--batch"], shas.map((s) => `${s}:${key}\n`).join(""));
+      const out = read?.code === 0 ? read.stdout : await g(["cat-file", "--batch"], wanted(shas));
       const versions: MemoryItem[] = [];
       let at = 0;
       while (at < out.length) {

@@ -1,4 +1,9 @@
-// `engram doctor`: one line per check, each with its reason. It never
+// `engram doctor`: one line per check, each with its reason, and for one that
+// fails what to do next. Checks that wait for something (a process, a folder,
+// a model's hash, an upstream) run beside each other, and each line is said as
+// its check ends (card GV59g), so a slow one holds back no other; `--json`
+// keeps one fixed order. Every question to the log goes over one reading of it
+// (inspection, packages/server/src/workspace.ts). It never
 // creates, migrates or otherwise changes a log (SQLite is opened read-only,
 // Postgres sees SELECTs only), never prints a provider key's value (only its
 // length is tested), and reaches no network beyond the Postgres server a
@@ -72,8 +77,10 @@ import {
   DISCLOSURES,
   disclosureLines,
   hasCredentialFlags,
+  type Inspected,
   inspectDigestKey,
   inspectDurability,
+  inspection,
   inspectLease,
   inspectMissedEdits,
   inspectOperatorKeys,
@@ -119,10 +126,51 @@ export interface Check {
   status: Status;
   name: string;
   detail: string;
+  /** What to do about it; only on a check that failed. */
+  next?: string;
 }
 
 /** The oldest Node the plane runs on: node:sqlite unflagged and type stripping (ADR 0019). */
 export const MIN_NODE_MAJOR = 24;
+
+/**
+ * What to do about a check that failed, by its name, for a person at a shell.
+ * The detail says what is wrong here; this says the next step whatever it is.
+ * The terminal interface says it in its own keys (tui/screens/machine.ts).
+ */
+export const NEXT_STEPS: Readonly<Record<string, string>> = {
+  log: "name the log this machine should use with --db (a file, or a postgres:// URL of a server that is running) or ENGRAM_DB_URL; engram log verify --db <log> checks one that opens",
+  "digest key":
+    "if the log check failed too, mend that first; otherwise engram log verify --db <log> says whether the log is whole",
+  "text index":
+    "if the log check failed too, mend that first; otherwise engram log rebuild makes the index again from the events",
+  "store stamps": "if the log check failed too, mend that first",
+  "writer lease":
+    "point --db at the primary server and not a replica, on a connection that may write",
+  durability: "if the log check failed too, mend that first",
+  "operator key": `name the key file the log's keys are under with ${OPERATOR_KEY_ENV}; engram operator-key create --out <file> makes one for a log that has none`,
+  policy:
+    "correct the file where the line above says, or give --policy medium; engram policy --policy <file> prints one that loads",
+  store: "give --root a folder that exists and that you may read",
+  "adapter files":
+    "correct or move away the files that cannot be read; engram read --root <folder> --owner <id> shows what the folder gives",
+  "adapter mem0": "run pnpm install in Engram's checkout, then engram doctor again",
+  "adapter letta":
+    "install git and put it on the PATH; only --store letta needs it, every other store works without",
+  "adapter mcp-mem":
+    "check that the temporary folder can be written to (TEMP or TMPDIR), then engram doctor again",
+  "provider keys": "run make api in Engram's checkout, then engram doctor again",
+  "benchmark pins":
+    "git status in Engram's checkout shows what was changed; git restore fixtures/bench packages/bench/PINS.md puts it back",
+  "pi pin": "run pnpm install --frozen-lockfile in Engram's checkout",
+  "local model": "run make local-model, or remove the file the line above names",
+  node: `install Node ${MIN_NODE_MAJOR} or later and start engram with it`,
+  "harness memory": "engram discover lists what it can read of the home folder",
+  serve:
+    "give engram serve the flags the line above asks for; engram key create --keys <file> --as <id> --source user --expires <time> makes a first key",
+  gateway: "correct --upstream: the base URL of a server that speaks the OpenAI API",
+};
+
 /** Repository paths the checks read, relative to the checkout. */
 export const PROVIDER_KEYS = "packages/runner/src/model/provider-keys.json";
 export const PINS = "packages/bench/PINS.md";
@@ -140,11 +188,11 @@ const oneLine = (e: unknown) => (e as Error).message.split("\n").join("; ");
  * (inspectLog opens SQLite read-only and sends Postgres SELECTs only).
  * Pending migrations are reported for the next read or write to apply.
  */
-export function checkLog(target: DbTarget): CheckResult {
+export function checkLog(target: DbTarget, log: Inspected = target): CheckResult {
   const name = `${target.backend} ${target.label}`;
   let state: LogState;
   try {
-    state = inspectLog(target);
+    state = inspectLog(log);
   } catch (e) {
     // The message already starts with the target's label.
     return ["fail", `${target.backend} ${(e as Error).message.split("\n").join("; ")}`];
@@ -170,7 +218,7 @@ export function checkLog(target: DbTarget): CheckResult {
  * held wrapped, and how many adoption notes are still a plain sha256 (written
  * before the key, and confirmable for good). Never the key.
  */
-export function checkDigestKey(target: DbTarget): CheckResult {
+export function checkDigestKey(target: Inspected): CheckResult {
   const report = inspectDigestKey(target);
   if (report === undefined)
     return ["skip", "no log yet; the first open by a surface makes its key"];
@@ -237,7 +285,7 @@ export function durabilityWords(mode: DurabilityReported): {
  * decision survives (an application crash; a power loss). Normal is a
  * warning, never a failure: a surface asked for it.
  */
-export function checkDurabilityMode(target: DbTarget, mode: Durability | undefined): CheckResult {
+export function checkDurabilityMode(target: Inspected, mode: Durability | undefined): CheckResult {
   const report = inspectDurability(target, mode);
   if (report === undefined) return ["skip", "no log yet; the first open by a surface creates it"];
   const { status, survives } = durabilityWords(report.mode);
@@ -254,7 +302,7 @@ export function checkDurabilityMode(target: DbTarget, mode: Durability | undefin
  * compares every row and posting with the events and names the first item
  * that differs (review of card GV5). Never a word of content.
  */
-export function checkTextIndex(target: DbTarget): CheckResult {
+export function checkTextIndex(target: Inspected): CheckResult {
   const state = inspectTextIndex(target);
   if (state === undefined) return ["skip", "no log yet; the first open by a surface makes it"];
   if (!state.exists)
@@ -280,7 +328,7 @@ export function checkTextIndex(target: DbTarget): CheckResult {
  * so this says how far stamps can be believed here, never that something is
  * waiting; a count above none is a warning naming the way to believe none.
  */
-export function checkStoreStamps(target: DbTarget): CheckResult {
+export function checkStoreStamps(target: Inspected): CheckResult {
   const missed = inspectMissedEdits(target);
   if (missed === undefined)
     return ["skip", "no log yet, or one with nothing remembered of a store"];
@@ -304,8 +352,9 @@ export function checkStoreStamps(target: DbTarget): CheckResult {
 export function checkLease(
   target: DbTarget,
   driverPatched: () => boolean | undefined = postgresDriverPatched,
+  log: Inspected = target,
 ): CheckResult {
-  const [status, said] = leaseSaid(target);
+  const [status, said] = leaseSaid(target, log);
   if (target.backend !== "postgres" || status !== "ok" || driverPatched() !== false)
     return [status, said];
   return [
@@ -314,8 +363,8 @@ export function checkLease(
   ];
 }
 
-function leaseSaid(target: DbTarget): CheckResult {
-  const report = inspectLease(target);
+function leaseSaid(target: DbTarget, log: Inspected): CheckResult {
+  const report = inspectLease(log);
   if (report === undefined) return ["skip", "no log yet; the first open by a surface creates it"];
   const { backend, row, held } = report;
   if (row === undefined)
@@ -358,8 +407,9 @@ export function checkOperatorKey(
   env: Readonly<Record<string, string | undefined>>,
   cwd: string,
   platform: NodeJS.Platform = process.platform,
+  log: Inspected = target,
 ): CheckResult {
-  const report = inspectOperatorKeys(target);
+  const report = inspectOperatorKeys(log);
   const keks = report?.keks ?? [];
   const path = operatorKeyPath(undefined, env, cwd);
   const held =
@@ -558,10 +608,16 @@ export async function checkLettaAdapter(
     if (failure !== undefined) return ["fail", failure];
     const ref = stored?.store_ref;
     if (!ref) return ["fail", "the probe write recorded no store_ref"];
-    const history = (await adapter.history?.(ref)) ?? [];
-    if (history.length !== 1)
-      return ["fail", `the probe write left ${history.length} versions in git, not 1`];
-    await adapter.delete(ref);
+    // Beside each other (card GV59g): a delete's commit adds no version, so the
+    // history holds the one written whether git lists it before the delete or after.
+    const [history, deleted] = await Promise.allSettled([
+      Promise.resolve(adapter.history?.(ref) ?? []),
+      adapter.delete(ref),
+    ]);
+    if (history.status === "rejected") throw history.reason;
+    if (history.value.length !== 1)
+      return ["fail", `the probe write left ${history.value.length} versions in git, not 1`];
+    if (deleted.status === "rejected") throw deleted.reason;
     if ((await adapter.read(ref)) !== undefined)
       return ["fail", "the probe item was deleted but a read still returns it"];
     return [
@@ -1125,89 +1181,133 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   // Card GV6: a mode doctor does not know is usage too.
   const durability = durabilityFlagOf(values.durability, undefined);
   const root = values.root === undefined ? undefined : resolve(io.cwd, values.root);
-  const checks: Check[] = [];
-  // Each line is said as its check ends (card GV59c): the first at once, the
-  // whole when the slowest probe has answered.
-  const check = async (name: string, fn: () => CheckResult | Promise<CheckResult>) => {
-    let c: Check;
+  /** Where a check's result goes once it has one: the order --json keeps, whatever ends first. */
+  type Place = { made?: Check };
+  const logPlaces: Place[] = [];
+  const machinePlaces: Place[] = [];
+  let places = machinePlaces;
+  const placeNext = (): Place => {
+    const place: Place = {};
+    places.push(place);
+    return place;
+  };
+  const say = (c: Check) => {
+    if (values.json === true) return;
+    io.out(`${c.status.padEnd(5)}${c.name.padEnd(16)}${c.detail}\n`);
+    if (c.next !== undefined) io.out(`${"".padEnd(5)}${"what to do".padEnd(16)}${c.next}\n`);
+  };
+  const ended = (place: Place, name: string, [status, detail]: CheckResult) => {
+    const next = status === "fail" ? NEXT_STEPS[name] : undefined;
+    const c: Check = { status, name, detail, ...(next === undefined ? {} : { next }) };
+    place.made = c;
+    say(c);
+  };
+  /** A check made at once. */
+  const check = (name: string, fn: () => CheckResult) => {
+    const place = placeNext();
+    let result: CheckResult;
     try {
-      const [status, detail] = await fn();
-      c = { status, name, detail };
+      result = fn();
     } catch (e) {
-      c = { status: "fail", name, detail: oneLine(e) };
+      result = ["fail", oneLine(e)];
     }
-    checks.push(c);
-    if (values.json !== true) io.out(`${c.status.padEnd(5)}${c.name.padEnd(16)}${c.detail}\n`);
+    ended(place, name, result);
   };
-  /** A probe begun now, beside the checks before it, its answer or its error taken when it is asked for. */
-  const begun = (probe: () => Promise<CheckResult>) => {
-    const answer = probe();
-    answer.catch(() => undefined);
-    return () => answer;
+  const waiting: Promise<void>[] = [];
+  /** A check that waits for something, begun now beside the others. */
+  const beside = (name: string, fn: () => CheckResult | Promise<CheckResult>) => {
+    const place = placeNext();
+    waiting.push(
+      (async () => fn())()
+        .catch((e): CheckResult => ["fail", oneLine(e)])
+        .then((result) => ended(place, name, result)),
+    );
   };
-  // Git runs in processes of its own, a dozen in turn, while this one does the rest.
-  const letta = begun(
-    async () =>
-      (await io.doctorProbes?.["adapter letta"]?.()) ?? (await checkLettaAdapter(at, io.newId)),
-  );
+  // Git runs in processes of its own, one after another, so it has the longest
+  // to wait: it is begun before the first line, and the rest after the log's
+  // checks. Mem0 is some 350 files, and nothing else is done while Node loads
+  // them: a thread would do it beside the rest, and its native module ended the
+  // process when that thread did (docs/log, card GV59g).
+  const letta = (async () =>
+    (await io.doctorProbes?.["adapter letta"]?.()) ?? (await checkLettaAdapter(at, io.newId)))();
+  letta.catch(() => undefined);
 
-  await check("log", () => checkLog(target));
-  await check("digest key", () => checkDigestKey(target));
-  await check("text index", () => checkTextIndex(target));
-  await check("store stamps", () => checkStoreStamps(target));
-  await check("writer lease", () => checkLease(target));
-  await check("durability", () => checkDurabilityMode(target, durability));
-  await check("operator key", () => {
-    let shreds = false;
-    try {
-      shreds = shredding(loadPolicy(values.policy, io.cwd));
-    } catch {
-      // The policy check below reports a policy that does not load.
-    }
-    return checkOperatorKey(target, shreds, io.env, io.cwd);
-  });
-  await check("policy", () => {
-    const p = loadPolicy(values.policy, io.cwd);
-    return ["ok", `${p.id} v${p.version} loads and validates`];
-  });
-  await check("store", async () => {
-    if (root === undefined) return ["skip", "no --root given"];
-    // The folder itself; the adapter check below lists its memories.
-    if (!(await stat(root)).isDirectory()) return ["fail", `${root} is not a folder`];
-    await access(root, constants.R_OK);
-    return ["ok", `${root} is a readable folder`];
-  });
-  await check("adapter files", () => checkFilesAdapter(root, at, io.newId));
-  await check(
-    "adapter mem0",
-    io.doctorProbes?.["adapter mem0"] ?? (() => checkMem0Adapter(at, io.newId)),
-  );
-  await check("adapter letta", letta);
-  await check(
-    "adapter mcp-mem",
-    io.doctorProbes?.["adapter mcp-mem"] ?? (() => checkMcpMemoryAdapter(at, io.newId)),
-  );
-  await check("provider keys", () => checkProviderKeys(io.repo, io.env));
-  await check("benchmark pins", () => checkBenchmarkPins(io.repo));
-  await check("pi pin", () => checkPiPin(io.repo));
-  await check("local model", () =>
-    checkLocalModels(io.repo, io.env, values["rehash-models"] === true),
-  );
-  await check("node", () => checkNode(io.nodeVersion));
-  // Card GV59c: said of a CLI run as a process, which starts from the one form or the other.
-  const { built } = io;
-  if (built !== undefined) await check("built form", () => checkBuilt(built()));
-  await check("harness memory", () =>
-    checkHarnessMemory(
-      discoverInput(io, { project: [io.cwd], root: root === undefined ? [] : [root] }),
-    ),
-  );
-  await check("serve", () => checkServe(values, io.cwd, at));
-  // Card GV65: only when a hook has left one, so doctor's answer is otherwise as before.
-  const unrecorded = unrecordedText(io.home);
-  if (unrecorded !== undefined) await check("hook records", () => ["warn", unrecorded]);
-  // Card GV36: whether anything answers where engram gateway would send a guarded request.
-  await check("gateway", () => checkGateway(values.upstream, io));
+  const log = inspection(target);
+  const ofTheLog = () => {
+    places = logPlaces;
+    check("log", () => checkLog(target, log));
+    check("digest key", () => checkDigestKey(log));
+    check("text index", () => checkTextIndex(log));
+    check("store stamps", () => checkStoreStamps(log));
+    check("writer lease", () => checkLease(target, undefined, log));
+    check("durability", () => checkDurabilityMode(log, durability));
+    check("operator key", () => {
+      let shreds = false;
+      try {
+        shreds = shredding(loadPolicy(values.policy, io.cwd));
+      } catch {
+        // The policy check below reports a policy that does not load.
+      }
+      return checkOperatorKey(target, shreds, io.env, io.cwd, undefined, log);
+    });
+    log.close();
+  };
+  const ofThisMachine = () => {
+    places = machinePlaces;
+    check("policy", () => {
+      const p = loadPolicy(values.policy, io.cwd);
+      return ["ok", `${p.id} v${p.version} loads and validates`];
+    });
+    beside("store", async () => {
+      if (root === undefined) return ["skip", "no --root given"];
+      // The folder itself; the adapter check below lists its memories.
+      if (!(await stat(root)).isDirectory()) return ["fail", `${root} is not a folder`];
+      await access(root, constants.R_OK);
+      return ["ok", `${root} is a readable folder`];
+    });
+    beside("adapter files", () => checkFilesAdapter(root, at, io.newId));
+    beside(
+      "adapter mem0",
+      io.doctorProbes?.["adapter mem0"] ?? (() => checkMem0Adapter(at, io.newId)),
+    );
+    beside("adapter letta", () => letta);
+    beside(
+      "adapter mcp-mem",
+      io.doctorProbes?.["adapter mcp-mem"] ?? (() => checkMcpMemoryAdapter(at, io.newId)),
+    );
+    check("provider keys", () => checkProviderKeys(io.repo, io.env));
+    check("benchmark pins", () => checkBenchmarkPins(io.repo));
+    check("pi pin", () => checkPiPin(io.repo));
+    beside("local model", () =>
+      checkLocalModels(io.repo, io.env, values["rehash-models"] === true),
+    );
+    check("node", () => checkNode(io.nodeVersion));
+    // Card GV59c: said of a CLI run as a process, which starts from the one form or the other.
+    const { built } = io;
+    if (built !== undefined) check("built form", () => checkBuilt(built()));
+    check("harness memory", () =>
+      checkHarnessMemory(
+        discoverInput(io, { project: [io.cwd], root: root === undefined ? [] : [root] }),
+      ),
+    );
+    check("serve", () => checkServe(values, io.cwd, at));
+    // Card GV65: only when a hook has left one, so doctor's answer is otherwise as before.
+    const unrecorded = unrecordedText(io.home);
+    if (unrecorded !== undefined) check("hook records", () => ["warn", unrecorded]);
+    // Card GV36: whether anything answers where engram gateway would send a guarded request.
+    beside("gateway", () => checkGateway(values.upstream, io));
+  };
+  // The log comes first, but where a server must answer for it: this machine's
+  // own checks are then not held back by one that is slow or gone.
+  if (target.backend === "postgres") {
+    ofThisMachine();
+    ofTheLog();
+  } else {
+    ofTheLog();
+    ofThisMachine();
+  }
+  await Promise.all(waiting);
+  const checks = [...logPlaces, ...machinePlaces].flatMap(({ made }) => made ?? []);
 
   const failed = checks.filter((c) => c.status === "fail").length;
   const warned = checks.filter((c) => c.status === "warn").length;

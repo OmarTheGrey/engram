@@ -1177,6 +1177,10 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
             for k in o
             if k not in ("sizes", "backends", "histories")
         }
+        # The table measures the guard as the product finds (proposal P9, the
+        # lead's word of 2027-01-02); a header that names no search is from
+        # before it, when the plane's own match was the default.
+        | ({"retrieval"} if header.get("retrieval", "plane") != "index" else set())
     )
     return {
         "card": "GV2",
@@ -1192,6 +1196,7 @@ def build_guard(config: Mapping[str, Any], path: Path) -> dict[str, Any]:
         "samples_sha256": sha256_file(path),
         "level": level,
         "protocol": header["protocol"],
+        "retrieval": header.get("retrieval", "plane"),
         "overrides": header["overrides"],
         "parts": parts,
         "narrowed": narrowed,
