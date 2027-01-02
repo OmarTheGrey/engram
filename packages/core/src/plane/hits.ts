@@ -167,7 +167,7 @@ export function heldFromFetch(
 }
 
 /** Whether the item `i` is stored sealed, by the row the text index keeps of it (text-index.ts); only a person scope's is. */
-const sealedMark = (db: Pick<Db, "dialect">): string =>
+export const sealedMark = (db: Pick<Db, "dialect">): string =>
   db.dialect === "postgres"
     ? `(left(i.scope, 7) = 'person:' AND EXISTS (SELECT 1 FROM (SELECT sealed FROM item_text_rows WHERE item_id = i.id OFFSET 0) t WHERE t.sealed = 1))`
     : `(substr(i.scope, 1, 7) = 'person:' AND EXISTS (SELECT 1 FROM item_text_rows t WHERE t.item_id = i.id AND t.sealed = 1))`;

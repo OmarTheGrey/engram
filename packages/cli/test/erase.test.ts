@@ -23,10 +23,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { loadPreset, openSqlite } from "@engram/core";
-import { openWorkspace } from "@engram/server";
+import {
+  clearTimeline,
+  envelopeText,
+  fillTimeline,
+  loadPreset,
+  openSqlite,
+  signErasureReceipt,
+  timelineGap,
+} from "@engram/core";
+import { eraseWorkspace, openWorkspace, signatureCheck } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { afterErasure, placeReceipt } from "../src/erase.ts";
+import { checkpointSigner } from "../src/signing.ts";
 import { cli, fixtureCopy, NOW, readArgs, tempDir } from "./helpers.ts";
 
 /** An Ed25519 key pair in PEM files, from a fixed seed (no randomness in the test). */
@@ -186,6 +195,65 @@ describe("engram erase --receipt and engram verify-receipt", () => {
       expect(v.out, `after ${use}`).toMatch(/ok {9}bytes/);
       expect(v.code, v.out).toBe(0);
     }
+  });
+
+  // Card GV59d4: a log written before the timeline's tables, whose erasure found them
+  // empty: what is filled behind a server's answers afterwards is no use of the log either.
+  it("still verifies valid after the tables of an older log were filled by whoever opened it next", async () => {
+    const w = await workspace();
+    let ids = 0;
+    const open = (timeline: "leave") =>
+      openWorkspace({
+        ...{ store: "files", root: w.root, owner: "dana", db: w.db },
+        ...{ cwd: w.dir, home: w.dir, env: {}, timeline },
+        newId: () => `01990000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+      });
+    const ws = open("leave");
+    const receipt = join(w.dir, "receipt.json");
+    try {
+      const { db } = ws.open(true);
+      const dana = {
+        ...{ id: "person:dana", level: "person" as const, source: "user" as const },
+        memberships: ["person:dana"],
+      };
+      // More than one of a kind, so its total outgrows its row, which leaves the old one's bytes.
+      for (let k = 0; k < 3; k++) await ws.plane.read(dana, { at: NOW });
+      clearTimeline(db);
+      // A longer log is not filled by the erasing command's own open either.
+      expect(timelineGap(db).ready).toBe(false);
+      const done = await eraseWorkspace(ws, dana, {
+        ...{ person: "person:dana", roles: [], receipt: true, reclaim: true, now: () => NOW },
+        verify: signatureCheck,
+        place: (s) =>
+          writeFileSync(
+            receipt,
+            envelopeText(signErasureReceipt(s, checkpointSigner(readFileSync(w.priv, "utf8")))),
+          ),
+      });
+      expect(done.report.decision, done.report.reason).toBe("allow");
+      expect(done.reclaimed).toEqual({ truncated: true });
+    } finally {
+      ws.close();
+    }
+    const answer = async () => {
+      const store = ["--store", "files", "--root", w.root, "--owner", "dana"];
+      const v = await verify(receipt, w.db, "--key", w.pub, ...store);
+      return `${v.code} ${/(\w+) +bytes/.exec(v.out)?.[1]}`;
+    };
+    expect(await answer()).toBe("0 ok");
+    const db = openSqlite(w.db);
+    try {
+      // As a server does behind its answers, some events at a time.
+      expect(fillTimeline(db, { batch: 1 })).toBe(true);
+      // None of the person's words, and what the tables do hold names them as the events do.
+      for (const table of ["lanes", "apart", "totals", "marks"])
+        expect(JSON.stringify(db.prepare(`SELECT * FROM timeline_${table}`).all())).not.toContain(
+          "locker",
+        );
+    } finally {
+      db.close();
+    }
+    expect(await answer()).toBe("0 ok");
   });
 
   it("answers unchecked, exit 3, without a trusted key or without the store", async () => {

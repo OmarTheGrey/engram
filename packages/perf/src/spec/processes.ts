@@ -388,6 +388,29 @@ export const TASKS: Readonly<Record<string, TaskSpec>> = {
       },
     },
   ),
+  "timeline's tables, filled at open": task(
+    "packages/core/src/plane/timeline-fill.ts",
+    "fillOnOpen",
+    ["events"],
+    "served",
+    "a log written before them: what one command gives the fill",
+    {
+      fresh: true,
+      note: "about 200 ms of a long log at each open until they are filled, a short one whole; a log whose tables are filled is one statement",
+    },
+  ),
+  "timeline's tables, filled behind the answers": task(
+    "packages/core/src/plane/timeline-fill.ts",
+    "startTimelineFill",
+    ["events"],
+    "served",
+    "one step of the fill",
+    {
+      fresh: true,
+      timers: ["core/src/plane/timeline-fill.ts step"],
+      note: "in a process that keeps the log open, until the tables of an older log are filled, then a look a minute; no call waits for it, but its lock and its processor time are the guards'",
+    },
+  ),
   "migrations at open": task(
     "packages/core/src/db/migrate.ts",
     "migrate",
@@ -535,6 +558,8 @@ export const OPENING: Readonly<Record<string, string>> = {
   onApprovalsBehind: "workspace opened",
   fillApprovals: "approval tables filled at open",
   fillBeside: "approval tables filled beside a server",
+  fillOnOpen: "timeline's tables, filled at open",
+  startTimelineFill: "timeline's tables, filled behind the answers",
   recordPolicyNow: "policy recorded at open",
 };
 

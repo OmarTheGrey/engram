@@ -50,6 +50,7 @@ import {
   type CutRun,
   checkLiveOperatorKey,
   type Db,
+  fillTimeline,
   holdsWrappedKeys,
   type KeyProvider,
   openSqlite,
@@ -734,6 +735,12 @@ async function rebuildCommand(args: string[], io: Io): Promise<number> {
     tell(io, db, "log rebuild", "rebuilding the projection from the log");
     const walk = snapshots && values.fast !== true && snapshotRows(db).length > 0;
     const r = rebuild(db, { snapshots, ...(walk ? { chain: walkChain(db) } : {}) });
+    try {
+      fillTimeline(db, { alone: true });
+    } catch {
+      // Card GV59d4: the rebuild stands; whoever opens the log next fills them,
+      // and a page of the log is as right and slower until then.
+    }
     io.out(
       values.json === true
         ? `${JSON.stringify({ ...r, walked: walk }, null, 2)}\n`

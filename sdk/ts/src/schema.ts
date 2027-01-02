@@ -4867,9 +4867,77 @@ export interface components {
             after_id?: string;
             /** @description Only the events naming this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike. */
             item_id?: string;
+            /** @description Only events with a seq below this one. */
+            before?: number;
+            /** @description Only the events before the one with this id among the events the actor may see, refused as after_id is; the next page of the newest first. */
+            before_id?: string;
+            /** @description The most events of the page; every one when absent. */
+            limit?: number;
+            /**
+             * @description The log's own order, oldest first (the default), or the newest first.
+             * @enum {string}
+             */
+            order?: "oldest" | "newest";
+            filter?: {
+                /** @description Its source or its target scope. */
+                scope?: string;
+                op?: string;
+                actor?: string;
+                /** @description One of these: deny and ask are the refusals and the questions. */
+                decisions?: ("allow" | "deny" | "ask")[];
+            };
+            /** @description Only the events with these ids; an id the actor may not see, or the log never held, gives nothing. */
+            event_ids?: string[];
+            /** @description Also how many events the actor may see, by kind and by day: of all of them, whatever the page and its filter. */
+            counts?: boolean;
         };
         EventsResponse: {
             events: components["schemas"]["MemoryEvent"][];
+            /** @description With a limit: whether the page ends before what was asked for does. */
+            more?: boolean;
+            counts?: {
+                total: number;
+                rows: {
+                    scope_from: string | null;
+                    scope_to: string | null;
+                    /** @enum {string} */
+                    op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                    /** @enum {string} */
+                    decision: "allow" | "deny" | "ask";
+                    policy_id: string;
+                    actor: string;
+                    /**
+                     * @description Set on the actor's own guards: whether they were given an item.
+                     * @enum {string}
+                     */
+                    guard?: "given" | "nothing";
+                    n: number;
+                }[];
+                days: {
+                    /** @description The day they were recorded on, as 2026-12-29, UTC. */
+                    day: string;
+                    /** @enum {string} */
+                    op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                    /** @enum {string} */
+                    decision: "allow" | "deny" | "ask";
+                    n: number;
+                }[];
+                /** @description The same by the hour, when all of them lie on two days or fewer. */
+                hours?: {
+                    /** @description As 2026-12-29T09, UTC. */
+                    hour: string;
+                    /** @enum {string} */
+                    op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                    /** @enum {string} */
+                    decision: "allow" | "deny" | "ask";
+                    n: number;
+                }[];
+            };
+            /**
+             * @description With a limit or counts, on a log an earlier Engram wrote: the totals pages and counts are read by are still being made, so this answer was made from the log itself. It is as right, and slower; absent once they are made.
+             * @constant
+             */
+            preparing?: true;
         };
         EventAttestationsRequest: {
             actor: components["schemas"]["Actor"];
@@ -6227,6 +6295,51 @@ export interface components {
         };
         NI_EventsResponse: {
             events: components["schemas"]["EventView"][];
+            /** @description With a limit: whether the page ends before what was asked for does. */
+            more?: boolean;
+            counts?: {
+                total: number;
+                rows: {
+                    scope_from: string | null;
+                    scope_to: string | null;
+                    /** @enum {string} */
+                    op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                    /** @enum {string} */
+                    decision: "allow" | "deny" | "ask";
+                    policy_id: string;
+                    actor: string;
+                    /**
+                     * @description Set on the actor's own guards: whether they were given an item.
+                     * @enum {string}
+                     */
+                    guard?: "given" | "nothing";
+                    n: number;
+                }[];
+                days: {
+                    /** @description The day they were recorded on, as 2026-12-29, UTC. */
+                    day: string;
+                    /** @enum {string} */
+                    op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                    /** @enum {string} */
+                    decision: "allow" | "deny" | "ask";
+                    n: number;
+                }[];
+                /** @description The same by the hour, when all of them lie on two days or fewer. */
+                hours?: {
+                    /** @description As 2026-12-29T09, UTC. */
+                    hour: string;
+                    /** @enum {string} */
+                    op: "write" | "read" | "update" | "evict" | "promote" | "retire" | "lint" | "gate" | "bypass_blocked";
+                    /** @enum {string} */
+                    decision: "allow" | "deny" | "ask";
+                    n: number;
+                }[];
+            } | null;
+            /**
+             * @description With a limit or counts, on a log an earlier Engram wrote: the totals pages and counts are read by are still being made, so this answer was made from the log itself. It is as right, and slower; absent once they are made.
+             * @constant
+             */
+            preparing?: true;
         };
         NI_ExplainResponse: {
             read_id: string;

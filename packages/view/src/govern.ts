@@ -6,6 +6,7 @@
 // (AGENTS.md rule 1): every count here is of events the viewer may see, of a
 // route's own answer, or of a row the plane admitted.
 import type {
+  EventsResponse,
   GuardStatsResponse,
   MemoryEvent,
   ViewAsResponse,
@@ -273,9 +274,9 @@ export interface DecisionCounts {
 
 const zero = (): DecisionCounts => ({ allow: 0, held: 0, ask: 0, deny: 0, total: 0 });
 
-function add(c: DecisionCounts, d: string): void {
-  if (d === "allow" || d === "held" || d === "ask" || d === "deny") c[d]++;
-  c.total++;
+function add(c: DecisionCounts, d: string, n: number): void {
+  if (d === "allow" || d === "held" || d === "ask" || d === "deny") c[d] += n;
+  c.total += n;
 }
 
 /** The writes that opened a request, as the queue answered them; null when it gave no answer, and then none is told apart. */
@@ -287,13 +288,20 @@ export const outcomeOf = (
   opened: Opened,
 ): string => (heldWrite(e, opened) ? "held" : e.decision);
 
-/** The viewer's visible events by outcome: the one tally the overview and the decisions page share. */
-export function decisionTotals(
-  events: readonly Pick<MemoryEvent, "id" | "op" | "decision">[],
-  opened: Opened,
-): DecisionCounts {
+/** What POST /events counts for the viewer (card GV59d4): how many events it may see, by kind and by time. */
+export type EventsCounts = NonNullable<EventsResponse["counts"]>;
+
+/** Events alike in every field a dashboard counts by, how many they are, and how they ended. */
+export type Acts = Omit<EventsCounts["rows"][number], "decision"> & { outcome: string };
+
+/** The writes among `events` that the queue says opened a request, or null while it has not said. */
+export const heldAmong = (events: readonly MemoryEvent[], opened: Opened): MemoryEvent[] | null =>
+  opened === null ? null : events.filter((e) => heldWrite(e, opened));
+
+/** The viewer's events by outcome: the one tally the overview and the decisions page share. */
+export function decisionTotals(acts: readonly Acts[]): DecisionCounts {
   const c = zero();
-  for (const e of events) add(c, outcomeOf(e, opened));
+  for (const a of acts) add(c, a.outcome, a.n);
   return c;
 }
 
@@ -313,46 +321,72 @@ export interface SeriesBucket extends DecisionCounts {
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+/** Events recorded in one hour (`2026-11-02T09`) or on one day (`2026-11-02`), and how they ended. */
+export interface Timed {
+  at: string;
+  outcome: string;
+  n: number;
+}
+
 /**
- * The decisions over time, in `buckets` equal buckets from the first event to
- * the last (an hour or a day each, whichever needs fewer than `buckets` to
- * cover the span, else the span divided evenly), every bucket present, empty
- * ones as zero, so the axis is continuous. No events: no buckets.
+ * When the viewer's events were recorded: by the hour where the server counted
+ * them so (all of them on two days or fewer), else by the day; of one
+ * operation when `op` names it. `held` is the writes that opened a request, or null while the queue has not said.
  */
-export function decisionSeries(
-  events: readonly Pick<MemoryEvent, "id" | "op" | "decision" | "ts">[],
-  opened: Opened,
-  buckets = 24,
-): SeriesBucket[] {
-  // A loop, not Math.min over a spread: a log of a few hundred thousand events
-  // has more of them than a call takes arguments.
+export function timesOf(
+  counts: EventsCounts,
+  held: readonly MemoryEvent[] | null,
+  op?: string,
+): Timed[] {
+  const times =
+    counts.hours?.map(({ hour, ...h }) => ({ at: hour, ...h })) ??
+    counts.days.map(({ day, ...d }) => ({ at: day, ...d }));
+  const length = (counts.hours === undefined ? "2026-11-02" : "2026-11-02T09").length;
+  const apart = new Map<string, number>();
+  for (const e of held ?? []) {
+    const key = JSON.stringify([e.ts.slice(0, length), e.op, e.decision]);
+    apart.set(key, (apart.get(key) ?? 0) + 1);
+  }
+  return times
+    .filter((t) => op === undefined || t.op === op)
+    .flatMap(({ at, op: of, decision, n }) => {
+      const h = Math.min(n, apart.get(JSON.stringify([at, of, decision])) ?? 0);
+      return [
+        { at, outcome: decision as string, n: n - h },
+        { at, outcome: "held", n: h },
+      ].filter((t) => t.n > 0);
+    });
+}
+
+/**
+ * The decisions over time, in at most `buckets` equal buckets from the first
+ * event's to the last's: an hour each where the hours are given and that many
+ * cover them, else a day each, or as many days as it takes. Every bucket is
+ * present, empty ones as zero, so the axis is continuous. No events: no
+ * buckets.
+ */
+export function decisionSeries(times: readonly Timed[], buckets = 24): SeriesBucket[] {
+  const startOf = (at: string) =>
+    Date.parse(at.length > 10 ? `${at}:00:00.000Z` : `${at}T00:00:00.000Z`);
   let first = Number.POSITIVE_INFINITY;
   let last = Number.NEGATIVE_INFINITY;
-  for (const e of events) {
-    const t = Date.parse(e.ts);
-    if (!Number.isFinite(t)) continue;
-    if (t < first) first = t;
-    if (t > last) last = t;
+  for (const { at } of times) {
+    first = Math.min(first, startOf(at));
+    last = Math.max(last, startOf(at));
   }
   if (first > last) return [];
-  const span = last - first;
-  const width =
-    span < buckets * HOUR
-      ? HOUR
-      : span < buckets * DAY
-        ? DAY
-        : Math.ceil((span + 1) / buckets / HOUR) * HOUR;
-  const origin = width === DAY ? Math.floor(first / DAY) * DAY : Math.floor(first / HOUR) * HOUR;
-  const count = Math.max(1, Math.floor((last - origin) / width) + 1);
+  const byHour = times.every(({ at }) => at.length > 10) && last - first < buckets * HOUR;
+  const origin = byHour ? first : Math.floor(first / DAY) * DAY;
+  const days = Math.floor((last - origin) / DAY) + 1;
+  const width = byHour ? HOUR : Math.ceil(days / buckets) * DAY;
+  const count = Math.floor((last - origin) / width) + 1;
   const out: SeriesBucket[] = Array.from({ length: count }, (_, i) => {
     const start = new Date(origin + i * width).toISOString();
     return { ...zero(), start, label: bucketLabel(start, width) };
   });
-  for (const e of events) {
-    const t = Date.parse(e.ts);
-    if (!Number.isFinite(t)) continue;
-    const b = out[Math.floor((t - origin) / width)];
-    if (b !== undefined) add(b, outcomeOf(e, opened));
+  for (const { at, outcome, n } of times) {
+    const b = out[Math.floor((startOf(at) - origin) / width)];
+    if (b !== undefined) add(b, outcome, n);
   }
   return out;
 }
@@ -368,10 +402,12 @@ export interface Breakdown extends DecisionCounts {
   key: string;
 }
 
-/** One event to count: the row it falls in (null for none) and its outcome. */
+/** Events to count: the row they fall in (null for none), their outcome, and how many they are. */
 export interface Counted {
   key: string | null;
   outcome: string;
+  /** One when absent. */
+  n?: number;
 }
 
 /**
@@ -384,26 +420,24 @@ export function tally(counted: readonly Counted[]): Breakdown[] {
   for (const c of counted) {
     if (c.key === null) continue;
     const row = rows.get(c.key) ?? { key: c.key, ...zero() };
-    add(row, c.outcome);
+    add(row, c.outcome, c.n ?? 1);
     rows.set(c.key, row);
   }
   return [...rows.values()].sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
 }
 
+const tallyBy = (acts: readonly Acts[], key: (a: Acts) => string | null) =>
+  tally(acts.map((a) => ({ key: key(a), outcome: a.outcome, n: a.n })));
+
 /** By the operation of each event. */
-export const byOp = (events: readonly MemoryEvent[], opened: Opened) =>
-  tally(events.map((e) => ({ key: e.op, outcome: outcomeOf(e, opened) })));
+export const byOp = (acts: readonly Acts[]) => tallyBy(acts, (a) => a.op);
+/** By operation, the viewer's guards in a row of their own: what an assistant was given before it answered. */
+export const byOperation = (acts: readonly Acts[]) =>
+  tallyBy(acts, (a) => (a.guard === undefined ? a.op : "guard"));
 /** By the scope an event acts in: where it went, else where it came from. */
-export const byScope = (events: readonly MemoryEvent[], opened: Opened) =>
-  tally(
-    events.map((e) => ({
-      key: e.scope_to ?? e.scope_from ?? null,
-      outcome: outcomeOf(e, opened),
-    })),
-  );
+export const byScope = (acts: readonly Acts[]) => tallyBy(acts, (a) => a.scope_to ?? a.scope_from);
 /** By the actor of each event: the viewer's own timeline, so only events it may see. */
-export const byActor = (events: readonly MemoryEvent[], opened: Opened) =>
-  tally(events.map((e) => ({ key: e.actor, outcome: outcomeOf(e, opened) })));
+export const byActor = (acts: readonly Acts[]) => tallyBy(acts, (a) => a.actor);
 
 /** The events that opened a request for review, from the approval queue's own answer (POST /approvals). */
 export const openedRequests = (requests: readonly { opened_by: string }[]): ReadonlySet<string> =>

@@ -146,6 +146,17 @@ export function Waiting({ what, failed = false }: { what: string; failed?: boole
 }
 
 /** A panel's body for each state; `ready` renders the data, `next` words a state's next step for this panel. */
+/** Said where a page's figures were counted from the log itself, until the totals of an older log are made. */
+export function Preparing({ when }: { when: boolean }) {
+  if (!when) return null;
+  return (
+    <p className="panel-state" role="status" data-testid="totals-preparing">
+      An earlier version of Engram wrote this log, and the totals this page is read by are still
+      being made. What you see is complete and right; until they are made the page is slower.
+    </p>
+  );
+}
+
 export function Load<T>({
   value,
   what,

@@ -910,7 +910,8 @@ forEachBackend((backend) => {
       ).toThrow("stopped");
       expect(await plane.approvals(dana, AT)).toEqual(want);
     }
-    expect(migrate(w.db)).toEqual([MIGRATION.id]);
+    const since = MIGRATIONS.filter((m) => m.id >= MIGRATION.id).map((m) => m.id);
+    expect(migrate(w.db)).toEqual(since);
     for (let done = false; !done; done = fillApprovals(w.db, { pages: 1, rows: 5 }).done)
       expect(await plane.approvals(dana, AT)).toEqual(want);
     expect(await plane.approvals(dana, AT)).toEqual(want);

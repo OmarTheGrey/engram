@@ -140,6 +140,30 @@ export {
 } from "./plane/guard.ts";
 export { type PrincipalStats, principalStats } from "./plane/principal.ts";
 export {
+  countShown,
+  guardTallies,
+  type TimelineAnswer,
+  type TimelineCount,
+  type TimelineCounts,
+  type TimelineEntry,
+  type TimelineFilter,
+  type TimelineQuery,
+  timeline,
+} from "./plane/timeline.ts";
+export {
+  fillOnOpen,
+  fillStep,
+  startTimelineFill,
+  type TimelineFill,
+} from "./plane/timeline-fill.ts";
+export {
+  clearTimeline,
+  type FillOptions,
+  fillTimeline,
+  type TimelineGap,
+  timelineGap,
+} from "./plane/timeline-table.ts";
+export {
   type NamedDecision,
   type ViewAsQuery,
   type ViewAsResult,
@@ -147,7 +171,8 @@ export {
   viewAsRows,
 } from "./plane/view-as.ts";
 export {
-  guardReasons,
+  type GuardTally,
+  tallyGuards,
   WITHHELD_MINIMUM,
   WITHHELD_STEP,
   type WithheldCounts,

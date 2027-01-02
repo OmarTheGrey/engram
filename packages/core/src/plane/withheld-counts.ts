@@ -49,8 +49,6 @@
 // trusted as a reader of the decision export is. The answer names no item,
 // actor or scope: purposes and categories are the policy's own words.
 import { InvalidCallError } from "../actor.ts";
-import type { Db } from "../db/db.ts";
-import { storedJson } from "../db/stored-json.ts";
 import {
   clearanceOn,
   clearanceReaders,
@@ -65,45 +63,42 @@ export const WITHHELD_MINIMUM = 5;
 /** The steps counts are told in, and what a minimum is a multiple of. */
 export const WITHHELD_STEP = 5;
 
-/**
- * What the counts read of the log's events (card GV59d4): the reason of each
- * read that may be a guard, taken out in the database, so no body is parsed
- * and no other event leaves it. A guard's reason holds `; guard`
- * (read-reason.ts), and a reason is never sealed (crypto/sealed.ts seals an
- * item's content and a lint's evidence alone).
- */
-export function guardReasons(db: Db): Pick<MemoryEvent, "op" | "reason">[] {
-  // On Postgres a body with no backslash has none before a quote either, so its
-  // one `"reason":"` is the key and the next quote ends it: the text between is
-  // the reason, at a fifth of a cast's cost over a long log. Any other body is
-  // returned and read here (db/stored-json.ts, rule (b)).
-  const key = '"reason":"';
-  const [reason, at, taken] =
-    db.dialect === "postgres"
-      ? [
-          `split_part(split_part(body, '${key}', 2), '"', 1)`,
-          "strpos",
-          `strpos(body, '\\') = 0 AND body NOT LIKE '%${key}%${key}%' AND body LIKE '%${key}%'`,
-        ]
-      : [`json_extract(${storedJson(db, "body")}, '$.reason')`, "instr", "1 = 1"];
-  return db
-    .prepare(
-      `SELECT CASE WHEN ${taken} THEN ${reason} END AS reason, CASE WHEN ${taken} THEN NULL ELSE body END AS body FROM events WHERE op = 'read' AND ${at}(body, '; guard') > 0 ORDER BY seq`,
-    )
-    .all()
-    .map((r) => ({
-      op: "read" as const,
-      reason:
-        r.body === null || r.body === undefined
-          ? String(r.reason)
-          : (JSON.parse(String(r.body)) as MemoryEvent).reason,
-    }));
+/** The guards that declared one purpose, and how many of them were given no item. */
+export interface GuardTally {
+  guards: number;
+  empty: number;
+}
+
+/** The guards among `events` by the purpose each declared, null for none: the log's own record, counted. */
+export function tallyGuards(
+  events: readonly Pick<MemoryEvent, "op" | "reason">[],
+): Map<string | null, GuardTally> {
+  const guards = new Map<string | null, GuardTally>();
+  for (const e of events) {
+    if (readGuard(e) === null) continue;
+    const purpose = readPurpose(e);
+    const g = guards.get(purpose) ?? { guards: 0, empty: 0 };
+    g.guards++;
+    if (readCounts(e)?.returned === 0) g.empty++;
+    guards.set(purpose, g);
+  }
+  return guards;
 }
 
 /** What withheldCounts reads. */
-export interface WithheldInput {
-  /** The log's events, as the log keeps them. */
-  events: readonly Pick<MemoryEvent, "op" | "reason">[];
+export type WithheldInput = WithheldFrom &
+  (
+    | {
+        /** The log's events, as the log keeps them. */
+        events: readonly Pick<MemoryEvent, "op" | "reason">[];
+      }
+    | {
+        /** Its guards already counted by purpose (plane/timeline.ts guardTallies). */
+        guards: ReadonlyMap<string | null, GuardTally>;
+      }
+  );
+
+interface WithheldFrom {
   policy: Policy;
   /**
    * The projected items: only their status and label columns are read. `n`,
@@ -156,16 +151,7 @@ export function withheldCounts(input: WithheldInput): WithheldCounts {
     (n > 0 && n < minimum) || totals.some((t) => t - n > 0 && t - n < WITHHELD_STEP)
       ? null
       : Math.floor(n / WITHHELD_STEP) * WITHHELD_STEP;
-  // Guards per purpose, from the log's own record.
-  const guards = new Map<string | null, { guards: number; empty: number }>();
-  for (const e of input.events) {
-    if (readGuard(e) === null) continue;
-    const purpose = readPurpose(e);
-    const g = guards.get(purpose) ?? { guards: 0, empty: 0 };
-    g.guards++;
-    if (readCounts(e)?.returned === 0) g.empty++;
-    guards.set(purpose, g);
-  }
+  const guards = "guards" in input ? input.guards : tallyGuards(input.events);
   const known = [[...guards.values()].reduce((a, g) => a + g.guards, 0), ...(input.totals ?? [])];
   const listed = policy.purposes?.list ?? [];
   const purposes: (string | null)[] = [

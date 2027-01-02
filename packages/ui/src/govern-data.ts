@@ -6,10 +6,12 @@
 // /policy) and the audit statement of the whole log for the viewer (POST
 // /audit/export), whose chain head and checkpoint the chain page shows. None
 // of them runs a timing; the latency page reads what the server recorded.
-import { CONSOLE_BUDGET } from "@engram/view";
+import { CONSOLE_BUDGET, type EventsCounts } from "@engram/view";
 import type {
   Actor,
   EngramClient,
+  EventAttestation,
+  EventsRequest,
   GuardStatsResponse,
   MemoryEvent,
   PolicyResponse,
@@ -67,6 +69,79 @@ export async function fetchEvents(client: EngramClient, viewer: Actor): Promise<
   });
   if (data === undefined) fail(response, error);
   return data.events;
+}
+
+/** A page of the events the viewer may see (card GV59d4), and whether it ends before they do. */
+export async function fetchEventsPage(
+  client: EngramClient,
+  viewer: Actor,
+  query: Omit<EventsRequest, "actor">,
+): Promise<{ events: MemoryEvent[]; more: boolean; counts?: EventsCounts; preparing?: true }> {
+  const { data, error, response } = await client.POST("/api/v1/events", {
+    body: { actor: viewer, ...query },
+  });
+  if (data === undefined) fail(response, error);
+  return {
+    events: data.events,
+    more: data.more === true,
+    ...(data.counts === undefined ? {} : { counts: data.counts }),
+    ...(data.preparing === true ? { preparing: true as const } : {}),
+  };
+}
+
+/** The counts, and whether the totals they will be read by are still being made (an older log's). */
+export type Counted = EventsCounts & { preparing?: true };
+
+/** How many events the viewer may see, by kind and by time: what every dashboard counts from. */
+export async function fetchCounts(client: EngramClient, viewer: Actor): Promise<Counted> {
+  return (await fetchCounted(client, viewer, { limit: 1 })).counts;
+}
+
+/** A page of the events with the counts of all the viewer may see, whatever the page and its filter: one call. */
+export async function fetchCounted(
+  client: EngramClient,
+  viewer: Actor,
+  query: Omit<EventsRequest, "actor" | "counts">,
+): Promise<{ events: MemoryEvent[]; more: boolean; counts: Counted }> {
+  const page = await fetchEventsPage(client, viewer, { ...query, counts: true });
+  const { events, more, counts, preparing } = page;
+  if (counts === undefined) throw new Error("the server answered no counts of your events");
+  return { events, more, counts: preparing === true ? { ...counts, preparing } : counts };
+}
+
+/** Ids one asking names: well under the 10,000 and the body's size the server takes. */
+const IDS_AT_ONCE = 1000;
+
+/** The events under `ids` that the viewer may see, newest first: none of them asks nothing. */
+export async function fetchEventsById(
+  client: EngramClient,
+  viewer: Actor,
+  ids: Iterable<string>,
+): Promise<MemoryEvent[]> {
+  const wanted = [...new Set(ids)];
+  const events: MemoryEvent[] = [];
+  for (let at = 0; at < wanted.length; at += IDS_AT_ONCE) {
+    const event_ids = wanted.slice(at, at + IDS_AT_ONCE);
+    events.push(...(await fetchEventsPage(client, viewer, { event_ids })).events);
+  }
+  return events.sort((a, b) => b.seq - a.seq);
+}
+
+/** Whose act each of `events` was, a page of them; "every" asks of every event the viewer may see, naming none. */
+export async function fetchAttestationsOf(
+  client: EngramClient,
+  viewer: Actor,
+  events: readonly MemoryEvent[] | "every",
+): Promise<EventAttestation[]> {
+  if (events.length === 0) return [];
+  const { data, error, response } = await client.POST("/api/v1/events/attestations", {
+    body: {
+      actor: viewer,
+      ...(events === "every" ? {} : { event_ids: events.map((e) => e.id) }),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data.attestations;
 }
 
 /** The guard's statistics since the server started, with the console's service level rows. */

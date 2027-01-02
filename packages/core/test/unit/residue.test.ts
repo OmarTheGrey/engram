@@ -231,6 +231,11 @@ forEachBackend((backend) => {
           rows("approval_events") +
           rows("former_contents") +
           rows("approval_fill") +
+          // Card GV59d4: the timeline's lanes and totals.
+          rows("timeline_lanes") +
+          rows("timeline_apart") +
+          rows("timeline_totals") +
+          rows("timeline_marks") +
           textIndex.reduce((n, t) => n + rows(t), 0),
       );
       // The erasure took the erased item's row with its digest, and its grant

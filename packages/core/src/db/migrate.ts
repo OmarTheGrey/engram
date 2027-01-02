@@ -1239,6 +1239,86 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card GV59d4 (ADR 0080): the timeline's lanes and totals, which let a page
+    // of the events a viewer may see and their counts be read without reading
+    // the log (plane/timeline-table.ts says what each row is). This migration
+    // makes the tables alone and fills nothing: `projection_head.timeline`,
+    // the id of the last event they hold, names none, and whoever has the log
+    // open fills them from the events in transactions of their own
+    // (plane/timeline-fill.ts), so nobody waits and a stop half way costs a
+    // batch. Until then a page is read the long way. Derived from the events, kept by events.ts project,
+    // emptied by rebuild() and filled again after it; never evidence. Side tables: no
+    // event body, item or explanation changes and schema_version stays
+    // (AGENTS.md rule 5, ADR 0038's pattern).
+    id: 25,
+    name: "the timeline's lanes and totals (card GV59d4)",
+    up: {
+      sqlite: `
+      CREATE TABLE timeline_lanes (
+        lane TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        PRIMARY KEY (lane, seq)
+      ) WITHOUT ROWID;
+      CREATE TABLE timeline_apart (
+        scope TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        carried INTEGER NOT NULL,
+        PRIMARY KEY (scope, item_id)
+      ) WITHOUT ROWID;
+      CREATE TABLE timeline_totals (
+        scope TEXT NOT NULL,
+        day TEXT NOT NULL,
+        side TEXT NOT NULL,
+        other TEXT NOT NULL,
+        op TEXT NOT NULL,
+        decision TEXT NOT NULL,
+        policy_id TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        n INTEGER NOT NULL,
+        PRIMARY KEY (scope, day, side, other, op, decision, policy_id, actor, kind)
+      ) WITHOUT ROWID;
+      CREATE TABLE timeline_marks (
+        key TEXT PRIMARY KEY,
+        seq INTEGER NOT NULL
+      ) WITHOUT ROWID;
+      ALTER TABLE projection_head ADD COLUMN timeline TEXT NOT NULL DEFAULT '';
+    `,
+      // Every key compares bytewise (COLLATE "C"), as every key column of the log does.
+      postgres: `
+      CREATE TABLE timeline_lanes (
+        lane TEXT COLLATE "C" NOT NULL,
+        seq BIGINT NOT NULL,
+        PRIMARY KEY (lane, seq)
+      );
+      CREATE TABLE timeline_apart (
+        scope TEXT COLLATE "C" NOT NULL,
+        item_id TEXT COLLATE "C" NOT NULL,
+        carried SMALLINT NOT NULL,
+        PRIMARY KEY (scope, item_id)
+      );
+      CREATE TABLE timeline_totals (
+        scope TEXT COLLATE "C" NOT NULL,
+        day TEXT COLLATE "C" NOT NULL,
+        side TEXT COLLATE "C" NOT NULL,
+        other TEXT COLLATE "C" NOT NULL,
+        op TEXT COLLATE "C" NOT NULL,
+        decision TEXT COLLATE "C" NOT NULL,
+        policy_id TEXT COLLATE "C" NOT NULL,
+        actor TEXT COLLATE "C" NOT NULL,
+        kind TEXT COLLATE "C" NOT NULL,
+        n BIGINT NOT NULL,
+        PRIMARY KEY (scope, day, side, other, op, decision, policy_id, actor, kind)
+      );
+      CREATE TABLE timeline_marks (
+        key TEXT COLLATE "C" PRIMARY KEY,
+        seq BIGINT NOT NULL
+      );
+      ALTER TABLE projection_head ADD COLUMN timeline TEXT COLLATE "C" NOT NULL DEFAULT '';
+    `,
+    },
+  },
 ];
 
 /**

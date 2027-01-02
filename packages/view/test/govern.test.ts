@@ -8,6 +8,7 @@ import type {
   WithheldResponse,
 } from "@engram/sdk";
 import { describe, expect, test } from "vitest";
+import { actsOf } from "../../ui/src/rules.ts";
 import { FROZEN_PAGES } from "../src/frozen-pages.ts";
 import {
   attention,
@@ -28,7 +29,9 @@ import {
   deadlineLine,
   decisionSeries,
   decisionTotals,
+  type EventsCounts,
   growth,
+  heldAmong,
   heldWrite,
   histogramBars,
   isGovernHash,
@@ -42,6 +45,7 @@ import {
   scopeProblem,
   serviceLevel,
   snapshotLine,
+  timesOf,
   VIEW_AS_LIMITS,
   verdictOf,
   viewAsHeadline,
@@ -192,6 +196,28 @@ describe("card GV24: the console's pages and routes", () => {
   });
 });
 
+/** What POST /events counts of `events`, one row an event. */
+function counted(events: readonly MemoryEvent[], hours = true): EventsCounts {
+  return {
+    total: events.length,
+    rows: events.map(({ scope_from, scope_to, op, decision, policy_id, actor }) => ({
+      ...{ scope_from, scope_to, op, decision, policy_id, actor },
+      n: 1,
+    })),
+    days: events.map(({ ts, op, decision }) => ({ day: ts.slice(0, 10), op, decision, n: 1 })),
+    ...(hours
+      ? {
+          hours: events.map(({ ts, op, decision }) => ({
+            hour: ts.slice(0, 13),
+            op,
+            decision,
+            n: 1,
+          })),
+        }
+      : {}),
+  };
+}
+
 describe("card GV24: decisions from the viewer's own events", () => {
   const events = [
     event({ decision: "allow", policy_id: "medium/write/team", ts: "2026-11-02T09:10:00.000Z" }),
@@ -213,60 +239,81 @@ describe("card GV24: decisions from the viewer's own events", () => {
   ];
 
   test("totals and shares, a held write apart from the allowed ones in every count", () => {
-    expect(decisionTotals(events, null)).toEqual({ allow: 2, held: 0, ask: 1, deny: 1, total: 4 });
+    const counts = counted(events);
+    expect(decisionTotals(actsOf(counts, null))).toEqual({
+      allow: 2,
+      held: 0,
+      ask: 1,
+      deny: 1,
+      total: 4,
+    });
     // The write the queue names is held: no count calls it allowed.
     const opened = openedRequests([{ opened_by: events[0]?.id as string }]);
     const held = { allow: 1, held: 1, ask: 1, deny: 1, total: 4 };
-    expect(decisionTotals(events, opened)).toEqual(held);
+    const kept = heldAmong(events, opened);
+    const acts = actsOf(counts, kept);
+    expect(decisionTotals(acts)).toEqual(held);
     const sum = (rows: readonly { allow: number; held: number; total: number }[]) => ({
       allow: rows.reduce((n, r) => n + r.allow, 0),
       held: rows.reduce((n, r) => n + r.held, 0),
       total: rows.reduce((n, r) => n + r.total, 0),
     });
     const all = { allow: 1, held: 1, total: 4 };
-    expect(sum(byOp(events, opened))).toEqual(all);
-    expect(sum(byActor(events, opened))).toEqual(all);
-    expect(sum(decisionSeries(events, opened))).toEqual(all);
-    expect(sum(byScope(events, opened))).toEqual({ allow: 0, held: 1, total: 3 });
+    expect(sum(byOp(acts))).toEqual(all);
+    expect(sum(byActor(acts))).toEqual(all);
+    expect(sum(decisionSeries(timesOf(counts, kept)))).toEqual(all);
+    expect(sum(byScope(acts))).toEqual({ allow: 0, held: 1, total: 3 });
     expect(percent(1, 4)).toBe("25.0%");
     expect(percent(1, 0)).toBe("-");
   });
 
   test("the series is continuous by the hour, empty hours as zero", () => {
-    const s = decisionSeries(events, null);
+    const s = decisionSeries(timesOf(counted(events), null));
     expect(s.map((b) => [b.label, b.allow, b.deny, b.ask])).toEqual([
       ["11-02 09:00", 1, 1, 0],
       ["11-02 10:00", 0, 0, 0],
       ["11-02 11:00", 1, 0, 1],
     ]);
-    expect(decisionSeries([], null)).toEqual([]);
+    expect(decisionSeries([])).toEqual([]);
     // Over days, by the day.
-    const days = decisionSeries(
-      [event({ ts: "2026-11-01T00:00:00.000Z" }), event({ ts: "2026-11-05T23:00:00.000Z" })],
-      null,
-    );
+    const week = [
+      event({ ts: "2026-11-01T00:00:00.000Z" }),
+      event({ ts: "2026-11-05T23:00:00.000Z" }),
+    ];
+    const days = decisionSeries(timesOf(counted(week, false), null));
     expect(days.map((b) => b.label)).toEqual(["11-01", "11-02", "11-03", "11-04", "11-05"]);
     expect(growth(s).map((g) => g.total)).toEqual([2, 2, 4]);
-  });
-
-  test("two hundred thousand events are counted, not refused by the engine's argument limit", () => {
-    const start = Date.UTC(2026, 9, 1);
-    const many = Array.from({ length: 200_000 }, (_, i) => ({
-      id: String(i),
-      op: "write" as const,
-      decision: "allow" as const,
-      ts: new Date(start + i * 1000).toISOString(),
+    // One operation's alone.
+    expect(decisionSeries(timesOf(counted(events), null, "read")).map((b) => b.label)).toEqual([
+      "11-02 11:00",
+    ]);
+    // Two days by the hour are more hours than buckets: a day each.
+    const two = [
+      event({ ts: "2026-11-01T09:00:00.000Z" }),
+      event({ ts: "2026-11-02T09:00:00.000Z" }),
+    ];
+    expect(decisionSeries(timesOf(counted(two), null)).map((b) => b.label)).toEqual([
+      "11-01",
+      "11-02",
+    ]);
+    // A hundred days in whole days, at most as many buckets as asked for.
+    const long = Array.from({ length: 100 }, (_, d) => ({
+      at: new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10),
+      outcome: "allow",
+      n: 2,
     }));
-    const s = decisionSeries(many, null);
-    expect(s.reduce((n, b) => n + b.total, 0)).toBe(200_000);
-    expect(s[0]?.start).toBe("2026-10-01T00:00:00.000Z");
+    const wide = decisionSeries(long);
+    expect(wide).toHaveLength(20);
+    expect(wide.every((b) => b.total === 10 && b.start.endsWith("T00:00:00.000Z"))).toBe(true);
   });
 
   test("breakdowns by operation, scope and actor, most first", () => {
-    expect(byOp(events, null).map((r) => r.key)).toEqual(["write", "read"]);
+    expect(byOp(actsOf(counted(events), null)).map((r) => r.key)).toEqual(["write", "read"]);
     // A read names no scope: it is in no scope's row.
-    expect(byScope(events, null).map((r) => [r.key, r.total])).toEqual([["team:core", 3]]);
-    expect(byActor(events, null).map((r) => [r.key, r.total])).toEqual([
+    expect(byScope(actsOf(counted(events), null)).map((r) => [r.key, r.total])).toEqual([
+      ["team:core", 3],
+    ]);
+    expect(byActor(actsOf(counted(events), null)).map((r) => [r.key, r.total])).toEqual([
       ["person:dana", 3],
       ["person:sam", 1],
     ]);

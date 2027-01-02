@@ -46,6 +46,7 @@ export function DataTable<R>({
   onOpen,
   empty = "Nothing to show.",
   filterable = true,
+  rest = null,
 }: {
   rows: readonly R[];
   columns: readonly Column<R>[];
@@ -56,6 +57,12 @@ export function DataTable<R>({
   onOpen?: (row: R) => void;
   empty?: string;
   filterable?: boolean;
+  /**
+   * Card GV59d4: the rows are the first of `total`, and `load` asks for the rest.
+   * A sort or a filter over the first alone would mislead, so either asks for
+   * them, as the button under the table does.
+   */
+  rest?: { total: number; load: () => void } | null;
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const [query, setQuery] = useState("");
@@ -129,6 +136,7 @@ export function DataTable<R>({
               placeholder={`Filter ${label}`}
               value={query}
               onChange={(e) => {
+                rest?.load();
                 setQuery(e.target.value);
                 setActive(0);
               }}
@@ -136,14 +144,16 @@ export function DataTable<R>({
             />
           </label>
           <span className="muted num" aria-live="polite">
-            {shown.length === rows.length
-              ? `${rows.length} rows`
-              : `${shown.length} of ${rows.length} rows`}
+            {rest !== null
+              ? `the first ${rows.length} of ${rest.total} rows`
+              : shown.length === rows.length
+                ? `${rows.length} rows`
+                : `${shown.length} of ${rows.length} rows`}
           </span>
         </div>
       )}
       <div className="datatable-scroll" ref={scroll}>
-        <table aria-label={label} aria-rowcount={shown.length + 1}>
+        <table aria-label={label} aria-rowcount={(rest?.total ?? shown.length) + 1}>
           <thead>
             <tr>
               {columns.map((c) => {
@@ -158,13 +168,14 @@ export function DataTable<R>({
                     <button
                       type="button"
                       className="sort"
-                      onClick={() =>
+                      onClick={() => {
+                        rest?.load();
                         setSort((s) =>
                           s?.key === c.key
                             ? { key: c.key, dir: s.dir === "asc" ? "desc" : "asc" }
                             : { key: c.key, dir: "asc" },
-                        )
-                      }
+                        );
+                      }}
                     >
                       {c.header}
                       <span className="sort-mark" aria-hidden="true">
@@ -240,6 +251,16 @@ export function DataTable<R>({
           </tbody>
         </table>
       </div>
+      {rest !== null && (
+        <button
+          type="button"
+          className="quiet"
+          onClick={rest.load}
+          data-testid={testid === undefined ? undefined : `${testid}-rest`}
+        >
+          Show all {rest.total}
+        </button>
+      )}
     </div>
   );
 }

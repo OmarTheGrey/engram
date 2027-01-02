@@ -66,6 +66,12 @@ export interface ProjectionHead {
    * where the log has no such column (one not migrated so far) or no head row.
    */
   approvals?: string | null | undefined;
+  /**
+   * The id of the last event the timeline's tables hold (card GV59d4,
+   * plane/timeline-table.ts); empty for none, undefined where the log has no
+   * such column so far or no head row.
+   */
+  timeline?: string | undefined;
 }
 
 /** A projected item as its row holds it, and whether the row holds no content digest yet. */
@@ -108,16 +114,17 @@ export function storedHead(db: Db): ProjectionHead | undefined {
     unkeyed: Number(row.unkeyed ?? 0),
     approvals:
       row.approvals === undefined || row.approvals === null ? row.approvals : String(row.approvals),
+    timeline: row.timeline === undefined ? undefined : String(row.timeline),
   };
 }
 
 export function writeHead(db: Db, head: ProjectionHead): void {
-  // Without the last column where the log has none (ProjectionHead.approvals).
-  const { approvals } = head;
-  const [column, value, set] =
-    approvals === undefined
-      ? ["", "", ""]
-      : [", approvals", ", ?", ", approvals = excluded.approvals"];
+  // Without the last columns where the log has none (ProjectionHead.approvals, timeline).
+  const { approvals, timeline } = head;
+  const last = Object.entries({ approvals, timeline }).filter(([, v]) => v !== undefined);
+  const column = last.map(([c]) => `, ${c}`).join("");
+  const value = ", ?".repeat(last.length);
+  const set = last.map(([c]) => `, ${c} = excluded.${c}`).join("");
   db.prepare(
     `INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed${column})
      VALUES (0, ?, ?, ?, ?, ?, ?, ?${value})
@@ -132,7 +139,7 @@ export function writeHead(db: Db, head: ProjectionHead): void {
     head.items,
     head.key,
     head.unkeyed,
-    ...(approvals === undefined ? [] : [approvals]),
+    ...last.map(([, v]) => v as string | null),
   );
 }
 
@@ -216,6 +223,8 @@ const grantCells = (db: Db, item: MemoryItem): Param[][] =>
 
 /** Where project() reads and writes the projection's rows. */
 export interface ProjectionRows {
+  /** Whether the event projected is one appended now, not one of a replay: only then does it go into the timeline's tables (card GV59d4). */
+  readonly appends: boolean;
   /** Rows the projection holds as if every row given were written. */
   head(): ProjectionHead | undefined;
   keepHead(head: ProjectionHead): void;
@@ -245,9 +254,10 @@ export interface ProjectionRows {
   write(): void;
 }
 
-/** The rows written as they are given: an append's. */
-export function rowsNow(db: Db): ProjectionRows {
+/** The rows written as they are given: an append's, or those of a replay's event that no append would make (`appends` false). */
+export function rowsNow(db: Db, appends = true): ProjectionRows {
   return {
+    appends,
     head: () => storedHead(db),
     keepHead: (head) => writeHead(db, head),
     epoch: (seq) => writeReachEpoch(db, seq),
@@ -394,6 +404,7 @@ export function dropRows(db: Db, table: string, column: string, ids: readonly st
 
 /** The rows of a replay, held until they are many (see the top of this file). */
 export class RowsHeld implements ProjectionRows {
+  readonly appends = false;
   readonly #db: Db;
   #head: ProjectionHead | undefined;
   #headChanged = false;

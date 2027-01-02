@@ -929,6 +929,12 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   "http/POST /events": {
     counts: ["events", 1],
   },
+  "http/POST /events#page": {
+    counts: ["events", 1],
+  },
+  "http/POST /events#counts": {
+    counts: ["counts.rows", 1],
+  },
   "http/POST /events/attestations": {
     counts: ["attestations", 1],
   },
@@ -2328,6 +2334,12 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
   },
   "task/approval tables filled beside a server": {
     says: '"pages":1',
+  },
+  "task/timeline's tables, filled at open": {
+    says: '"moved":true',
+  },
+  "task/timeline's tables, filled behind the answers": {
+    says: '"moved":true',
   },
   "task/migrations at open": {
     counts: ["", 1],

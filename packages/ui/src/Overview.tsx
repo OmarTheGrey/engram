@@ -3,17 +3,20 @@
 // waits for someone, what the write gate stopped, and every act by operation
 // and rule. A write held for review is counted and drawn as held, never as
 // allowed (@engram/view's outcomeOf, which the decisions page counts by too).
-// Every figure is a count of the viewer's own timeline (POST /events) or a
-// route's answer; none is timed here, and none of the calls appends an event.
+// Every figure is a count of the viewer's own timeline (POST /events' counts,
+// card GV59d4) or a route's answer; none is timed here, and none of the calls appends an event.
 import {
   attention,
+  byOperation,
   decisionSeries,
   decisionTotals,
+  heldAmong,
   OUTCOME_TEXT,
   OUTCOMES,
   openedRequests,
   percent,
   serviceLevel,
+  timesOf,
   VERDICT_TEXT,
 } from "@engram/view";
 import { useEffect, useMemo, useState } from "react";
@@ -27,17 +30,24 @@ import type {
 } from "./api/index.ts";
 import { BarList, DecisionColumns, OutcomeLegend, Stat } from "./console/charts.tsx";
 import { useRefresh } from "./console/live.ts";
-import { Load, type Loaded, missingText, Page, Panel } from "./console/parts.tsx";
+import { Load, type Loaded, missingText, Page, Panel, Preparing } from "./console/parts.tsx";
 import { fetchApprovals, fetchFindings } from "./data.ts";
-import { fetchEvents, fetchGuardStats, loaded, OPERATOR } from "./govern-data.ts";
-import { byOperation, isGuardRead } from "./guard-reads.ts";
-import { byRule } from "./rules.ts";
+import {
+  type Counted,
+  fetchCounts,
+  fetchEventsById,
+  fetchGuardStats,
+  loaded,
+  OPERATOR,
+} from "./govern-data.ts";
+import { actsOf, byRule } from "./rules.ts";
 
 const LOADING = { state: "loading" } as const;
 const dataOf = <T,>(l: Loaded<T>): T | undefined => (l.state === "ready" ? l.data : undefined);
 
 export function Overview({ client, viewer }: { client: EngramClient; viewer: Actor }) {
-  const [events, setEvents] = useState<Loaded<MemoryEvent[]>>(LOADING);
+  const [events, setEvents] = useState<Loaded<Counted>>(LOADING);
+  const [heldWrites, setHeld] = useState<Loaded<MemoryEvent[]>>(LOADING);
   const [stats, setStats] = useState<Loaded<GuardStatsResponse>>(LOADING);
   const [requests, setRequests] = useState<Loaded<ApprovalsResponse>>(LOADING);
   const [findings, setFindings] = useState<Loaded<FindingsResponse>>(LOADING);
@@ -50,40 +60,49 @@ export function Overview({ client, viewer }: { client: EngramClient; viewer: Act
       (v: Loaded<T>) => {
         if (live) set(v);
       };
-    void loaded(fetchEvents(client, viewer)).then(into(setEvents));
+    void loaded(fetchCounts(client, viewer)).then(into(setEvents));
     void loaded(fetchGuardStats(client), OPERATOR).then(into(setStats));
-    void loaded(fetchApprovals(client, viewer)).then(into(setRequests));
+    void loaded(fetchApprovals(client, viewer))
+      .then((answer) => {
+        into(setRequests)(answer);
+        // The writes the queue says opened a request, to be counted apart.
+        if (answer.state !== "ready") return answer;
+        return loaded(fetchEventsById(client, viewer, openedRequests(answer.data.requests)));
+      })
+      .then(into(setHeld));
     void loaded(fetchFindings(client, viewer)).then(into(setFindings));
     return () => {
       live = false;
     };
   }, [client, viewer, refresh]);
-  const list = dataOf(events);
+  const counts = dataOf(events);
   const queue = dataOf(requests)?.requests;
+  const opening = dataOf(heldWrites);
   // Which writes opened a request is the queue's to say: while it has not, no write is called allowed.
-  const opened = useMemo(() => (queue === undefined ? null : openedRequests(queue)), [queue]);
-  const told = list !== undefined && opened !== null;
-  const writes = useMemo(() => list?.filter((e) => e.op === "write") ?? [], [list]);
+  const held = useMemo(
+    () =>
+      queue === undefined || opening === undefined
+        ? null
+        : heldAmong(opening, openedRequests(queue)),
+    [queue, opening],
+  );
+  const told = counts !== undefined && held !== null;
+  const acts = useMemo(() => (counts === undefined ? [] : actsOf(counts, held)), [counts, held]);
+  const of = (which: (a: (typeof acts)[number]) => boolean) => acts.filter(which);
+  const writes = of((a) => a.op === "write");
   // A guard is a read the plane marks as one: what an assistant was given before it answered.
-  const guards = useMemo(() => list?.filter(isGuardRead) ?? [], [list]);
-  const reads = useMemo(
-    () => list?.filter((e) => e.op === "read" && !isGuardRead(e)) ?? [],
-    [list],
-  );
-  const given = guards.filter((e) => (e.item_ids?.length ?? 0) > 0).length;
-  const w = decisionTotals(writes, opened);
-  const r = decisionTotals(reads, opened);
-  const others = decisionTotals(
-    list?.filter((e) => e.op !== "write" && e.op !== "read") ?? [],
-    opened,
-  );
+  const guards = decisionTotals(of((a) => a.guard !== undefined)).total;
+  const nothing = decisionTotals(of((a) => a.guard === "nothing")).total;
+  const w = decisionTotals(writes);
+  const r = decisionTotals(of((a) => a.op === "read" && a.guard === undefined));
+  const others = decisionTotals(of((a) => a.op !== "write" && a.op !== "read"));
   const guard = dataOf(stats);
   const level = guard === undefined ? undefined : serviceLevel(guard);
   const waiting = attention({ requests: queue, findings: dataOf(findings)?.findings, level });
   const asked = requests.state !== "loading" && findings.state !== "loading";
   // Why a figure over the events is not here yet, or will not be.
   const noEvents = missingText(events);
-  const noQueue = missingText(requests);
+  const noQueue = missingText(requests.state === "ready" ? heldWrites : requests);
   const splitOf = (c: typeof w) =>
     OUTCOMES.filter((o) => o !== "ask" || c.ask > 0)
       .map((o) => `${c[o]} ${OUTCOME_TEXT[o]}`)
@@ -99,9 +118,9 @@ export function Overview({ client, viewer }: { client: EngramClient; viewer: Act
       <div className="stats" data-testid="overview-stats">
         <Stat
           label="Writes"
-          value={list === undefined ? "-" : String(w.total)}
+          value={counts === undefined ? "-" : String(w.total)}
           sub={
-            list === undefined
+            counts === undefined
               ? noEvents
               : told
                 ? splitOf(w)
@@ -117,22 +136,22 @@ export function Overview({ client, viewer }: { client: EngramClient; viewer: Act
         />
         <Stat
           label="Other changes"
-          value={list === undefined ? "-" : String(others.total)}
+          value={counts === undefined ? "-" : String(others.total)}
           sub={
-            list === undefined ? noEvents : `grants, promotions, retirals; ${others.deny} denied`
+            counts === undefined ? noEvents : `grants, promotions, retirals; ${others.deny} denied`
           }
           testid="stat-others"
         />
         <Stat
           label="Guards"
-          value={list === undefined ? "-" : String(guards.length)}
-          sub={list === undefined ? noEvents : `${guards.length - given} given nothing`}
+          value={counts === undefined ? "-" : String(guards)}
+          sub={counts === undefined ? noEvents : `${nothing} given nothing`}
           testid="stat-guards"
         />
         <Stat
           label="Reads"
-          value={list === undefined ? "-" : String(r.total)}
-          sub={list === undefined ? noEvents : `other than guards; ${r.deny} denied`}
+          value={counts === undefined ? "-" : String(r.total)}
+          sub={counts === undefined ? noEvents : `other than guards; ${r.deny} denied`}
           testid="stat-reads"
         />
         <Stat
@@ -160,17 +179,18 @@ export function Overview({ client, viewer }: { client: EngramClient; viewer: Act
         what="your events"
         next={{ invalid: "check the viewer in the header" }}
         ready={(all) =>
-          all.length === 0 ? (
+          all.total === 0 ? (
             <p className="panel-state" data-testid="overview-empty">
               Nothing has been written or read in what you may see. Write a first memory (engram
               write, or the memory_write tool) and its decision appears here.
             </p>
           ) : (
             <div className="panels">
+              <Preparing when={all.preparing === true} />
               <Panel title="Writes over time" wide testid="overview-series">
                 <OutcomeLegend counts={w} />
                 <DecisionColumns
-                  buckets={decisionSeries(writes, opened)}
+                  buckets={decisionSeries(timesOf(all, held, "write"))}
                   what="writes"
                   testid="overview-columns"
                 />
@@ -198,7 +218,7 @@ export function Overview({ client, viewer }: { client: EngramClient; viewer: Act
                 {writes.length === 0 ? (
                   <p className="muted">No write in what you may see.</p>
                 ) : (
-                  <BarList rows={byRule(writes, opened)} label="Writes by rule" limit={8} />
+                  <BarList rows={byRule(writes)} label="Writes by rule" limit={8} />
                 )}
               </Panel>
               <Panel
@@ -206,19 +226,14 @@ export function Overview({ client, viewer }: { client: EngramClient; viewer: Act
                 note="Allowed unless it says."
                 testid="overview-ops"
               >
-                <BarList
-                  rows={byOperation(all, opened)}
-                  label="Decisions by operation"
-                  split
-                  names
-                />
+                <BarList rows={byOperation(acts)} label="Decisions by operation" split names />
               </Panel>
               <Panel
                 title="Every act, by rule"
                 note="Allowed unless it says."
                 testid="overview-rules"
               >
-                <BarList rows={byRule(all, opened)} label="Decisions by rule" limit={8} split />
+                <BarList rows={byRule(acts)} label="Decisions by rule" limit={8} split />
                 <p className="muted">
                   <a href="#/govern/decisions">Every rule, scope and actor</a>
                 </p>

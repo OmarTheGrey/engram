@@ -49,6 +49,7 @@ import type { Db, Row } from "../db/db.ts";
 import { pageOf } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
 import { parseReadReason, readAskedOf, readByIdTarget, readValidAt } from "../plane/read-reason.ts";
+import { countStubbed } from "../plane/timeline-table.ts";
 import { clauseIn } from "../policy/person-acts.ts";
 import { passOver } from "../progress.ts";
 import type { MemoryEvent } from "../schema.ts";
@@ -266,6 +267,17 @@ const showsGrant = (row: { body: string }): boolean => {
   return Array.isArray(g) && g.length > 0;
 };
 
+/** What the timeline's totals count of a read (card GV59d4), so a part keeps no whole event for them. */
+const countable = (e: MemoryEvent) => ({
+  ts: e.ts,
+  op: e.op,
+  decision: e.decision,
+  policy_id: e.policy_id,
+  actor: e.actor,
+  reason: e.reason,
+  item_ids: (e.item_ids ?? []).slice(0, 1),
+});
+
 /** One rollup of the range from `from`: to `end`, or as far as one file goes. */
 function rollupPart(
   db: Db,
@@ -286,6 +298,7 @@ function rollupPart(
   const stubs = new TreeBuilder();
   const rows = new TreeBuilder();
   const update = db.prepare("UPDATE events SET body = ? WHERE seq = ?");
+  const stubbed: Parameters<typeof countStubbed>[1][number][] = [];
   const drop = db.prepare("DELETE FROM explanations WHERE read_id = ?");
   let chars = CUT_FRAME_CHARS;
   let through = end;
@@ -334,9 +347,12 @@ function rollupPart(
       explanations.push(x.text);
     }
     update.run(JSON.stringify(stub), e.seq);
+    stubbed.push({ seq: e.seq, before: countable(e.body), after: countable(stub) });
     drop.run(String(e.body.id));
   }
   if (ends === undefined) return { cut: { ...nothing(from, through), kept }, more: false };
+  // Card GV59d4: the timeline's totals follow the reasons the stubs lost.
+  countStubbed(db, stubbed, n);
   const saving = more
     ? { payload: null, skipped: SAVED_WITH_LAST }
     : projectionAtCut(db, options.maxSnapshotChars);

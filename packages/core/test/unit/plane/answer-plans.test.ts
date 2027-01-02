@@ -16,6 +16,7 @@ import { disclosures } from "../../../src/plane/disclosures.ts";
 import { findingNow, listFindings } from "../../../src/plane/findings.ts";
 import { listConflicts, listSources, sourceLineage } from "../../../src/plane/knowledge.ts";
 import { accessTime } from "../../../src/plane/read.ts";
+import { timeline } from "../../../src/plane/timeline.ts";
 import { insertWithhold } from "../../../src/plane/withhold-table.ts";
 import { createPlane } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -42,8 +43,18 @@ const READER: Actor = {
 const SCANS: readonly [RegExp, string][] = [
   [
     /FROM events e WHERE e\.op = 'read' AND e\.actor <> .* AND (instr|strpos)\(e\.body/,
-    "the asks of a person's twin (a frozen product) are told apart by their reasons' last words, which no index holds; the timeline's lanes would (card GV59d4's migration)",
+    "the asks of a person's twin (a frozen product) are told apart by their reasons' last words, which no index holds; the timeline's lanes do not tell them either (ADR 0080)",
   ],
+  [
+    /SELECT DISTINCT person FROM withholds WHERE target = 'facet'/,
+    "the people who withhold a facet, whose sealed items are the ones to open (plane/timeline.ts openedHeld): a row for each withhold in force, never an item",
+  ],
+];
+
+/** The tables no statement here may walk from end to end. */
+const TABLES = [
+  ...["events", "items", "item_grants", "explanations", "withholds"],
+  ...["timeline_lanes", "timeline_apart", "timeline_totals"],
 ];
 
 /** Each statement run through the handle, with the parameters it was last given. */
@@ -82,26 +93,29 @@ function walked(db: Db, sql: string, params: readonly Param[]): string[] {
       .all(...params)
       .map((r) => String(Object.values(r)[0]))
       .flatMap((line) => {
-        const m = /Seq Scan on (events|items|item_grants|explanations|withholds)\b/.exec(line);
+        const m =
+          /Seq Scan on (events|items|item_grants|explanations|withholds|timeline_(?:lanes|apart|totals))\b/.exec(
+            line,
+          );
         return m === null ? [] : [m[1] as string];
       });
   // SQLite names a table by its alias in the plan.
   const names = new Map<string, string>();
   for (const m of sql.matchAll(
-    /\b(events|items|item_grants|explanations|withholds)(?: AS)? ([a-z]\w{0,2})\b/g,
+    /\b(events|items|item_grants|explanations|withholds|timeline_(?:lanes|apart|totals))(?: AS)? ([a-z]\w{0,2})\b/g,
   ))
     if (!["ON", "IS", "OR", "AS"].includes(m[2]?.toUpperCase() ?? ""))
       names.set(m[2] as string, m[1] as string);
   return db
     .prepare(`EXPLAIN QUERY PLAN ${sql}`)
     .all(...params)
-    .flatMap((r) => {
+    .flatMap((r, _, all) => {
       const m = /^SCAN (\w+)/.exec(String(r.detail));
+      // A subquery read under the name of a table, not the table.
+      const made = all.some((o) => o.parent === r.parent && o.detail === `CO-ROUTINE ${m?.[1]}`);
+      if (made) return [];
       const name = m === null ? undefined : (names.get(m[1] as string) ?? m[1]);
-      return name !== undefined &&
-        ["events", "items", "item_grants", "explanations", "withholds"].includes(name)
-        ? [name]
-        : [];
+      return name !== undefined && TABLES.includes(name) ? [name] : [];
     });
 }
 
@@ -141,6 +155,16 @@ async function seeded(backend: Backend): Promise<Db> {
         ],
       } as Partial<MemoryItem>);
       append({ op: "write", item_id: it.id, actor: owner, scope_to: scope, item: it });
+      // Refused elsewhere, and moved there and back: rows of the timeline's lanes and totals.
+      if (k % 4 === 0)
+        append({
+          op: "write",
+          item_id: it.id,
+          actor: `person:h${k % 300}`,
+          scope_to: `team:t${(k + 7) % TEAMS}`,
+          decision: "deny",
+          policy_id: `seed/refused/${k % 50}`,
+        });
       if (k % 6 === 0)
         append({
           op: "lint",
@@ -211,13 +235,29 @@ forEachBackend((backend) => {
       await plane.lint(READER, AT, "team:t3");
       await plane.listScopes(READER, AT);
       expect(disclosures(deps, READER, AT).entries.length).toBeGreaterThan(5);
+      // A page of the timeline by each way it is asked for, and its counts.
+      const page = timeline(deps, READER, AT, { limit: 20, counts: true, order: "newest" });
+      expect(page.entries).toHaveLength(20);
+      expect(page.counts?.hours).toBeDefined();
+      for (const filter of [
+        { scope: "team:t3" },
+        { scope: "team:t4" },
+        { op: "lint", actor: "person:p3" },
+        { decisions: ["deny", "ask"] },
+        { item_id: id(121) },
+      ])
+        timeline(deps, READER, AT, { limit: 20, filter });
+      const some = page.entries.map((e) => e.shown);
+      timeline(deps, READER, AT, { event_ids: some.map((e) => e.id) });
+      timeline(deps, READER, AT, {
+        seqs: some.map((e) => e.seq),
+        before_id: some[3]?.id as string,
+      });
     };
     const scans: string[] = [];
     for (const when of ["before statistics", "after"]) {
       // This log's own tables: on Postgres a bare ANALYZE takes in every other test's schema.
-      if (when === "after")
-        for (const table of ["events", "items", "item_grants", "explanations", "withholds"])
-          inner.exec(`ANALYZE ${table}`);
+      if (when === "after") for (const table of TABLES) inner.exec(`ANALYZE ${table}`);
       ran.clear();
       await answers();
       expect(ran.size).toBeGreaterThan(15);

@@ -69,9 +69,12 @@ function rowsOf(db: Db): Record<string, unknown[]> {
     grants: all("SELECT * FROM item_grants ORDER BY item_id, pos"),
     counts: all("SELECT * FROM item_counts ORDER BY scope, class, status, sensitivity, category"),
     reads: all("SELECT * FROM read_counts ORDER BY item_id"),
-    // Without the mark of card GV59d2, which the replay before does not know: its tables are
-    // compared at each bound with an append's by unit/plane/approval-tables.test.ts.
-    head: all("SELECT * FROM projection_head").map(({ approvals: _, ...head }) => head),
+    // Without the marks of cards GV59d2 and GV59d4, which the replay before does not know: the first's
+    // tables are compared at each bound with an append's by unit/plane/approval-tables.test.ts, the
+    // second's with the whole log by property/timeline-tables.test.ts.
+    head: all("SELECT * FROM projection_head").map(
+      ({ approvals: _, timeline: _t, ...head }) => head,
+    ),
     epoch: all("SELECT k, seq FROM reach_epoch"),
     text: all("SELECT * FROM item_text_rows ORDER BY item_id"),
     words: all(

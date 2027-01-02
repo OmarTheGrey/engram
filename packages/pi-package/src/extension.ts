@@ -28,6 +28,8 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     env: process.env,
     newId: uuidv7,
     requireStore: true,
+    // Card GV59d4: a session keeps the log open, so it fills the timeline's tables behind its answers.
+    timeline: "behind",
     root: config.root,
     owner: config.owner,
     ...(config.store ? { store: config.store } : {}),

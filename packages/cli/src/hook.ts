@@ -95,7 +95,8 @@ async function recordHere(
         ...(otlp === undefined ? {} : { otlp }),
         ...(jsonl === undefined ? {} : { "export-jsonl": jsonl }),
       },
-      () => ({ db, policy, requireStore: false }),
+      // Card GV59d4: a hook leaves the timeline's tables to whoever keeps the log.
+      () => ({ db, policy, requireStore: false, timeline: "leave" }),
       (ws) => ws.open(),
     );
   } catch (e) {

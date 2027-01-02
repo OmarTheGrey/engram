@@ -649,6 +649,14 @@ export const DISCLOSURE: Readonly<Record<string, readonly DisclosedField[]>> = {
     seq,
     seqAddressed("events"),
     {
+      field: "preparing",
+      under: "removed",
+      reason:
+        "says that the totals of an older log are still being made (card GV59d4), which depends on how long the whole log is, the events the asker may not see among them; the option takes the field out, and the answer is the same either way",
+      unexercised:
+        "the kit's logs begin with the tables, so no totals are ever still being made; events-page.test.ts reads the field and its removal",
+    },
+    {
       field: "events[].reason",
       under: "redacted",
       pattern: READ_COUNTS_PATTERN,
@@ -1048,13 +1056,13 @@ export function noninterferent(route: string, answer: unknown): unknown {
 
 /**
  * The request fields that name a position of the log, by route: what a
- * `seq-addressed` request is (an `after` or `seqs` filter, a diff point
+ * `seq-addressed` request is (an `after`, `before` or `seqs` filter, a diff point
  * given as a seq).
  */
 const SEQ_ADDRESSED: Readonly<
   Record<string, (body: Record<string, unknown>) => string | undefined>
 > = {
-  events: (b) => (b.after !== undefined ? "after" : undefined),
+  events: (b) => (b.after !== undefined ? "after" : b.before !== undefined ? "before" : undefined),
   eventAttestations: (b) =>
     b.after !== undefined ? "after" : b.seqs !== undefined ? "seqs" : undefined,
   scopeDiff: (b) =>

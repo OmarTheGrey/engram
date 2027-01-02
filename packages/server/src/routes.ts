@@ -29,7 +29,6 @@ import {
   checkLabelName,
   checkProcedure,
   clearReviewFirst,
-  currentItems,
   DEFAULT_AUDIT_SCOPE,
   type Delegation,
   disclosures,
@@ -43,8 +42,8 @@ import {
   type GUARD_RATE_ID,
   type GuardResult,
   grantFacet,
-  guardReasons,
   guardSpanAttributes,
+  guardTallies,
   heldAnswers,
   InvalidCallError,
   itemById,
@@ -88,18 +87,17 @@ import {
   subjectRefusal,
   syncBeforeRead,
   type TwinAnswerRenderer,
+  timeline,
   twinAskEvidence,
   twinAsksAwaitingReview,
   twinDeliveries,
   twinEvidence,
   twinUnansweredAsks,
   type VoiceRead,
-  visibleEvents,
   voiceDraftPrompt,
   voiceStyleMark,
   WITHHELD_STEP,
   withheldCounts,
-  withholdLookup,
   writeClosures,
   writeFact,
   writeVoice,
@@ -356,6 +354,11 @@ function afterCursor<T>(
     );
   return list.slice(at + 1);
 }
+
+/** `o` without the fields a request left out, which its schema gives as undefined. */
+type Defined<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
+const defined = <T extends object>(o: T): Defined<T> =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Defined<T>;
 
 /** What every withheld-recall answer notes (card GV24): what the counts are, and what they are not. */
 export const WITHHELD_NOTES = [
@@ -873,7 +876,7 @@ export const ROUTES: readonly Route[] = [
       const told = guardStats?.snapshot(undefined).guards;
       const counts = withheldCounts({
         ...(told === undefined ? {} : { totals: [told] }),
-        events: guardReasons(workspace.deps.db),
+        guards: guardTallies(workspace.deps.db),
         policy: workspace.policy,
         items: labelledCounts(workspace.deps.db),
         ...(body.minimum === undefined ? {} : { minimum: body.minimum }),
@@ -1421,35 +1424,37 @@ export const ROUTES: readonly Route[] = [
     request: C.EventsRequest,
     response: C.EventsResponse,
     errors: [400],
+    // Card GV59d4 (core's timeline): read by the timeline's tables, never from
+    // the whole log, but where they do not reach its end and may not be filled.
     handler: async ({ workspace, body, now }) => {
-      const after = body.after ?? -1;
-      // One item's events are read by its index (card GV59d2), each as the timeline shows it.
-      if (body.item_id !== undefined) {
-        const own = itemEvents(workspace.deps, body.actor, body.item_id, now());
+      const { actor, filter, item_id, ...query } = body;
+      const { after, after_id, ...paged } = defined(query);
+      // One item's events alone are read by its index, whatever the tables hold (card GV59d2).
+      if (item_id !== undefined && filter === undefined && Object.keys(paged).length === 0) {
+        const own = itemEvents(workspace.deps, actor, item_id, now());
         return {
           events: afterCursor(
-            own.filter((e) => e.seq > after),
-            body.after_id,
+            own.filter((e) => e.seq > (after ?? -1)),
+            after_id,
             (e) => e.id,
           ),
         };
       }
-      // The whole log, so a move out of a scope is found from the item's
-      // earlier version (visible.ts, moveSources); the page is cut after.
-      const events = workspace.plane.events();
-      const items = new Map(currentItems(workspace.deps.db).map((i) => [i.id, i]));
-      // Never before the log's head (card RV5, RV-CORE-3), as a read is judged.
-      const at = accessTime(workspace.deps.db, now());
-      // An item a withhold keeps from the viewer is not shown on its events (card TW11).
-      const withheld = withholdLookup(workspace.deps.db, at, workspace.deps.policy);
-      const view = {
-        policy: workspace.policy,
-        at,
-        current: (id: string) => items.get(id),
-        ...(withheld === undefined ? {} : { withheld }),
+      const named = { ...defined(filter ?? {}), ...defined({ item_id }) };
+      const page = timeline(workspace.deps, actor, now(), {
+        ...defined(query),
+        ...(Object.keys(named).length === 0 ? {} : { filter: named }),
+      });
+      return {
+        events: page.entries.map((e) => e.shown),
+        ...(body.limit === undefined ? {} : { more: page.more }),
+        ...(page.counts === undefined
+          ? {}
+          : { counts: page.counts as z.infer<typeof C.EventsCounts> }),
+        ...(page.preparing === true && (body.limit !== undefined || body.counts === true)
+          ? { preparing: true as const }
+          : {}),
       };
-      const visible = visibleEvents(body.actor, events, view).filter((e) => e.seq > after);
-      return { events: afterCursor(visible, body.after_id, (e) => e.id) };
     },
   }),
   route<z.infer<typeof C.EventAttestationsRequest>>({
@@ -1466,6 +1471,9 @@ export const ROUTES: readonly Route[] = [
       const listed = eventAttestations(workspace.deps, body.actor, now(), {
         ...(body.after === undefined ? {} : { after: body.after }),
         ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
+        // Card GV31's fix pass: a page by an event id, and a filter by ids, neither naming a seq.
+        ...(body.after_id === undefined ? {} : { after_id: body.after_id }),
+        ...(body.event_ids === undefined ? {} : { event_ids: body.event_ids }),
         // No credential identifier to a self-asserted actor, nor to an agent's
         // key marked for delegation (review of card TW4, finding 3).
         credentials: selfAsserted !== true && credentialDelegate !== true,
@@ -1473,12 +1481,7 @@ export const ROUTES: readonly Route[] = [
         // fix pass of PR #298 gated it apart), so an MCP session sees it too.
         acts: selfAsserted !== true,
       });
-      // Card GV31's fix pass: a page by an event id, and a filter by ids, neither naming a seq.
-      const wanted = body.event_ids === undefined ? undefined : new Set(body.event_ids);
-      const paged = afterCursor(listed, body.after_id, (a) => a.event_id);
-      return {
-        attestations: wanted === undefined ? paged : paged.filter((a) => wanted.has(a.event_id)),
-      };
+      return { attestations: listed };
     },
   }),
   route<z.infer<typeof C.DiffRequest>>({
