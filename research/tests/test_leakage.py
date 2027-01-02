@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from scripts import leakage
+from scripts.results_io import REPO
 
 CANARIES = [
     {"label": "a", "path": "write", "scope": "person:dana"},
@@ -92,3 +94,32 @@ def test_a_suite_that_wrote_no_records_is_an_error(tmp_path: Path) -> None:
         (tmp_path / f"{name}.json").write_text(json.dumps(suite(name, [])), encoding="utf-8")
     with pytest.raises(RuntimeError, match="the pi suite wrote no records"):
         leakage.load_records(tmp_path)
+
+
+def test_the_row_exits_1_when_a_suite_failed_and_says_so_in_what_it_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card GV54, item 18: a row whose suites failed was written and the command exited 0."""
+    config = REPO / "research/configs/leakage.json"
+    monkeypatch.setattr(leakage, "load_records", lambda _folder: records())
+    for passed, code in ((True, 0), (False, 1)):
+        monkeypatch.setattr(leakage, "run_suites", lambda _files, _out, passed=passed: passed)
+        out = tmp_path / f"{passed}.json"
+        assert leakage.main(["--config", str(config), "--out", str(out)]) == code
+        assert json.loads(out.read_text(encoding="utf-8"))["suite_passed"] is passed
+
+
+def test_the_suites_run_in_one_worker_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Side by side they slow each other past their time limits."""
+    seen: dict[str, str] = {}
+
+    def ran(*_args: object, env: dict[str, str], **_kwargs: object) -> SimpleNamespace:
+        seen.update(env)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setenv("VITEST_MAX_WORKERS", "9")
+    monkeypatch.setattr("scripts.leakage.subprocess.run", ran)
+    assert leakage.run_suites(["a.test.ts"], tmp_path)
+    assert (seen["VITEST_MAX_WORKERS"], seen["ENGRAM_OFFLINE"]) == ("1", "1")

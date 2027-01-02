@@ -6,7 +6,7 @@
 // (docs/conventions/absorption.md: fixtures are synthetic; rule 12).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { admission } from "../../../scripts/admission.ts";
+import { admission, type Measure } from "../../../scripts/admission.ts";
 import { type GateFixture, gateFixtures, gateFixtureText } from "../../../scripts/faults.ts";
 import { GITLEAKS_COMMIT, readToml, translate } from "../../../scripts/gitleaks-rules.ts";
 import { refOutcomesOf } from "../../../scripts/secret-guard.ts";
@@ -922,13 +922,106 @@ describe("backtracking: every rule is timed before it is admitted", () => {
     });
     // A doubled lazy prefix: linear, and dozens of times slower.
     expect(
-      admission(
-        "[\\w.-]{0,50}?(?:[\\w.-]{0,50}?(?:key)(?:[ \\t\\w.-]{0,20}))=",
-        "i",
-        ["key"],
-        1024,
-      ),
+      admission("[\\w.-]{0,50}?(?:[\\w.-]{0,50}?(?:key)(?:[ \\t\\w.-]{0,20}))=", "i", ["key"], 512),
     ).toMatchObject({ admitted: false, why: expect.stringContaining("costs over") });
+  });
+
+  // Card GV54, item 10: the verdict is the rule's, whatever else the machine
+  // does meanwhile. Time here is the work itself, counted: a pass takes
+  // processor time in proportion to its input's length, or to its square, and
+  // the clock adds what the machine makes it wait.
+  describe("a busy machine changes no verdict", () => {
+    const N = 64;
+    /** The wait the machine adds to a pass, the `n`th, that takes `ms` of processor time. */
+    type Wait = (n: number, ms: number) => number;
+    const counted = (wait: Wait) => {
+      let passes = 0;
+      let processor = 0;
+      const measure: Measure = {
+        clock(re, input) {
+          const work = re.source.includes("quadratic")
+            ? input.length ** 2 / 50
+            : input.length * (re.source.includes("slow") ? 40 : 1);
+          processor += work / 10;
+          return work / 10 + wait(++passes, work / 10);
+        },
+        processor: () => processor,
+      };
+      return { measure, passes: () => passes };
+    };
+    const RULES = [
+      ["linear", { admitted: true }],
+      ["quadratic", { admitted: false, why: expect.stringContaining("grows faster") }],
+      ["slow", { admitted: false, why: expect.stringContaining("costs over") }],
+    ] as const;
+
+    test.each(RULES)("one pass stalled, each in turn: %s", (source, verdict) => {
+      const calm = counted(() => 0);
+      expect(admission(source, "", [], N, calm.measure)).toEqual(verdict);
+      for (let stalled = 1; stalled <= calm.passes(); stalled++)
+        expect(
+          admission(source, "", [], N, counted((n) => (n === stalled ? 500 : 0)).measure),
+          `pass ${stalled} stalled`,
+        ).toEqual(verdict);
+    });
+
+    test.each(RULES)(
+      "every long pass made to wait, for as long as it looks: %s",
+      (source, verdict) => {
+        // As a busy machine does: a pass past a time slice waits for several, a short one for none.
+        for (const slice of [5, 10, 20, 40, 80])
+          expect(
+            admission(source, "", [], N, counted((_, ms) => (ms > slice ? 10 * ms : 0)).measure),
+            `a wait past ${slice} ms`,
+          ).toEqual(verdict);
+      },
+    );
+
+    /** The real clock and the real processor time, with `wait` added to what the clock says of a pass. */
+    const busy = (wait: (n: number, ms: number, input: string) => number): Measure => {
+      let passes = 0;
+      return {
+        clock(re, input) {
+          const start = performance.now();
+          for (const _ of input.matchAll(re)) {
+            // every match
+          }
+          const ms = performance.now() - start;
+          return ms + wait(++passes, ms, input);
+        },
+        processor: () => process.threadCpuUsage().user / 1000,
+      };
+    };
+    const admitted = (rule: (typeof HAND)[number], measure: Measure) =>
+      admission(
+        rule.pattern.source,
+        rule.pattern.flags.replace("d", ""),
+        rule.keywords ?? [],
+        1024,
+        measure,
+      );
+
+    test("nor a hand rule's, one pass of each stalled by the real clock", () => {
+      for (const [i, rule] of HAND.entries())
+        expect(
+          admitted(
+            rule,
+            busy((n) => (n === 33 + i ? 500 : 0)),
+          ),
+          rule.kind,
+        ).toEqual({ admitted: true });
+    });
+
+    test("nor one of every eighth, its every long pass made to wait", () => {
+      for (const rule of HAND.filter((_, i) => i % 8 === 0))
+        expect(
+          admitted(
+            rule,
+            busy((_, ms, input) => (input.length > 2048 ? 10 * ms : 0)),
+          ),
+          rule.kind,
+        ).toEqual({ admitted: true });
+    });
   });
 
   test("the generator left out what admission refused, and says why", () => {

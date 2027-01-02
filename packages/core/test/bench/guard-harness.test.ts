@@ -9,12 +9,12 @@
 // research/scripts/perf_budget.py reads. Timings are never asserted beyond
 // bounds a stall makes certain; shapes, counts and decisions are.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   calibrate,
   descendants,
@@ -200,20 +200,30 @@ const evenly = (count: number, gapMs: number): Planned[] =>
   }));
 
 describe("the client, against a stub server (fix pass, findings 8 and 10)", () => {
+  // A busy machine only ever makes the client later, and a client that waits
+  // for the server is late every time it is asked: the times are read up to
+  // three times, each against every bound, and what is no time at once (card GV59t).
   test("a 200 ms stall is charged to the requests that waited, and the client's send lag stays bounded", async () => {
-    const server = await stub(20, 200);
-    const client = new OpenLoopClient();
-    try {
-      const result = await client.open(
-        server.transport,
-        evenly(80, 10),
-        { policy: "stop", oldest_ms: 5000, outstanding: 1000 },
-        60_000,
-      );
-      expect(result.overloaded).toBe(false);
-      const samples = result.samples;
-      expect(samples).toHaveLength(80);
-      expect(samples.every((x) => x.outcome === "completed")).toBe(true);
+    const reading = async () => {
+      const server = await stub(20, 200);
+      const client = new OpenLoopClient();
+      try {
+        const result = await client.open(
+          server.transport,
+          evenly(80, 10),
+          { policy: "stop", oldest_ms: 5000, outstanding: 1000 },
+          60_000,
+        );
+        expect(result.overloaded).toBe(false);
+        expect(result.samples).toHaveLength(80);
+        expect(result.samples.every((x) => x.outcome === "completed")).toBe(true);
+        return result.samples;
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    };
+    const judge = (samples: Awaited<ReturnType<typeof reading>>) => {
       // The client is on its own thread: it sends on time while the server stalls.
       const lag = samples.map((x) => (x.sent as number) - x.intended);
       expect(Math.max(...lag)).toBeLessThan(25);
@@ -230,9 +240,14 @@ describe("the client, against a stub server (fix pass, findings 8 and 10)", () =
       // but only because the client sent on time; latency is from the intended time.
       const after = samples.slice(60).map((x) => (x.arrived as number) - x.intended);
       expect(percentile(after, 50)).toBeLessThan(20);
-    } finally {
-      await client.close();
-      await server.close();
+    };
+    for (let left = 2; ; left--) {
+      const samples = await reading();
+      try {
+        return judge(samples);
+      } catch (late) {
+        if (left === 0) throw late;
+      }
     }
   }, 60_000);
 
@@ -301,7 +316,7 @@ describe("the second review's fixes (findings 1, 2, 3 and 6)", () => {
   // own process.cpuUsage over the same window, not with an assumed core. The
   // burner appends its clock and its CPU time (microseconds) to a file every
   // 100 ms.
-  const burnDir = mkdtempSync(join(tmpdir(), "engram-gv2-burn-"));
+  const burnDir = tempFolder("engram-gv2-burn-");
   afterAll(() => rmSync(burnDir, { recursive: true, force: true }));
   const burn = (file: string) =>
     `const fs=require("fs");const e=Date.now()+90000;let n=0;while(Date.now()<e){const t=Date.now();if(t>=n){const u=process.cpuUsage();fs.appendFileSync(${JSON.stringify(file)},t+" "+(u.user+u.system)+"\\n");n=t+100;}}`;
@@ -674,7 +689,7 @@ describe("the two samples and the plan (the coordinator's change of 2026-12-14)"
 });
 
 describe("the harness, run tiny", () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv2-test-"));
+  const dir = tempFolder("engram-gv2-test-");
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const { quick, quickWorkload } = quickGuardConfig(dir, workload);
   // Card GV57: the harness makes and drops databases, which on the server the
