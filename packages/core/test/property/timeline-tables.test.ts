@@ -641,16 +641,24 @@ forEachBackend((backend) => {
     test(
       name,
       async () => {
-        const seen = { during: 0, erased: 0, ready: 0 };
+        const seen = { during: 0, erased: 0, ready: 0, cut: 0 };
         await fc.assert(
           fc.asyncProperty(
             arbLog,
             fc.integer({ min: 1, max: 9 }),
             fc.nat({ max: 12 }),
-            async (ops, batch, leaves) => {
+            // How far the injected timer moves at each look: not at all, a little, or past any time given.
+            fc.array(fc.constantFrom(0, 1, 6, 40, 500), { minLength: 1, maxLength: 6 }),
+            async (ops, batch, leaves, jumps) => {
               const { db, deps, plane } = fresh();
               let now = await grow(deps, plane, ops);
               clearTimeline(db);
+              let looks = 0;
+              let time = 0;
+              const timer = () => {
+                time += jumps[looks++ % jumps.length] as number;
+                return time;
+              };
               const same = () => {
                 const { ready } = timelineGap(db);
                 const events = allEvents(db);
@@ -679,7 +687,18 @@ forEachBackend((backend) => {
                 expect(() => fillTimeline(dying(db), { batch })).toThrow("ended here");
                 expect(timelineGap(db)).toEqual(before);
                 // One that began with the log's first event would be ready already.
-                fillTimeline(db, { batch, within: 0 });
+                if (k % 2 === 0) fillTimeline(db, { batch, within: 0 });
+                else {
+                  // An asking that may fill them, for as long as the timer says it may.
+                  const asker = ACTORS[k % ACTORS.length] as Actor;
+                  const all = visibleEvents(asker, allEvents(db), viewAt(db, POLICY, now));
+                  const told = timeline({ db, policy: POLICY, timer }, asker, now, {
+                    counts: true,
+                  });
+                  expect(told.entries.map((e) => e.shown)).toEqual(all);
+                  expect(told.counts).toEqual(countShown(all));
+                  if (!timelineGap(db).ready) seen.cut++;
+                }
                 if (k === leaves && currentItems(db).some((i) => i.scope === DANA.id)) {
                   await run(deps, plane, [{ op: "leave" }], 60_000);
                   now = at(60_010);
@@ -1082,6 +1101,132 @@ forEachBackend((backend) => {
       expect(told.entries.map((e) => e.shown)).toEqual(all);
       expect(told.counts).toEqual(countShown(all));
       expect(timelineGap(db).ready).toBe(false);
+    });
+
+    // Found in two other cards' runs (2027-01-02): a busy machine cut an asking's fill short, and a test took it for done.
+    test("an asking whose time runs out leaves the rest to the next, and each answer is the whole log's", async () => {
+      const db = backend.migrated();
+      const { deps, plane } = planeOn(db);
+      await run(deps, plane, [
+        { op: "write", n: 1, scope: "team:x", lineage: [], ref: 0, words: 1, facet: false },
+        { op: "write", n: 1, scope: "team:y", lineage: [], ref: 0, words: 1, facet: false },
+        ...Array.from({ length: 230 }, () => ({ op: "read" as const, by: SAM })),
+      ]);
+      clearTimeline(db);
+      const all = visibleEvents(SAM, allEvents(db), viewAt(db, POLICY, at(500)));
+      // Each look at the timer is so much later: of the 200 ms an asking has, four looks are most.
+      let now = 0;
+      const timer = () => {
+        now += 60;
+        return now;
+      };
+      const gaps = [timelineGap(db)];
+      for (let asked = 0; !gaps.at(-1)?.ready && asked < 100; asked++) {
+        const told = timeline({ db, policy: POLICY, timer }, SAM, at(500), { counts: true });
+        expect(told.entries.map((e) => e.shown)).toEqual(all);
+        expect(told.counts).toEqual(countShown(all));
+        const gap = timelineGap(db);
+        // It is said to be still being made exactly where it is, and each asking goes on from the last.
+        expect(told.preparing).toBe(gap.ready ? undefined : true);
+        const last = gaps.at(-1) as typeof gap;
+        expect(gap.scoped + gap.own).toBeLessThan(last.scoped + last.own);
+        gaps.push(gap);
+      }
+      expect(gaps.length).toBeGreaterThan(4);
+      // The state those runs met: every scope's half filled, and some of its makers' own.
+      expect(gaps.some((g) => g.scoped === 0 && g.own > 0 && !g.ready)).toBe(true);
+      expect(gaps.at(-1)).toMatchObject({ scoped: 0, own: 0, ready: true });
+    });
+
+    test("an append of another at any statement of an answer is in all of it or in none", async () => {
+      const [db, other] = backend.migratedPair();
+      const { deps, plane } = planeOn(db);
+      const first = (n: number, scope: string): Op => ({
+        ...{ op: "write", n, scope, lineage: [], ref: 0, words: 1, facet: false },
+      });
+      await run(deps, plane, [first(1, "team:x"), first(2, "team:y"), { op: "read", by: SAM }]);
+      expect(fillTimeline(db)).toBe(true);
+      // What another process commits while an answer is made, at once: a write into a scope sam
+      // reads, a move out of it and back, and a read of sam's own.
+      let made = 0;
+      const act = () => {
+        const n = made++;
+        const scope = [undefined, "team:x", "team:y", "team:x"][n % 4];
+        const event = {
+          ...{
+            id: id(900_000 + n),
+            ts: at(600 + n),
+            decision: "allow" as const,
+            reason: "another's",
+          },
+          ...{ scope_from: null, policy_id: "test/other", schema_version: 1 as const },
+        };
+        if (scope === undefined)
+          appendEvent(other, {
+            ...event,
+            op: "read",
+            actor: SAM.id,
+            item_id: null,
+            scope_to: null,
+          });
+        else {
+          const it = item(3, { scope, owner: DANA.id, version: n + 1 });
+          appendEvent(other, {
+            ...{ ...event, op: "write", actor: DANA.id, item_id: it.id, scope_to: scope, item: it },
+          });
+        }
+      };
+      const inside = { before: 0, after: 0 };
+      for (const q of [{ counts: true }, { limit: 2, order: "newest" as const, counts: true }]) {
+        const whole = () => {
+          const all = visibleEvents(SAM, allEvents(db), viewAt(db, POLICY, at(9000)));
+          const page = sliced(all, q).slice(0, "limit" in q ? q.limit : all.length);
+          return JSON.stringify({ events: page, counts: countShown(all) });
+        };
+        const told = (on: Db) => {
+          const { entries, counts } = timeline({ db: on, policy: POLICY }, SAM, at(9000), q);
+          return JSON.stringify({ events: entries.map((e) => e.shown), counts });
+        };
+        // Beside the first statement of the answer, then the second, until it makes no more; each of the four acts there.
+        for (let beside = 1, acted = true; acted; beside++)
+          for (let kind = 0; kind < 4; kind++) {
+            const before = whole();
+            let asked = 0;
+            acted = false;
+            const step = () => {
+              if (++asked !== beside) return;
+              acted = true;
+              act();
+            };
+            const on = altered(db, {
+              prepare: (sql: string) => {
+                const s = db.prepare(sql);
+                return {
+                  run: (...p: never[]) => s.run(...p),
+                  get: (...p: never[]) => {
+                    step();
+                    return s.get(...p);
+                  },
+                  all: (...p: never[]) => {
+                    step();
+                    return s.all(...p);
+                  },
+                };
+              },
+            });
+            const got = told(on);
+            if (!acted) break;
+            const after = whole();
+            expect(after).not.toBe(before);
+            expect([before, after], `statement ${beside}, act ${kind}`).toContain(got);
+            inside[got === before ? "before" : "after"]++;
+            // Nor is any of it taken for one the tables hold: what is asked next is the log's.
+            expect(told(db)).toBe(after);
+          }
+      }
+      // It fell before an answer's view of the log, and within it.
+      expect(inside.before).toBeGreaterThan(8);
+      expect(inside.after).toBeGreaterThan(3);
     });
 
     test("one that may not write says the same, and writes nothing", async () => {
