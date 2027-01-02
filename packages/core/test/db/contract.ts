@@ -43,7 +43,7 @@ export function dbContract(backend: Backend): void {
       const db = fresh();
       db.exec(typed(db));
       const row: Param[] = [
-        'it\'s "quoted", ? and Ã©',
+        'it\'s "quoted", ? and é',
         42,
         0.5,
         2n ** 40n,

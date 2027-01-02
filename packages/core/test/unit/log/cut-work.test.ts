@@ -3,7 +3,7 @@
 // its reads or the words of its items; its files are, byte for byte before they
 // are compressed, those the code before wrote; on Postgres its session is not
 // taken for one that stopped, and one that did stop is still ended.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, inject, onTestFinished, test } from "vitest";
@@ -15,6 +15,7 @@ import { keepChain } from "../../../src/log/chain.ts";
 import { verifyProjection } from "../../../src/log/projection-verify.ts";
 import { rollupReads } from "../../../src/log/rollup.ts";
 import { sealSegment } from "../../../src/log/segment.ts";
+import { reclaimSqlite } from "../../../src/log/sqlite-bytes.ts";
 import { verifyChain } from "../../../src/log/verify.ts";
 import { onProgress } from "../../../src/progress.ts";
 import { forEachBackend, freshSchema, openInSchema } from "../../db/backends.ts";
@@ -114,33 +115,44 @@ forEachBackend((backend) => {
   });
 });
 
-test("SQLite's file is read in place for the run of a cut alone", () => {
+// The review of card GV59g: while a rollup had SQLite's file mapped, Windows would
+// not shorten it, SQLite said nothing of that, and a word another process deleted
+// and reclaimed between two parts of the run stayed in the file.
+test("between two parts of a run another handle's reclaim leaves nothing of what it deleted", () => {
   const dir = mkdtempSync(join(tmpdir(), "engram-cut-work-"));
-  const db = openSqlite(join(dir, "log.db"));
+  const path = join(dir, "log.db");
+  const a = openSqlite(path);
+  const b = openSqlite(path);
   onTestFinished(() => {
-    db.close();
+    a.close();
+    b.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  cutLog(db, { reads: 20, wide: 20 });
-  const mapped = () => Number(db.prepare("PRAGMA mmap_size").get()?.mmap_size ?? 0);
-  const during: number[] = [];
-  const { options } = cutting();
-  rollupReads(db, {
-    ...options,
-    write: () => {
-      during.push(mapped());
+  cutLog(a, { wide: 20 });
+  const WORD = "quetzalcoatlus";
+  a.exec("CREATE TABLE apart (t TEXT)");
+  const put = a.prepare("INSERT INTO apart (t) VALUES (?)");
+  for (let n = 0; n < 300; n++) put.run(`${WORD} ${"z".repeat(3_000)} ${n}`);
+  const held = () => readFileSync(path).includes(WORD);
+  const seen: unknown[] = [];
+  const run = rollupReads(a, {
+    ...cutting().options,
+    limits: { events: 120 },
+    committed: () => {
+      if (seen.length > 0) return;
+      a.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      expect(held()).toBe(true);
+      b.exec("DELETE FROM apart");
+      const { truncated } = reclaimSqlite(b);
+      const pages = Number(b.prepare("PRAGMA page_count").get()?.page_count);
+      const size = Number(b.prepare("PRAGMA page_size").get()?.page_size);
+      seen.push({ truncated, beyond: statSync(path).size - pages * size, held: held() });
     },
   });
-  expect(during[0]).toBeGreaterThan(0);
-  expect(mapped()).toBe(0);
-  expect(() =>
-    rollupReads(db, {
-      ...options,
-      through: 1_000_000,
-    }),
-  ).toThrow(/beyond the log's last chained event/);
-  expect(mapped()).toBe(0);
-});
+  expect(run.cuts.length).toBeGreaterThan(1);
+  expect(seen).toEqual([{ truncated: true, beyond: 0, held: false }]);
+  expect(verifyChain(a).first_break).toBeNull();
+}, 60_000);
 
 const pg = inject("engramPostgres");
 

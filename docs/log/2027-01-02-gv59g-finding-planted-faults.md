@@ -21,4 +21,4 @@ supersedes: none
 
 **Result.** Thirteen failed their test at once. Two did not. A page of reads that no longer ended before a very wide one cost memory, and nothing counted it: a rollup's pages over two such reads now are. An explanation row that named its grants twice, once with an escaped letter, was in no fixture: it is in the log whose files are held to the code before.
 
-**Consequence.** What a mapped file gains a cut is not counted, since it changes no statement and no row; that it is mapped for the run alone is held.
+**Consequence.** Counts of statements and rows say nothing of what one process does to another. The fault the review found was of that kind (docs/log/2027-01-02-gv59g-failure-a-mapped-file-kept-a-deleted-word.md).

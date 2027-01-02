@@ -300,41 +300,13 @@ export interface CutPart {
   more: boolean;
 }
 
-/** The bytes of a SQLite file a cut reads in place; SQLite takes less where it was built for less. */
-const MAPPED = 2 ** 32;
-
-/**
- * Runs `fn`, a run of cuts, with a SQLite log's file read in place (card GV59g):
- * a cut goes over all of it, a page at a time, and a page read by a call of its
- * own takes more than twice as long. Only for the run: a mapped file whose disk
- * fails ends the process where a read would have said so, which leaves the log
- * as a crash does, whole and the part in hand undone.
- */
-function readInPlace<T>(db: Db, fn: () => T): T {
-  if (db.dialect !== "sqlite") return fn();
-  db.exec(`PRAGMA mmap_size = ${MAPPED}`);
-  try {
-    return fn();
-  } finally {
-    db.exec("PRAGMA mmap_size = 0");
-  }
-}
-
 /**
  * Makes cuts until `part` says the range is done, each in a transaction of
  * its own (see the module comment). `before` runs in the first transaction
  * ahead of any reading: it may refuse the run, and returns what the whole
  * walk shows each event to.
  */
-export const cutRun = (
-  db: Db,
-  kind: CutResult["kind"],
-  options: CutOptions,
-  before: () => ((event: VisitedEvent) => void) | undefined,
-  part: (context: CutContext, made: number) => CutPart,
-): CutRun => readInPlace(db, () => cutsOf(db, kind, options, before, part));
-
-function cutsOf(
+export function cutRun(
   db: Db,
   kind: CutResult["kind"],
   options: CutOptions,
