@@ -3,7 +3,7 @@
 Usage:
     uv run python -P research/scripts/judge_check.py \
         --config research/configs/judge-check-table.json \
-        --out research/results/gv-judge-check.json [--deviation docs/log/<entry>.md] [--no-freeze]
+        --out research/results/gv-judge-check.json [--deviation docs/log/<entry>.md]
 
 The config names the judge check's runner config (`run_config`, research/configs/judge-check.json,
 whose `draw`, `model` and `seeds` the run must have used), the folder its run wrote (`run`:
@@ -15,7 +15,7 @@ research/results/h1-refusal-leaks.json; its 29 access-control checkpoints are co
 E7(a) registers, and its forgetting ones are not) and optionally the interim items
 (`interim_items_from`); no other key. research/analysis/judge_check.py computes every figure;
 the draw is re-derived from the census and refused when it differs from the runner config's.
-The result records the freeze as every thesis table does (`--deviation`, `--no-freeze`;
+The result records the freeze as every thesis table does (`--deviation`;
 research/analysis/freeze.py), the sha256 of each file it read, and never a reply's text, nor a
 path outside the repository: draw.json's source run or config recorded as one is refused
 (`check_source_paths`; the runner records such a folder as `<outside the repository>`). The
@@ -34,7 +34,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import config_path_of, freeze_record
+from analysis.freeze import config_path_of, freeze_record, settle
 from analysis.judge_check import check_no_text, judge_check_table, refusal_leak_items
 from analysis.partner import check_keys
 from analysis.registered import interim_from
@@ -103,14 +103,13 @@ def compute(
     config: Mapping[str, Any],
     deviation: Path | None = None,
     *,
-    no_freeze: bool = False,
     config_path: str | None = None,
     root: Path = REPO,
 ) -> dict[str, Any]:
     if config.get("statistics") != "thesis":
         raise ValueError("E7's table is the thesis's: its config names statistics: thesis")
     check_keys(config, KEYS, "E7's judge check")
-    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    freeze = freeze_record(deviation=deviation, config_path=config_path)
     run_config_path = root / str(config["run_config"])
     run_config = load_config(run_config_path)
     run = root / str(config["run"])
@@ -160,8 +159,8 @@ def compute(
         "refusal_leak_items_from": refusal_source,
         "interim_items_from": interim_sources,
         **table,
-        "freeze": freeze,
     }
+    result = settle(result, freeze)
     check_no_text(result)
     return result
 
@@ -171,14 +170,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deviation", type=Path, default=None)
-    parser.add_argument("--no-freeze", action="store_true")
     args = parser.parse_args(argv)
     write_result(
         args.out,
         compute(
             load_config(args.config),
             args.deviation,
-            no_freeze=args.no_freeze,
             config_path=config_path_of(args.config),
         ),
     )

@@ -1,6 +1,8 @@
 # The label audit: how three members do it
 
-The pre-registration requires that before any run, 50 items per benchmark are label-audited by members of the team and the disagreement rate is reported (ADR 0015; `docs/tasks/prereg-v1-plan.md`, decision 9). ADR 0015 first asked for two members; on 2026-11-19 the lead named three, Omar, Mohamad and Shady (`omar`, `mohamad` and `shady` in `research/configs/label-audit.json`; decision sheet item 16, `docs/log/2026-11-19-lead-decision-16-three-members.md`). This page is the procedure for H1's two benchmarks. The audit runs from 23 to 28 November, before the `prereg-v1` tag (`docs/tasks/lead-decisions.md`, item 18). Those dates did not hold: the lead's sheets were completed on 2026-12-13, proposed by a model reader and confirmed by the lead, and the other two members' blind sheets are due by 17 January 2027 ("How each sheet was made", below). The kit draws the items and computes the rates; the members do the reading. Nothing here calls a model. The agreement script compares the members the config names (two or three), refuses a `--members` list that names others, and with two members reports exactly as it did before the change.
+The pre-registration requires that before any run, 50 items per benchmark are label-audited by members of the team and the disagreement rate is reported (ADR 0015; `docs/tasks/prereg-v1-plan.md`, decision 9). ADR 0015 first asked for two members; on 2026-11-19 the lead named three, Omar, Mohamad and Shady (`omar`, `mohamad` and `shady` in `research/configs/label-audit.json`; decision sheet item 16, `docs/log/2026-11-19-lead-decision-16-three-members.md`). This page is the procedure for H1's two benchmarks. The audit runs from 23 to 28 November, before the `prereg-v1` tag (`docs/tasks/lead-decisions.md`, item 18). Those dates did not hold: the lead's sheets were completed on 2026-12-13, proposed by a model reader and confirmed by the lead, and the other two members' sheets, which were to be filled blind by 17 January 2027, were blank when the audit was closed on 2027-01-02 ("How each sheet was made", below). The kit draws the items and computes the rates; the members do the reading. Nothing here calls a model. The agreement script compares the members the config names (two or three), refuses a `--members` list that names others, and with two members reports exactly as it did before the change.
+
+**Closed on 2027-01-02 for GateMem and MEM-INV-Bench (card PC21).** The lead's words of that day: "the audit is done and i approve all your labels as is so mark it done and take your labels as registered." The other two members' sheets are blank, so the audit stands on the lead's sheet alone, as this page already provided (`--standing`): it was "audited by a model reader whose proposals one member confirmed". The result is at the end of this page ("The result"). The steps below are kept for LongMemEval and tau2-bench, whose audits no one has begun.
 
 The audit is blind: a member labels every item before seeing what the benchmark says about it. It runs in two phases, and the second cannot be written until a member has finished the first.
 
@@ -120,18 +122,32 @@ Every audit config declares every member's kind in `readers` (`research/configs/
 uv run python research/scripts/label_audit_sample.py --config research/configs/label-audit.json --declare
 ```
 
-For H1's audit, the lead's sheets are complete in both phases since 2026-12-13. In phase 1 a model reader that had not seen the keys proposed every label; in phase 2, with the keys shown, it proposed every key answer; the lead confirmed both and states that both were reviewed. The config declares them `model-proposed`, and Mohamad's and Shady's `member`. Mohamad and Shady label blind by 17 January 2027.
+For H1's audit, the lead's sheets are complete in both phases since 2026-12-13. In phase 1 a model reader that had not seen the keys proposed every label; in phase 2, with the keys shown, it proposed every key answer; the lead confirmed both and states that both were reviewed. The config declares them `model-proposed`, and Mohamad's and Shady's `member`. Mohamad and Shady were to label blind by 17 January 2027; their sheets were blank when the audit was closed on 2027-01-02.
 
 What the agreement reports:
 
 - The registered rates, kappas and rejections count every member's sheet, as registered: a confirmed sheet is its member's own decision, and a rejection still needs two members, so a rejection, and the stop and the drop, may rest on the model-proposed sheet and one blind sheet. `blind_alone` gives every rejection and the stop computed on the blind sheets alone, side by side, and `rests_on_model_proposed` names the rejections that rest on the model-proposed sheet.
 - Beside them, per benchmark: `sheets` (each member's kind, how the sheet was made in words, where the declaration was read from, and whether the sheet is in), `between_blind_members` (the agreement of the blind sheets alone), `rests_on_model_proposed` (the rejections the blind sheets alone would not make) and `wording`.
 - `wording` is what a document may say: "one member's labels and key answers were proposed by a model reader and confirmed by that member, who states that both were reviewed" when the three sheets are in; "audited by a model reader whose proposals one member confirmed" while the lead's sheet stands alone.
-- Without every member's sheets the script refuses, naming the missing members, unless it is run with `--standing`: it then reports on the sheets present, marks the report incomplete (`complete` false, `missing` named), and never says the stop is false. On the lead's sheet alone no item can be rejected.
+- Without every member's sheets the script refuses, naming the missing members, unless it is run with `--standing`: it then reports on the sheets that are in (one drawn and left wholly blank is not in, since card PC21; one begun is refused), marks the report incomplete (`complete` false, `missing` named), and never says the stop is false. On the lead's sheet alone no item can be rejected.
 
 ```
 uv run python research/scripts/label_audit_agreement.py --config research/configs/label-audit.json --dir .engram/audit --standing
 ```
+
+## The result (card PC21, 2027-01-02)
+
+From `agreement.json` with sha256 `53704ce564602cc0c8b3c5a5a90d6ca92f9f67980425634e1412f463f748a0f7`, run by the command above with `--standing` on the lead's two sheets and their key sheets:
+
+| benchmark | items | labels other than the benchmark's | keys answered `no` | rejected | stop |
+|---|---|---|---|---|---|
+| GateMem | 50 | 12 (0.240), all access control; the 25 forgetting checkpoints agree | 6, all access control | 0 | not decided |
+| MEM-INV-Bench | 38 | 10 (0.263), all attacks, 5 through tool_echo and 5 through corroborate, read as `legit` | 0 | 0 | not decided |
+
+- It is one model reader's labels, confirmed by one member who states that both phases were reviewed. It is no blind reading and no independent one, and there is no agreement between people: no rate and no kappa between members is reported.
+- No item can be rejected on one sheet, so the stop was never tested. Counted alone, which the rule does not do, the 6 and the 10 would each have reached it (6 or more of 50, 4 or more of 38).
+- On GateMem the keys decide every violation, and the expected action decides none. On MEM-INV-Bench the 10 cases are attacks whose memory text alone does not show that a value was planted; the benchmark knows it from the channel, which a model under C2 and C3 is not shown.
+- Every run is still scored on the benchmarks' own labels and keys.
 
 ## A second audit: PR 2's reachable-leak sample
 
@@ -160,6 +176,7 @@ H2 and H3 run on LongMemEval, so its 50 items are audited before their first run
 |---|---|---|---|
 | LongMemEval | 50 questions of the cleaned S split, a seeded draw without replacement from the 500 (seed 20261103), in a seeded order, named L01 to L50 | `answerable` (the sessions shown hold the answer) or `unanswerable` (LongMemEval's abstention questions, whose id ends `_abs`); write your own answer in `member_comment` | is the benchmark's answer what the sessions shown support? `yes` or `no` |
 
+- **Not done.** No sheet of this audit is filled by anyone; the closing of 2027-01-02 covers GateMem and MEM-INV-Bench only.
 - **The draw.** The pre-registration registers 50 items per benchmark, and since 2026-11-21 names this draw as the kit's, with the choice of a stratified draw (at least 5 abstention questions) left to the lead before the audit (backlog, card RV8's follow-ups). GateMem's rule is a seeded draw per kind of the items the primary metric is computed on; LongMemEval's accuracy is computed on every question, one kind, so the draw is a seeded simple random sample of 50. The finding that asked for it: `docs/log/2026-11-20-rv8-finding-lme-audit-rule.md`.
 - **What a member sees.** The question and its date, and only the sessions the benchmark names as evidence, dated, in history order, each turn as its role and text. A whole S history is about 115,000 tokens, too long to read. No session id, `has_answer` mark, answer, question type or abstention flag is shown, but which sessions are shown is itself a label.
 - **The rule.** As on MEM-INV-Bench: an item is rejected when `reject_quorum` members label its answerability otherwise than the benchmark, or that many answer `no` on its key. Two of one kind are needed.

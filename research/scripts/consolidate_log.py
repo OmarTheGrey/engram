@@ -32,7 +32,7 @@ FIELDS = (
     "evidence",
     "supersedes",
 )
-MILESTONE_FILE = "research/configs/freeze/prereg-interim.json"
+FREEZE_DIR = "research/configs/freeze"
 OPTIONAL_FIELDS = ("deviation",)
 """Optional: `deviation`, the paths a deviation from the analysis freeze changed (card PC18)."""
 TYPES = ("decision", "finding", "failure", "measurement", "change", "milestone")
@@ -277,12 +277,11 @@ def _check_deviation(e: Entry, root: Path) -> list[str]:
     if not isinstance(value, list) or not value:
         return [f"{e.path}: deviation must be a list of paths"]
     # A deviation that deletes a covered file names a path gone from the tree: the freeze
-    # milestone lists it.
+    # milestone lists it, whichever tag it was taken for.
     listed: set[str] = set()
-    milestone = root / MILESTONE_FILE
-    if milestone.is_file():
+    for milestone in sorted((root / FREEZE_DIR).glob("*.json")):
         data = json.loads(milestone.read_text(encoding="utf-8"))
-        listed = {str(f.get("path")) for f in data.get("files", []) if isinstance(f, dict)}
+        listed |= {str(f.get("path")) for f in data.get("files", []) if isinstance(f, dict)}
     return [
         f"{e.path}: deviation path does not exist: {item}"
         for item in value

@@ -14,7 +14,7 @@ deviation and sha256 the table records; without it the decision waits), and Long
 (`longmemeval`: each arm's name, condition, preset and the `results.jsonl` its run wrote).
 Optionally `ttl_hidden_from` (research/results/h2-longmemeval-ttl.json: the questions the
 plane's read filter under medium hides a turn of, whose complement the ttl sensitivity reads)
-and `interim_items_from`, and no other key. The freeze (`--deviation`, `--no-freeze`) is as
+and `interim_items_from`, and no other key. The freeze (`--deviation`) is as
 for research/scripts/h1_table.py; the table records the freeze, the sessions file's sha256
 (`sessions_file`) and the partner it read. No run
 exists yet: the H2 run (card PC7) feeds it.
@@ -28,7 +28,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import config_path_of, freeze_record
+from analysis.freeze import config_path_of, freeze_record, settle
 from analysis.h1 import read_sessions
 from analysis.h2 import H2Config, LongMemEvalRow, build_h2_table
 from analysis.partner import check_keys, read_partner
@@ -100,13 +100,12 @@ def compute(
     config: Mapping[str, Any],
     deviation: Path | None = None,
     *,
-    no_freeze: bool = False,
     config_path: str | None = None,
 ) -> dict[str, Any]:
     if config.get("statistics") != "thesis":
         raise ValueError("H2's table is the thesis's: its config names statistics: thesis")
     check_keys(config, THESIS_KEYS, "H2's table")
-    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    freeze = freeze_record(deviation=deviation, config_path=config_path)
     partner = read_partner(
         config.get("h1_result"), hypothesis="H1", key="primary.randomisation.p", held=freeze
     )
@@ -146,7 +145,7 @@ def compute(
             interim_items=interim or None,
         ),
     )
-    return {
+    out = {
         "name": config["name"],
         "sessions": config["sessions"],
         "sessions_file": {"file": config["sessions"], "sha256": sha256_file(sessions)},
@@ -155,8 +154,8 @@ def compute(
         "interim_items_from": interim_sources,
         **table,
         "partner": partner,
-        "freeze": freeze,
     }
+    return settle(out, freeze)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -164,14 +163,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deviation", type=Path, default=None)
-    parser.add_argument("--no-freeze", action="store_true")
     args = parser.parse_args(argv)
     write_result(
         args.out,
         compute(
             load_config(args.config),
             args.deviation,
-            no_freeze=args.no_freeze,
             config_path=config_path_of(args.config),
         ),
     )

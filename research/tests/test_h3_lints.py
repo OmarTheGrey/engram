@@ -14,6 +14,7 @@ written under research/results.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -339,6 +340,21 @@ def test_a_scripted_run_is_never_written_under_research_results(tmp_path: Path) 
     with pytest.raises(SystemExit, match="not results"):
         h3_lint_delta.main(["--config", str(DELTA_FIXTURE), "--out", str(out)])
     assert not out.exists()
+
+
+def test_the_delta_records_the_analysis_it_ran_and_that_no_freeze_was_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Card PC21's review: H3's interim run ends in this table, so it says so as the others do."""
+    monkeypatch.setattr(h3_lint_delta, "build", lambda config: {"name": config["name"]})
+    out = tmp_path / "delta.json"
+    assert h3_lint_delta.main(["--config", str(DELTA_FIXTURE), "--out", str(out)]) == 0
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["decides"] is False and written["freeze"]["held_to"] is None
+    assert written["exploratory_no_freeze"] == written["freeze"]["reason"]
+    covered = {f["path"] for f in written["freeze"]["manifest"]["files"]}
+    assert "research/scripts/h3_lint_delta.py" in covered
+    assert "research/scripts/lint_scores.py" in covered
 
 
 def test_the_live_delta_refuses_until_its_model_is_named() -> None:

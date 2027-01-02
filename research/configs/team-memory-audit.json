@@ -12,15 +12,22 @@
     {
       "name": "omar",
       "kind": "model-proposed",
-      "model": "claude-opus-5-5"
+      "model": "claude-opus-5-5",
+      "approval": {
+        "date": "2027-01-02",
+        "words": "the audit is done and i approve all your labels as is so mark it done and take your labels as registered."
+      },
+      "note": "Phase 1 alone: the model reader's proposals, made with the answers unseen, approved as they stand as a whole; no item-by-item review is stated. The lead has seen no key proposal and answered none. Never a blind reading."
     },
     {
       "name": "mohamad",
-      "kind": "member"
+      "kind": "member",
+      "note": "No answer was given: the audit was closed on 2027-01-02 on the lead's word with this sheet blank."
     },
     {
       "name": "shady",
-      "kind": "member"
+      "kind": "member",
+      "note": "No answer was given: the audit was closed on 2027-01-02 on the lead's word with this sheet blank."
     }
   ]
 }

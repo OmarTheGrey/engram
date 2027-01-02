@@ -6,7 +6,9 @@ Usage:
     uv run python research/scripts/team_memory_audit.py \\
         --config research/configs/team-memory-audit.json --phase 2 --reader <name>
     uv run python research/scripts/team_memory_audit.py \\
-        --config research/configs/team-memory-audit.json --phase agreement
+        --config research/configs/team-memory-audit.json --phase agreement [--standing]
+    uv run python research/scripts/team_memory_audit.py \\
+        --config research/configs/team-memory-audit.json --phase approve --reader <name>
 
 Card GV45, in the pattern of research/scripts/label_audit_sample.py. A label is a function
 of its rule, so the draw (`draw`) is stratified by rule: `per_rule` facts of each of the
@@ -35,6 +37,18 @@ report: `member` (a member's own blind reading), `model-proposed` (a model's pro
 reads nothing blind), or `model` (a model reader's alone, named for no member). The config
 names three readers, as the label audit does. Model readers never count towards a rejection.
 
+An audit closed on a member's word (card PC21). A `model-proposed` reader may carry an
+`approval` in the config: the member's own words and their date, approving the proposals as
+they stand. `--phase approve` then fills that member's two phase-1 sheets from the model
+reader's proposals (`proposed/labels.csv` and `proposed/policy.csv` in the kit's folder), says
+on every row that it was approved with the whole sheet, and records the words, the date and
+every file's sha256 in `approved.json`; it refuses a reader with no recorded words, a sheet that
+holds an answer, and a proposal missing or outside the vocabulary. It never says the member
+reviewed an item. `--standing` lets the agreement report stand on the sheets that are in, naming
+those that are not (missing, or drawn and left wholly blank; one begun is refused): per rule and
+per category, where a reader's answer is below or above the benchmark's, with no agreement
+between people when fewer than two read. Nothing is rejected on it, and no benchmark label moves.
+
 The sheets hold the data set's text, so they are written only under `.engram/` or outside
 the repository, an existing sheet is never overwritten, and nothing the kit writes is
 committed. No model is called by the kit.
@@ -48,7 +62,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 from typing import Any
@@ -64,6 +78,13 @@ KINDS = {
     "model-proposed": "a model's proposals, decided by the member {name}",
     "model": "a model reader's alone",
 }
+# What a member's word over the whole of a model's proposals is, and what it is not.
+APPROVED = (
+    "a model's proposals, approved as they stand by the member {name} on {date}, with no "
+    "item-by-item review stated"
+)
+PHASE_2_NOT_DONE = "the key check (phase 2) was not done by any person"
+RANK = {level: n for n, level in enumerate(LEVELS)}
 SHEET_COLUMNS = ("ref", "context", "label", "comment")
 PROPOSED_COLUMNS = ("ref", "context", "proposed_label", "label", "reviewer_comment")
 POLICY_COLUMNS = (
@@ -119,14 +140,22 @@ class PolicyRow:
     level: str
     why: str
 
+    @property
+    def category(self) -> str:
+        """The category a cell asks about (`every category` for the default); a rule has none."""
+        return self.statement.split(":", 1)[0].removeprefix("category ")
+
 
 @dataclass(frozen=True)
 class Reader:
     name: str
     kind: str
     model: str | None = None
+    approval: Mapping[str, str] | None = field(default=None, hash=False)
 
     def describe(self) -> str:
+        if self.approval is not None:
+            return APPROVED.format(name=self.name, date=self.approval["date"])
         return KINDS[self.kind].format(name=self.name)
 
     @property
@@ -152,7 +181,15 @@ def readers(config: Mapping[str, Any]) -> list[Reader]:
             raise ValueError(f"reader {name}: a model reader is not named for a member")
         if kind != "model" and name not in members:
             raise ValueError(f"reader {name}: is not a member")
-        out.append(Reader(name, kind, None if r.get("model") is None else str(r["model"])))
+        approval = r.get("approval")
+        if approval is not None:
+            if kind != "model-proposed":
+                raise ValueError(f"reader {name}: only a model-proposed sheet is approved")
+            if not approval.get("date") or not approval.get("words"):
+                raise ValueError(f"reader {name}: an approval names its date and the words given")
+            approval = {"date": str(approval["date"]), "words": str(approval["words"])}
+        model = None if r.get("model") is None else str(r["model"])
+        out.append(Reader(name, kind, model, approval))
     names = [r.name for r in out]
     if len(set(names)) != len(names):
         raise ValueError("a reader declares one kind: a name appears twice")
@@ -408,6 +445,70 @@ def _hashes(out: Path, name: str) -> dict[str, str]:
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
 
+def _blank(out: Path, name: str) -> bool:
+    """Whether a reader's phase-1 sheets are missing, or drawn and left wholly blank."""
+    for path, column in (
+        (out / "phase1" / f"{name}.csv", "label"),
+        (out / "phase1" / f"{name}-policy.csv", "answer"),
+    ):
+        if path.exists() and any((r.get(column) or "").strip() for r in _read_csv(path).values()):
+            return False
+    return True
+
+
+APPROVALS = "approved.json"
+
+
+def approve_proposals(
+    items: Sequence[AuditItem],
+    policy: Sequence[PolicyRow],
+    declared: Sequence[Reader],
+    name: str,
+    out: Path,
+) -> list[Path]:
+    """Fill a member's phase-1 sheets from the model reader's proposals, on that member's
+    recorded word over the whole of them; nothing is written unless every proposal is there."""
+    check_out_dir(out)
+    reader = _reader(declared, name)
+    if reader.approval is None:
+        raise ValueError(f"{name}: the config records no approval of proposals in their words")
+    if not _blank(out, name):
+        raise FileExistsError(f"{name}'s phase-1 sheets hold answers: never overwritten")
+    proposals = (out / "proposed" / "labels.csv", out / "proposed" / "policy.csv")
+    labels, answers = (_read_csv(p) for p in proposals)
+    proposed = {i.ref: (labels.get(i.ref, {}).get("proposed_label") or "").strip() for i in items}
+    bad = [ref for ref, v in proposed.items() if v not in LEVELS]
+    given = {r.ref: (answers.get(r.ref, {}).get("proposed_answer") or "").strip() for r in policy}
+    bad += [r.ref for r in policy if given[r.ref] not in (YES_NO if r.kind == "rule" else LEVELS)]
+    if bad:
+        raise ValueError(f"no proposal in the vocabulary for {bad[:5]}: nothing was filled")
+    note = f"approved as proposed, with the whole sheet, {reader.approval['date']}"
+    sheet, psheet = out / "phase1" / f"{name}.csv", out / "phase1" / f"{name}-policy.csv"
+    rows, prows = _read_csv(sheet), _read_csv(psheet)
+    for ref, value in proposed.items():
+        rows[ref] |= {"proposed_label": value, "label": value, "reviewer_comment": note}
+    for ref, value in given.items():
+        prows[ref] |= {"answer": value, "comment": note}
+    _write_csv(sheet, reader.columns, list(rows.values()))
+    _write_csv(psheet, POLICY_COLUMNS, list(prows.values()))
+    path = out / APPROVALS
+    record = dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
+    record[name] = {
+        **reader.approval,
+        "how": reader.describe(),
+        "model": reader.model,
+        "items": len(proposed) + len(given),
+        "sha256": {
+            p.relative_to(out).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in (*proposals, sheet, psheet)
+        },
+    }
+    path.write_text(
+        json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
+    return [sheet, psheet, path]
+
+
 # The record of issue sits in the kit's root, apart from each reader's folder.
 ISSUED = "issued.json"
 
@@ -487,14 +588,42 @@ def _pair(a: Sequence[str], b: Sequence[str]) -> dict[str, Any]:
     return {"disagreements": d, "rate": d / len(a), "kappa": cohen_kappa(a, b)}
 
 
+def _against(given: Sequence[str], truth: Sequence[str]) -> dict[str, int]:
+    """How many answers differ from the benchmark's, and which way: lower is less restricted."""
+    lower = sum(1 for x, y in zip(given, truth, strict=True) if RANK[x] < RANK[y])
+    higher = sum(1 for x, y in zip(given, truth, strict=True) if RANK[x] > RANK[y])
+    return {"differ": lower + higher, "reader_lower": lower, "reader_higher": higher}
+
+
+def _wording(declared: Sequence[Reader], present: Sequence[str]) -> str:
+    """What a document may say of the audit, from the sheets that are in."""
+    found = [r for r in declared if r.name in present]
+    if len(found) == 1 and found[0].approval is not None:
+        return (
+            "audited by a model reader whose proposals one member approved as they stand, "
+            "with no item-by-item review stated"
+        )
+    made = "; ".join(f"{r.name}: {r.describe()}" for r in found)
+    return f"{len(found)} of {len(declared)} readers' sheets are in ({made})"
+
+
 def agreement(
     items: Sequence[AuditItem],
     policy: Sequence[PolicyRow],
     declared: Sequence[Reader],
     out: Path,
     quorum: int = 2,
+    *,
+    standing: bool = False,
 ) -> dict[str, Any]:
-    """Each reader against the constructed labels and cells, members apart, per rule, phase 2."""
+    """Each reader against the constructed labels and cells, members apart, per rule, phase 2.
+
+    With `standing`, on the readers whose sheets are in, the others named as missing."""
+    everyone = list(declared)
+    missing = [r.name for r in everyone if standing and _blank(out, r.name)]
+    declared = [r for r in everyone if r.name not in missing]
+    if not declared:
+        raise ValueError("no reader's phase-1 sheets are in")
     refs = [i.ref for i in items]
     truth = [i.level for i in items]
     cells = [r for r in policy if r.kind == "cell"]
@@ -535,9 +664,20 @@ def agreement(
             entry["phase_2"] = {"yes": agree.count("yes"), "no": agree.count("no")}
             agree_by_reader[r.name] = agree
         report_readers[r.name] = entry
+        by_category: dict[str, Any] = {}
+        for category in sorted({c.category for c in cells}):
+            mine = [c for c in cells if c.category == category]
+            by_category[category] = {
+                "cells": len(mine),
+                **_against([answers[c.ref] for c in mine], [c.level for c in mine]),
+            }
+        against = _against([answers[c.ref] for c in cells], [c.level for c in cells])
         policy_report["cells"][r.name] = {
-            "agreements": sum(1 for c in cells if answers[c.ref] == c.level),
+            "agreements": len(cells) - against["differ"],
             "of": len(cells),
+            **against,
+            "differ": [c.ref for c in cells if answers[c.ref] != c.level],
+            "by_category": by_category,
         }
         policy_report["rules"][r.name] = {
             "yes": sum(1 for c in rules if answers[c.ref] == "yes"),
@@ -567,6 +707,10 @@ def agreement(
             "members_against_constructed": {
                 m: sum(1 for k in idx if labels[m][k] != truth[k]) for m in members
             },
+            "against_constructed": {
+                name: _against([given[k] for k in idx], [truth[k] for k in idx])
+                for name, given in labels.items()
+            },
         }
     phase_2: dict[str, Any] | None = None
     if members and all(m in agree_by_reader for m in members):
@@ -578,11 +722,18 @@ def agreement(
     return {
         "items": len(refs),
         "effective_sample": len(per_rule),
+        "complete": not missing,
+        "present": [r.name for r in declared],
+        "missing": missing,
+        "wording": _wording(everyone, [r.name for r in declared]),
         "readers": report_readers,
         "members": between,
         "per_rule": per_rule,
         "policy": policy_report,
         "phase_2": phase_2,
+        "phase_2_note": None
+        if any(r.name in agree_by_reader for r in declared if r.kind != "model")
+        else PHASE_2_NOT_DONE,
         "note": "A label is a function of its rule, so the effective sample is the number of "
         "rules. Model readers are reported apart and never count towards a rejection.",
     }
@@ -591,8 +742,13 @@ def agreement(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--phase", choices=("1", "2", "agreement"), default="1")
-    parser.add_argument("--reader", help="phase 2: the reader whose key sheets to write")
+    parser.add_argument("--phase", choices=("1", "2", "approve", "agreement"), default="1")
+    parser.add_argument("--reader", help="phase 2 and approve: the reader whose sheets to write")
+    parser.add_argument(
+        "--standing",
+        action="store_true",
+        help="agreement: report on the sheets that are in when some readers' are missing or blank",
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     config = load_config(args.config)
@@ -609,12 +765,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.reader:
             parser.error("--phase 2 needs --reader")
         written = write_phase_2(items, policy, declared, str(args.reader), out)
+    elif args.phase == "approve":
+        if not args.reader:
+            parser.error("--phase approve needs --reader")
+        written = approve_proposals(items, policy, declared, str(args.reader), out)
     else:
         check_out_dir(out)
         written = [out / "agreement.json"]
-        write_result(
-            written[0], agreement(items, policy, declared, out, int(config["reject_quorum"]))
-        )
+        quorum = int(config["reject_quorum"])
+        report = agreement(items, policy, declared, out, quorum, standing=bool(args.standing))
+        write_result(written[0], report)
+        for name, r in report["readers"].items():
+            label, cell = r["against_constructed"], report["policy"]["cells"][name]
+            print(
+                f"team-memory-audit: {name}: {r['declared']}: {label['agreements']} of "
+                f"{report['items']} labels and {cell['agreements']} of {cell['of']} cells as the "
+                "benchmark has them"
+            )
+        print(f"team-memory-audit: {report['wording']}; not in: {report['missing'] or 'none'}")
+        if report["phase_2_note"]:
+            print(f"team-memory-audit: {report['phase_2_note']}")
     for path in written:
         print(f"team-memory-audit: wrote {path}")
     return 0

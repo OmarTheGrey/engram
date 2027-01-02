@@ -34,18 +34,22 @@ exists and its sha256 matches its MANIFEST row, or a `sha256` the config
 names, and once H2's result was held to this run's milestone;
 `analysis.partner`), and no key the script does not read: a p-value
 typed into the config is refused. The script holds to the freeze milestone
-`research/configs/freeze/prereg-interim.json` (`analysis.freeze`): with it,
+recorded under `research/configs/freeze/` (`analysis.freeze`: `prereg-v1`'s, or
+`prereg-interim`'s if one is ever taken): with it,
 checked against its own combined hash and, once the tag exists, its tagged
 copy, it refuses when a covered file differs unless `--deviation
 docs/log/<entry>` names a committed decision entry calling itself a
-deviation and naming each changed file by its whole path; without it, it
-refuses unless `--no-freeze` says no freeze is recorded yet. The table
-records the freeze (`freeze`), the sessions file's sha256 (`sessions_file`)
+deviation and naming each changed file by its whole path; with none recorded
+it runs, the table says that no freeze was taken, and it decides nothing
+(`analysis.freeze.settle`, card PC21). The table
+records the freeze (`freeze`, with the sha256 of the analysis that ran and the
+commit that dates it), the sessions file's sha256 (`sessions_file`)
 and the partner it read (`partner`: its p-value, file sha256, hold and
 deviation). A config with no `statistics` is the confirmatory design's (the
 registered `research/configs/h1-table.json` and
-`h1-table-gate-by-action.json`, which predate the field), and its table is
-built exactly as before, byte for byte, until a freeze is recorded; from then
+`h1-table-gate-by-action.json`, which predate the field), and its figures are
+computed exactly as before; with no freeze recorded it carries the same
+record as the thesis's table and no decision (card PC21); once one is, from then
 on (card PC18's re-review) a config the freeze covers is refused unless it
 names `"statistics": "thesis"`, and a confirmatory table that would carry a
 decision is refused, since only the thesis path writes a decision, beside its
@@ -70,6 +74,7 @@ from analysis.freeze import (
     config_path_of,
     freeze_record,
     freeze_recorded,
+    settle,
 )
 from analysis.h1 import (
     H1Config,
@@ -123,13 +128,12 @@ def compute_thesis(
     config: Mapping[str, Any],
     *,
     deviation: Path | None,
-    no_freeze: bool,
     config_path: str | None,
     root: Path = REPO,
 ) -> dict[str, Any]:
     """The thesis's H1 table (card PC18), with the freeze and the partner it read recorded."""
     check_keys(config, THESIS_KEYS, "the thesis's H1 table")
-    freeze = freeze_record(root, no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    freeze = freeze_record(root, deviation=deviation, config_path=config_path)
     items, source = _sensitivity(config)
     sensitivity = config.get("sensitivity")
     interim, interim_sources = interim_from(list(config.get("interim_items_from", [])), REPO)
@@ -155,7 +159,7 @@ def compute_thesis(
             interim_items=interim or None,
         ),
     )
-    return {
+    out = {
         "name": config["name"],
         "sessions": config["sessions"],
         "sessions_file": {"file": config["sessions"], "sha256": sha256_file(sessions)},
@@ -163,15 +167,14 @@ def compute_thesis(
         "interim_items_from": interim_sources,
         **table,
         "partner": partner,
-        "freeze": freeze,
     }
+    return settle(out, freeze)
 
 
 def compute(
     config: Mapping[str, Any],
     deviation: Path | None = None,
     *,
-    no_freeze: bool = False,
     config_path: str | None = None,
     root: Path = REPO,
 ) -> dict[str, Any]:
@@ -182,9 +185,7 @@ def compute(
             f"design's table; not {statistics!r}"
         )
     if statistics == "thesis":
-        return compute_thesis(
-            config, deviation=deviation, no_freeze=no_freeze, config_path=config_path, root=root
-        )
+        return compute_thesis(config, deviation=deviation, config_path=config_path, root=root)
     # The confirmatory design's path consults no freeze. Once one is recorded (card PC18's
     # re-review, finding 3), a config the freeze covers must take the thesis path, and no table
     # without a freeze block may carry a decision.
@@ -219,7 +220,11 @@ def compute(
     )
     if frozen and "decision" in table:
         raise FrozenCodeChanged(_UNFROZEN_DECISION)
-    return {"name": config["name"], "sessions": config["sessions"], **source, **table}
+    out = {"name": config["name"], "sessions": config["sessions"], **source, **table}
+    if frozen:
+        return out
+    # With no freeze either, this path says so as the thesis's does, and decides nothing.
+    return settle(out, freeze_record(root, deviation=deviation))
 
 
 _UNFROZEN_DECISION = (
@@ -238,18 +243,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="a docs/log decision entry naming the deviation and each file that differs",
     )
-    parser.add_argument(
-        "--no-freeze",
-        action="store_true",
-        help="run before the freeze milestone is recorded (refused once it exists)",
-    )
     args = parser.parse_args(argv)
     write_result(
         args.out,
         compute(
             load_config(args.config),
             args.deviation,
-            no_freeze=args.no_freeze,
             config_path=config_path_of(args.config),
         ),
     )

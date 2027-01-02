@@ -37,6 +37,10 @@ Amendment, 2026-11-19, recording the lead's answer to decision sheet item 16 of 
 - H1's label audit is done by three members, Omar, Mohamad and Shady, not two (`research/configs/label-audit.json`; `docs/log/2026-11-19-lead-decision-16-three-members.md`). The lead gave this answer.
 - Proposed by the orchestrator, for the lead to confirm (`docs/log/2026-11-19-orch-decision-two-of-three.md`): an item is rejected when at least two of the three reject it, and the agreement reports Cohen's kappa for each pair of members and Fleiss' kappa over the three (`research/scripts/label_audit_agreement.py`, `docs/research/label-audit.md`). The stopping threshold is unchanged: a benchmark's runs wait for an amendment when more than 10 percent of its audited items are rejected.
 
+Amendment, 2027-01-02 (card PC21), on the lead's words of that day, "the audit is done and i approve all your labels as is so mark it done and take your labels as registered":
+
+- The label audit of GateMem and MEM-INV-Bench is closed on the lead's sheet alone, audited by a model reader whose proposals one member confirmed. It is not three members' audit: the other two sheets are blank, there is no agreement between people, and no item can be rejected on one sheet. Scoring uses the benchmarks' own labels. LongMemEval's and tau2-bench's audits are still to be done before their registered runs.
+
 ## Alternatives considered
 
 No alternatives were recorded beyond the recommendation.

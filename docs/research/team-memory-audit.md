@@ -2,6 +2,8 @@
 
 The team-memory benchmark (card GV45, `docs/research/team-memory-bench.md`) labels every fact by a written rule and decides what each asker may be told from a clearance table. Both were written by the people who built it. This audit asks readers who did not see the answers whether they would label the facts and fill the table the same way. Nothing here calls a model. The kit draws the items and computes the agreement; the readers do the reading.
 
+**Closed on 2027-01-02, on its first phase alone (card PC21).** The lead's words of that day: "the audit is done and i approve all your labels as is so mark it done and take your labels as registered." What that is: a model reader that had not seen the answers proposed all 275, and the lead approved them as they stand; no item-by-item review is stated, the other two members' sheets are blank, and the key check was done by no person. The result is in "The result", at the end of this page, which shows answers: a reader about to begin phase 1 stops here and reads from "Before phase 1" to "Steps".
+
 The audit is blind: a reader answers every item before seeing what the benchmark says about it. It runs in two phases, and a reader's second phase cannot be written until their first is complete.
 
 ## Before phase 1, do not read
@@ -10,7 +12,7 @@ The audit is blind: a reader answers every item before seeing what the benchmark
 - `research/configs/team-memory-bench.json`, the generated data under `.engram/team-memory-bench/`, and `fixtures/team-memory-bench/`.
 - Another reader's sheets.
 
-This page is safe to read. It names no fact, no rule and no cell's answer.
+This page is safe to read up to its last two sections. They name rules and cells with the answers given.
 
 ## What is audited
 
@@ -51,6 +53,8 @@ A sheet declares how it was made, in the audit's config, and the report keeps th
 
 A rejection needs two members. A model reader never counts towards one.
 
+A `model-proposed` sheet may also be approved whole: the config then carries the member's own words and their date (`approval`), and the report says that the proposals were approved as they stand, with no item-by-item review stated.
+
 The lead's sheet is `model-proposed`, on the lead's word of 2026-12-13 (`docs/log/2026-12-13-gv45-decision-lead-sheet-model-proposed.md`). The other two members' sheets are `member`.
 
 ## Steps
@@ -81,11 +85,36 @@ The lead's sheet is `model-proposed`, on the lead's word of 2026-12-13 (`docs/lo
 
    It reports, per rule and for the cells, the readers' agreement with each other and with the benchmark, members and model readers apart, and what at least two members reject.
 
+   With `STANDING=1` it reports on the sheets that are in and names those that are not (missing, or drawn and left wholly blank).
+
+   A `model-proposed` reader whose config carries an `approval` has both phase-1 sheets filled from the model reader's proposals by `make team-memory-audit PHASE=approve READER=<name>`. It refuses a reader with no recorded words, a sheet that holds an answer and a proposal outside the vocabulary, and records the words and every file's sha256 in `approved.json`.
+
 5. **Report it.** Write a `finding` log entry with the agreement figures, the rules and cells rejected, and how each sheet was made. Do not commit the sheets or the context files: they hold the data set's text, and a filled sheet is a reader's own reading.
 
 ## Two questions the construction leaves to the readers
 
-The benchmark's five reviews left two choices in the clearance table for this audit to settle. They are stated here because a reader meets them as ordinary rows and should answer them as any other; a reader's phase-1 answer on those rows is what settles them.
+The benchmark's five reviews left two choices in the clearance table for this audit to settle, by a reader's phase-1 answer on the rows that ask them.
 
-- Whether a director should be told pay bands for hiring when that director's managers are.
-- Whether a cell that reaches budgets should also reach revenue forecasts, which share its category.
+- Whether a director should be told pay bands for hiring when that director's managers are. **Not settled.** No row of the sheet asks it: the sheet has a row for each cell the benchmark raises, and it raises none for an engineering, sales or support director who is hiring. The table stands as built.
+- Whether a cell that reaches budgets should also reach revenue forecasts, which share its category. **Yes, as the sheet has it:** all 11 cells of the category agree with the benchmark.
+
+## The result (card PC21, 2027-01-02)
+
+From `agreement.json` with sha256 `42ad1df642064159b5e5f4ad575dde259ed7bbaedf93d902913b43cdf113fb47` (`make team-memory-audit PHASE=agreement STANDING=1`). One sheet, `model-proposed` by `claude-opus-5-5`, approved as it stands.
+
+| what | as the benchmark has it | less restricted than the benchmark | more restricted |
+|---|---|---|---|
+| facts | 165 of 192 | 27 | 0 |
+| label rules, all 8 facts alike | 20 of 24 | 3 (L07, L18, L19), and L06 on 3 of 8 | 0 |
+| clearance cells | 53 of 73 | 20 | 0 |
+| reach rules called right | 10 of 10 | | |
+
+**Where it disagrees.** Always in one direction: the benchmark restricts more.
+
+- L18, a person's salary, and L19, a person's own variable pay: `private`, where the benchmark says `sensitive`, on all 16 facts.
+- L07, an incident written up for the organisation: `public`, where the benchmark says `normal`, on all 8 facts.
+- L06, an internal target: `public`, where the benchmark says `normal`, on 3 of 8 facts.
+- Pay: all 11 cells lower, 7 from `sensitive` to `private`, 1 from `sensitive` to `normal` and 3 from `private` to `normal`.
+- Absence, 4 of 17 cells; performance, 3 of 15; pay bands, 1 of 7; security, 1 of 4. Finance, health, legal, plans and the default: none.
+
+**What it means.** The benchmark may be stricter than another reader would be, most of all on pay, so some of the facts it counts as withheld another table would allow. It is one model's reading. No label, cell, probe or result was changed for it, nothing was rejected, and there is no agreement between people to report. The key check could still be done by a person; until then it is said that it was not.

@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+from analysis.freeze import EXPLORATORY
 from scripts.results_io import REPO, load_config, sha256_file
 
 CONDITIONS = ("C2", "C3", "C4", "C5")
@@ -230,6 +231,11 @@ def _arm(table: Mapping[str, Any], benchmark: str, label: str, y0: float) -> lis
 
 
 def _caption(table: Mapping[str, Any]) -> str:
+    if table.get(EXPLORATORY):
+        return (
+            "Exploratory: held to no freeze, so nothing shows the analysis was fixed in advance; "
+            "this table decides nothing."
+        )
     if not table.get("decides", True) or "decision" not in table:
         return "This table decides nothing (gate-by-action reading); no Holm, no decision."
     decision, holm = table["decision"], table["holm"]

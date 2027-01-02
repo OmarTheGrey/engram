@@ -163,6 +163,12 @@ def test_an_interim_claim_needs_an_interim_row(tmp_path: Path) -> None:
 
 # The register.
 
+# An interim result's file, as its script writes it with no freeze (card PC21).
+RECORD = {"held_to": None, "reason": "no freeze was taken: planted", "analysis_sha256": "a" * 64}
+BODY = (
+    json.dumps({"n": 400, "exploratory_no_freeze": RECORD["reason"], "freeze": RECORD}) + "\n"
+).encode()
+
 ENTRY = """---
 date: 2026-12-13
 author: test
@@ -182,12 +188,12 @@ A planted measurement.
 """
 
 
-def _register_repo(tmp_path: Path) -> Path:
+def _register_repo(tmp_path: Path, body: bytes = BODY) -> Path:
     root = tmp_path / "reg"
     for d in ("research/results", "research/configs", "docs/log", "docs/research"):
         (root / d).mkdir(parents=True)
     result = root / "research/results/x.json"
-    result.write_bytes(b'{"n": 400}\n')
+    result.write_bytes(body)
     (root / "research/configs/x.json").write_text("{}\n")
     digest = hashlib.sha256(result.read_bytes()).hexdigest()
     (root / "research/results/MANIFEST.md").write_text(
@@ -222,6 +228,7 @@ def _register_config(**changes: Any) -> dict[str, Any]:
 
 def test_an_interim_row_has_its_own_section_in_the_register(tmp_path: Path) -> None:
     text = build_register(_register_repo(tmp_path), _register_config())
+    assert "- **Exploratory.** no freeze was taken: planted." in text
     assert "| interim | 1 |" in text
     section = text.index("## Interim results on free endpoints")
     assert text.index("### `research/results/x.json`") > section
@@ -244,12 +251,34 @@ def test_an_interim_row_serves_a_hypothesis(tmp_path: Path) -> None:
 # The page.
 
 
+@pytest.mark.parametrize("field", ["freeze", "exploratory_no_freeze"])
+def test_an_interim_row_with_no_record_of_its_analysis_is_refused(
+    tmp_path: Path, field: str
+) -> None:
+    """The registration: each interim result says no freeze was taken, and what it ran."""
+    bare = {k: v for k, v in json.loads(BODY).items() if k != field}
+    root = _register_repo(tmp_path, (json.dumps(bare) + "\n").encode())
+    with pytest.raises(RegisterError, match="records no analysis"):
+        build_register(root, _register_config())
+
+
+def test_a_hypothesis_result_held_to_no_freeze_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts import results_register
+
+    monkeypatch.setitem(results_register.STATUSES, "registered test", "a test")
+    monkeypatch.setattr(results_register, "HYPOTHESIS_RESULTS", frozenset({"registered test"}))
+    with pytest.raises(RegisterError, match="exploratory"):
+        build_register(_register_repo(tmp_path), _register_config(status="registered test"))
+
+
 def _page_repo(tmp_path: Path) -> Path:
     root = tmp_path / "page"
     (root / "research/results").mkdir(parents=True)
     (root / "docs/research").mkdir(parents=True)
-    body = b'{"n": 400}\n'
-    (root / "research/results/h1-x.json").write_bytes(body)
+    (root / "research/results/h1-x.json").write_bytes(BODY)
+    body = BODY
     (root / "research/results/MANIFEST.md").write_text(
         "| file | config | script | commit | sha256 | figure |\n|---|---|---|---|---|---|\n"
         "| research/results/h1-x.json | research/configs/h1-x.json | research/scripts/h1_x.py "
@@ -294,6 +323,7 @@ PAGE = {
 
 def test_an_interim_row_has_its_own_section_on_the_page(tmp_path: Path) -> None:
     text = results_page.build(_page_repo(tmp_path), PAGE, _page_register())
+    assert "exploratory: held to no freeze" in text
     section = text.index('<section id="interim">')
     anchor = f'id="{results_page.anchor("research/results/h1-x.json")}"'
     assert section < text.index(anchor) < text.index('<section id="proofs"')

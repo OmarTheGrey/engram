@@ -6420,6 +6420,8 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-29, GV59, change.** The two MANIFEST rows slice GV59d1 regenerated (gv-rls-baseline.json and gv-ablations.json) now name a565462cc, the squash commit of its PR on post-dogfood. The squash merge rewrote the branch's commits, so the cells named a commit that is not an ancestor of post-dogfood. Each cell names a commit on post-dogfood. No sha256 changed. The MANIFEST ancestry test holds.[^9416]
 
+**2027-01-02, PC21, change.** The thesis tables, their siblings and their fixtures run with no milestone and no flag. `--no-freeze` and `NO_FREEZE=1` are gone; a result with no freeze says so. The log checks read every milestone under `research/configs/freeze/`, not one by name. The lead dropped the interim freeze, and the tables refused to run without it. Such a result decides nothing and carries no verdict. A recorded milestone is held to as before. `make interim` never depended on one. No code a pilot config runs was edited, no MANIFEST row reads these files' output, and no milestone or tag was made. `make analysis-freeze NAME=prereg-v1` is due before that tag, by gate D.[^9417][^9418][^9419][^9420][^9421]
+
 [^1]: `packages/pi-package/profiles/knowledge.yaml`
 [^2]: `fixtures/profiles/knowledge-writes.json`
 [^3]: `packages/core/test/unit/profiles/knowledge.test.ts`
@@ -15836,3 +15838,8 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^9414]: `research/results/MANIFEST.md`
 [^9415]: `docs/tasks/PC17.md`
 [^9416]: `research/results/MANIFEST.md`
+[^9417]: `research/analysis/freeze.py`
+[^9418]: `research/scripts/h1_table.py`
+[^9419]: `Makefile`
+[^9420]: `scripts/check-log.ts`
+[^9421]: `research/tests/test_freeze.py`

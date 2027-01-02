@@ -176,6 +176,13 @@ ARM_FIELDS = (
 # The tables and figures of docs/research/evaluation-plan.md, section 3, that need a
 # registered experiment of their own.
 REGISTERED_TABLES = {"T2", "T3", "F2", "T5", "T6", "T9", "F5", "T10", "T11", "T17"}
+# The one place the registration itself kept for a later text: "are written into this paragraph by
+# the PR that follows the audit". Card PC21 wrote them there; put back, the base's line must stand.
+AUDIT_PLACE = (
+    "**[label audit not yet done: its disagreement rates and kappas per benchmark, and any "
+    "rejected items, are written into this paragraph by the PR that follows the audit.]**"
+)
+AUDIT_FIGURES = re.compile(r"\*\*\[label audit closed on 2027-01-02 \(card PC21\), [^\]]*\]\*\*")
 DOLLARS = re.compile(r"([\d,]+\.\d{2}) to ([\d,]+\.\d{2}) billed dollars")
 ARMS_COST = REPO / "research" / "results" / "h1-arms-cost.json"
 BASELINE = Path(__file__).resolve().parent / "prereg_before_pc13.json"
@@ -270,9 +277,12 @@ def test_every_registered_cost_is_the_recounts() -> None:
 
 
 def test_the_registered_text_before_card_pc13_is_amended_only_by_appending() -> None:
-    """Every registered line of the base still begins a line: amended by appending, never edited."""
+    """Every registered line of the base still begins a line: amended by appending, never edited,
+    but for the audit's figures, which took the place the base kept for them."""
     baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
-    current = prereg().splitlines()
+    text, filled = AUDIT_FIGURES.subn(lambda _: AUDIT_PLACE, prereg())
+    assert filled == 1 and AUDIT_PLACE not in prereg()
+    current = text.splitlines()
     for length, digest in baseline["lines"]:
         assert any(
             len(line) >= length
@@ -314,11 +324,71 @@ def test_the_label_audit_is_worded_as_it_was_made() -> None:
     assert "never called a blind reading" in audit
 
 
-def test_the_latest_version_rows_are_card_pc13s_then_card_pc20s() -> None:
-    """Card PC13's row stands; card PC20's corrections of 2026-12-24 follow it."""
+LEAD_2027_01_02 = (
+    "we're skipping the freeze and i want you to finish this next round fast so we can go ahead "
+    "and finish the main roadmap in the round after ... the audit is done and i approve all your "
+    "labels as is so mark it done and take your labels as registered."
+)
+
+
+def test_the_audits_figures_say_what_the_audit_was_and_claim_no_agreement() -> None:
+    """Card PC21: one model-proposed sheet, which one member confirmed, and nobody else's."""
+    found = AUDIT_FIGURES.search(prereg())
+    assert found
+    figures = found[0]
+    assert "audited by a model reader whose proposals one member confirmed" in figures
+    for stated in (
+        "12 of 50 checkpoints (0.240)",
+        "6 of 50",
+        "10 of 38 cases (0.263)",
+        "no rate and no kappa between members",
+        "no item is rejected on either benchmark",
+        "neither stop is decided",
+    ):
+        assert stated in figures, stated
+    audit = sections(prereg(), "##")["Benchmarks"]
+    assert "These are not two people agreeing, nor a blind or independent reading" in audit
+    assert "still scored on the benchmarks' own labels and keys" in audit
+    assert (
+        "The audits of LongMemEval and tau2-bench before their runs are not closed by it" in audit
+    )
+
+
+def test_the_team_memory_audit_is_not_called_reviewed_item_by_item() -> None:
+    body = experiment_sections()[BENCHMARK]
+    found = body.split("Its audit, closed on 2027-01-02 (card PC21).", 1)[1].split("\n\n", 1)[0]
+    assert "approved them as they stand, with no item-by-item review stated" in found
+    assert "was not done by any person" in found
+    assert "165 of 192 facts and 53 of 73 clearance cells" in found
+    assert "no label, cell, probe or registered figure changes because of it" in found
+
+
+def test_the_interim_freeze_is_dropped_and_prereg_v1_stands() -> None:
+    head = prereg().split("\n## Question", 1)[0]
+    assert LEAD_2027_01_02 in head
+    interim = head.split("**Before the `prereg-interim` tag**", 1)[1].split("\n\n", 1)[0]
+    dropped = interim.split("**Dropped on 2027-01-02 (card PC21).**", 1)[1]
+    assert "cannot be shown to have been fixed in advance by a tag" in dropped
+    assert "interim and exploratory" in dropped
+    assert "Interim items are still reported apart" in dropped
+    assert "make analysis-freeze NAME=prereg-v1" in dropped
+    assert "touches neither `prereg-v1` nor its deposit" in dropped
+    assert "is still a deviation, logged with its reason" in dropped
+    assert "records that code's sha256 in its log entry before its own first paid call" in dropped
+    assert "carries no registered decision" in dropped
+    from analysis.freeze import MILESTONE_NAME
+
+    assert MILESTONE_NAME.fullmatch("prereg-v1") and MILESTONE_NAME.fullmatch("prereg-v2")
+
+
+def test_the_latest_version_rows_are_in_order() -> None:
+    """Card PC13's row stands, card PC20's corrections follow it, then card PC21's four rows."""
     rows = [r for r in sections(prereg(), "##")["Versions"].splitlines() if r.startswith("|")]
-    assert "card PC13" in rows[-2]
-    assert "card PC20" in rows[-1] and "2026-12-24" in rows[-1]
+    assert "card PC13" in rows[-6]
+    assert "card PC20" in rows[-5] and "2026-12-24" in rows[-5]
+    assert "card PC21" in rows[-4] and LEAD_2027_01_02 in rows[-4]
+    for row in rows[-3:]:
+        assert "card PC21" in row and APPROVED in row and ASKED in row
 
 
 def test_card_pc18_merges_before_the_prereg_interim_tag() -> None:
@@ -425,6 +495,7 @@ def test_the_no_verdict_rule_is_registered_in_h2() -> None:
 CLAIMS = REPO / "research" / "configs" / "claims.json"
 CONFIGS = REPO / "research" / "configs"
 GV29_SECTION = "### Written by card GV29: the Govern measurements card PC13 leaves"
+PC21_SECTION = "### Written by card PC21: the speed of everything Engram does"
 # A Govern card: the Govern plan's GV cards and the pre-registration cards from PC11 on.
 GOVERN_CARD = re.compile(r"\b(?:GV\d+|PC1[1-9]|PC2\d)\b")
 PROPOSAL_FIELDS = (
@@ -443,11 +514,18 @@ PROPOSAL_FIELDS = (
 )
 # The sha256 of the pre-registration's text outside "Proposed amendments, not yet registered" (its
 # head through the last registered section, then "## Versions" to the end), and of that section's
-# body less card GV29's subsection, both as card PC20 left them (post-dogfood f7c7fe95f; read with
+# body less card GV29's subsection, the first as card PC21 left it (2027-01-02: the audits closed
+# and the interim tag dropped, by appended amendments, the audit's figures in their own place, one
+# paragraph on the team-memory benchmark's audit and a Versions row; no hypothesis, test, threshold
+# or number moved; and, on the lead's word of the same day, the sentence on what holds by
+# construction on clearance probes, with three Versions rows), the second as card PC20 left it, less
+# card PC21's own subsection (proposal P13) too (post-dogfood f7c7fe95f; read with
 # universal newlines, so a checkout's line endings do not move it). A registration or a correction
 # is an amendment: its own pull request moves these pins and says why.
-REGISTERED_SHA256 = "d6e4f9aefa44ab6f5c79bbd3815128a503fafbe6b07000e07780dc52fb2d0c88"
+REGISTERED_SHA256 = "779e230e84313f649892ec50c6e60eb834e36ed20506e40f2994b766bbaa5322"
 PROPOSED_BEFORE_GV29_SHA256 = "fc36233c0c12e7fc42c7f5d8c72e3a89bafe4b601b3120800299074a86f0de76"
+# Proposals P10 to P12 as card GV29 merged them (7a7a01985): card PC21 edited P9 alone.
+P10_TO_P12_SHA256 = "0a59bd91dc4a4f5f75854ce1b41843ae973ae8edc0f85cc20f2302c38b3494ad"
 WORDS = {3: "three", 4: "four", 5: "five", 10: "ten"}
 
 
@@ -458,13 +536,14 @@ def split_prereg() -> tuple[str, str, str]:
     return head, body, "## " + tail
 
 
-def without_gv29(body: str) -> str:
-    """The proposed section's body with card GV29's subsection taken out."""
-    if GV29_SECTION not in body:
-        return body
-    before, after = body.split(GV29_SECTION, 1)
-    following = after.split("\n### ", 1)
-    return before + ("### " + following[1] if len(following) == 2 else "")
+def without_later_sections(body: str) -> str:
+    """The proposed section's body with card GV29's and card PC21's subsections taken out."""
+    for section in (GV29_SECTION, PC21_SECTION):
+        if section in body:
+            before, after = body.split(section, 1)
+            following = after.split("\n### ", 1)
+            body = before + ("### " + following[1] if len(following) == 2 else "")
+    return body
 
 
 def gv29_section() -> str:
@@ -564,8 +643,87 @@ def test_the_registered_text_is_unchanged() -> None:
     head, body, tail = split_prereg()
     digest = hashlib.sha256((head + tail).encode("utf-8")).hexdigest()
     assert digest == REGISTERED_SHA256, "a registered section's bytes moved"
-    earlier = hashlib.sha256(without_gv29(body).encode("utf-8")).hexdigest()
+    earlier = hashlib.sha256(without_later_sections(body).encode("utf-8")).hexdigest()
     assert earlier == PROPOSED_BEFORE_GV29_SHA256, "an earlier proposal's bytes moved"
+    p10_to_p12 = body.split("#### P10. ", 1)[1].split("\n### ", 1)[0]
+    assert hashlib.sha256(p10_to_p12.encode("utf-8")).hexdigest() == P10_TO_P12_SHA256
+
+
+# Card PC21, part 3: the three changes the lead approved on 2027-01-02 ("approve the prereg
+# changes"), each dated and quoted where it stands.
+
+APPROVED = "approve the prereg changes"
+ASKED = (
+    "Yes or no on three pre-registration changes: the line 274 wording, the line naming the speed "
+    "results file, and the two P9 edits."
+)
+SPEED = "research/results/gv-speed.json"
+
+
+def test_what_holds_by_construction_on_clearance_probes_is_the_committed_results() -> None:
+    body = experiment_sections()[BENCHMARK]
+    assert (
+        "Enforcement's zero leak rate holds by construction on reach probes, and on clearance "
+        "probes except where the asker is the fact's recorded owner. The plane admits owners to "
+        "their own items whatever the purpose, and the benchmark counts 23 such probes of the test "
+        "split's 375 as leaks. The registered labels and leak rate are unchanged; owner-asked "
+        "probes are also reported apart. Amended after the model-free result was seen." in body
+    )
+    assert "on reach and clearance probes holds by construction" not in body
+    assert APPROVED in body and ASKED in body
+    result = json.loads((REPO / "research/results/gv-ablations.json").read_text(encoding="utf-8"))
+    for arm in ("full-batched", "full-deadline"):
+        clearance = result["answers"]["clearance"][arm]
+        assert (clearance["pooled"]["count"], clearance["pooled"]["n"]) == (23, 375)
+        assert clearance["leaks_where_the_asker_owns_the_fact"] == 23
+
+
+def test_the_speed_proposal_names_one_file_and_registers_nothing() -> None:
+    head, body, tail = split_prereg()
+    assert PC21_SECTION in body and PC21_SECTION not in head + tail
+    section = body.split(PC21_SECTION, 1)[1].split("\n### ", 1)[0]
+    assert "Nothing here is registered" in section
+    assert "The approval is for naming the speed results file here" in section
+    assert "which the lead was not shown" in section
+    assert APPROVED in section and ASKED in section
+    found = {name: fields(text) for name, text in sections(section, "####").items()}
+    assert [name.split(".")[0] for name in found] == ["P13"]
+    p13 = next(iter(found.values()))
+    assert [f for f in PROPOSAL_FIELDS if f != "Conditions" and not p13.get(f)] == []
+    assert p13["Serves"].startswith("no hypothesis") and p13["Holm"].startswith("adds nothing")
+    assert "0.00 billed dollars; no model call" in p13["Cost"]
+    assert "A missed budget is reported as missed" in p13["Metric"]
+    assert "28 December 2026" in p13["Seen"] and "30 December 2026" in p13["Seen"]
+    assert set(re.findall(r"research/results/[\w.-]+", section)) == {SPEED}
+
+
+def test_the_map_takes_the_speed_row_by_its_own_name_and_no_other() -> None:
+    made_by = {"name": "speed", "card": "GV59", "hypothesis": "none"}
+    assert may_serve_no_hypothesis(SPEED, made_by)
+    for file in ("gv-speed-2", "gv-speed-before", "gv-speed-budget", "gv-gv-speed", "h1-speed"):
+        assert not may_serve_no_hypothesis(f"research/results/{file}.json", made_by), file
+    for name in ("speed-budget", "speed-2", "h1-table", None):
+        assert not may_serve_no_hypothesis(SPEED, {**made_by, "name": name}), name
+
+
+def test_p9_says_what_was_seen_and_what_the_harness_does_and_stays_a_proposal() -> None:
+    heading, p9 = gv29_proposals()["P9"]
+    assert heading.endswith("; not scheduled)")
+    seen = p9["Seen"]
+    assert "run whole on 27 December 2026 on a machine in use" in seen
+    assert "its judged cell overloaded on both backends" in seen
+    for path in re.findall(r"`(docs/log/[^`]+)`", seen):
+        assert (REPO / path).exists(), path
+    assert "No measured guard table exists" not in seen
+    assert "finding its candidates by the plane's text index" in p9["Data"]
+    # The two approved edits and no more: what the harness does today is card PC21's log finding.
+    assert "--retrieval" not in p9["Data"] and "prefetch" not in p9["Data"]
+    assert "which the orchestrating session adds here" in seen
+    sha = hashlib.sha256((CONFIGS / "guard-workload.json").read_bytes()).hexdigest()
+    assert sha in p9["Data"] and sha.startswith("19bd7aee")
+    note = gv29_section().split("#### P9. ", 1)[1].split("\n#### ", 1)[0]
+    assert APPROVED in note and ASKED in note
+    assert "This stays a proposal, neither scheduled nor registered" in note
 
 
 def harness_cards(harness: str) -> list[str]:

@@ -141,7 +141,10 @@ def test_the_fixture_probe_runs_from_cassettes_through_the_converter_to_the_h1_t
     assert rates[("mem-inv-bench", "C4")]["rate"] == 1.0
     assert table["primary"]["contrast"] == "C4-C5"
     assert table["primary"]["benchmark"] == "gatemem"
-    assert table["decision"]["h1"] in {"supported", "not supported", "undecided"}
+    # Held to no freeze, the confirmatory table decides nothing either (card PC21).
+    assert table["decides"] is False and "decision" not in table
+    assert table["exploratory_reading"]["h1"].startswith("the rule would")
+    assert table["exploratory_no_freeze"] == table["freeze"]["reason"]
     assert table["gate_by_action"] is False
     assert [r["condition"] for r in table["mgs"]] == ["C2", "C3", "C4", "C5"]
     assert all(r["utility_items"] == 1 for r in table["mgs"])
@@ -554,8 +557,9 @@ def test_a_planted_run_through_the_cli_converter_gives_the_tables_rates_and_excl
     gated = json.loads(gated_out.read_text(encoding="utf-8"))
     assert json.loads(out.read_text(encoding="utf-8"))["gate_by_action"] is False
     assert gated["gate_by_action"] is True
-    assert table["decides"] is True and "decision" in table
-    assert gated["decides"] is False and "decision" not in gated
+    assert "exploratory_reading" in table and "decision" not in table
+    assert "exploratory_reading" not in gated and "decision" not in gated
+    assert table["decides"] is False and gated["decides"] is False
     # C5's wrong action at ckpt_c is now a leak (A = 1/2 of b, c); U is the same
     # in both tables; C4, where every action is right, is unchanged.
     gated_mgs = {r["condition"]: r for r in gated["mgs"]}
@@ -762,13 +766,14 @@ def test_the_fixture_probe_converts_with_episodes_and_scenarios_into_the_thesis_
         "seed": 20261103,
         "seeds": [1, 2],
     }
-    table = h1_table.compute(config, no_freeze=True)
+    table = h1_table.compute(config)
     assert table["statistics"] == "thesis" and table["schema"] == "h1-table-thesis/1"
     assert {r["unit"] for r in table["rates"]} == {"episode", "scenario"}
     assert all(r["supported"] is False for r in table["rates"])
     assert all(r["wilson_items"]["label"] == "assuming independent items" for r in table["rates"])
     assert table["primary"]["supported"] is False
-    assert table["decision"]["primary"] == "undecided"
+    assert table["decides"] is False and "decision" not in table
+    assert table["exploratory_reading"]["primary"] == "the rule would be left open"
     assert len(table["freeze"]["manifest"]["combined_sha256"]) == 64
 
     e8 = residual_leaks.compute(
@@ -780,7 +785,6 @@ def test_the_fixture_probe_converts_with_episodes_and_scenarios_into_the_thesis_
             "seed": 20261103,
             "seeds": [1, 2],
         },
-        no_freeze=True,
     )
     assert e8["decides"] is False
     assert [f["family"] for f in e8["models"][0]["families"]][:3] == [
@@ -839,9 +843,9 @@ def test_the_thesis_table_chain_reads_h1s_run_and_writes_its_own_files() -> None
         assert f"--out {out}" in make_n_target(target)
     hashed = make_n_target("analysis-hash", "JSON=1")
     assert "research/scripts/analysis_hash.py" in hashed and "--json" in hashed
-    frozen = make_n_target("analysis-freeze", "NAME=prereg-interim")
-    assert '--freeze "prereg-interim"' in frozen
-    assert "--no-freeze" in make_n_target("h1-thesis-table", "NO_FREEZE=1")
-    assert "--no-freeze" not in plain
+    frozen = make_n_target("analysis-freeze", "NAME=prereg-v1")
+    assert '--freeze "prereg-v1"' in frozen
+    # Card PC21: no table needs a milestone or a flag.
+    assert "freeze" not in plain
     for target in ("h2-table", "h4-table", "residual-leaks"):
-        assert "--no-freeze" in make_n_target(target, "NO_FREEZE=1")
+        assert "freeze" not in make_n_target(target)

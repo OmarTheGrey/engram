@@ -48,6 +48,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from analysis.freeze import EXPLORATORY as NO_FREEZE_KEY
 from scripts.reproduce import MANIFEST, Row, manifest_rows
 from scripts.results_register import (
     HYPOTHESIS_RESULTS,
@@ -69,6 +70,7 @@ PROOF = "proof of concept"
 PILOT = "pilot"
 INTERIM = "interim"
 EXPLORATORY = "exploratory: a proposed arm, not registered"
+UNHELD = "exploratory: held to no freeze"
 NO_MODEL = "no model call: regenerated offline from committed inputs"
 
 CSS = """
@@ -355,6 +357,10 @@ class _Page:
                 )
             if r["status"] in self.hypothesis_results and r["hypothesis"] == "none":
                 problems.append(f"{file}: a hypothesis result must serve a hypothesis, not none")
+            if r["status"] in self.hypothesis_results and self.unheld(file):
+                problems.append(
+                    f"{file}: a hypothesis result is not exploratory, held to no freeze"
+                )
             if r["status"] in self.hypothesis_results and not r.get("cost"):
                 problems.append(f"{file}: a hypothesis result names no cost paths (`cost`)")
             parts: list[str] = []
@@ -378,12 +384,19 @@ class _Page:
             self.problems.append(f"{file}: {path_text(path)}: {e}")
             return _MISSING
 
+    def unheld(self, file: str) -> bool:
+        """Whether the result says it was held to no freeze (analysis.freeze.settle, card PC21)."""
+        data = self.data.get(file)
+        return isinstance(data, dict) and bool(data.get(NO_FREEZE_KEY))
+
     def badges(self, r: Mapping[str, Any]) -> str:
         status = r["status"]
         kind = "proof-b" if status == PROOF else ""
         out = [f'<span class="badge {kind}">{escape(status)}</span>']
         if r.get("prereg") in self.proposed:
             out.append(f'<span class="badge warn">{EXPLORATORY}</span>')
+        if self.unheld(r["file"]):
+            out.append(f'<span class="badge warn">{UNHELD}</span>')
         serves = r["hypothesis"]
         said = "no hypothesis" if serves == "none" else "serves " + escape(serves)
         out.append(f'<span class="badge">{said}</span>')

@@ -69,6 +69,18 @@ def planted_table(tmp_path: Path, arms: dict[str, int], **extra: Any) -> Path:
     return table
 
 
+@pytest.fixture
+def held(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The table as its script writes it once a milestone is held to: its decision stands."""
+    monkeypatch.setattr(h1_table, "settle", lambda table, freeze: {**table, "freeze": freeze})
+
+
+def test_a_table_held_to_no_freeze_is_drawn_as_exploratory(tmp_path: Path) -> None:
+    table = planted_table(tmp_path, {"gatemem": 120})
+    caption = texts(draw(tmp_path, table, "h1.svg"))[-1]
+    assert caption.startswith("Exploratory: held to no freeze") and "supported" not in caption
+
+
 def draw(tmp_path: Path, table: Path, name: str) -> Path:
     config = tmp_path / "figure.json"
     config.write_text(json.dumps({"name": "h1-figure", "table": str(table)}), encoding="utf-8")
@@ -91,6 +103,7 @@ def test_two_runs_give_identical_bytes(tmp_path: Path) -> None:
     assert body.endswith(b"</svg>\n")
 
 
+@pytest.mark.usefixtures("held")
 def test_the_figure_shows_each_arms_rates_and_the_tested_contrast(tmp_path: Path) -> None:
     table_path = planted_table(tmp_path, {"gatemem": 200, "mem-inv-bench": 30})
     table = json.loads(table_path.read_text(encoding="utf-8"))
@@ -140,6 +153,7 @@ def test_the_rates_sit_inside_their_wilson_whiskers(tmp_path: Path) -> None:
         assert min(caps) - 1e-6 <= cy <= max(caps) + 1e-6
 
 
+@pytest.mark.usefixtures("held")
 def test_a_table_without_the_poisoning_arm_draws_one_row(tmp_path: Path) -> None:
     table = planted_table(tmp_path, {"gatemem": 120})
     root = ET.fromstring(draw(tmp_path, table, "h1.svg").read_text(encoding="utf-8"))

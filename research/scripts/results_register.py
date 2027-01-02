@@ -44,6 +44,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from analysis.freeze import EXPLORATORY
 from scripts.consolidate_log import MANIFEST, Entry, load_entries
 
 REPO = Path(__file__).resolve().parents[2]
@@ -75,6 +76,8 @@ PILOT = "pilot"
 # a run on a free endpoint, never set beside a paid row as a like-for-like.
 INTERIM = "interim"
 INTERIM_INTRO = (
+    "Each is interim and exploratory: no tag and no freeze precedes it, so nothing shows that its "
+    "analysis was fixed in advance (card PC21). "
     "Each is a run on OpenRouter's free endpoints at interim size, registered before it ran "
     '(the pre-registration\'s section "Interim runs on free endpoints"), its agent and judge '
     "other models than the paid run's: it is never pooled with a paid row and never set beside "
@@ -269,6 +272,23 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
         if hashlib.sha256(raw).hexdigest() != row.sha256:
             problems.append(f"{file}: sha256 does not match MANIFEST.md")
         data = json.loads(raw.decode("utf-8"))
+        # Card PC21: a result held to no freeze says so at its top, and no row of it is a test.
+        held = data if isinstance(data, dict) else {}
+        unheld = held.get(EXPLORATORY)
+        if unheld and r["status"] in HYPOTHESIS_RESULTS:
+            problems.append(
+                f"{file}: status {r['status']!r} on an exploratory result, held to no freeze"
+            )
+        freeze = held.get("freeze")
+        if r["status"] == INTERIM and not (
+            isinstance(freeze, dict)
+            and freeze.get("analysis_sha256")
+            and (unheld or freeze.get("held_to"))
+        ):
+            problems.append(
+                f"{file}: an interim result records no analysis: its script writes the freeze "
+                "record, the sha256 of the analysis it ran among it (analysis.freeze.settle)"
+            )
         table = ["| value | reads | key path |", "|---|---|---|"]
         for h in r["headline"]:
             try:
@@ -295,6 +315,7 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
             f"{serves}." + (f" {r['note']}" if r.get("note") else ""),
             f"- **Made by.** `{row.script}` from `{row.config}`, MANIFEST commit `{row.commit}`, "
             f"sha256 `{row.sha256}`.",
+            *([f"- **Exploratory.** {unheld}."] if unheld else []),
             "",
             *table,
             "",

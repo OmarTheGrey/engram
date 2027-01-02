@@ -1059,6 +1059,45 @@ def test_the_audit_stands_on_one_members_sheet_until_the_others_arrive(tmp_path:
     assert result["gatemem"]["keys_ok"]["no"] == {"ana": 1}
 
 
+def test_a_standing_audit_reads_a_sheet_left_blank_as_not_in(tmp_path: Path) -> None:
+    """Card PC21: the other members' sheets exist, drawn and never filled; nobody filled them."""
+    draw, out = phase_1(tmp_path, THREE)
+    fill(out, draw, "ana", lambda item: item.label)
+    fill_keys(out, draw, "ana", set())
+    kinds = sample.resolve_readers(
+        list(THREE), out, declared(ana="model-proposed", ben="member", cy="member")
+    )
+
+    def standing(on: bool = True) -> dict[str, Any]:
+        return agreement.compare_dir(
+            out, list(THREE), draw, stop_share=STOP_SHARE, declared=kinds, standing=on
+        )
+
+    result = standing()
+    for benchmark in draw:
+        r = result[benchmark]
+        assert r["present"] == ["ana"] and r["missing"] == ["ben", "cy"]
+        assert r["sheets"]["ben"]["present"] is False
+        assert r["label"]["between_members"] is None and r["stop"] is None
+    # Without --standing a blank sheet is refused, as before.
+    with pytest.raises(ValueError, match="gatemem-ben"):
+        standing(False)
+    # One label filled is a sheet begun: it is refused, never dropped.
+    first = draw["gatemem"][0].ref
+    fill(out, draw, "ben", lambda item: item.label if item.ref == first else "")
+    with pytest.raises(ValueError, match="gatemem-ben"):
+        standing()
+
+
+def test_a_standing_audit_reads_a_blank_key_sheet_as_not_in(tmp_path: Path) -> None:
+    draw, out = phase_1(tmp_path, THREE)
+    for member in THREE:
+        fill(out, draw, member, lambda item: item.label)
+        sample.write_phase_2(draw, member, out)
+    result = agreement.compare_dir(out, list(THREE), draw, stop_share=STOP_SHARE, standing=True)
+    assert result["gatemem"]["keys_ok"] is None and result["gatemem"]["stop"] is None
+
+
 def test_the_cli_reads_the_configs_declarations_and_reports_a_standing_audit(
     tmp_path: Path,
 ) -> None:

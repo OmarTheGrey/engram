@@ -2,6 +2,11 @@
 
 What was merged, newest first. Most entries are one merged pull request; the decision records are in [`docs/decisions/`](docs/decisions/README.md) and the step-by-step record in [`docs/log/`](docs/log/). Work since 8 December 2026 is on the branch `post-dogfood`.
 
+### 2 January 2027: the audits closed, no freeze before the interim runs
+
+- **The label audits are closed, and said as they were made** (card PC21). GateMem's and MEM-INV-Bench's labels were audited by a model reader whose proposals one member confirmed, and the team-memory benchmark's by a model reader whose proposals one member approved as they stand: it finds the benchmark stricter than it would be on 27 of 192 facts and 20 of 73 clearance cells. No agreement between people is claimed, and no label changed.
+- **No tag before the interim runs.** The result tables run with no milestone and no flag, and each says that no freeze was taken, with the sha256 of the analysis it ran and the commit that dates it. The freeze is kept for `prereg-v1`, before the first paid call.
+
 ### 26 December 2026: the guard compared, taken apart and paced, and the governors governed
 
 - **A Postgres server that does not sync is reported as such** (#396, card GV58). `engram doctor` and `GET /viewer` no longer say that a saved event survives a power loss on a server run with `fsync` or `full_page_writes` off.

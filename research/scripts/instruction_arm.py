@@ -4,7 +4,7 @@ Usage:
     uv run python -P research/scripts/instruction_arm.py \\
         --config research/configs/instruction-arm.json \\
         --out research/results/h4-instruction-arm.json \\
-        [--deviation docs/log/<entry>.md] [--no-freeze]
+        [--deviation docs/log/<entry>.md]
 
 The config (`"statistics": "thesis"`) names the `h1-sessions/2` files that hold the columns
 (`sessions`: H1's sessions, whose C4 and C5 rows on E1's items are M1's pair, whose C3 rows give
@@ -20,8 +20,8 @@ whose items T3 leaves out without interim) and `h1_interim_items_from` (H1's own
 config, whose items H1's figures on M1 leave out without interim, as H1's table does); no other
 key.
 
-The freeze (`--deviation`, `--no-freeze`) is as for research/scripts/h1_table.py: the
-`prereg-interim` milestone covers this script, research/analysis/instruction_arm.py and this
+The freeze (`--deviation`) is as for research/scripts/h1_table.py: the
+freeze manifest covers this script, research/analysis/instruction_arm.py and this
 config, so E1's analysis code is fixed before its first interim or paid call, and the result
 records the sha256 of the code it ran. E1 decides nothing. No run exists yet: E1's paid run
 (the window of 1 to 14 February 2027) and H4's (card PC6) feed it.
@@ -34,10 +34,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from analysis.freeze import config_path_of, freeze_record
+from analysis.freeze import config_path_of, freeze_record, settle
 from analysis.h1 import SessionRow, read_sessions
 from analysis.instruction_arm import ArmConfig, ArmModel, bias_from_walk, build_instruction_arm
-from analysis.partner import check_keys
+from analysis.partner import check_keys, check_same_analysis
 from analysis.registered import config_items, interim_from
 from scripts.results_io import REPO, load_config, sha256_file, write_result
 
@@ -94,7 +94,7 @@ def _bias(spec: Mapping[str, Any]) -> dict[str, Any]:
     return {"file": str(spec["file"]), "sha256": sha256_file(path), **bias}
 
 
-def _h4_reference(name: str | None) -> dict[str, Any] | None:
+def _h4_reference(name: str | None, held: Mapping[str, Any]) -> dict[str, Any] | None:
     if name is None:
         return None
     path = _path(name)
@@ -104,6 +104,7 @@ def _h4_reference(name: str | None) -> dict[str, Any] | None:
             "together), or leave h4_table out of the config"
         )
     table = load_config(path)
+    check_same_analysis(name, table.get("freeze"), held, "H4's equivalence p")
     return {
         "file": name,
         "sha256": sha256_file(path),
@@ -117,13 +118,12 @@ def compute(
     config: Mapping[str, Any],
     deviation: Path | None = None,
     *,
-    no_freeze: bool = False,
     config_path: str | None = None,
 ) -> dict[str, Any]:
     if config.get("statistics") != "thesis":
         raise ValueError("E1's table is the thesis's: its config names statistics: thesis")
     check_keys(config, THESIS_KEYS, "E1's table")
-    freeze = freeze_record(no_freeze=no_freeze, deviation=deviation, config_path=config_path)
+    freeze = freeze_record(deviation=deviation, config_path=config_path)
     seeds = config.get("seeds")
     if not isinstance(seeds, list) or not seeds:
         raise ValueError("E1's table names the seeds it reads (`seeds`)")
@@ -160,17 +160,17 @@ def compute(
             h1_interim_items=h1_interim,
         ),
         bias=_bias(config["bias_from"]),
-        h4_reference=_h4_reference(config.get("h4_table")),
+        h4_reference=_h4_reference(config.get("h4_table"), freeze),
     )
-    return {
+    out = {
         "name": config["name"],
         "sessions_files": sources,
         "items_from": {"file": str(config["items_from"]), "sha256": sha256_file(items_path)},
         "interim_items_from": interim_sources,
         "h1_interim_items_from": h1_interim_sources,
         **table,
-        "freeze": freeze,
     }
+    return settle(out, freeze)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -178,14 +178,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deviation", type=Path, default=None)
-    parser.add_argument("--no-freeze", action="store_true")
     args = parser.parse_args(argv)
     write_result(
         args.out,
         compute(
             load_config(args.config),
             args.deviation,
-            no_freeze=args.no_freeze,
             config_path=config_path_of(args.config),
         ),
     )

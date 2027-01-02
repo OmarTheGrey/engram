@@ -103,7 +103,7 @@ engram read --db notes.db --root ~/notes --owner alice
 
 ## What is shown, and what is not
 
-Every claim here is in the [claims ledger](docs/research/claims.md), with the kind of evidence behind it and the wording it allows. **No experiment has run on a real model yet.** What follows was measured with no model, by tests on the real code or on a synthetic benchmark of one invented organisation. It says what reaches a model's context, and nothing about what a model would then say.
+Every claim here is in the [claims ledger](docs/research/claims.md), with the kind of evidence behind it and the wording it allows. **No experiment has run on a real model yet.** What follows was measured with no model, by tests on the real code or on a synthetic benchmark of one invented organisation. It says what reaches a model's context, and nothing about what a model would then say. The benchmark's labels are its own rules', and no person has read them one by one; a model reader, whose answers one member approved as they stand, would restrict 27 of 192 sampled facts and 20 of 73 clearance cells less than the benchmark does, pay most of all ([the audit](docs/research/team-memory-audit.md)).
 
 | What Govern does | How it was checked |
 |---|---|
@@ -114,7 +114,7 @@ Every claim here is in the [claims ledger](docs/research/claims.md), with the ki
 | The guard does the same work whether hidden items exist or not | a property test over its statements, rows and hashes ([test](packages/core/test/property/timing-parity.test.ts)); this counts work, not time, and [the exceptions are named](docs/features.md#the-guard-what-may-be-told-before-a-model-is-asked) |
 | A change to one entry of the log is noticed | a property test over edits, deletions, reorderings and cuts ([test](packages/core/test/property/chain.test.ts)); a cut, or a log rewritten whole, is noticed only against a signed checkpoint kept outside the database |
 
-**What goes against it**, from the same benchmark ([one mechanism off at a time](research/results/gv-ablations.json), at 10 items a call; [beside Postgres row-level security](research/results/gv-rls-baseline.json), at 20):
+**What goes against it**, from the same benchmark ([one mechanism off at a time](research/results/gv-ablations.json), at 10 items a call; [beside Postgres row-level security](research/results/gv-rls-baseline.json), at 20; what counts as restricted is the benchmark's own word, stricter than the audit's reader in the places said above):
 
 - **Copies get through.** When a restricted fact was copied into a place the asker may read, the guard gave the copy on 136 of 138 probes at 10 items and on 138 of 138 at 20. A copy does not take its original's label; card GV11 is open for that.
 - **Listeners count only when they are named.** `--audience` tells the guard who else will see the answer, and it then releases only what each of them may be told. The benchmark was asked without naming anyone, and what naming them changes there is not measured. Asked so, where someone present may not have the fact, the guard gave it on 182 of 187 probes at 10 items and on 187 of 187 at 20. The two simpler baselines gave 92 of those 187, not because they think of the listener but because the other 95 reach their asker through a grant, which they lack.

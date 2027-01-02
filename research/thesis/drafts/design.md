@@ -3406,6 +3406,14 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-26, GV30, finding.** Of the four points card GV53 passed to this card, one is done: the two sentences of the performance budget's config that let a rerun set a band now say, as proposal P10 does, that a rerun may only narrow it. Three stay open, since they need an edit of the pre-registration: the Seeds rule's reason and its "seeds derived from each test's name", correction 3's description of the words it replaced, and card PC12's coverage sentence. No card of this round edits `docs/research/preregistration.md` without the lead's word. The three are wording only; no rule, size or statistic depends on them. They go to the lead with the other pre-registration points before the freeze.[^4252][^4253][^4254][^4255]
 
+**2027-01-02, PC21, decision.** No `prereg-interim` tag and no frozen milestone precede the interim runs. The lead's words of 2027-01-02: "we're skipping the freeze and i want you to finish this next round fast so we can go ahead and finish the main roadmap in the round after". The text and the analysis are dated by their commits on the published branch; each result carries the sha256 and the commit of the analysis it ran and says that no freeze was taken. The interim results cannot be shown to have been fixed in advance by a tag, so they are interim and exploratory, their items still apart. Read narrowly, the orchestrating session's reading: `prereg-v1`, its freeze and its Zenodo deposit before the first paid call stand, and no registered number, hypothesis, test or threshold moves. The lead may widen it.[^4256][^4257]
+
+**2027-01-02, PC21, decision.** The registered text no longer says that enforcement's zero holds by construction on every clearance probe of the team-memory benchmark: it does not where the asker is the fact's recorded owner. The lead's words of 2027-01-02, "approve the prereg changes", to the question "Yes or no on three pre-registration changes: the line 274 wording, the line naming the speed results file, and the two P9 edits." 23 of the test split's 375 clearance probes, read again from the committed result before the edit. The amendment says it was made after that result was seen. Labels and leak rate are unchanged. One claim and the datasheet are brought into line. The plane keeps its rule that an owner reads their own item.[^4258][^4259][^4260]
+
+**2027-01-02, PC21, decision.** Two edits to proposal P9: it says that an unofficial run of its table, and later ones, have been seen, and that the table measures the guard on the text index, its default since card GV67. The lead's words of 2027-01-02, "approve the prereg changes", to the question "Yes or no on three pre-registration changes: the line 274 wording, the line naming the speed results file, and the two P9 edits." The criterion, the sample, the workload file (sha256 still 19bd7aee) and its rule are unchanged. P10 to P12 are untouched, held by a new hash in the test. P9 stays a proposal, neither scheduled nor registered.[^4261][^4262][^4263]
+
+**2027-01-02, PC21, decision.** Proposal P13 names `research/results/gv-speed.json` as an engineering measurement. The lead's words of 2027-01-02, "approve the prereg changes", to the question "Yes or no on three pre-registration changes: the line 274 wording, the line naming the speed results file, and the two P9 edits." A row that serves no hypothesis is filed only when the registration or a proposal names its file. The lead approved the naming; the entry's fields are the session's. It serves no hypothesis, enters no Holm family, calls no model and costs nothing; a missed budget is reported as missed. It says the baseline of 28 December and the timings of 30 December were seen first. The test's map takes that one file, from a config named `speed`, and no other. Card GV59f builds the script, the config and the row.[^4264][^4265][^4266]
+
 [^1]: `docs/decisions/0004-provenance-and-source-trust.md`
 [^2]: `docs/decisions/0005-bi-temporal-validity.md`
 [^3]: `docs/decisions/0007-write-gate-and-source-isolation.md`
@@ -7661,3 +7669,14 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^4253]: `docs/log/2026-12-25-gv29-finding-final-review-points.md`
 [^4254]: `docs/log/2026-12-24-pc20-finding-final-review-points.md`
 [^4255]: `research/configs/perf-budget.json`
+[^4256]: `docs/research/preregistration.md`
+[^4257]: `research/analysis/freeze.py`
+[^4258]: `docs/research/preregistration.md`
+[^4259]: `research/results/gv-ablations.json`
+[^4260]: `docs/research/team-memory-bench.md`
+[^4261]: `docs/research/preregistration.md`
+[^4262]: `packages/core/bench/guard.ts`
+[^4263]: `research/configs/guard-workload.json`
+[^4264]: `docs/research/preregistration.md`
+[^4265]: `research/tests/test_prereg.py`
+[^4266]: `docs/speed.md`

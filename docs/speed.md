@@ -2,7 +2,7 @@
 
 Card [GV59](tasks/GV59.md) measures everything Engram does and makes it fast. This page is its baseline: what each thing took before any fix, ranked by the time it costs. Every table here is written by `packages/perf/baseline/speed_table.py` from the committed samples beside it, on any later commit alike; nothing in one is typed by hand. The same script writes the whole table as data to `.engram/speed/speed.json`.
 
-It is an engineering baseline and not a result. No row of `research/results/MANIFEST.md` names it: a Govern row that serves no hypothesis is let in only when the pre-registration or a proposal names its file, and none does yet. That is the lead's to decide.
+It is an engineering baseline and not a result. No row of `research/results/MANIFEST.md` names it: a Govern row that serves no hypothesis is let in only when the pre-registration or a proposal names its file. Since 2027-01-02 proposal P13 names `research/results/gv-speed.json`, with the lead's approval; the file and its row come with card GV59f.
 
 ## The conditions
 

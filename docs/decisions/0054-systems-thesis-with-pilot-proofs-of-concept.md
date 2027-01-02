@@ -93,3 +93,10 @@ Status: accepted, 2026-12-13, by the orchestrating session under the lead's inst
 - **Decision 7**, as card PC11 amended it, says H4's sample is "a prefix of H1's seeded order". H4's items are H1's seeded order restricted to H4's checkpoint kinds (`research/scripts/pilot_design.py`), so every H4 item keeps H1's relative order but H4's prefix is not H1's: 67 of H4's first 100 items are among H1's first 100, and the 100th reaches position 148 of H1's order (card PC12's finding, `docs/log/2026-12-13-pc12-finding-h4-draw-restricted-by-kind.md`).
 
 Decisions 1, 2, 9 and 10 stand. The pre-registration's section "Interim runs on free endpoints" and its version row of 2026-12-13 for card PC12 hold the detail.
+
+## Amendment (2027-01-02, card PC21): no tag and no freeze before the interim runs
+
+Status: accepted, 2027-01-02, the lead's own decision: "we're skipping the freeze".
+
+- **Decision 4, as card PC12 amended it.** No `prereg-interim` tag is made and no hash of the analysis code is fixed before the interim runs. The design's text and the analysis are dated by their commits on the published branch; each result carries the sha256 of the analysis it ran and the commit that last changed it, and says that no freeze was taken. The interim results cannot be shown to have been fixed in advance by a tag, so they are interim and exploratory. They still decide nothing, and every registered result is still reported with and without the interim items.
+- **What is not changed.** `prereg-v1`, its analysis freeze and its deposit precede the first paid call, and no registered number, hypothesis, test or threshold moves. This is the orchestrating session's narrow reading of the lead's words.

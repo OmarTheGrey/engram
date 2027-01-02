@@ -149,13 +149,14 @@ def test_a_decision_may_declare_a_deviation_and_no_other_entry_may(tmp_path: Pat
     ]
 
 
+@pytest.mark.parametrize("name", ["prereg-interim", "prereg-v1"])
 def test_a_deviation_may_name_a_path_the_milestone_lists_though_it_is_gone(
-    tmp_path: Path,
+    tmp_path: Path, name: str
 ) -> None:
     """A deviation that deletes a covered file names a path no longer in the tree; the freeze
     milestone lists it, so the entry is accepted (card PC18's fourth pass)."""
     root = fixture_copy(tmp_path)
-    milestone = root / "research" / "configs" / "freeze" / "prereg-interim.json"
+    milestone = root / "research" / "configs" / "freeze" / f"{name}.json"
     milestone.parent.mkdir(parents=True)
     milestone.write_text(
         '{"files": [{"path": "research/analysis/gone.py", "class": "analysis", "sha256": "0"}]}\n'

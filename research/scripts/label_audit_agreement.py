@@ -98,8 +98,10 @@ proposed by a model reader and confirmed by that member, who states that both
 were reviewed" when such a sheet is among the three, and "audited by a model
 reader whose proposals one member confirmed" while one such sheet stands
 alone. `--standing` reports on the
-sheets present when some members' are not in yet (`complete` false, the
-missing members named, the stop never false); without it a missing sheet is
+sheets present when some members' are not in (`complete` false, the missing
+members named, the stop never false); a sheet drawn and left wholly blank is
+not in, since nobody answered anything on it, and one begun is refused as any
+incomplete sheet is (card PC21). Without it a missing or blank sheet is
 refused.
 """
 
@@ -209,6 +211,12 @@ def _keys_ok(path: Path, refs: Sequence[str]) -> list[str]:
     return values
 
 
+def _left_blank(path: Path, column: str) -> bool:
+    """Whether a sheet was drawn and never filled: no row holds an answer in `column`."""
+    with path.open(encoding="utf-8", newline="") as f:
+        return not any((row.get(column) or "").strip() for row in csv.DictReader(f))
+
+
 def wording(declared: Mapping[str, Declaration], present: Sequence[str], total: int) -> str:
     """What a document may say of the audit, from the sheets present and how each was made.
 
@@ -295,7 +303,11 @@ def compare(
     kinds = declared or {m: Declaration(m, "member", None, "default") for m in everyone}
     refs = [i.ref for i in items]
     truth = [i.label for i in items]
-    have_sheet = [m for m in everyone if (directory / f"{benchmark}-{m}.csv").exists()]
+
+    def is_in(path: Path, column: str) -> bool:
+        return path.exists() and not (standing and _left_blank(path, column))
+
+    have_sheet = [m for m in everyone if is_in(directory / f"{benchmark}-{m}.csv", "member_label")]
     absent = [m for m in everyone if m not in have_sheet]
     if absent and not standing:
         raise ValueError(
@@ -315,14 +327,15 @@ def compare(
         return {"disagreements": d, "rate": d / len(refs)}
 
     keys_paths = {m: directory / f"{benchmark}-{m}-keys.csv" for m in members}
-    present = [p.exists() for p in keys_paths.values()]
+    keys_in = {m: is_in(p, "member_keys_ok") for m, p in keys_paths.items()}
+    present = list(keys_in.values())
     if any(present) and not all(present) and not standing:
         if len(members) == 2:
             raise ValueError(f"{benchmark}: only one member's key sheet exists")
-        have = ", ".join(m for m, p in keys_paths.items() if p.exists())
-        missing = ", ".join(m for m, p in keys_paths.items() if not p.exists())
+        have = ", ".join(m for m, found in keys_in.items() if found)
+        missing = ", ".join(m for m, found in keys_in.items() if not found)
         raise ValueError(f"{benchmark}: key sheets exist for {have} but not for {missing}")
-    key_members = [m for m, p in keys_paths.items() if p.exists()]
+    key_members = [m for m, found in keys_in.items() if found]
     keys_ok = None
     keys_no: set[str] = set()
     ok: dict[str, list[str]] = {}
@@ -473,7 +486,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--standing",
         action="store_true",
-        help="report on the sheets present when some members' sheets are not in yet",
+        help="report on the sheets that are in when some members' are missing or left blank",
     )
     args = parser.parse_args(argv)
     config = load_config(args.config)
@@ -518,7 +531,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{r['rejected']['count']}, stop {r['stop']}"
         )
         for m, s in r["sheets"].items():
-            state = "" if s["present"] else " (not in yet)"
+            state = "" if s["present"] else " (not in)"
             print(f"label-audit:   {m}: {s['made']}{state}")
         print(f"label-audit:   wording: {r['wording']}")
         print(f"label-audit:   {RECORD_NOTE}")

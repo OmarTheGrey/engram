@@ -383,6 +383,7 @@ def test_h2s_table_reports_without_the_interim_items(tmp_path: Path) -> None:
 
 
 def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> None:
+    from analysis.freeze import build_manifest
     from scripts import h2_table
 
     h1 = tmp_path / "h1-table-thesis.json"
@@ -395,6 +396,7 @@ def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> 
                 "freeze": {
                     "milestone": None,
                     "held_to": None,
+                    "analysis_sha256": build_manifest()["combined_sha256"],
                     "differing": [],
                     "deviation": None,
                 },
@@ -462,26 +464,30 @@ def test_the_h2_script_writes_the_table_with_the_code_it_ran(tmp_path: Path) -> 
             {"arm": "C5 medium", "condition": "C5", "preset": "medium", "results": str(c5)},
         ],
     }
-    out = h2_table.compute(cfg, no_freeze=True)
+    out = h2_table.compute(cfg)
     assert out["name"] == "h2-planted"
+    # Card PC21's review: no freeze, no verdict; the numbers stand under another name.
+    assert out["decides"] is False and "decision" not in out
+    assert out["exploratory_no_freeze"] == out["freeze"]["reason"]
+    assert out["exploratory_reading"]["h2"] == "the rule would be met"
     assert out["sessions_file"] == {
         "file": str(sessions),
         "sha256": hashlib.sha256(sessions.read_bytes()).hexdigest(),
     }
-    assert out["freeze"]["reason"] == "no freeze recorded"
+    assert out["freeze"]["reason"].startswith("no freeze was taken")
     assert out["partner"]["p"] == 0.001 and out["partner"]["key"] == "primary.randomisation.p"
     assert out["holm"]["others"] == {"H1": 0.001, "H4": 1.0}
     arms = {a["arm"]: a for a in out["longmemeval"]["arms"]}
     assert arms["C5 medium"]["excluded"] == 2 and arms["C5 medium"]["items"] == 28
     path = tmp_path / "out.json"
-    argv = ["--config", _dump(tmp_path, cfg), "--out", str(path), "--no-freeze"]
+    argv = ["--config", _dump(tmp_path, cfg), "--out", str(path)]
     assert h2_table.main(argv) == 0
     assert json.loads(path.read_text(encoding="utf-8"))["schema"] == "h2-table/2"
     with pytest.raises(ValueError, match=r"unknown.*h1_primary_p"):
-        h2_table.compute({**cfg, "h1_primary_p": 0.001}, no_freeze=True)
+        h2_table.compute({**cfg, "h1_primary_p": 0.001})
     h1.write_text(h1.read_text(encoding="utf-8").replace("0.001", "0.002"), encoding="utf-8")
     with pytest.raises(ValueError, match="sha256"):
-        h2_table.compute(cfg, no_freeze=True)
+        h2_table.compute(cfg)
 
 
 def _dump(tmp_path: Path, cfg: dict[str, Any]) -> str:
