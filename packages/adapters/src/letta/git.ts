@@ -48,8 +48,8 @@ export interface GitOptions {
   cwd: string;
   /** Variables added to the environment, such as a fallback identity. */
   env?: Readonly<Record<string, string>>;
-  /** Bytes written to standard input. */
-  input?: string;
+  /** Bytes written to standard input; a promise of them is waited for by git itself, already started. */
+  input?: string | Promise<string>;
 }
 
 /**
@@ -116,7 +116,11 @@ export function runGit(args: readonly string[], options: GitOptions): Promise<Gi
       });
     });
     child.stdin.on("error", () => undefined);
-    child.stdin.end(options.input ?? "");
+    // What is not known yet is given when it is; one that never comes gives git nothing to read.
+    void Promise.resolve(options.input ?? "").then(
+      (input) => child.stdin.end(input),
+      () => child.stdin.end(),
+    );
   });
 }
 

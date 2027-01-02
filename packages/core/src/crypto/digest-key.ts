@@ -508,11 +508,16 @@ export interface DigestKeyReport {
 
 /** The report, by SELECT queries only, so doctor may run it on a read-only handle. */
 export function digestKeyReport(db: Pick<Db, "dialect" | "prepare">): DigestKeyReport {
-  const count = (pattern: string) =>
-    Number(db.prepare("SELECT count(*) AS n FROM events WHERE body LIKE ?").get(pattern)?.n ?? 0);
+  // One pass for both, over the events that name an item, by their index (card
+  // GV59g): an adoption's note ends the event of the item it judged, and the
+  // events that name none, the reads, are most of a log.
+  const marked = "count(CASE WHEN body LIKE ? THEN 1 END)";
+  const counted = db
+    .prepare(`SELECT ${marked} AS plain, ${marked} AS keyed FROM events WHERE item_id > ''`)
+    .get("%; store item sha256:%", "%; store item hmac-sha256:%");
   const notes = {
-    plainNotes: count("%; store item sha256:%"),
-    keyedNotes: count("%; store item hmac-sha256:%"),
+    plainNotes: Number(counted?.plain ?? 0),
+    keyedNotes: Number(counted?.keyed ?? 0),
   };
   const found = hasTable(db) ? rows(db) : [];
   const last = found[found.length - 1];
