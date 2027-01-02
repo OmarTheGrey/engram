@@ -24,11 +24,11 @@ import { AT, id } from "../plane/helpers.ts";
 
 /** The files the code before card GV59g wrote of cutLog's log: each one's name, and the length and sha256 of its text. */
 const BEFORE = [
-  "35a20727a01c8dca-rollup-000001.json.zst 3165175 2014a3135c5f83fb865794918c4c6f946640429f8a29b87bd975181e49c2139e",
-  "35a20727a01c8dca-rollup-000002.json.zst 10675423 f4ae7e4b066d409c4c402f277bf524062ce233596a159fd8c4b975415fa5b0fa",
-  "35a20727a01c8dca-rollup-000003.json.zst 27577 4de0bda6b29ef500ca5df0c8d54b62eba54858aa69b1b77e9a17f8e88e9c1a9d",
-  "35a20727a01c8dca-segment-000001.json.zst 153341 7f4ba31ad8a4f5cb30ebca5a75d1b18bf51fc82760efbf923b1ca51c48a0ad99",
-  "35a20727a01c8dca-segment-000002.json.zst 91087 6a24e85325b4f962dc1a901c1f6fc5600e463be3171fa72ff8aceccf36ca1c38",
+  "35a20727a01c8dca-rollup-000001.json.zst 3166233 150ceedc77a51ecc7f9f2bcc861a81a6f5ff7562df477c762382595a5b201fce",
+  "35a20727a01c8dca-rollup-000002.json.zst 10674587 fc4a4caa11e1ea7ca4d1e6ba0feaa7af44b38d2e30e3ff2ae1478a9cc6d19d0c",
+  "35a20727a01c8dca-rollup-000003.json.zst 24725 3ed21439cbdb86878615d1823811d68dfe539d5168e9787907b13bcef93fc66e",
+  "35a20727a01c8dca-segment-000001.json.zst 153395 202bcf381d73f7ffcf9ff6ad81f8e5d5d4cf0be94ded8d8ed86a2dc192a63998",
+  "35a20727a01c8dca-segment-000002.json.zst 91141 bb8adef4df4e6c70d28fd44c8e4c71607bb613502417a70ffe8538bb6c40e029",
 ];
 
 /** `db`, its chain kept on the handle returned, each statement sent counted by its text. */

@@ -40,7 +40,10 @@ function explained(n: number, rank: number, wide: number): string {
     ...{ item_id: id(rank + 1), score: 1 / (rank + 1), components: { "term:freeze": 0.5 } },
     ...{ grants_used: grants, note, pad: "x".repeat(n % 97 === 50 ? wide : 20) },
   });
-  return n % 67 === 30 ? body.replace('"grants_used"', '"\\u0067rants_used"') : body;
+  // A key written twice, the second time with an escape: a reader of JSON takes the last.
+  return n % 67 === 30
+    ? body.replace('"grants_used":[]', `"grants_used":[],"\\u0067rants_used":[{"to":"${DANA}"}]`)
+    : body;
 }
 
 export interface CutLogOptions {
