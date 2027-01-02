@@ -223,7 +223,7 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     clearTimeline(db);
     const was = timelineGap(db);
     return {
-      call: async () => fillOnOpen(db),
+      call: async () => fillOnOpen(db, () => performance.now()),
       after: () => ({ moved: JSON.stringify(timelineGap(db)) !== JSON.stringify(was) }),
       close: () => ws.close(),
     };
@@ -234,7 +234,7 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
     clearTimeline(db);
     const was = timelineGap(db);
     return {
-      call: async () => fillStep(db),
+      call: async () => fillStep(db, () => performance.now()),
       after: () => ({ moved: JSON.stringify(timelineGap(db)) !== JSON.stringify(was) }),
       close: () => ws.close(),
     };

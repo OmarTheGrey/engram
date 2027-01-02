@@ -55,6 +55,7 @@ import {
   GUARD,
   GUARD_NOTHING,
   GUARDS_KEY,
+  goesOn,
   guardsAfter,
   guardTotals,
   marksOf,
@@ -76,6 +77,8 @@ import { withholdLookup } from "./withheld.ts";
 export interface TimelineDeps {
   db: Db;
   policy: Policy;
+  /** What bounds a fill an asking makes (PlaneDeps.timer); absent, a fixed number of events does. No answer depends on it. */
+  timer?: (() => number) | undefined;
 }
 
 /** Which of the events an actor may see: each field as the event is shown, so a move out is found by the scope it left. */
@@ -997,12 +1000,6 @@ function checkQuery(query: TimelineQuery): void {
     );
 }
 
-/** A fill's `between` that lets it go on for `ms`. */
-function within(ms: number): () => boolean {
-  const until = performance.now() + ms;
-  return () => performance.now() < until;
-}
-
 export interface TimelineAnswer extends TimelinePage {
   counts?: TimelineCounts;
   /** Set while the tables of an older log are being filled: this answer was made from the events, as right and slower. */
@@ -1022,12 +1019,12 @@ export function timeline(
 ): TimelineAnswer {
   checkCall(actor, now, "timeline");
   checkQuery(query);
-  const { db } = deps;
+  const { db, timer } = deps;
   if (!askable(deps, actor, query))
     return oneView(db, () => theLongWay(deps, actor, accessTime(db, now), query));
   const gap = timelineGap(db);
   if (!gap.ready && !gap.unsure && Math.max(gap.scoped, gap.own) <= GAP)
-    attempt(() => fillTimeline(db, { within: ASKING_MS, hold: ASKING_HOLD_MS }));
+    attempt(() => fillTimeline(db, { within: ASKING_MS, hold: ASKING_HOLD_MS, timer }));
   else if (
     gap.ready &&
     query.counts === true &&
@@ -1151,10 +1148,15 @@ function theLongWay(
  * operator's withheld-recall counts read (plane/withheld-counts.ts). From the
  * events alone until the tables may answer, as every answer here.
  */
-export function guardTallies(db: Db): Map<string | null, { guards: number; empty: number }> {
+export function guardTallies(
+  db: Db,
+  timer?: () => number,
+): Map<string | null, { guards: number; empty: number }> {
   const reach = () => marksOf(db, [EVERY_ACTOR]).get(EVERY_ACTOR) ?? -1;
   if (timelineGap(db).ready && guardsAfter(db, reach(), TAIL).length === TAIL)
-    attempt(() => catchUpEveryActor(db, { between: within(ASKING_MS), hold: ASKING_HOLD_MS }));
+    attempt(() =>
+      catchUpEveryActor(db, { between: goesOn(timer, ASKING_MS), hold: ASKING_HOLD_MS, timer }),
+    );
   return oneView(db, () => {
     const sums = new Sums();
     const { ready } = timelineGap(db);

@@ -1287,7 +1287,9 @@ export interface PlaneDeps {
    * A monotonic timer, in milliseconds, injected at the boundary as `newId`
    * is (card GV1): Plane.guard reads it at its start and at the end of each
    * of its five stages to report their times. Unset, a guard's timings are
-   * null; no other call reads it. The server's opener injects
+   * null. Beside it only the fill of an older log's timeline reads it
+   * (plane/timeline-table.ts, card GV59d4), which bounds its batches by it and
+   * changes no answer. The server's opener injects
    * `performance.now`; research handles inject none.
    */
   timer?: () => number;

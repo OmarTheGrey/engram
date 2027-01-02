@@ -273,7 +273,10 @@ export async function eraseWorkspace(
   // Cards GV59d2 and GV59d4: nor does what an older log's tables still lack wait
   // for the next to open it, whose filling would do the same.
   if (options.reclaim)
-    for (const fill of [() => fillApprovals(db), () => fillTimeline(db, { alone: true })])
+    for (const fill of [
+      () => fillApprovals(db),
+      () => fillTimeline(db, { alone: true, timer: deps.timer }),
+    ])
       try {
         fill();
       } catch {

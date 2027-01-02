@@ -427,9 +427,9 @@ export function oneView<T>(db: Db, fn: () => T): T {
 
 /** How a fill goes: `between` runs between two batches with how far it is, and false stops it there. */
 export interface FillOptions {
-  /** Events one batch goes over; absent, as many as `hold` lets it. */
+  /** Events one batch goes over; absent, as many as `hold` lets it by `timer`, or UNTIMED_BATCH. */
   batch?: number;
-  /** How long a batch may hold the log's lock, in milliseconds; HOLD_MS when absent. */
+  /** How long a batch may hold the log's lock by `timer`, in milliseconds; HOLD_MS when absent. */
   hold?: number;
   between?: (done: number, of: number) => boolean;
   /**
@@ -438,8 +438,12 @@ export interface FillOptions {
    * take that transaction's sync with it.
    */
   alone?: boolean;
-  /** The time a batch is held to, in milliseconds; the process's own when absent. */
-  clock?: () => number;
+  /**
+   * The monotonic timer a batch is held to, in milliseconds, which the boundary
+   * injects (PlaneDeps.timer): core reads no clock. Absent, a fill goes by
+   * numbers of events and of batches alone, the same each time.
+   */
+  timer?: (() => number) | undefined;
 }
 
 /** How long a batch may hold the log's lock where nobody is said to wait for it, in milliseconds. */
@@ -450,11 +454,27 @@ const PART_MAX_A_MS = 3;
 /** Looks at the clock a batch takes at the least, so a part that is slower than the last passes its time by little. */
 const PARTS = 5;
 
-const PROCESS = () => performance.now();
+/** Events a batch goes over where no timer is given, and how many batches stand for a fill's bounded time there. */
+const UNTIMED_BATCH = 500;
+const UNTIMED_BATCHES = 10;
 
 /**
- * What the batches of this process took lately, by which the next keeps within
- * its time: how many events one part goes over, how long the last part took,
+ * Whether a fill that is given about `ms` may go on, asked after each batch:
+ * by `timer`, or for UNTIMED_BATCHES of them without one; none but the first
+ * for no time at all.
+ */
+export function goesOn(timer: (() => number) | undefined, ms: number): () => boolean {
+  if (timer === undefined) {
+    let left = ms <= 0 ? 0 : UNTIMED_BATCHES - 1;
+    return () => left-- > 0;
+  }
+  const until = timer() + ms;
+  return () => timer() < until;
+}
+
+/**
+ * What the timed batches of this process took lately, by which the next keeps
+ * within its time (a fill with no timer reads and writes none of it): how many events one part goes over, how long the last part took,
  * and how long a batch takes once its events are gone over (the totals, the
  * mark and the commit).
  */
@@ -490,9 +510,9 @@ class Scopes {
 
 /**
  * Goes over the events after `after` up to `head`, a part at a time, until
- * there are no more, `batch` of them are gone over or the next part would
- * pass the time a batch has; the seq it came to, or undefined when a part met
- * an event it cannot count.
+ * there are no more or the next part would pass the time a batch has by the
+ * timer given; without one, or with a `batch`, that many at once. The seq it
+ * came to, or undefined when a part met an event it cannot count.
  */
 function goOver(
   db: Db,
@@ -502,16 +522,19 @@ function goOver(
   began: number,
   part: (after: number, through: number) => boolean,
 ): number | undefined {
-  const { hold = HOLD_MS, clock = PROCESS } = options;
+  const { hold = HOLD_MS, timer } = options;
+  if (timer === undefined || options.batch !== undefined) {
+    const through = throughOf(db, after, options.batch ?? UNTIMED_BATCH, head);
+    return part(after, through) ? through : undefined;
+  }
   for (let at = after; ; ) {
-    const from = clock();
+    const from = timer();
     // The last part of this process may have been of a longer batch.
     const events = Math.min(pace.part, Math.max(PART_MIN, Math.ceil(hold * PART_MAX_A_MS)));
-    const through = throughOf(db, at, options.batch ?? events, head);
+    const through = throughOf(db, at, events, head);
     if (!part(at, through)) return undefined;
     at = through;
-    if (options.batch !== undefined) return at;
-    const now = clock();
+    const now = timer();
     pace.last = now - from;
     const fits = (events * hold) / PARTS / Math.max(0.1, pace.last);
     const most = Math.max(PART_MIN, hold * PART_MAX_A_MS);
@@ -554,21 +577,21 @@ function inBatches(
   start: number,
   end: number,
 ): number {
-  const { clock = PROCESS, alone = false } = options;
+  const { timer, alone = false } = options;
   for (let was = Number.NEGATIVE_INFINITY; ; ) {
     let over = 0;
     const at = unsynced(db, alone, () =>
       db.transaction(() => {
         // From here on the lock is held: what the batch waited for it is not its own time.
-        const began = clock();
+        const began = timer?.() ?? 0;
         if (alone && db.dialect === "postgres") db.exec("SET LOCAL synchronous_commit = off");
         const to = one(began);
-        over = clock();
+        over = timer?.() ?? 0;
         return to;
       }),
     );
     if (at === undefined) return Math.max(0, end - start);
-    pace.end = clock() - over;
+    if (timer !== undefined) pace.end = timer() - over;
     // Never a turn that moves nothing, whatever the log holds: answers are right without the rest.
     if (at <= was) return at - start;
     was = at;
@@ -915,14 +938,13 @@ export function catchUpEveryActor(db: Db, options: FillOptions = {}): number {
 
 /**
  * Fills both halves of the tables, the scoped one first, for at most about
- * `within` milliseconds when that is given; whether answers may now be made
- * from them. It may be stopped anywhere, and goes on from there.
+ * `within` milliseconds when that is given (goesOn); whether answers may now
+ * be made from them. It may be stopped anywhere, and goes on from there.
  */
 export function fillTimeline(db: Db, options: FillOptions & { within?: number } = {}): boolean {
   const { within, ...fill } = options;
-  const until = within === undefined ? Number.POSITIVE_INFINITY : performance.now() + within;
-  const between = (done: number, of: number) =>
-    (fill.between?.(done, of) ?? true) && performance.now() < until;
+  const more = within === undefined ? () => true : goesOn(fill.timer, within);
+  const between = (done: number, of: number) => (fill.between?.(done, of) ?? true) && more();
   if (timelineGap(db).unsure) return false;
   catchUpTimeline(db, { ...fill, between });
   const { scoped, unsure } = timelineGap(db);

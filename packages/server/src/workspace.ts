@@ -1133,6 +1133,9 @@ const FILL_MS = 150;
 const FILL_EVERY_MS = 40;
 const SERVED_FILL_ROWS = 100;
 
+/** The monotonic timer the opener injects (PlaneDeps.timer): core reads no clock. */
+const TIMER = () => performance.now();
+
 const holdsItems = (db: Db): boolean =>
   db.prepare("SELECT id FROM items LIMIT 1").get() !== undefined;
 
@@ -1490,7 +1493,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
         }
         if (options.projectionAtOpen !== false && fillsBehind === undefined)
           try {
-            fillOnOpen(db);
+            fillOnOpen(db, TIMER);
           } catch {
             // A handle that may not write leaves them: what is asked is answered
             // the long way, and what is wrong with the log its own work meets.
@@ -1522,7 +1525,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       bare = raw.db;
       // Card GV1: the store's adoption, in the background from here on.
       if (adoption !== undefined) void adoption.start();
-      if (fillsBehind === true) timelineFill = startTimelineFill(() => db);
+      if (fillsBehind === true) timelineFill = startTimelineFill(() => db, TIMER);
     }
     return log;
   };
@@ -1608,7 +1611,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     policy,
     newId: options.newId,
     // Card GV1: the guard's stage timings, on the process's monotonic clock.
-    timer: () => performance.now(),
+    timer: TIMER,
     // Card GV31: under responses.noninterference a plan names its row by id alone.
     ...(options.responses?.noninterference === true
       ? { planSeqs: false, redactRetention: true }

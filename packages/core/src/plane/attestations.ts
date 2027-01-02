@@ -79,13 +79,12 @@
 // Columns are read by name (log/chain.ts attestationRecord), so a column a
 // later card adds does not move this answer.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
-import type { Db } from "../db/db.ts";
 import { type AttestationRecord, attestationsOf } from "../log/chain.ts";
-import { type MemoryEvent, type Policy, ProvenanceKind } from "../schema.ts";
+import { type MemoryEvent, ProvenanceKind } from "../schema.ts";
 import { keptForms } from "../text.ts";
 import { type EventView, visibleEvents } from "../visible.ts";
 import { ADOPT_NARROWED_ID, ADOPTION_PREFIX } from "./commit.ts";
-import { type TimelineEntry, timeline } from "./timeline.ts";
+import { type TimelineDeps, type TimelineEntry, timeline } from "./timeline.ts";
 
 type Kind = (typeof ProvenanceKind.options)[number];
 
@@ -331,7 +330,7 @@ function attestationShown(
  * refused with InvalidCallError.
  */
 export function eventAttestations(
-  deps: { db: Db; policy: Policy },
+  deps: TimelineDeps,
   actor: Actor,
   at: string,
   query: AttestationQuery = {},
