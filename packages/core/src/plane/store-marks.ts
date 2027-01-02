@@ -10,7 +10,10 @@
 // - quiet: adoption leaves it alone with no event (plane/adopt.ts leftAlone);
 // - agrees: its scope and its content's strict form are those of the plane's
 //   item, so the store's search may match the plane's copy in its place;
-// - `s`, the seq of the last event naming the id then.
+// - `s`, the seq of the last event naming the id then;
+// - refused: of a quiet one the gate refused, the seq and the rule of that
+//   refusal, so the store's owner is told of it at every adoption (card GV54,
+//   item 20), and a count by rule reads no event.
 // No content, no file name and no path is kept: a unit is named by a keyed
 // digest, the store by another, and a stamp, which may be a digest of the
 // file's bytes, is kept as a third. A unit that holds a record under an erased
@@ -86,8 +89,8 @@ const ERASURES = "erasures";
 const ERASURES_PART = -2;
 /** How often a save another one overtook is tried again over it. */
 const MENDS = 3;
-/** The shape of the rows; another one is not read. */
-const SHAPE = 1;
+/** The shape of the rows; another one is not read. Since 2 a mark says of a refused record which event refused it. */
+const SHAPE = 2;
 /** How many stores' marks a log keeps, the least recently saved dropped first (a moved folder leaves its old ones). */
 const STORES_KEPT = 8;
 /** A pass that finds nothing changed saves its place once this many events have passed, so the next one reads few. */
@@ -139,6 +142,12 @@ interface RecordMark {
   id: string;
   flags: number;
   s: number;
+  refused?: Refusal;
+}
+/** The event that refused a record: its seq and its rule. */
+interface Refusal {
+  seq: number;
+  rule: string;
 }
 interface UnitMark {
   part: number;
@@ -227,8 +236,21 @@ export function missedEdits(db: Pick<Db, "dialect" | "prepare">): number {
   if (!storeMarksTable(db)) return 0;
   let n = 0;
   for (const r of db.prepare("SELECT body FROM store_marks WHERE part = -1").all())
-    n += readHead(String(r.body))?.missed ?? 0;
+    n += readHead(String(r.body))?.missed ?? missedBefore(String(r.body));
   return n;
+}
+
+/**
+ * The count of missed edits in a head of an older shape, whose marks are read
+ * no more: it is the one thing of it that stays true (card GV54's review).
+ */
+function missedBefore(text: string | undefined): number {
+  try {
+    const v = JSON.parse(text ?? "") as Partial<Head> | null;
+    return v !== null && isInt(v.v) && v.v < SHAPE && isInt(v.missed) ? v.missed : 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** A unit's digest, and its last stamp with the stamp's. */
@@ -310,7 +332,7 @@ function readHead(text: string): Head | undefined {
     : undefined;
 }
 
-type PartRow = [string, string | null, [string, number, number][]][];
+type PartRow = [string, string | null, [string, number, number, number?, string?][]][];
 
 /** One part's marks added to `into`; false when the body is not one. */
 function readPart(part: number, text: string, into: Map<string, UnitMark>): boolean {
@@ -329,7 +351,12 @@ function readPart(part: number, text: string, into: Map<string, UnitMark>): bool
     for (const r of row[2]) {
       if (!Array.isArray(r) || typeof r[0] !== "string" || !isInt(r[1]) || !isInt(r[2]))
         return false;
-      records.push({ id: r[0], flags: r[1], s: r[2] });
+      const [, , , seq, rule] = r;
+      if (seq !== undefined && !(isInt(seq) && typeof rule === "string")) return false;
+      records.push({
+        ...{ id: r[0], flags: r[1], s: r[2] },
+        ...(seq === undefined ? {} : { refused: { seq, rule: rule as string } }),
+      });
     }
     into.set(row[0], { part, stamp: row[1], records });
   }
@@ -492,12 +519,19 @@ const UNREAD: StoreUnitRead = { key: "", stamp: null, items: [] };
 /** Lets the event loop run, in a long walk of the store's units. */
 export const breath = (): Promise<void> => new Promise((done) => setImmediate(done));
 
+/** Whether adoption leaves a record alone: not, as the plane holds it, or by a refusal. */
+export type Quiet = boolean | { refused: Refusal };
+
 /** What one look at the store found, and what adoption asks of it. */
 export interface StorePass {
   /** The records read that lie in the adopted scope, in the store's order: what adoption judges. */
   readonly items: readonly MemoryItem[];
   /** How many more records of the scope the store holds, each left alone as its mark says. */
   readonly rest: number;
+  /** Of those, the ones a refusal keeps out of the log: the record's id, the unit that holds it, and the refusal. */
+  readonly refused: readonly ({ id: string; key: string } & Refusal)[];
+  /** The unit a record of `items` was read in. */
+  keyOf(record: MemoryItem): string | undefined;
   /** What the store could not read, as Adapter.diagnostics says after a list: such a unit has no stamp, so every pass reads it. */
   readonly diagnostics: readonly StoreDiagnostic[];
   /** The ids of every record of the scope the store holds. */
@@ -512,10 +546,10 @@ export interface StorePass {
   acted(id: string): void;
   /**
    * Keeps what the pass learned. `quiet` says of a record judged whether
-   * adoption would leave it alone now; `keep` false keeps nothing (its scope
-   * is being erased).
+   * adoption would leave it alone now, and if so whether as one refused;
+   * `keep` false keeps nothing (its scope is being erased).
    */
-  finish(quiet: (record: MemoryItem, standing: Standing) => boolean, keep: boolean): Promise<void>;
+  finish(quiet: (record: MemoryItem, standing: Standing) => Quiet, keep: boolean): Promise<void>;
   view(): StoreView;
 }
 
@@ -673,10 +707,21 @@ export async function passOver(
   const scope = adopting?.scope;
   const items: MemoryItem[] = [];
   let rest = 0;
+  const refused: ({ id: string; key: string } & Refusal)[] = [];
+  const keys = new Map<MemoryItem, string>();
   for (const u of units)
     if (u.read === undefined) {
-      for (const r of (u.mark as UnitMark).records) if ((r.flags & OWN) !== 0) rest++;
-    } else for (const i of u.read.items) if (i.scope === scope) items.push(i);
+      for (const r of (u.mark as UnitMark).records) {
+        if ((r.flags & OWN) === 0) continue;
+        rest++;
+        if (r.refused !== undefined) refused.push({ id: r.id, key: u.key, ...r.refused });
+      }
+    } else
+      for (const i of u.read.items)
+        if (i.scope === scope) {
+          items.push(i);
+          keys.set(i, u.key);
+        }
 
   let ids: Set<string> | undefined;
   const present = (): ReadonlySet<string> => {
@@ -708,6 +753,8 @@ export async function passOver(
   return {
     items,
     rest,
+    refused,
+    keyOf: (record) => keys.get(record),
     diagnostics,
     present,
     gone,
@@ -755,13 +802,15 @@ export async function passOver(
           // A record that does not open is not one to remember anything of.
           const sealed = unopenedRecord(db, i);
           const own = i.scope === scope;
+          const left = own && !sealed ? quiet(i, st) : false;
           return {
             id: i.id,
             flags:
               (own ? OWN : 0) |
-              (own && !sealed && quiet(i, st) ? QUIET : 0) |
+              (left === false ? 0 : QUIET) |
               (!sealed && agrees(i, st.item) ? AGREES : 0),
             s: st.s,
+            ...(typeof left === "object" ? { refused: left.refused } : {}),
           };
         });
         // Nothing is kept that names what an erasure took: a record under an
@@ -808,7 +857,7 @@ export async function passOver(
           hid: event,
           gen: generation(db),
           units: next.size,
-          missed: (borrowed ? 0 : (marks?.head.missed ?? 0)) + missed,
+          missed: ((borrowed ? undefined : marks?.head.missed) ?? missedBefore(text)) + missed,
           checked,
           sums: marks?.head.sums ?? Array.from({ length: PARTS }, () => ""),
         },
@@ -898,7 +947,7 @@ function mend(
 /** A mark lent to a search: what agrees, and nothing of an adoption. */
 const agreeing = (m: UnitMark): UnitMark => ({
   ...m,
-  records: m.records.map((r) => ({ ...r, flags: r.flags & AGREES })),
+  records: m.records.map(({ id, flags, s }) => ({ id, flags: flags & AGREES, s })),
 });
 
 /** The parts a pass reads again (StoreCheckup). */
@@ -944,7 +993,7 @@ const sameMark = (a: UnitMark | undefined, b: UnitMark): boolean =>
   a.records.length === b.records.length &&
   a.records.every((r, i) => {
     const o = b.records[i] as RecordMark;
-    return r.id === o.id && r.flags === o.flags && r.s === o.s;
+    return r.id === o.id && r.flags === o.flags && r.s === o.s && r.refused?.seq === o.refused?.seq;
   });
 
 /** Whether a unit read again only to check it held something else than its mark says, though its stamp stood. */
@@ -1010,7 +1059,15 @@ function save(
   for (const [digest, m] of units) {
     if (dirty !== undefined && !dirty.has(m.part)) continue;
     const row = bodies.get(m.part) ?? [];
-    row.push([digest, m.stamp, m.records.map((r) => [r.id, r.flags, r.s])]);
+    row.push([
+      digest,
+      m.stamp,
+      m.records.map((r) =>
+        r.refused === undefined
+          ? [r.id, r.flags, r.s]
+          : [r.id, r.flags, r.s, r.refused.seq, r.refused.rule],
+      ),
+    ]);
     bodies.set(m.part, row);
   }
   const parts = new Map([...bodies].map(([p, rows]) => [p, JSON.stringify(rows)] as const));

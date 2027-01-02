@@ -408,7 +408,7 @@ forEachBackend((backend) => {
       expect(during.denials.map((d) => d.policy_id)).toEqual(["engram/offboard/erasing"]);
       // Still erasing: the same bytes are not gated again.
       const again = await adoptStoreItems(env.depsTheirs, dana, PERSON, LATER);
-      expect(again).toMatchObject({ unchanged: 1, denied: 0, allowed: 0 });
+      expect(again).toMatchObject({ unchanged: 0, refused: 1, denied: 0, allowed: 0 });
       listed.release();
       await erasure;
       const after = await adoptStoreItems(env.depsTheirs, dana, PERSON, LATER);
@@ -519,7 +519,8 @@ forEachBackend((backend) => {
         // Retried quietly: the same outcome appends nothing.
         const n = allEvents(env.mine).length;
         expect(await adoptStoreItems(deps, dana, PERSON, LATER)).toMatchObject({
-          unchanged: 1,
+          unchanged: 0,
+          refused: 1,
           denied: 0,
         });
         expect(allEvents(env.mine)).toHaveLength(n);

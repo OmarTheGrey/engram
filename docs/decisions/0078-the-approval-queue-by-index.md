@@ -87,3 +87,9 @@ An agent's act is two calls. The first shows a plan and returns a token; the sec
 
 - `docs/tasks/GV59.md`, part d; ADRs 0026, 0049, 0053 and 0076; cards E2.5, E2.19, TW24, GV3 and GV68
 - `docs/log/2026-12-2*-gv59d2-*.md`
+
+## Amendment, 2027-01-02 (card GV73): another item that names a request's is not read
+
+A request is closed by its own item's events alone (ADR 0053's amendment of this day). So a list, and every decision, reads the items' own events and, where a promotion made a new version of one, that promotion, which is the event before the item's retirement: one statement by its place, run only when there is such a retirement. Nothing else that names the item is read, so the first point under "What remains" is gone, and so is the way that looked through the log's promotions while the tables are being filled. The rows of kind `from` are still made, because `engram log verify --projection` compares the table with a replay, and nothing reads them; a migration that touches the table should drop them.
+
+Who wrote an item or what it came from is asked for the acting person alone, in one statement that walks the lineage in the database and returns only their own writes. What a lineage names then costs a promoter the same whether it is held, hidden or unknown.

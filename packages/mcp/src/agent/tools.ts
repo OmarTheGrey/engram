@@ -15,6 +15,7 @@
 // TW38), the one list a delegate key's requests are recorded by too.
 import { createHash } from "node:crypto";
 import {
+  type AdoptReport,
   APPROVAL_REFUSED_ID,
   APPROVAL_STALE_ID,
   type AskAwaitingReview,
@@ -55,6 +56,7 @@ import {
   type PresetName,
   type RenderedTwinAnswer,
   type ReviewMark,
+  refusedWords,
   sentenceReadHint,
   TWIN_ANSWER_ANSWERED_ID,
   TWIN_ANSWER_UNKNOWN_ID,
@@ -701,6 +703,27 @@ function guardMeta(g: GuardAnswer, question: string) {
     policy: g.policy,
   };
 }
+/**
+ * What the owner of the store is told after a read of the records the policy
+ * keeps out of the log (card GV54, item 20): the counts by rule, and the ids
+ * memory_events explains. The server tells anyone else nothing of it, so for
+ * them, and where every record was taken, the answer is as it was.
+ */
+function refusedNote(answer: unknown, listed: readonly string[]): string {
+  const { sync } = answer as {
+    sync?: {
+      adoption: Pick<AdoptReport, "denials" | "refusals" | "refused" | "refused_by_rule">;
+    } | null;
+  };
+  const words = sync ? refusedWords(sync.adoption) : undefined;
+  if (!sync || words === undefined) return "";
+  const { denials, refusals, refused } = sync.adoption;
+  const ids = [...denials, ...refusals].slice(0, 5).map((r) => r.item_id);
+  const more = denials.length + refused - ids.length;
+  const some = `${ids.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  return `\nengram: ${words}${listed.includes("memory_events") ? `; memory_events with item_id says why: ${some}` : `: ${some}`}`;
+}
+
 const tagged = (r: ReadAnswer) =>
   tagShown(recallDetails(r.event.id, r.event.policy_id, r.filtered, r.items, r.explanations));
 
@@ -1441,7 +1464,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         ? ", or ask memory_guard the question as it is"
         : "";
       return {
-        text: hint === null ? tagged(r) : `${tagged(r)}\nengram: ${hint}${guard}`,
+        text: `${tagged(r)}${hint === null ? "" : `\nengram: ${hint}${guard}`}${refusedNote(r, ctx.listed())}`,
         structured: readMeta(r),
       };
     },
@@ -1476,7 +1499,10 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const r = answer.data as ReadAnswer;
       if (r.items.length === 0)
         return errorResult("unknown", `memory_get: ${itemId} names no item you may read`);
-      return { text: tagged(r), structured: readMeta(r) };
+      return {
+        text: `${tagged(r)}${refusedNote(r, ctx.listed())}`,
+        structured: readMeta(r),
+      };
     },
   }),
   tool({

@@ -684,6 +684,10 @@ export function refProblem(
  * itself nor a version its lineage reaches (decision D1).
  */
 export function refHolders(deps: PlaneDeps, item: MemoryItem, ref: StoreRef): MemoryItem[] {
+  // Most refs are their own item's alone: then what its lineage names, which
+  // may be kept from the writer, is not looked at (card GV73).
+  const others = itemsByStoreRef(deps.db, ref).filter((h) => h.id !== item.id);
+  if (others.length === 0) return [];
   const related = new Set([item.id]);
   const queue = [...item.lineage];
   for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
@@ -691,7 +695,7 @@ export function refHolders(deps: PlaneDeps, item: MemoryItem, ref: StoreRef): Me
     related.add(id);
     queue.push(...(itemById(deps.db, id)?.lineage ?? []));
   }
-  return itemsByStoreRef(deps.db, ref).filter((h) => !related.has(h.id));
+  return others.filter((h) => !related.has(h.id));
 }
 
 /** What adoption (plane/adopt.ts) adds to a gated write. */

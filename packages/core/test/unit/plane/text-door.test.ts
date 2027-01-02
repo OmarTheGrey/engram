@@ -232,7 +232,9 @@ forEachBackend((backend) => {
       // Refused once: the same records again add nothing to the log.
       for (let again = 0; again < 2; again++) {
         const next = await adoptStoreItems(deps, DANA, "team:x", AT);
-        expect(next).toMatchObject({ allowed: 0, denied: 0, unchanged: last + 1 });
+        expect(next).toMatchObject({ allowed: 0, denied: 0, unchanged: 3 });
+        // Each is named again (card GV54, item 20).
+        expect(next.refusals.map((d) => d.item_id)).toEqual(raw.map((r) => r.id).sort());
       }
       expect(allEvents(db)).toHaveLength(events.length);
       const given = [id(1), id(last), id(last + 1)];
@@ -285,7 +287,9 @@ forEachBackend((backend) => {
       // The item just adopted is read once more, and the refused ones with their marks.
       await adopt();
       read.length = 0;
-      expect(await adopt()).toMatchObject({ listed: 4, allowed: 0, denied: 0, unchanged: 4 });
+      const quiet = await adopt();
+      expect(quiet).toMatchObject({ listed: 4, allowed: 0, denied: 0, unchanged: 1, refused: 3 });
+      expect(quiet.refusals.map((d) => d.key)).toEqual([id(2), id(3), id(4)]);
       expect(read).toEqual([]);
       expect(allEvents(db)).toHaveLength(length);
       expect((await plane.read(SAM, { at: AT })).items.map((i) => i.id)).toEqual([id(1)]);
@@ -294,7 +298,7 @@ forEachBackend((backend) => {
       expect(await adopt()).toMatchObject({ allowed: 0, denied: 1, retired: 1 });
       await adopt();
       read.length = 0;
-      expect(await adopt()).toMatchObject({ denied: 0, retired: 0, unchanged: 4 });
+      expect(await adopt()).toMatchObject({ denied: 0, retired: 0, unchanged: 0, refused: 4 });
       expect(read).toEqual([]);
     });
 

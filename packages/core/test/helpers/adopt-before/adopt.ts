@@ -1,6 +1,10 @@
 // The adoption as it was before card GV59d3 (packages/core/src/plane/adopt.ts at
 // 38bb0bfc5), frozen: only its import paths are changed. The reference that
 // test/property/store-pass.test.ts holds the adoption over marks to.
+// Two changes of rule since are made here too, as plainly: a standing refusal
+// is reported, apart from the unchanged (card GV54, item 20), and whether
+// adoption itself retired an item is told by what last changed it, not by
+// another's refused act under its id (card GV73).
 // Adoption (needed by card E8.2; decision D8 of the review fix pass): bringing
 // what a store already holds under the plane. The read path takes its
 // candidates from the projection (card E2.2), so a memory written into a
@@ -247,7 +251,11 @@ export interface AdoptReport {
   deferred: number;
   /** Projected items retired because the store no longer has them as the plane held them. */
   retired: number;
-  denials: { item_id: string; reason: string; policy_id: string }[];
+  refused: number;
+  refused_by_rule: Record<string, number>;
+  refusals_more: number;
+  refusals: { item_id: string; key: string; reason: string; policy_id: string }[];
+  denials: { item_id: string; key: string; reason: string; policy_id: string }[];
   retirements: { item_id: string; reason: string }[];
   /**
    * The events the budget checks of adopted writes appended (ADR 0025):
@@ -494,6 +502,10 @@ export async function adoptStoreItems(
     unchanged: 0,
     deferred: 0,
     retired: 0,
+    refused: 0,
+    refused_by_rule: {},
+    refusals_more: 0,
+    refusals: [],
     denials: [],
     retirements: [],
     evictions: [],
@@ -542,8 +554,13 @@ export async function adoptStoreItems(
     if (!item.store_ref) {
       throw new Error(`adopt: ${adapter.name} listed item ${item.id} without a store_ref`);
     }
+    const { key } = item.store_ref;
     const known = itemById(db, item.id);
     const history = eventsByItem(db, item.id);
+    const stands = (e: MemoryEvent) => {
+      report.refused++;
+      report.refusals.push({ item_id: item.id, key, reason: e.reason, policy_id: e.policy_id });
+    };
     // Card GV62: a record that lost its label is the item as the plane holds it.
     const kept = known === undefined ? item : keptLabel(known, item);
     const [asAdopted] = adoptedItem(adopter, kept, known, sameContent(item));
@@ -555,7 +572,8 @@ export async function adoptStoreItems(
     // store content (I-4), and a deny of it leaves the plane's item.
     let stripOnly = false;
     if (known && comparable(known, derived) === comparable(asAdopted, derived)) {
-      const retracted = history.at(-1)?.policy_id === ADOPT_RETRACT_ID;
+      const retracted =
+        history.filter((e) => e.decision === "allow").at(-1)?.policy_id === ADOPT_RETRACT_ID;
       if (known.status !== "retired" || !retracted) {
         const stripped = asAdopted.grants.length < item.grants.length;
         if (
@@ -587,8 +605,10 @@ export async function adoptStoreItems(
     if (decided) {
       // Checked against the listing first: a change the log holds since it
       // leaves the record to the next adoption (E18-F4).
-      if (await purgeOutcome(item, ADOPT_ERASED_ID, note, lastWrite, head)) report.unchanged++;
-      else report.deferred++;
+      if (await purgeOutcome(item, ADOPT_ERASED_ID, note, lastWrite, head)) {
+        if ((await adapter.read(item.store_ref)) === undefined) report.unchanged++;
+        else stands(lastWrite);
+      } else report.deferred++;
       continue;
     }
     // A record to delete is gated again even when an earlier refusal of the
@@ -600,7 +620,7 @@ export async function adoptStoreItems(
       notes.matches(lastWrite.reason) &&
       !(lastWrite.policy_id === ERASING_ID && !erasureOpen(db, scope));
     if (sameDenied && !purgeable) {
-      report.unchanged++;
+      stands(lastWrite);
       continue;
     }
 
@@ -635,7 +655,9 @@ export async function adoptStoreItems(
       continue;
     }
     report.denied++;
-    report.denials.push({ item_id: item.id, reason: event.reason, policy_id: event.policy_id });
+    report.denials.push({
+      ...{ item_id: item.id, key, reason: event.reason, policy_id: event.policy_id },
+    });
     if (purge) {
       // The refusal is committed; now the record goes, unless its item
       // changed since the refusal.
@@ -691,6 +713,12 @@ export async function adoptStoreItems(
       }
     }),
   );
+  // In id order, whichever way the store was read.
+  report.refusals.sort((a, b) => (a.item_id < b.item_id ? -1 : 1));
+  for (const r of report.refusals)
+    report.refused_by_rule[r.policy_id] = (report.refused_by_rule[r.policy_id] ?? 0) + 1;
+  report.refusals_more = Math.max(0, report.refused - 50);
+  report.refusals.length = report.refused - report.refusals_more;
   return report;
 }
 

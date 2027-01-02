@@ -123,12 +123,14 @@ interface Event {
   op: string;
   actor: string;
   decision: string;
+  reason: string;
 }
 
 const ASKER = askerOf("person").id;
-/** Whether the asker made `e` itself: an adoption is its store owner's, and what a sweep retires may be hidden. */
+/** Whether the asker made `e` itself: an adoption is the server's act for the store, its owner asking or not, and what a sweep retires may be hidden. */
 const own = (e: Event) =>
   (e.actor === ASKER || e.actor === `import:${ASKER}`) &&
+  !e.reason.startsWith("adopted from store ") &&
   !(["retire", "evict"].includes(e.op) && e.decision === "allow");
 
 /** Every call of every route with the loss: what each answered against what the log holds, and what the asker may be told of it. */
@@ -291,6 +293,61 @@ describe("a connection lost just after a commit never makes an act that stands a
   test("under responses.noninterference neither the ids nor the number of a call's events is told", async () => {
     expect((await run("first", true)).wrong).toEqual([]);
   }, 120_000);
+});
+
+// Card GV54, item 21: the store adopted before a read is the server's act,
+// though it is recorded as its owner's and the owner is the one asking.
+describe("a call lost just after the server adopted its caller's own store", () => {
+  const person = {
+    ...{ id: "person:dana", level: "person" as const, memberships: ["person:dana"] },
+    source: "user" as const,
+  };
+  /** The same person acting in a role, whose timeline holds nothing of the person scope. */
+  const role = { ...person, level: "role" as const, memberships: ["role:lead"] };
+  const ACTS = [
+    ["a supersession", "/api/v1/supersede", { item_id: id(501), accept: [id(502)] }],
+    ["a confirmation", "/api/v1/twin/confirm", { item_id: id(501) }],
+    ["an answer", "/api/v1/twin/interview/answer", { question: "role", answer: "I lead it." }],
+  ] as const;
+
+  test.each(
+    [person, role].flatMap((who) => ACTS.map((act) => [who.level, act[0], who, act] as const)),
+  )(
+    "as a %s, %s: answered in the words of a call that recorded nothing",
+    async (_l, _n, who, act) => {
+      const log = losing();
+      migrate(log.db);
+      const adapter = createFakeAdapter();
+      let n = 0;
+      const workspace = workspaceOf(
+        {
+          ...{ db: log.db, adapter, policy: loadPreset("medium") },
+          newId: () => `01980000-0000-7000-8000-${String(++n).padStart(12, "0")}`,
+        },
+        { store: { name: "fake", root: "", adapter, owner: "dana", scope: "person:dana" } },
+      );
+      await adapter.write(itemFor(1) as never);
+      const app = createApp(workspace, { port: PORT, now: () => NOW });
+      const [, path, body] = act;
+      const call = async () => {
+        const res = await app.request(`${BASE}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ actor: who, ...body }),
+        });
+        return { status: res.status, text: await res.text() };
+      };
+      const { out, lost } = await log.during(1, call);
+      expect(lost).toBe(true);
+      const [adopted, ...rest] = log.events();
+      expect([adopted?.reason.startsWith("adopted from store "), rest]).toEqual([true, []]);
+      expect(out.status, out.text).toBe(503);
+      expect(out.text).not.toContain(adopted?.id as string);
+      const { error } = JSON.parse(out.text) as { error: { message: string; recorded?: string[] } };
+      expect(error.recorded).toBeUndefined();
+      expect(error.message).toBe(NOTHING_NAMED);
+    },
+  );
 });
 
 // Card E8.7's resolve, which a person makes from the console: it writes the

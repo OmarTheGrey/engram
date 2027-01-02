@@ -149,8 +149,12 @@ forEachBackend((backend) => {
                 .map((c) => c.actor);
             expect(approvalsReady(db)).toBe(true);
             expect(confirmed()).toEqual([one, other]);
-            const authors = new Evidence(log.deps, AT).authors(itemById(db, id(5)) as MemoryItem);
-            expect(authors).toEqual([other, one]);
+            const wrote = (k: number, who: string) =>
+              new Evidence(log.deps, AT).authors({ id: id(k) }, who);
+            for (const who of [one, other]) expect(wrote(5, who)).toEqual([who]);
+            expect([wrote(6, one), wrote(6, other)]).toEqual([[one], []]);
+            expect([wrote(7, one), wrote(7, other)]).toEqual([[], [other]]);
+            expect(wrote(5, WRITER.id)).toEqual([]);
             // And while the tables are behind the log, by the scan; and once they are filled again.
             db.exec("UPDATE projection_head SET approvals = NULL WHERE k = 0");
             expect(confirmed()).toEqual([one, other]);

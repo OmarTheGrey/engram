@@ -373,7 +373,9 @@ describe("defect 3: adoption after a folder move", () => {
     expect((await createPlane(moved).read(dana, { at: LATER })).items).toEqual([]);
     // Refused once: the next adoption appends nothing.
     const n = allEvents(db).length;
-    expect((await adoptStoreItems(moved, dana, "person:dana", LATER)).unchanged).toBe(4);
+    expect(await adoptStoreItems(moved, dana, "person:dana", LATER)).toMatchObject({
+      ...{ denied: 0, unchanged: 0, refused: 4 },
+    });
     expect(allEvents(db)).toHaveLength(n);
     // An edited file is new content, and adopts.
     await writeFile(
@@ -420,7 +422,9 @@ describe("defect 3: adoption after a folder move", () => {
     ).toEqual([]);
     // Refused once; and an edit adopts it as new content.
     const n = allEvents(db).length;
-    expect((await adoptStoreItems(moved, dana, "person:dana", LATER)).unchanged).toBe(4);
+    expect(await adoptStoreItems(moved, dana, "person:dana", LATER)).toMatchObject({
+      ...{ denied: 0, unchanged: 3, refused: 1 },
+    });
     expect(allEvents(db)).toHaveLength(n);
     await writeFile(
       join(after, "user_role.md"),

@@ -108,3 +108,11 @@ Once in ten minutes a server reads its store whole, and nothing else is answered
 One migration creates one empty table, whatever the log's size. The first adoption after it is a full one, as is the first after an erasure, a rebuild, a moved folder or a rotated digest key.
 
 What stops a read going lower is one system call for each file. It grows with the store, so 100,000 files cost about ten times what 10,000 do. Four standing worker threads would halve it; the file system's own journal, which Node does not reach, would end it.
+
+## Note, 2027-01-02 (card GV54, item 20): a refused record is remembered as refused
+
+A record the gate refused is left alone while its bytes stay, and was counted as unchanged, which reads as "already in the log". A mark now also says by which event the record was refused, by its place in the log. So every adoption reports it in a count of its own (`refused`, and `refused_by_rule`), and names the first fifty by id with file, rule and reason (`refusals`; `refusals_more` says how many are left), reading those fifty events in one statement and no file. The mark keeps the rule's id, and no path or word. The report goes to the store's owner where that reader reads the store's scope, so not to the same person in a role context.
+
+A refusal is of when the record was last judged. Its bytes are not judged again until they change, so it can outlive the policy that made it, and memory may hold an earlier version of the record meanwhile. Every surface says both.
+
+The marks' shape moved from 1 to 2. Marks an older Engram saved are not read: the store is read whole once, and only their count of missed edits is carried over. Where an older process and this one share a log, each finds the other's marks in a shape it does not read, reads the store whole and saves its own over them, and the older one begins its count again. So while the two take turns each turn costs a whole read, and no answer is wrong. Stop the older process.

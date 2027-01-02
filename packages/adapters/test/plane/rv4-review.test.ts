@@ -154,7 +154,9 @@ describe("I-1: a folder moved before an offboarding", () => {
     // appends nothing.
     await expect(readFile(join(after, `${ID(9)}.md`), "utf8")).rejects.toThrow();
     const n = allEvents(db).length;
-    expect((await adoptStoreItems(moved, dana, "person:dana", LATER)).unchanged).toBe(4);
+    expect(await adoptStoreItems(moved, dana, "person:dana", LATER)).toMatchObject({
+      ...{ denied: 0, unchanged: 0, refused: 4 },
+    });
     expect(allEvents(db)).toHaveLength(n);
     // The erased id itself, written again with other content (a backup put
     // back, then edited): refused only while it holds the erased content
@@ -288,7 +290,9 @@ describe("I-3: a record denied only for its import source", () => {
     expect(eventsByItem(db, ID(20)).some((e) => e.op === "retire")).toBe(false);
     // Denied once: the next adoption appends nothing.
     const n = allEvents(db).length;
-    expect((await adoptStoreItems(deps, danaT, "team:x", LATER)).unchanged).toBe(1);
+    expect(await adoptStoreItems(deps, danaT, "team:x", LATER)).toMatchObject({
+      ...{ denied: 0, unchanged: 0, refused: 1 },
+    });
     expect(allEvents(db)).toHaveLength(n);
   });
 

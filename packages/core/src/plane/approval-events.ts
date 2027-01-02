@@ -1,8 +1,10 @@
 // Where the approval queue's events stand in the log (card GV59d2, ADR 0078):
-// for each event that can open a request, the scope the request lies in, and
-// for each allowed promotion, the item its own starts its lineage at, which is
-// whose request it closes. `request-events.ts` finds a request by a seek here
-// where it went over the log.
+// for each event that can open a request, the scope the request lies in.
+// `request-events.ts` finds a request by a seek here where it went over the
+// log. The rows of kind `from`, the item each allowed promotion's own names as
+// its source, are still made, since the tables are compared with a replay, and
+// nothing reads them: a lineage is what its writer states, so a request is
+// closed by its own item's events alone (card GV73).
 //
 // A row is a function of its event alone, and holds nothing the event does not
 // keep after an erasure (log/redact.ts): a scope, two ids and a place. So no
@@ -49,6 +51,22 @@ export function approvalEventRow(e: MemoryEvent): ApprovalEventRow | undefined {
   if ((e.op === "write" || e.op === "update") && e.item.status === "candidate")
     return row("open", e.item.scope);
   return undefined;
+}
+
+/** How the plane words the retirement of an item its promotion made a new version of (promote.ts). */
+const SUCCESSOR = /^superseded by (\S+), its promotion to /;
+
+/**
+ * The id of the new version, where `e` is the retirement of an item that its
+ * own promotion made one of (card GV73). The promotion is the event before it:
+ * one transaction appends both (promote.ts). Only the plane words a
+ * retirement, so this tells a request's own promotion from that of any item
+ * that merely names the request's as its source.
+ */
+export function successorOf(e: MemoryEvent): string | undefined {
+  if (e.op !== "retire" || e.decision !== "allow") return undefined;
+  if (!e.policy_id.endsWith("/promotion/superseded")) return undefined;
+  return SUCCESSOR.exec(e.reason)?.[1];
 }
 
 /** Whether `db` holds the tables; present ones are cached per handle. */

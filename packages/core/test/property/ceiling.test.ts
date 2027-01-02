@@ -36,10 +36,8 @@
 //            Plane.revalidate applies);
 //   rewrite  a rewrite of what a first write recorded (judgeWrite twice) is
 //            decided more openly, both first writes landed: the floor
-//            changes the kind protect_trusted shields. A first write the
-//            candidate alone holds is no trusted item yet, so a less trusted
-//            rewrite of it may be held too, where the ceiling denies one of
-//            the active item: nothing lands without a reviewer (GV54, item 22).
+//            changes the kind protect_trusted shields. A first write held for
+//            review is shielded as an active one is (GV54, item 22).
 // Review E2.20-10: promotion, routes, budgets, eviction, drift and consent
 // are dimensions here, so a check missing from any of them fails the run.
 import fc from "fast-check";
@@ -548,11 +546,10 @@ function kept(policy: Policy, r: Request): boolean {
 /**
  * A write then a rewrite of what it recorded (verification N1): the request's
  * write lands at the kind the plane records (the floor relabels an
- * unattested one), then the rewriter changes it. Whether the first write was
- * held, and the rewrite's rank, or null
+ * unattested one), then the rewriter changes it. The rewrite's rank, or null
  * when the first write is denied (that is the write decider's).
  */
-function rewritten(policy: Policy, r: Request): { rank: number; held: boolean } | null {
+function rewritten(policy: Policy, r: Request): number | null {
   const written = { ...r.item, status: "active" } as MemoryItem;
   const first = judgeWrite(policy, r.actor, written, undefined, new Map(), r.at);
   if (first.decision.decision === "deny") return null;
@@ -562,8 +559,7 @@ function rewritten(policy: Policy, r: Request): { rank: number; held: boolean } 
     content: held.class === "procedural" ? { body: "rewritten", tools: [] } : "rewritten",
   } as MemoryItem;
   const { decision: d } = judgeWrite(policy, r.rewriter, next, held, new Map(), r.at);
-  const rank = d.decision === "deny" ? 0 : d.status === "active" ? 2 : 1;
-  return { rank, held: held.status === "candidate" };
+  return d.decision === "deny" ? 0 : d.status === "active" ? 2 : 1;
 }
 
 /** Each decider: does the candidate decide request `r` more openly than the ceiling? */
@@ -609,9 +605,7 @@ const OPENER: Record<string, (candidate: Policy, ceiling: Policy, r: Request) =>
   rewrite: (c, k, r) => {
     const byC = rewritten(c, r);
     const byK = rewritten(k, r);
-    if (byC === null || byK === null) return false;
-    if (byC.held && !byK.held && byC.rank === 1) return false;
-    return byC.rank > byK.rank;
+    return byC !== null && byK !== null && byC > byK;
   },
 };
 

@@ -108,6 +108,23 @@ export function adoptionFailureSpan(failure: {
 }
 
 /**
+ * What a long-running surface prints of the records its background adoption
+ * finds refused (AdoptionOptions.onRefused; card GV54, item 20): the counts by
+ * rule and where the store's owner reads the rest.
+ */
+export function adoptionRefusedReporter(options: {
+  label: string;
+  err: (text: string) => void;
+}): (words: string | undefined) => void {
+  return (words) =>
+    options.err(
+      words === undefined
+        ? `${options.label}: no record of the memory store is refused any more\n`
+        : `${options.label}: ${words}; a read by the store's owner names them and why\n`,
+    );
+}
+
+/**
  * What a long-running surface (engram serve, engram mcp) does with a failed
  * background adoption pass (card GV1's fix pass, finding 7): prints it on
  * the surface's error stream with how many have failed, and, when the

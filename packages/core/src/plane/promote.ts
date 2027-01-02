@@ -61,6 +61,7 @@ import { appendEvent } from "../events.ts";
 import { itemById, projectedInScope } from "../items.ts";
 import { applySafetyScan, releaseProblem } from "../lint/procedural.ts";
 import type { GateResult, PlaneDeps, PromoteOptions } from "../plane.ts";
+import { clearSqlOf } from "../policy/clearance.ts";
 import { readableScope, STORE_FAILURE_ID } from "../policy/evaluate.ts";
 import {
   APPROVAL_EXPIRED_ID,
@@ -94,6 +95,7 @@ import {
 } from "./commit.ts";
 import { declaredLookup } from "./consent.ts";
 import { Evidence, reachedItem } from "./evidence.ts";
+import { reachedItems } from "./hits.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
@@ -104,9 +106,13 @@ import { refProblem, retiredContent } from "./write.ts";
 
 export { PROMOTE_CONFLICT_ID };
 
-/** Every actor of an allowed write or update of `item` or any version in its lineage (P5-1). */
-export function authorsOf(deps: Pick<PlaneDeps, "db" | "policy">, item: MemoryItem): string[] {
-  return new Evidence(deps, "").authors(item);
+/** `actor`, when it made an allowed write or update of `item` or any version in its lineage (P5-1). */
+export function authorsOf(
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  item: MemoryItem,
+  actor: string,
+): readonly string[] {
+  return new Evidence(deps, "").authors(item, actor);
 }
 
 /**
@@ -235,7 +241,7 @@ export function promotionDecision(
       { scope: toScope, at },
       {
         confirmations: judged ? evidence.confirmations(item) : [],
-        authors: judged ? evidence.authors(item) : [],
+        authors: judged ? evidence.authors(item, actor.id) : [],
         duplicate: judged
           ? evidence.duplicate(item, toScope, item.class === "episodic" ? "semantic" : item.class)
           : undefined,
@@ -270,7 +276,7 @@ export function promotionDecision(
       // Looked up by index, one content at a time (card GV3).
       restore === undefined ? retiredContent(db, toScope) : retiredContent(db, toScope, item.id),
     ),
-    { release: options.release, target: toScope, authors: () => evidence.authors(item) },
+    { release: options.release, target: toScope, authors: () => evidence.authors(item, actor.id) },
   );
   // Card TW16: a question asked of a person is answered or declined, never
   // promoted, whoever asks and whatever the gate would say; an actor the
@@ -492,12 +498,23 @@ async function decideAndCommit(
   const shown = (landed: MemoryItem, appended: readonly MemoryEvent[]): GateResult => {
     // Each item the answer names, by its key: this runs under the log's lock,
     // which a read of every item would hold for as long as the log is large.
+    // What a lineage names, by one statement that returns only what the
+    // promoter reaches: its writer may have named any id, and one kept from
+    // the promoter costs what an unknown one does (card GV73).
+    const when = accessTime(db, at);
+    const lineage = new Set(
+      [landed, ...appended.map((e) => e.item)].flatMap((i) => i?.lineage ?? []),
+    );
+    const reached =
+      lineage.size === 0
+        ? new Map<string, MemoryItem>()
+        : reachedItems(db, policy, actor, when, clearSqlOf(policy, actor, undefined), [...lineage]);
     const named = new Map<string, MemoryItem | undefined>();
     const current = (i: string) => {
+      if (lineage.has(i)) return reached.get(i);
       if (!named.has(i)) named.set(i, itemById(db, i));
       return named.get(i);
     };
-    const when = accessTime(db, at);
     const withheld = itemLookup(db, when, policy);
     const view = {
       policy,

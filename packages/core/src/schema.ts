@@ -460,7 +460,7 @@ export const ContentGuards = z.strictObject({
 export const Trust = z.strictObject({
   /** A write whose actor has no attested source is recorded at the least trusted kind. */
   unattested_floor: TrustSwitch.optional(),
-  /** A less trusted source never rewrites, retires or evicts a more trusted active item. */
+  /** A less trusted source never rewrites, retires or evicts a more trusted active item, nor rewrites one held for review. */
   protect_trusted: TrustSwitch.optional(),
 });
 

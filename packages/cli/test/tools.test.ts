@@ -34,6 +34,7 @@ import { DISCLOSURES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
 import { durabilityWords } from "../src/doctor.ts";
+import { cutWriter } from "../src/log.ts";
 import type { Io } from "../src/run.ts";
 import { checkedPath, claimNew } from "../src/tools/context.ts";
 import {
@@ -45,7 +46,7 @@ import {
   type ToolAnswer,
   type ToolContext,
 } from "../src/tools/index.ts";
-import { keepSecret, serversDurability } from "../src/tools/local.ts";
+import { keepSecret, makeFolders, serversDurability, unmake } from "../src/tools/local.ts";
 import { cli, logEvents, NOW, tempDir } from "./helpers.ts";
 
 const SECRET = "Dana's locker code is 4417";
@@ -623,6 +624,70 @@ describe("the log, the audit report and the erasure receipt", () => {
     const named = await call("engram_log_seal", { key: priv, out: join(cuts, "refused", "deep") });
     expect(named.ok).toBe(false);
     expect(existsSync(join(cuts, "refused"))).toBe(false);
+  });
+
+  // Card GV54, item 8: what a refused cut takes back is what it recorded as
+  // made, however the folder it was given is named.
+  it("a refused cut leaves every folder it did not make, under another letter case or by a link", async () => {
+    const { call, home } = await launched();
+    const key = await call("engram_signing_key_create");
+    const priv = key.structured.private_key_file as string;
+    const cuts = join(home, ".engram", "cuts");
+    mkdirSync(join(cuts, "Kept", "Empty"), { recursive: true });
+    mkdirSync(join(cuts, "real"));
+    symlinkSync(join(cuts, "real"), join(cuts, "link"), "junction");
+    const tree = () => readdirSync(cuts, { recursive: true }).map(String).sort();
+    const before = tree();
+    const named = [join("Kept", "Empty", "new", "deep"), join("link", "new"), join("real", "x")];
+    if (process.platform === "win32" || process.platform === "darwin")
+      named.push(join("KEPT", "empty", "new", "deep"), join("kept", "EMPTY", "n"));
+    for (const out of named) {
+      const r = await call("engram_log_seal", { key: priv, out: join(cuts, out) });
+      expect(r.ok, out).toBe(false);
+      expect(r.text, out).toContain("engram/log/seal/redaction");
+      expect(tree(), out).toEqual(before);
+    }
+  });
+
+  it("of two cuts given one folder at once, the one that did not make it fails before its commit when the other takes it back", async () => {
+    const out = join(await tempDir(), "cuts", "one");
+    const [first, second] = [makeFolders(out), makeFolders(out)];
+    expect([first.length, second]).toEqual([2, []]);
+    unmake(first);
+    const writer = cutWriter(out);
+    expect(() => writer.write("x-rollup-000001.json.zst", new Uint8Array([1]))).toThrow(/ENOENT/);
+    writer.abort();
+    expect(existsSync(out)).toBe(false);
+    // Once a file is in it, it stays.
+    const again = makeFolders(out);
+    const late = cutWriter(out);
+    late.write("x-rollup-000001.json.zst", new Uint8Array([1]));
+    unmake(again);
+    late.commit();
+    expect(readdirSync(out)).toEqual(["x-rollup-000001.json.zst"]);
+  });
+
+  it("what a refused cut made is all it takes back, when a folder appears beside it or is renamed", async () => {
+    const base = await tempDir();
+    mkdirSync(join(base, "there", "empty"), { recursive: true });
+    const made = makeFolders(join(base, "there", "empty", "a", "b"));
+    expect(made).toEqual(["a", join("a", "b")].map((p) => join(base, "there", "empty", p)));
+    unmake(made);
+    expect(readdirSync(base, { recursive: true }).map(String).sort()).toEqual([
+      "there",
+      join("there", "empty"),
+    ]);
+    // Nothing was made: nothing goes, though every folder is empty.
+    unmake(makeFolders(join(base, "there", "empty")));
+    expect(existsSync(join(base, "there", "empty"))).toBe(true);
+    // One that is a link by then is another's, and so is what it leads to.
+    const again = makeFolders(join(base, "there", "empty", "c"));
+    rmSync(again[0] as string, { recursive: true });
+    mkdirSync(join(base, "target"));
+    symlinkSync(join(base, "target"), again[0] as string, "junction");
+    unmake(again);
+    expect(existsSync(join(base, "target"))).toBe(true);
+    expect(readdirSync(join(base, "there", "empty"))).toEqual(["c"]);
   });
 
   it("a rollup of a longer range answers every file it made, which log verify checks together (card GV68)", async () => {

@@ -2234,13 +2234,31 @@ export interface components {
             allowed: number;
             denied: number;
             unchanged: number;
+            /** @description Records refused when last judged, which the store still holds as they were then: what they say now is not in the log, which may hold an earlier version. Each is judged again once its content changes; until then it is counted at every adoption, with no new event (card GV54). */
+            refused: number;
+            /** @description How many of `refused` each rule refused. */
+            refused_by_rule: {
+                [key: string]: number;
+            };
             deferred: number;
             retired: number;
             denials: {
                 item_id: string;
+                /** @description What in the store holds it: its file, where the store is one of files. */
+                key: string;
                 reason: string;
                 policy_id: string;
             }[];
+            /** @description The first 50 of the records `refused` counts, in id order, each with the rule and the reason it was refused for. */
+            refusals: {
+                item_id: string;
+                /** @description What in the store holds it: its file, where the store is one of files. */
+                key: string;
+                reason: string;
+                policy_id: string;
+            }[];
+            /** @description How many of `refused` are not among `refusals`. */
+            refusals_more: number;
             retirements: {
                 item_id: string;
                 reason: string;
@@ -5833,13 +5851,31 @@ export interface components {
             allowed: number;
             denied: number;
             unchanged: number;
+            /** @description Records refused when last judged, which the store still holds as they were then: what they say now is not in the log, which may hold an earlier version. Each is judged again once its content changes; until then it is counted at every adoption, with no new event (card GV54). */
+            refused: number;
+            /** @description How many of `refused` each rule refused. */
+            refused_by_rule: {
+                [key: string]: number;
+            };
             deferred: number;
             retired: number;
             denials: {
                 item_id: string | null;
+                /** @description What in the store holds it: its file, where the store is one of files. */
+                key: string;
                 reason: string;
                 policy_id: string;
             }[];
+            /** @description The first 50 of the records `refused` counts, in id order, each with the rule and the reason it was refused for. */
+            refusals: {
+                item_id: string | null;
+                /** @description What in the store holds it: its file, where the store is one of files. */
+                key: string;
+                reason: string;
+                policy_id: string;
+            }[];
+            /** @description How many of `refused` are not among `refusals`. */
+            refusals_more: number;
             retirements: {
                 item_id: string | null;
                 reason: string;

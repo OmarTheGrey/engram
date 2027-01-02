@@ -33,6 +33,7 @@ import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } fr
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import {
   adoptionFailureReporter,
+  adoptionRefusedReporter,
   audienceDirectory,
   type LocalWorkspace,
   type MembershipWatch,
@@ -332,6 +333,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       // does, the loop started here at open, outside any request.
       adoption: {
         now: io.now,
+        onRefused: adoptionRefusedReporter({ label: "engram mcp", err: io.err }),
         onError: adoptionFailureReporter({
           label: "engram mcp",
           err: io.err,

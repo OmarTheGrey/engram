@@ -3,6 +3,11 @@
 // card's tests compare what the queue, a promotion, a refusal, an expiry sweep
 // and a batch decide, answer and record with what this decides, answers and
 // records, byte for byte (test/property/approval-reads.test.ts).
+// One change since, card GV73's, which changed the rule itself: a promotion
+// closes the requests of the item it came from only where it made a new item,
+// told here by the items the log held before it, of every event, and in
+// plane/approvals.ts by the source's own retirement. Before, naming an item in
+// a lineage was enough, whoever named it.
 // The approval queue (card E2.19 of the second absorb plan): a pure
 // projection over the log, with no table and no event field of its own
 // (docs/log/2026-11-25-ap2-decision-approvals-without-schema.md). A request
@@ -268,10 +273,10 @@ function holdFieldOf(e: MemoryEvent): Pick<ApprovalRequest, "hold"> {
 }
 
 /** How `e` closes the open request `r`, or null when it does not. */
-function closing(e: MemoryEvent, r: ApprovalRequest): RequestState | null {
+function closing(e: MemoryEvent, r: ApprovalRequest, fresh: boolean): RequestState | null {
   const id = r.item_id;
   if (e.op === "promote" && e.decision === "allow" && e.item) {
-    if (e.item_id !== id && e.item.lineage[0] !== id) return null;
+    if (e.item_id !== id && (!fresh || e.item.lineage[0] !== id)) return null;
     return e.item.scope === r.target ? "approved" : "denied";
   }
   if (e.item_id !== id) return null;
@@ -328,8 +333,9 @@ export function approvalQueue(
     open.delete(key);
   };
   for (const e of events) {
+    const fresh = e.item_id !== null && !items.has(e.item_id);
     for (const [key, r] of open) {
-      const state = closing(e, r);
+      const state = closing(e, r, fresh);
       if (state !== null) close(key, r, e, state);
     }
     if (e.item_id !== null) {

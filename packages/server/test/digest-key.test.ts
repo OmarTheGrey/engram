@@ -80,7 +80,7 @@ describe("the shared opener keeps the log's digest key (card E2.16)", () => {
         "person:dana",
         LATER,
       );
-      expect(second).toMatchObject({ denied: 0, unchanged: 2 });
+      expect(second).toMatchObject({ denied: 0, unchanged: 0, refused: 2 });
       expect(allEvents(b.open().db)).toHaveLength(events.length);
       const hex = Buffer.from(ka?.current.key ?? []).toString("hex");
       expect(JSON.stringify(allEvents(a.open().db))).not.toContain(hex);

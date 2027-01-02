@@ -146,7 +146,8 @@ describe("adoption under the log's key (card E2.16)", () => {
     const count = allEvents(db).length;
     expect(await adoptStoreItems(keyed, owner, "person:omar", LATER)).toMatchObject({
       denied: 0,
-      unchanged: 2,
+      unchanged: 1,
+      refused: 1,
     });
     expect(allEvents(db)).toHaveLength(count);
     expect(digestKeyReport(db)).toMatchObject({

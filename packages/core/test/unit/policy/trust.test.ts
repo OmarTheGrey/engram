@@ -86,6 +86,19 @@ describe("unattestedFloor", () => {
 });
 
 describe("shields and downgradeProblem", () => {
+  // Card GV54, item 22: what a reviewer reads is what its writer wrote.
+  test("an item held for review is shielded as an active one is, its owner as user apart", () => {
+    const held = at("user", { status: "candidate" });
+    expect(shields(on, actor("tool"), "tool", held)).toBe(true);
+    expect(shields(on, actor("user", SCOPE), "user", held)).toBe(false);
+    expect(shields(on, actor("tool"), "tool", at("tool", { status: "candidate" }))).toBe(false);
+    expect(downgradeProblem(on, actor("tool"), at("tool", { version: 2 }), held)).toContain(
+      "a user item held for review, more trusted",
+    );
+    for (const p of [base, off, floorOnly])
+      expect(shields(p, actor("tool"), "tool", held)).toBe(false);
+  });
+
   test("a less trusted kind against an active more trusted item: shielded, with a reason naming both", () => {
     expect(shields(on, actor("tool"), "tool", at("user"))).toBe(true);
     const why = downgradeProblem(on, actor("tool"), at("tool", { version: 2 }), at("user"));
@@ -103,7 +116,6 @@ describe("shields and downgradeProblem", () => {
   test("not shielded: an equal or more trusted kind, a candidate or retired item, the option off", () => {
     expect(shields(on, actor("user"), "user", at("user"))).toBe(false);
     expect(shields(on, actor("user"), "user", at("tool"))).toBe(false);
-    expect(shields(on, actor("tool"), "tool", at("user", { status: "candidate" }))).toBe(false);
     expect(shields(on, actor("tool"), "tool", at("user", { status: "retired" }))).toBe(false);
     expect(shields(floorOnly, actor("tool"), "tool", at("user"))).toBe(false);
     expect(shields(base, actor("tool"), "tool", at("user"))).toBe(false);

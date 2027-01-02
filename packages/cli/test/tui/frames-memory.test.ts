@@ -152,9 +152,13 @@ const READ = ran(
         allowed: 1,
         denied: 0,
         unchanged: 0,
+        refused: 0,
+        refused_by_rule: {},
         deferred: 0,
         retired: 0,
         denials: [],
+        refusals: [],
+        refusals_more: 0,
         retirements: [],
         evictions: [],
       },
@@ -830,6 +834,38 @@ describe("snapshot frames of the memory and audit screens", () => {
             `__frames__/memory-${name}-${columns}x${rows}-${mode}.txt`,
           );
         });
+});
+
+// Card GV54, item 20: what the store holds and the policy refused is told after
+// a read by its counts, three names and how many more, none of them raw.
+describe("refused store records on the read screen", () => {
+  for (const [columns, rows] of SIZES)
+    it(`are counted and named at ${columns}x${rows}`, async () => {
+      const cwd = await tempDir();
+      mkdirSync(join(cwd, "mem"));
+      const h = await startHarness({ cwd, home: cwd, env: ENV, given: GIVEN, columns, rows });
+      const answer = structuredClone(READ) as typeof READ;
+      const body = answer.calls[0]?.body as { sync: { adoption: Record<string, unknown> } };
+      const refusals = ["a\u001b[2J.md", "b\u202e.md", "c.md", "d.md"].map((key) => ({
+        ...{ item_id: id(5), key, reason: "r", policy_id: "fixture/secret" },
+      }));
+      Object.assign(body.sync.adoption, {
+        ...{ refused: 60, refused_by_rule: { "fixture/secret": 60 }, refusals, refusals_more: 56 },
+      });
+      const screen = new ReadScreen(spec("read"), h.app, {}, ["deploy"]);
+      Object.assign(screen, { result: answer, focus: 2 });
+      (h.app as unknown as { stack: Screen[] }).stack.push(screen);
+      const frame = (await h.frame()).join("\n").replace(/\s+/g, " ");
+      const drawn = h.app.render(columns).join("\n");
+      await h.quit();
+      expect(drawn).not.toContain("\u001b[2J");
+      expect(drawn).not.toContain("\u202e");
+      if (columns < 100) expect(frame).toContain("60 refused when last judged");
+      else {
+        expect(frame).toContain("60 records of the memory store were refused when last judged");
+        expect(frame).toContain("a.md, b.md, c.md and 57 more");
+      }
+    });
 });
 
 // Fix pass of PR #298: a token's act claim read back from a row edited in

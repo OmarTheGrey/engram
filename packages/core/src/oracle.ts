@@ -1189,7 +1189,7 @@ export function floorProblem(
  * Invariant 8, protection: why the allowed event `e` let a less trusted
  * source change or remove `before`, the item of its id just before it, or
  * undefined. Judged only under trust.protect_trusted, when `before` is
- * active, for a write (a rewrite, or a retire by a status rewrite) at the
+ * active or, since card GV54's item 22, held as a candidate, for a write (a rewrite, or a retire by a status rewrite) at the
  * kind it records, and for a budget eviction at `trigger`: the kind of the
  * item whose landing triggered it, or, for a sweep, the sweeper's attested
  * kind, and for adoption's retraction of an item whose edited store record
@@ -1208,14 +1208,14 @@ export function protectionProblem(
   trigger?: TrustKind,
 ): string | undefined {
   if (policy.trust?.protect_trusted !== "on") return undefined;
-  if (e.decision !== "allow" || !before || before.status !== "active") return undefined;
+  if (e.decision !== "allow" || !before || before.status === "retired") return undefined;
   if (e.actor === before.owner && actor.source === "user") return undefined;
   const held = before.provenance.kind;
   if (e.op === "write" && e.item) {
     if (e.policy_id === WITHDRAWN_RULE || e.policy_id === NARROWED_RULE) return undefined;
     const kind = e.item.provenance.kind;
     if (trustRank(kind) <= trustRank(held)) return undefined;
-    return `a ${kind} write by ${e.actor} ${e.item.status === "retired" ? "retired" : "rewrote"} active ${held} item ${before.id}`;
+    return `a ${kind} write by ${e.actor} ${e.item.status === "retired" ? "retired" : "rewrote"} ${before.status} ${held} item ${before.id}`;
   }
   // Adoption retracting the plane's item because the store's edit of it was
   // denied removes it at the adopter's kind; retracting what the store no
@@ -1227,7 +1227,7 @@ export function protectionProblem(
   ) {
     const by = attestedKind(actor);
     if (trustRank(by) <= trustRank(held)) return undefined;
-    return `adoption at ${by} by ${e.actor} retracted active ${held} item ${before.id} after the store's edit was denied`;
+    return `adoption at ${by} by ${e.actor} retracted ${before.status} ${held} item ${before.id} after the store's edit was denied`;
   }
   if (e.op === "evict") {
     const by = trigger ?? attestedKind(actor);

@@ -20,6 +20,7 @@ import {
 } from "@engram/gateway";
 import {
   adoptionFailureReporter,
+  adoptionRefusedReporter,
   type DecisionExport,
   exportConfig,
   exportsAnything,
@@ -114,6 +115,7 @@ export async function gatewayCommand(args: string[], io: Io): Promise<number> {
     // The guard runs no adoption (card GV1), so a store's memories are adopted behind it.
     adoption: {
       now: io.now,
+      onRefused: adoptionRefusedReporter({ label: "engram gateway", err: io.err }),
       onError: adoptionFailureReporter({
         label: "engram gateway",
         err: io.err,

@@ -421,6 +421,47 @@ forEachBackend((backend) => {
       expect(missedEdits(w.db)).toBe(3);
     });
 
+    // The review: a new shape of the marks must not reset what doctor reports.
+    it("keeps the count of unseen edits an older shape of the marks held", async () => {
+      const w = await world(backend, 30);
+      await unseen(w, 9, { content: "one" });
+      await w.adopt({ check: { kind: "whole" } });
+      expect(missedEdits(w.db)).toBe(1);
+      const head = { ...heads(w.db)[0], v: 1 };
+      w.db.prepare("UPDATE store_marks SET body = ? WHERE part = -1").run(JSON.stringify(head));
+      expect(missedEdits(w.db)).toBe(1);
+      w.survey.reads.length = 0;
+      const on = another(w.db);
+      expect(await w.adopt(undefined, on)).toMatchObject({ unchanged: 30 });
+      // Its marks are not believed: read whole once, and then kept in this shape.
+      expect(w.survey.reads.flat()).toHaveLength(30);
+      expect(missedEdits(w.db)).toBe(1);
+      await unseen(w, 10, { content: "two" });
+      await w.adopt({ check: { kind: "whole" } }, on);
+      expect(missedEdits(w.db)).toBe(2);
+    });
+
+    // The review: it was read and judged at every read, for good.
+    it("leaves alone a record put back after its retraction and then refused, telling it each time", async () => {
+      const w = await world(backend, 5);
+      const back = (await w.store.read(ref(3))) as MemoryItem;
+      await w.store.delete(ref(3));
+      expect(await w.adopt()).toMatchObject({ retired: 1 });
+      await w.store.write(back);
+      const strict = testPolicy({
+        write: POLICY.write.map((r) => ({ ...r, confidence_floor: 0.95 })),
+      });
+      const adopt = () =>
+        adoptStoreItems({ ...w.deps, policy: strict }, omar, OMAR, AT, { check: { kind: "none" } });
+      expect(await adopt()).toMatchObject({ denied: 1 });
+      await adopt();
+      w.survey.reads.length = 0;
+      const quiet = await adopt();
+      expect(quiet).toMatchObject({ denied: 0, unchanged: 4, refused: 1 });
+      expect(quiet.refusals).toMatchObject([{ item_id: id(3), policy_id: "test/write/person" }]);
+      expect(w.survey.reads).toEqual([]);
+    });
+
     it("counts no edit whose stamp moved, and no item the plane changed", async () => {
       const w = await world(backend, 30);
       await w.store.write(item(4, { scope: OMAR, content: "edited in the open" }));

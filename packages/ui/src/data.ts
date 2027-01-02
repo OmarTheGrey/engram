@@ -421,11 +421,17 @@ export function checkedWords({ sync }: Pick<ReadResponse, "sync">): string {
   const a = sync?.adoption;
   if (!a) return "The server read every file of its store, if it has one, before this read.";
   const changed = a.allowed + a.denied + a.retired;
+  const named = a.refusals.slice(0, 3).map((r) => `${r.key} (${r.policy_id})`);
+  const more = a.refused - named.length;
+  const standing =
+    a.refused === 0
+      ? ""
+      : `; ${a.refused} ${a.refused === 1 ? "was" : "were"} refused when last judged, and ${a.refused === 1 ? "is" : "are"} judged again once changed: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   return `Every file of the store was read, ${a.listed} memories: ${
     changed === 0
       ? "nothing had changed"
       : `${a.allowed} changed and taken in, ${a.denied} refused by policy, ${a.retired} gone and retired`
-  }.`;
+  }${standing}.`;
 }
 
 /** The lanes first, so the timeline that follows shows the read they made. */

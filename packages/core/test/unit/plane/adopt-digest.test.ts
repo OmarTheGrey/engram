@@ -78,7 +78,7 @@ describe("adoption events name the store item by a keyed hash (card E2.16)", () 
     await adoptStoreItems(deps, owner, "person:omar", AT);
     const before = allEvents(db).length;
     const report = await adoptStoreItems(deps, owner, "person:omar", LATER);
-    expect(report).toMatchObject({ denied: 0, allowed: 0, unchanged: 2 });
+    expect(report).toMatchObject({ denied: 0, allowed: 0, unchanged: 1, refused: 1 });
     expect(allEvents(db).length).toBe(before);
   });
 

@@ -138,7 +138,7 @@ Delegation does not lift the policy. What it allows and denies:
 - **Your own person scope**: you may accept a held candidate of your own there (the owner's acceptance, ADR 0049), through a confirm token whose plan names the hold. Not an episodic candidate (that needs corroboration), not a procedure (that needs its replay validation), and not an item a content guard held while it carries a live grant (that needs a second reviewer).
 - **Shared scopes** (role, team, org): a reviewer must not be the item's author or owner where the review rules say so (ADR 0026). Your own held write there waits for someone else; report it as waiting.
 - **Policy ceilings**: a scope's budget, a class the policy refuses, a widening past what the policy allows.
-- **The trust order, when the policy turns it on**: with `protect_trusted` on, a model-sourced write never changes or evicts a more trusted active item. Without it, the plane does not rank sources at write.
+- **The trust order, when the policy turns it on**: with `protect_trusted` on, a model-sourced write never changes or evicts a more trusted active item, nor changes one held for review. Without it, the plane does not rank sources at write.
 
 Recall ranks by relevance, confidence and recency, not by source. Each deny is the plane working: never treat one as a bug to work around.
 

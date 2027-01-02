@@ -344,6 +344,7 @@ async function pi(
   // A person who is shown the first question and types nothing.
   const ui = {
     notify: () => undefined,
+    setStatus: () => undefined,
     setWidget: () => undefined,
     input: async () => undefined,
     editor: async () => undefined,

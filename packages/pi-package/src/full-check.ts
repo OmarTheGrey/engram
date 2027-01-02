@@ -16,6 +16,7 @@ import {
   eventsAfter,
   lastSeq,
   type MemoryEvent,
+  refusedWords,
   syncBeforeRead,
 } from "@engram/core";
 import { type LocalWorkspace, storeOwner, wholeCheckWords } from "@engram/server";
@@ -30,8 +31,11 @@ export interface FullCheckDeps {
   now: () => string;
 }
 
+/** What a footer line of pi is kept under. */
+export const REFUSED_STATUS = "engram-refused";
+
 const found = (a: AdoptReport): string =>
-  `Every file of the store was read, ${a.listed} memories: ${a.allowed + a.denied + a.retired === 0 ? "nothing had changed" : `${a.allowed} changed and taken in, ${a.denied} refused by policy, ${a.retired} gone and retired`}`;
+  `Every file of the store was read, ${a.listed} memories: ${a.allowed + a.denied + a.retired === 0 ? "nothing had changed" : `${a.allowed} changed and taken in, ${a.denied} refused by policy, ${a.retired} gone and retired`}${a.refused === 0 ? "" : `; ${a.refused} refused when last judged, and not judged again until changed`}`;
 
 /** The command's handler, apart from pi so a test can drive it. Returns what it told the person. */
 export async function runFullCheck(
@@ -56,9 +60,13 @@ export async function runFullCheck(
         if (line !== undefined) say(line);
       },
     });
-    return say(
-      forReader.adoption === null ? "Every file of the store was read" : found(forReader.adoption),
-    );
+    const a = forReader.adoption;
+    if (a === null) return say("Every file of the store was read");
+    // By count and rule, and only to the store's owner: whoever looks at the
+    // screen reads the footer (card GV54, item 20).
+    const refused = refusedWords(a);
+    ctx.ui.setStatus(REFUSED_STATUS, refused === undefined ? undefined : `engram: ${refused}`);
+    return say(found(a));
   } finally {
     for (const e of eventsAfter(deps.db, before)) mirror(e);
   }

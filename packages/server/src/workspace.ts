@@ -86,6 +86,7 @@ import {
   policySha256,
   type Row,
   recordPolicyNow,
+  refusedWords,
   shredding,
   stampHandle,
   startTimelineFill,
@@ -854,6 +855,13 @@ export interface AdoptionOptions {
    * print it and send it as a span when the decision export is on.
    */
   onError?: (e: unknown) => void;
+  /**
+   * What the store holds and the policy keeps out of the log, by count and
+   * rule (core's refusedWords; card GV54, item 20): told after the first pass
+   * that finds any, and again whenever it changes; undefined once nothing is
+   * refused any more. `engram serve`, `engram mcp` and `engram gateway` print it.
+   */
+  onRefused?: (words: string | undefined) => void;
   /** How long `stop` waits for a running pass before giving up on it; default ADOPTION_STOP_TIMEOUT_MS. */
   stop_timeout_ms?: number;
 }
@@ -942,6 +950,7 @@ export function backgroundAdoption(
   let stopped = false;
   const stats: AdoptionStats = { passes: 0, failures: 0, last_error: null, stopped_hung: false };
   const owner = storeOwner(store.owner);
+  let refused: string | undefined;
   const pass = (): Promise<void> => {
     if (running !== undefined) return running;
     if (stopped) return Promise.resolve();
@@ -955,9 +964,13 @@ export function backgroundAdoption(
         idle: true,
       }),
     )
-      .then(() => {
+      .then(({ report }) => {
         stats.passes++;
         last = clock.now();
+        const words = report.adoption === null ? undefined : refusedWords(report.adoption);
+        if (words === refused) return;
+        refused = words;
+        options.onRefused?.(words);
       })
       .catch((e: unknown) => {
         stats.failures++;

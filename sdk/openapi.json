@@ -15703,6 +15703,24 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "refused": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Records refused when last judged, which the store still holds as they were then: what they say now is not in the log, which may hold an earlier version. Each is judged again once its content changes; until then it is counted at every adoption, with no new event (card GV54)."
+          },
+          "refused_by_rule": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "How many of `refused` each rule refused."
+          },
           "deferred": {
             "type": "integer",
             "minimum": 0,
@@ -15721,6 +15739,10 @@
                 "item_id": {
                   "type": "string"
                 },
+                "key": {
+                  "type": "string",
+                  "description": "What in the store holds it: its file, where the store is one of files."
+                },
                 "reason": {
                   "type": "string"
                 },
@@ -15730,11 +15752,47 @@
               },
               "required": [
                 "item_id",
+                "key",
                 "reason",
                 "policy_id"
               ],
               "additionalProperties": false
             }
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "description": "What in the store holds it: its file, where the store is one of files."
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "policy_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_id",
+                "key",
+                "reason",
+                "policy_id"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The first 50 of the records `refused` counts, in id order, each with the rule and the reason it was refused for."
+          },
+          "refusals_more": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many of `refused` are not among `refusals`."
           },
           "retirements": {
             "type": "array",
@@ -15767,9 +15825,13 @@
           "allowed",
           "denied",
           "unchanged",
+          "refused",
+          "refused_by_rule",
           "deferred",
           "retired",
           "denials",
+          "refusals",
+          "refusals_more",
           "retirements",
           "evictions"
         ],
@@ -30915,6 +30977,24 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "refused": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Records refused when last judged, which the store still holds as they were then: what they say now is not in the log, which may hold an earlier version. Each is judged again once its content changes; until then it is counted at every adoption, with no new event (card GV54)."
+          },
+          "refused_by_rule": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "description": "How many of `refused` each rule refused."
+          },
           "deferred": {
             "type": "integer",
             "minimum": 0,
@@ -30940,6 +31020,10 @@
                     }
                   ]
                 },
+                "key": {
+                  "type": "string",
+                  "description": "What in the store holds it: its file, where the store is one of files."
+                },
                 "reason": {
                   "type": "string"
                 },
@@ -30949,11 +31033,54 @@
               },
               "required": [
                 "item_id",
+                "key",
                 "reason",
                 "policy_id"
               ],
               "additionalProperties": false
             }
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "key": {
+                  "type": "string",
+                  "description": "What in the store holds it: its file, where the store is one of files."
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "policy_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item_id",
+                "key",
+                "reason",
+                "policy_id"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The first 50 of the records `refused` counts, in id order, each with the rule and the reason it was refused for."
+          },
+          "refusals_more": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many of `refused` are not among `refusals`."
           },
           "retirements": {
             "type": "array",
@@ -30993,9 +31120,13 @@
           "allowed",
           "denied",
           "unchanged",
+          "refused",
+          "refused_by_rule",
           "deferred",
           "retired",
           "denials",
+          "refusals",
+          "refusals_more",
           "retirements",
           "evictions"
         ],

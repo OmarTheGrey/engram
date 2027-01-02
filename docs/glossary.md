@@ -80,7 +80,7 @@ The words of Engram Govern, the memory guardrail (ADR 0072, ADR 0073). A term ma
 | invariants 12 to 14 | clearance (card GV10), the deadline (card GV7) and noninterference (card GV31); the whole numbered list is the `make test-invariants` line of `AGENTS.md` |
 | governance tax | the utility and cost difference between the governed and ungoverned conditions |
 | content_guards | an optional policy block (ADR 0039): `secrets` and `pii`, each off, review (hold as a candidate) or block (deny); `injection_screen`, off, default or hardened; `max_content_bytes`, the largest content admitted (cards E2.9 and E2.10). Absent means off |
-| trust | an optional policy block (ADR 0040): `unattested_floor`, off or on, records a write with no attested source at the least trusted kind; `protect_trusted`, off or on, stops a less trusted source rewriting, retiring or evicting a more trusted active item (card E2.11). Absent means off |
+| trust | an optional policy block (ADR 0040): `unattested_floor`, off or on, records a write with no attested source at the least trusted kind; `protect_trusted`, off or on, stops a less trusted source rewriting, retiring or evicting a more trusted active item (card E2.11), or rewriting or retiring one held for review (card GV54). Absent means off |
 | compatible change | the one exception to rule 5: a field of a never-persisted contract (today the policy document) that is additive, optional and without a default, whose absence parses and serialises byte for byte as before; it needs no `schema_version` bump and no migration (ADR 0002, decision D2). A persisted contract still bumps and migrates |
 
 ## Project terms

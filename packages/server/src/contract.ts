@@ -243,16 +243,38 @@ export const RetentionReport = z.strictObject({
   evicted: z.array(z.string()),
 });
 
+const RefusedRecord = z.strictObject({
+  item_id: z.string(),
+  key: z.string().meta({
+    description: "What in the store holds it: its file, where the store is one of files.",
+  }),
+  reason: z.string(),
+  policy_id: z.string(),
+});
+
 export const AdoptReport = z.strictObject({
   listed: z.int().nonnegative(),
   allowed: z.int().nonnegative(),
   denied: z.int().nonnegative(),
   unchanged: z.int().nonnegative(),
+  refused: z.int().nonnegative().meta({
+    description:
+      "Records refused when last judged, which the store still holds as they were then: what they say now is not in the log, which may hold an earlier version. Each is judged again once its content changes; until then it is counted at every adoption, with no new event (card GV54).",
+  }),
+  refused_by_rule: z
+    .record(z.string(), z.int().positive())
+    .meta({ description: "How many of `refused` each rule refused." }),
   deferred: z.int().nonnegative(),
   retired: z.int().nonnegative(),
-  denials: z.array(
-    z.strictObject({ item_id: z.string(), reason: z.string(), policy_id: z.string() }),
-  ),
+  denials: z.array(RefusedRecord),
+  refusals: z.array(RefusedRecord).meta({
+    description:
+      "The first 50 of the records `refused` counts, in id order, each with the rule and the reason it was refused for.",
+  }),
+  refusals_more: z
+    .int()
+    .nonnegative()
+    .meta({ description: "How many of `refused` are not among `refusals`." }),
   retirements: z.array(z.strictObject({ item_id: z.string(), reason: z.string() })),
   evictions: z.array(MemoryEvent),
 });

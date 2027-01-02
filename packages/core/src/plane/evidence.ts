@@ -11,7 +11,10 @@
 //
 // Before the card each question was a scan of the log or the projection, and
 // a list asked four of them again for every request it could decide. Now:
-//   authors       the item's own events and its ancestors', by the item index;
+//   authors       whether the actor wrote the item or an ancestor of it, by
+//                 the item index, every ancestor walked in the database: what
+//                 an item's lineage names may be kept from the actor, and then
+//                 neither adds a row nor a statement (card GV73);
 //   a duplicate   the scope's items by their content digest;
 //   requests      the item's own events (request-events.ts);
 //   confirmations the items that hold the content in the scope, or held it
@@ -24,10 +27,11 @@ import type { Actor } from "../actor.ts";
 import { contentHash, strictContent, strictContentHash } from "../content-hash.ts";
 import { formerDigest, hashDigest, projectionKey } from "../crypto/digest-key.ts";
 import { parseEvent, parseItem, sealingProvider } from "../crypto/sealed.ts";
-import type { Db, Param, Row } from "../db/db.ts";
-import { listOf, valueList } from "../db/values.ts";
+import type { Db, Param } from "../db/db.ts";
+import { storedJson } from "../db/stored-json.ts";
+import { listOf, soughtAs, valueList } from "../db/values.ts";
 import { storedHead } from "../events.ts";
-import { byCode, itemsById, lineage } from "../items.ts";
+import { byCode, itemsById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { clearSqlOf } from "../policy/clearance.ts";
 import type { Confirmation } from "../policy/promotion.ts";
@@ -91,31 +95,43 @@ export function writesByScan(db: Db, scope: string): Map<string, Written[]> {
 }
 
 /**
- * Every actor of an allowed write or update of the items under `ids`, each
- * once, in log order. By the events' column, but where that may stand for
+ * Whether `actor` made an allowed write or update of `item` or of any item
+ * its lineage reaches in the projection (items.ts lineage). One statement,
+ * which returns the actor's own writes alone, however the lineage goes and
+ * whatever it names. By the events' column, but where that may stand for
  * another id (hits.ts lossy) by the event itself: an author is barred from
  * approving, so no one may be taken for another here.
  */
-function writersOf(db: Db, ids: readonly string[]): string[] {
-  const from =
-    db.dialect === "postgres"
-      ? 'jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT seq, op, decision, actor, body FROM events WHERE item_id = t.value COLLATE "C" OFFSET 0) e'
-      : "json_each(?) t CROSS JOIN events e ON e.item_id = t.value";
+function wrote(db: Db, item: Pick<MemoryItem, "id">, actor: string): boolean {
+  const pg = db.dialect === "postgres";
+  // On Postgres each step is a seek of its own, whatever the statistics say (db/values.ts).
+  const named = pg
+    ? `SELECT CAST(? AS text) COLLATE "C" UNION
+         SELECT i.id FROM named n CROSS JOIN LATERAL (SELECT body FROM items WHERE id = n.id OFFSET 0) s
+           CROSS JOIN LATERAL json_array_elements_text(${storedJson(db, "s.body")} -> 'lineage') AS l(value)
+           CROSS JOIN LATERAL (SELECT id FROM items WHERE id = l.value COLLATE "C" OFFSET 0) i`
+    : `SELECT ? UNION
+         SELECT i.id FROM named n CROSS JOIN items s ON s.id = n.id
+           CROSS JOIN json_each(${storedJson(db, "s.body")}, '$.lineage') l CROSS JOIN items i ON i.id = l.value`;
+  const events = pg
+    ? "named n CROSS JOIN LATERAL (SELECT op, decision, actor, body FROM events WHERE item_id = n.id OFFSET 0) e"
+    : "named n CROSS JOIN events e ON e.item_id = n.id";
+  // The actor is no term for SQLite's planner (+): an index of a busy actor's
+  // events is not the way to an item's few.
   // The mark of a lost character is asked for by no name on Postgres, which
   // refuses a character its database's encoding lacks: with the body of any id
   // beyond ASCII, which an encoding of single bytes could not hold the mark in.
-  const [marked, mark] =
-    db.dialect === "postgres"
-      ? ["octet_length(e.actor) <> length(e.actor)", []]
-      : ["instr(e.actor, ?) > 0", ["\ufffd"]];
-  const rows = db
+  const [marked, mark] = pg
+    ? ["octet_length(e.actor) <> length(e.actor)", []]
+    : ["instr(e.actor, ?) > 0", ["\ufffd"]];
+  return db
     .prepare(
-      `SELECT e.actor, CASE WHEN ${marked} THEN e.body END AS body FROM ${from} WHERE e.op IN ('write', 'update') AND e.decision = 'allow' ORDER BY e.seq`,
+      `WITH RECURSIVE named(id) AS (${named})
+       SELECT DISTINCT e.actor, CASE WHEN ${marked} THEN e.body END AS body FROM ${events}
+         WHERE e.op IN ('write', 'update') AND e.decision = 'allow' AND ${pg ? "e.actor = CAST(? AS text)" : "+e.actor = ?"}`,
     )
-    .all(...mark, listOf(new Set(ids)));
-  const actor = (r: Row) =>
-    lossy(String(r.actor)) ? parseEvent(db, r.body).actor : String(r.actor);
-  return [...new Set(rows.map(actor))];
+    .all(item.id, ...mark, soughtAs(db, actor))
+    .some((r) => (lossy(String(r.actor)) ? parseEvent(db, r.body).actor : r.actor) === actor);
 }
 
 /**
@@ -227,7 +243,7 @@ function writesOfItems(db: Db, ids: readonly string[], scope: string, hash: stri
 export class Evidence {
   readonly #deps: Pick<PlaneDeps, "db" | "policy">;
   readonly #at: string;
-  readonly #authors = new Map<string, string[]>();
+  readonly #authors = new Map<string, readonly string[]>();
   readonly #writes = new Map<string, Map<string, Written[]>>();
   readonly #holders = new Map<string, Map<string, MemoryItem["status"]> | undefined>();
   readonly #requests: Map<string, readonly ApprovalRequest[]>;
@@ -261,14 +277,13 @@ export class Evidence {
     return got;
   }
 
-  /** Every actor of an allowed write or update of `item` or any version in its lineage (P5-1). */
-  authors(item: MemoryItem): string[] {
-    let got = this.#authors.get(item.id);
+  /** Of `item`'s authors, every actor of an allowed write or update of it or any version in its lineage (P5-1), `actor` if it is one. */
+  authors(item: Pick<MemoryItem, "id">, actor: string): readonly string[] {
+    const key = `${item.id} ${actor}`;
+    let got = this.#authors.get(key);
     if (got === undefined) {
-      const { db } = this.#deps;
-      const ancestors = item.lineage.length === 0 ? [] : lineage(db, item.id).ancestors;
-      got = writersOf(db, [item.id, ...ancestors.map((a) => a.id)]);
-      this.#authors.set(item.id, got);
+      got = wrote(this.#deps.db, item, actor) ? [actor] : [];
+      this.#authors.set(key, got);
     }
     return got;
   }

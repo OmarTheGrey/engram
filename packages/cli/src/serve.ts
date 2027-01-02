@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import {
   type Admission,
   adoptionFailureReporter,
+  adoptionRefusedReporter,
   bindRefusal,
   DEFAULT_PORT,
   type DecisionExport,
@@ -191,6 +192,7 @@ export async function serveCommand(args: string[], io: Io): Promise<number> {
     adoption: {
       now: io.now,
       // Each failed pass printed, counted and, with the export on, a span (finding 7).
+      onRefused: adoptionRefusedReporter({ label: "engram serve", err: io.err }),
       onError: adoptionFailureReporter({
         label: "engram serve",
         err: io.err,

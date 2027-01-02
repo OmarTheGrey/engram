@@ -31,7 +31,11 @@ The plane decides by policy, and the same call under the same policy gets the sa
 - Denied: reviewing your own write, or one whose owner you act as, in a shared scope where the review rules ask for someone else (ADR 0026).
 - Denied: a write past a budget or ceiling, or of a class or source the policy does not admit there.
 - Denied: an item or a grant that names someone by a broken character, or content nested more than 64 levels deep (`engram/write/text`). The reason names the field. Take the id again from the tool that gave it, or flatten the content; never guess the missing character.
-- Denied when the policy turns `protect_trusted` on: a model-sourced write that would change or evict a more trusted active item. Without it, sources are not ranked at write, and recall ranks by relevance, confidence and recency.
+- Denied when the policy turns `protect_trusted` on: a model-sourced write that would change or evict a more trusted active item, or change one held for review. Without it, sources are not ranked at write, and recall ranks by relevance, confidence and recency.
+
+## Records the store holds and memory does not
+
+When `memory_read` or `memory_get` ends with `engram: 2 records of the memory store were refused when last judged`, what those files say now is in no answer. Memory holds an earlier version of each, or none, and each is judged again only once its content changes, a changed policy notwithstanding. You see the line only when the store is yours or your user's. Tell the user, with the rule. `memory_events` with an `item_id` from the line gives the reason. Mending the file is the user's act: never edit the store or store its words again with `memory_write` to get past the rule.
 
 ## A procedure that holds your own content
 
