@@ -12,7 +12,7 @@ import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { timeline } from "../../../src/plane/timeline.ts";
-import { startTimelineFill } from "../../../src/plane/timeline-fill.ts";
+import { fillStep, startTimelineFill } from "../../../src/plane/timeline-fill.ts";
 import { clearTimeline, fillTimeline, timelineGap } from "../../../src/plane/timeline-table.ts";
 import { forEachBackend } from "../../db/backends.ts";
 import { at, DANA, POLICY, planeOn } from "../../helpers/whole-log.ts";
@@ -130,7 +130,7 @@ forEachBackend((backend) => {
       const held: number[] = [];
       fillTimeline(timed, {
         hold: 15,
-        clock: () => now,
+        timer: () => now,
         between: (done) => {
           // The second half of the log is five times as slow to go over.
           if (done > 1500) slow = 0.1;
@@ -143,6 +143,32 @@ forEachBackend((backend) => {
       expect(held.length).toBeLessThan(200);
       expect([...held].sort((a, b) => a - b)[held.length >> 1]).toBeGreaterThan(8);
       db.close();
+    });
+
+    test("goes by numbers alone where no timer is given, the same each time, and learns nothing for the timed ones", async () => {
+      const walk = async () => {
+        const db = await older(backend.open(), 7_000);
+        const steps: number[] = [];
+        const open = { within: 200, between: (done: number) => steps.push(done) > 0 };
+        // An open's share, a step behind the answers, then the rest.
+        expect(fillTimeline(db, open)).toBe(false);
+        const first = steps.length;
+        expect(fillStep(db)).toBe(true);
+        const gap = timelineGap(db);
+        expect(fillTimeline(db, { between: open.between })).toBe(true);
+        db.close();
+        return { steps, first, gap };
+      };
+      const once = await walk();
+      expect(once.first).toBe(10);
+      expect(once.steps[9]).toBe(5_000);
+      expect(once.gap.scoped).toBeGreaterThan(0);
+      // A timed fill between two of them, slow as can be, moves neither.
+      const slow = await older(backend.open(), 300);
+      let now = 0;
+      fillTimeline(slow, { hold: 15, timer: () => (now += 40) });
+      slow.close();
+      expect(await walk()).toEqual(once);
     });
 
     test("asks for no sync of its own, and leaves the log's setting as it was", async () => {

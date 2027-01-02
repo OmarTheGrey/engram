@@ -876,7 +876,7 @@ export const ROUTES: readonly Route[] = [
       const told = guardStats?.snapshot(undefined).guards;
       const counts = withheldCounts({
         ...(told === undefined ? {} : { totals: [told] }),
-        guards: guardTallies(workspace.deps.db),
+        guards: guardTallies(workspace.deps.db, workspace.deps.timer),
         policy: workspace.policy,
         items: labelledCounts(workspace.deps.db),
         ...(body.minimum === undefined ? {} : { minimum: body.minimum }),

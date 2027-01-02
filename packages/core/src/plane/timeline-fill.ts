@@ -13,8 +13,11 @@ import { fillTimeline, timelineGap } from "./timeline-table.ts";
 const COMMAND_MS = 200;
 /** A batch of them: how long it holds the log's lock and the process, in milliseconds, so that a guard that meets one waits no longer than about 20; and it asks for no sync of its own. */
 const BEHIND = { hold: 15, alone: true };
-/** How many times as long it then leaves both alone. */
+/** How many times as long it then leaves both alone; and how long where no timer says how long it took. */
 const REST = 4;
+const UNTIMED_REST_MS = REST * BEHIND.hold;
+/** The timer the boundary injects (PlaneDeps.timer); without one a fill goes by numbers of events and batches. */
+type Timer = (() => number) | undefined;
 /** How long it waits after a batch that failed, twice as long after each in a row, and at the most. */
 const AGAIN_MS = 30_000;
 const AGAIN_MOST_MS = 3_600_000;
@@ -34,18 +37,18 @@ const wants = (db: Db): boolean => {
  * One statement on a log whose tables are filled. Throws what a handle that may
  * not write throws; the caller goes on, since every answer is right without it.
  */
-export function fillOnOpen(db: Db): void {
+export function fillOnOpen(db: Db, timer?: Timer): void {
   if (!wants(db)) return;
   const gap = timelineGap(db);
   const short = !gap.ready && Math.max(gap.scoped, gap.own) <= GAP;
-  fillTimeline(db, { ...BEHIND, ...(short ? {} : { within: COMMAND_MS }) });
+  fillTimeline(db, { ...BEHIND, timer, ...(short ? {} : { within: COMMAND_MS }) });
 }
 
 /** One step of the fill behind the answers: whether there is more to do, and it did some. */
-export function fillStep(db: Db): boolean {
+export function fillStep(db: Db, timer?: Timer): boolean {
   if (!wants(db)) return false;
   const was = JSON.stringify(timelineGap(db));
-  fillTimeline(db, { ...BEHIND, within: 0 });
+  fillTimeline(db, { ...BEHIND, timer, within: 0 });
   return wants(db) && JSON.stringify(timelineGap(db)) !== was;
 }
 
@@ -60,29 +63,30 @@ export interface TimelineFill {
  * is tried again ever more rarely and never given up: answers stay right
  * without it, and slow until whatever stopped it is over.
  */
-export function startTimelineFill(db: () => Db, rest = REST): TimelineFill {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+export function startTimelineFill(db: () => Db, timer?: Timer): TimelineFill {
+  let next: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let failures = 0;
   const step = () => {
-    const from = performance.now();
+    const from = timer?.() ?? 0;
     let wait = LOOK_MS;
     try {
-      if (fillStep(db())) wait = rest * (performance.now() - from);
+      if (fillStep(db(), timer))
+        wait = timer === undefined ? UNTIMED_REST_MS : REST * (timer() - from);
       failures = 0;
     } catch {
       wait = Math.min(AGAIN_MOST_MS, AGAIN_MS * 2 ** failures++);
     }
     if (stopped) return;
-    timer = setTimeout(step, wait);
-    timer.unref?.();
+    next = setTimeout(step, wait);
+    next.unref?.();
   };
-  timer = setTimeout(step, 0);
-  timer.unref?.();
+  next = setTimeout(step, 0);
+  next.unref?.();
   return {
     stop: () => {
       stopped = true;
-      clearTimeout(timer);
+      clearTimeout(next);
     },
   };
 }
