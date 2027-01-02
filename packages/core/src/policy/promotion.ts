@@ -262,7 +262,7 @@ export interface RecordInReason {
  * Consequences), so this is all a surface can show of one from the log.
  */
 export function recordInReason(reason: string): RecordInReason | null {
-  const counts = /(\d+) of (\d+) held-out tasks pass with the procedure/.exec(reason);
+  const counts = /(?<!\d)(\d+) of (\d+) held-out tasks pass with the procedure/.exec(reason);
   const base = /; (\d+) of \d+ reach \S+ without it/.exec(reason);
   const sha = /replay (sha256:[0-9a-f]{64})/.exec(reason);
   if (counts === null && sha === null) return null;

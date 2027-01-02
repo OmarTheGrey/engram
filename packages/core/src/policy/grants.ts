@@ -33,6 +33,7 @@ import {
   GRANT_UNCHANGED_ID,
   grantDefect,
   grantText,
+  HeldGrants,
   readableScope,
   sameGrant,
   scopeLevel,
@@ -187,17 +188,21 @@ export function evaluateGrantChange(
 
   const removed = change.remove ?? [];
   const added = change.add ?? [];
+  const carried = new HeldGrants(item.grants);
   for (const [i, g] of removed.entries())
-    if (!item.grants.some((h) => sameGrant(g, h)))
+    if (!carried.has(g))
       return deny(GRANT_UNCHANGED_ID, `remove[${i}]: item ${item.id} carries no ${grantText(g)}`);
-  const kept = item.grants.filter((h) => !removed.some((g) => sameGrant(g, h)));
+  const gone = new HeldGrants(removed);
+  const kept = item.grants.filter((h) => !gone.has(h));
+  const alongside = new HeldGrants(kept);
   for (const [i, g] of added.entries()) {
     // Card GV72: a holder is named by a sound id, or two of them are one to a database.
     const problem = idProblem(g.to);
     if (problem !== null)
       return deny(TEXT_ID, `add[${i}]: the grant is refused for its text: its holder ${problem}`);
-    const defect = grantDefect(g, item, [...kept, ...added.slice(0, i)], at, expiryCapOn(policy));
+    const defect = grantDefect(g, item, alongside, at, expiryCapOn(policy));
     if (defect) return deny(defect.policy_id, `add[${i}]: ${defect.problem}`);
+    alongside.add(g);
   }
   const live = added.some((g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0);
   // Card TW3 (ADR 0034's and ADR 0049's amendments of 2026-12-05): a grant

@@ -570,13 +570,16 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
     const raw = v[key] ?? [];
     if (raw.length > cap) out.push(problem(key, "too_many", `at most ${cap}`));
     const kept: string[] = [];
+    const seen = new Set<string>();
     raw.forEach((r, i) => {
       const text = normaliseText(r);
       const why = ruleRejection(text);
       if (why !== null) out.push(problem(`${key}[${i}]`, why));
-      else if (kept.some((k) => k.toLowerCase() === text.toLowerCase()))
-        out.push(problem(`${key}[${i}]`, "duplicate"));
-      else kept.push(text);
+      else if (seen.has(text.toLowerCase())) out.push(problem(`${key}[${i}]`, "duplicate"));
+      else {
+        seen.add(text.toLowerCase());
+        kept.push(text);
+      }
     });
     return kept;
   };
@@ -584,7 +587,7 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
   const avoid = rules("avoid", VOICE_LIMITS.avoid);
 
   // Exemplars: verbatim spans of the sample each cites, masked.
-  const exemplars: string[] = [];
+  const exemplars = new Set<string>();
   let masked = 0;
   const rawEx = v.exemplars ?? [];
   if (rawEx.length > VOICE_LIMITS.exemplars)
@@ -611,9 +614,9 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
         return problem(field, "not_verbatim");
     } else if (options.learner) return problem(field, "uncited");
     const m = maskContacts(text);
-    if (exemplars.includes(m)) return problem(field, "duplicate");
+    if (exemplars.has(m)) return problem(field, "duplicate");
     if (m !== text) masked++;
-    exemplars.push(m);
+    exemplars.add(m);
     return null;
   };
   for (const [i, e] of rawEx.entries()) {
@@ -651,7 +654,7 @@ export function validateVoice(input: unknown, options: VoiceCheckOptions): Voice
       formality: v.formality ?? null,
       habits,
       avoid,
-      exemplars,
+      exemplars: [...exemplars],
       style,
     },
     masked,

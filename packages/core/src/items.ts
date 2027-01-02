@@ -33,7 +33,7 @@ import { isRedactedContent } from "./log/redact.ts";
 import type { Partitioned } from "./plane/text-index.ts";
 import type { AudienceReach, Heard } from "./policy/audience.ts";
 import { type ClearSql, clearMatches, clearPartition, eitherKept } from "./policy/clearance.ts";
-import { reachable, readableScope } from "./policy/evaluate.ts";
+import { reachable, readableMemberships } from "./policy/evaluate.ts";
 import type { RetentionUsage } from "./policy/retention.ts";
 import type { Withheld } from "./policy/withhold.ts";
 import {
@@ -56,7 +56,7 @@ const marks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 
 /** The readable scopes `actor` is a member of, sorted: the store is searched only in these. */
 export function readableScopes(policy: Policy, actor: Actor): string[] {
-  return [...new Set(actor.memberships.filter((s) => readableScope(policy, actor, s)))].sort();
+  return readableMemberships(policy, actor).sort();
 }
 
 /**

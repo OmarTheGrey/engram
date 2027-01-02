@@ -11,6 +11,8 @@
 // not that a harness read it.
 
 /** The harnesses the table covers. */
+import { withoutEnd } from "./ends.ts";
+
 export const HARNESSES = ["claude-code", "codex", "cursor"] as const;
 export type Harness = (typeof HARNESSES)[number];
 
@@ -259,7 +261,7 @@ function projectLocation(parts: readonly string[]): HarnessLocation | undefined 
 
 /** The Codex home: `places.codexHome` when given, else `<home>/.codex`. */
 export const codexHomeOf = (home: string, places: HarnessPlaces = {}): string =>
-  places.codexHome ?? `${home.replace(/[\\/]+$/, "")}/.codex`;
+  places.codexHome ?? `${withoutEnd(home, "\\/")}/.codex`;
 
 /** The known location a path is at, by the path alone; undefined when it is at none. */
 export function harnessLocationOf(

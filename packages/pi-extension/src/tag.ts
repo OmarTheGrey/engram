@@ -215,17 +215,23 @@ function messageText(content: unknown): string | undefined {
   return parts.includes(null) ? undefined : parts.join("");
 }
 
-/** The read's details equal the recorded ones: same read id, rule, count and items. */
-function sameRecall(recorded: RecallDetails, details: unknown): boolean {
-  if (!details || typeof details !== "object") return false;
+/** What two reads' details share exactly when they are one: the read id, the rule, the count and the items. */
+function recallKey(details: unknown): string | undefined {
+  if (!details || typeof details !== "object") return undefined;
   const d = details as Partial<RecallDetails>;
-  return (
-    d.read_id === recorded.read_id &&
-    d.policy_id === recorded.policy_id &&
-    d.filtered === recorded.filtered &&
-    JSON.stringify(d.items) === JSON.stringify(recorded.items)
-  );
+  if (typeof d.read_id !== "string" || typeof d.policy_id !== "string") return undefined;
+  if (typeof d.filtered !== "number") return undefined;
+  try {
+    return JSON.stringify([d.read_id, d.policy_id, d.filtered, JSON.stringify(d.items) ?? null]);
+  } catch {
+    // Details no JSON holds are no read's of this extension.
+    return undefined;
+  }
 }
+
+/** The read's details equal the recorded ones (recallKey). */
+const sameRecall = (recorded: RecallDetails, details: unknown): boolean =>
+  recallKey(details) !== undefined && recallKey(details) === recallKey(recorded);
 
 /** A memory result withheld from the model, for its one deny event. */
 export interface Withheld {
@@ -233,6 +239,43 @@ export interface Withheld {
   key: string;
   toolName: string;
   toolCallId: string | null;
+}
+
+/**
+ * The results recorded under one call's id, by what a message of it must
+ * hold to be one: the first recorded of those alike, as a search in order
+ * gives (card GV66). A model may give many calls one id, and each message of
+ * it was compared with every result.
+ */
+class Recorded {
+  private readonly first = new Map<string, number>();
+  private readonly all: readonly Produced[];
+  constructor(all: readonly Produced[], actor: string) {
+    this.all = all;
+    for (const [i, p] of all.entries()) {
+      if (p.actor !== actor) continue;
+      const key = Recorded.key(
+        p.toolName,
+        p.isError,
+        p.recall ? "recall" : p.placeholder !== undefined ? "placeholder" : "text",
+        p.recall ? recallKey(p.recall) : (p.placeholder ?? p.text),
+      );
+      if (!this.first.has(key)) this.first.set(key, i);
+    }
+  }
+  private static key(toolName: string, isError: unknown, as: string, holds: string | undefined) {
+    return JSON.stringify([toolName, isError, as, holds]);
+  }
+  find(toolName: string, isError: unknown, shown: string | undefined, details: unknown) {
+    const recall = recallKey(details);
+    const at = [
+      ...(recall === undefined ? [] : [Recorded.key(toolName, isError, "recall", recall)]),
+      ...(shown === undefined
+        ? []
+        : ["placeholder", "text"].map((as) => Recorded.key(toolName, isError, as, shown))),
+    ].flatMap((key) => this.first.get(key) ?? []);
+    return at.length === 0 ? undefined : this.all[Math.min(...at)];
+  }
 }
 
 /**
@@ -245,22 +288,19 @@ export function tagMemoryResults(
   actor: string,
 ): { messages: AgentMessage[]; withheld: Withheld[] } {
   const withheld: Withheld[] = [];
+  const byCall = new Map<string, Recorded>();
+  const recorded = (toolCallId: string) => {
+    let r = byCall.get(toolCallId);
+    if (r === undefined) {
+      r = new Recorded(record.forCall(toolCallId), actor);
+      byCall.set(toolCallId, r);
+    }
+    return r;
+  };
   const out = messages.map((m): AgentMessage => {
     if (m.role === "toolResult" && record.governs(m.toolName)) {
       const shown = messageText(m.content);
-      const match = record
-        .forCall(m.toolCallId)
-        .find(
-          (p) =>
-            p.toolName === m.toolName &&
-            p.actor === actor &&
-            p.isError === m.isError &&
-            (p.recall
-              ? sameRecall(p.recall, m.details)
-              : p.placeholder !== undefined
-                ? shown === p.placeholder
-                : shown === p.text),
-        );
+      const match = recorded(m.toolCallId).find(m.toolName, m.isError, shown, m.details);
       if (!match) {
         withheld.push({
           key: `call:${m.toolCallId}`,

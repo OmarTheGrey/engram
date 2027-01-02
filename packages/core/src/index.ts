@@ -49,6 +49,7 @@ export * from "./distill/scrub.ts";
 export * from "./distill/skill.ts";
 export * from "./distill/validate.ts";
 export * from "./distill.ts";
+export { type ScanSteps, withoutEnd, withoutSpans } from "./ends.ts";
 export * from "./events.ts";
 export * from "./export/otel.ts";
 export * from "./ingest.ts";

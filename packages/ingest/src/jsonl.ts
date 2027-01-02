@@ -55,16 +55,22 @@ export function* textLines(
   input: SourceInput,
 ): Generator<{ line: string; last: boolean; whole: boolean }> {
   const decoder = new StringDecoder("utf8");
-  let rest = "";
+  // The chunks of the line not yet ended, joined once it ends: a line of many is not read again with each (card GV66).
+  let rest: string[] = [];
   let first = true;
   const take = (text: string) => {
-    let t = rest + text;
+    let t = text;
     if (first && t.length > 0) {
       if (t.charCodeAt(0) === 0xfeff) t = t.slice(1);
       first = false;
     }
     const parts = t.split("\n");
-    rest = parts.pop() ?? "";
+    const last = parts.pop() ?? "";
+    if (parts.length > 0) {
+      parts[0] = rest.join("") + parts[0];
+      rest = [];
+    }
+    rest.push(last);
     return parts;
   };
   const emit = function* (parts: string[]) {
@@ -86,7 +92,7 @@ export function* textLines(
       closeSync(fd);
     }
   }
-  const tail = rest + decoder.end();
+  const tail = rest.join("") + decoder.end();
   // A text that does not end in a line break leaves its last line here: torn if it is not JSON.
   if (tail !== "")
     yield { line: tail.endsWith("\r") ? tail.slice(0, -1) : tail, last: true, whole: false };

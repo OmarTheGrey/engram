@@ -31,10 +31,11 @@
 //   engram/write/secret, /pii, /content-size, /guard-failure   the content guards (ADR 0039, policy/secrets.ts)
 import type { Actor } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
+import { withoutEnd } from "../ends.ts";
 import { canonicalJson } from "../model.ts";
 import type { Grant, MemoryItem, Policy, ScopeLevel } from "../schema.ts";
 import { idProblem } from "../text.ts";
-import { addSeconds, compareTimestamps } from "../time.ts";
+import { addSeconds, compareTimestamps, normalTimestamp } from "../time.ts";
 import { CONSENT_ID, consentRefusal, type DeclaredLookup, declaredRefusal } from "./consent.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
 import { itemExpiry } from "./retention.ts";
@@ -140,14 +141,42 @@ export function sameGrant(a: Grant, b: Grant): boolean {
   return a.to === b.to && a.class === b.class && a.mode === b.mode && expiry;
 }
 
+/** A grant as a text two grants share exactly when they are one (sameGrant). */
+const grantKey = (g: Grant): string =>
+  JSON.stringify([
+    g.to,
+    g.class ?? null,
+    g.mode,
+    g.expires === undefined ? null : withoutEnd(normalTimestamp(g.expires).slice(0, -1), "0"),
+  ]);
+
+/**
+ * Grants asked about by sameGrant, each read once however many are asked
+ * about (card GV66): a request may carry as many grants as its body holds,
+ * and each was compared with every other.
+ */
+export class HeldGrants {
+  private readonly keys = new Set<string>();
+  constructor(grants: readonly Grant[] = []) {
+    for (const g of grants) this.add(g);
+  }
+  add(g: Grant): void {
+    this.keys.add(grantKey(g));
+  }
+  has(g: Grant): boolean {
+    return this.keys.has(grantKey(g));
+  }
+}
+
 /** The same grants, each as often, in any order. */
 export function sameGrants(a: readonly Grant[], b: readonly Grant[]): boolean {
   if (a.length !== b.length) return false;
-  const left = [...b];
+  const left = new Map<string, number>();
+  for (const g of b) left.set(grantKey(g), (left.get(grantKey(g)) ?? 0) + 1);
   for (const g of a) {
-    const k = left.findIndex((h) => sameGrant(g, h));
-    if (k === -1) return false;
-    left.splice(k, 1);
+    const n = left.get(grantKey(g)) ?? 0;
+    if (n === 0) return false;
+    left.set(grantKey(g), n - 1);
   }
   return true;
 }
@@ -182,7 +211,7 @@ export function grantText(g: Grant): string {
 export function grantDefect(
   grant: Grant,
   item: MemoryItem,
-  alongside: readonly Grant[],
+  alongside: Pick<HeldGrants, "has">,
   at?: string,
   cap = false,
 ): { problem: string; policy_id: string } | null {
@@ -204,7 +233,7 @@ export function grantDefect(
       problem: `the ${grantText(grant)} expires after ${limit}, the limit of 365 days (31,536,000 seconds) after this change at ${at}; it is refused, not shortened`,
       policy_id: GRANT_EXPIRY_CAP_ID,
     };
-  if (alongside.some((h) => sameGrant(grant, h)))
+  if (alongside.has(grant))
     return {
       problem: `item ${item.id} already carries the ${grantText(grant)}`,
       policy_id: GRANT_UNCHANGED_ID,
@@ -447,14 +476,15 @@ function writeRules(
       GRANT_OWNER_ID,
     );
   }
+  const earlier = new HeldGrants();
+  const held = new HeldGrants(prior);
   for (const [i, grant] of item.grants.entries()) {
     const problem = grantProblem(grant, kind);
     if (problem) return deny("grant", `grants[${i}]: ${problem}`, WRITE_GRANT_ID);
-    const earlier = item.grants.slice(0, i);
     // A first write, and a rewrite that changes the grants, carry each grant
     // once (review M1 of PR #44); a rewrite keeping the grants as they are
     // is judged as before.
-    if ((existing === undefined || changesGrants) && earlier.some((h) => sameGrant(grant, h)))
+    if ((existing === undefined || changesGrants) && earlier.has(grant))
       return deny(
         "grant",
         `grants[${i}]: the ${grantText(grant)} is already among the item's grants`,
@@ -471,7 +501,7 @@ function writeRules(
     // it only keeps grants an earlier write held to them).
     // A class change judges every grant it keeps against the new class: one
     // naming another class would never admit a read (V-4).
-    const kept = prior.some((h) => sameGrant(grant, h));
+    const kept = held.has(grant);
     if (reclasses && kept && grant.class !== undefined && grant.class !== item.class)
       return deny(
         "grant",
@@ -479,9 +509,11 @@ function writeRules(
         WRITE_GRANT_ID,
       );
     const firstWriteRule = capped && existing === undefined;
-    if (!firstWriteRule && (!changesGrants || kept)) continue;
-    const defect = grantDefect(grant, item, earlier, at, capped);
-    if (defect) return deny("grant", `grants[${i}]: ${defect.problem}`, defect.policy_id);
+    if (firstWriteRule || (changesGrants && !kept)) {
+      const defect = grantDefect(grant, item, earlier, at, capped);
+      if (defect) return deny("grant", `grants[${i}]: ${defect.problem}`, defect.policy_id);
+    }
+    earlier.add(grant);
   }
   // Trust floors (card E2.11, ADR 0040): off unless the policy's trust block
   // turns protect_trusted on. A writer who may not read the item's scope
@@ -591,6 +623,16 @@ export function readRuleId(policy: Policy, actor: Actor): string {
   return policy.read.matrix.some((r) => r.reader === actor.level)
     ? `${policy.id}/read/${actor.level}`
     : READ_DEFAULT_DENY_ID;
+}
+
+/**
+ * The scopes of `actor`'s memberships it may read (readableScope), each once,
+ * in the order it names them: the matrix read once for all of them, and none
+ * looked for among the rest (card GV66).
+ */
+export function readableMemberships(policy: Policy, actor: Actor): string[] {
+  const mayRead = policy.read.matrix.find((r) => r.reader === actor.level)?.may_read ?? [];
+  return [...new Set(actor.memberships)].filter((s) => mayRead.includes(scopeLevel(s)));
 }
 
 /** The actor is a member of `scope` and the read matrix lets its level read that scope's level. */

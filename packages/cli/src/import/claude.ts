@@ -23,6 +23,8 @@
 // Nothing is read as trust: an entry is text, a section, a line number and
 // perhaps a date. Synthetic examples only in tests (AGENTS.md rule 12).
 
+import { withoutEnd } from "@engram/core";
+
 export interface ClaudeEntry {
   /** The entry's text, its lines joined by single spaces. */
   text: string;
@@ -37,12 +39,26 @@ export interface ClaudeEntry {
 }
 
 const FENCE = /^\s*(?:```|~~~)/;
-const HASH_HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/;
+const HASH_OPENS = /^#{1,6}\s+/;
 const BOLD_HEADING = /^\*\*(.+?)\*\*:?\s*$/;
 const COLON_HEADING = /^([^\s\-*+\u2022\d[][^:]{0,58}):\s*$/u;
-const BULLET = /^(?:[-*+\u2022]|\d{1,3}[.)])\s+(.*)$/u;
-const DATED = /^\[([^\]]*)\]\s*(?:-|\u2013|\u2014|:)\s*(.+)$/u;
+// The space after a mark is read whole, so what follows it is read once (card GV66).
+export const BULLET = /^(?:[-*+\u2022]|\d{1,3}[.)])\s+(?!\s)(.*)$/u;
+export const DATED = /^\[([^\]]*)\]\s*(?:-|\u2013|\u2014|:)\s*(?!\s)(.+)$/u;
 const ISO_DATE = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z)?$/;
+
+/**
+ * The text of a trimmed `# heading` line, its closing `#`s left out (of a
+ * heading of `#`s alone, its first), or undefined. Read from both ends (card
+ * GV66): a pattern for the whole line tried every split of each run of space.
+ */
+export function hashHeading(line: string): string | undefined {
+  const opens = HASH_OPENS.exec(line);
+  if (opens === null) return undefined;
+  const rest = line.slice(opens[0].length).trimEnd();
+  const text = withoutEnd(rest, "#").trimEnd() || rest.slice(0, 1);
+  return text === "" || /[\n\r\u2028\u2029]/.test(text) ? undefined : text;
+}
 
 /** An ISO date or UTC timestamp as a timestamp, or null when it is neither or not a real day. */
 function isoTime(text: string): string | null {
@@ -120,7 +136,7 @@ export function parseClaudeMemory(text: string, now?: string): ClaudeEntry[] {
       continue;
     }
     const heading =
-      HASH_HEADING.exec(line)?.[1] ?? BOLD_HEADING.exec(line)?.[1] ?? COLON_HEADING.exec(line)?.[1];
+      hashHeading(line) ?? BOLD_HEADING.exec(line)?.[1] ?? COLON_HEADING.exec(line)?.[1];
     if (heading !== undefined && !BULLET.test(line)) {
       close();
       section = heading.trim();

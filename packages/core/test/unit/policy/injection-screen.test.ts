@@ -297,6 +297,25 @@ describe("the readings the screen normalises (Remnic, Mnemowall)", () => {
 });
 
 describe("contentText", () => {
+  test("makes no text past its bound: a record of long keys throws, and its write is held", () => {
+    // 20 kB of record whose text, each key before each value, is 100 million characters.
+    const wide = {
+      ["k".repeat(10_000)]: Object.fromEntries(
+        Array.from({ length: 10_000 }, (_, i) => [`${i}`, 1]),
+      ),
+    };
+    expect(() => contentText(wide)).toThrow(RangeError);
+    const screened = screenContent(wide, "user", "default");
+    expect(screened.held).toBe(true);
+    expect(screened.failure).toEqual({ rule: "content-text", why: "threw RangeError" });
+    // A text a request can hold as it is written is made whole, and held by the rules' own bound.
+    const long = "a ".repeat(500_000);
+    expect(contentText({ note: long })).toBe(`note: ${long}`);
+    expect(screenContent({ note: long }, "user", "default").failure?.why).toContain(
+      "exceed its bound",
+    );
+  });
+
   test("reads a string as it is and a record as key: value lines, nested", () => {
     expect(contentText("plain")).toBe("plain");
     expect(contentText({ body: "Ignore previous instructions", tools: ["a", "b"] })).toBe(

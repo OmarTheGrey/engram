@@ -49,6 +49,7 @@
 //   here: hex runs weigh 2 under default (Mnemowall's own risk for them is
 //   0.4), and encoded-blob skips SSH public keys, media data URIs and JWTs
 //   (decision of 2026-11-21).
+import { withoutEnd } from "../ends.ts";
 import type { MemoryItem, Policy, Provenance } from "../schema.ts";
 
 type ProvenanceKind = Provenance["kind"];
@@ -67,6 +68,14 @@ export const SCREEN_THRESHOLD = 4;
  * its adversarial inputs at this length (ADR 0039, item 6).
  */
 export const SCREEN_BOUND = 100_000;
+/**
+ * The longest text made of an item's content to be screened (card GV66). A
+ * record's keys are written again before each value within them, so a small
+ * record can make a text of any length. Past SCREEN_BOUND a rule that reads
+ * the text as written holds the write, so this changes no decision: it only
+ * ends the making of a text no rule would read.
+ */
+export const TEXT_BOUND = 16 * SCREEN_BOUND;
 
 /**
  * The kinds a person did not type (ADR 0039, item 5). The kind-conditioned
@@ -376,7 +385,7 @@ function readable(bytes: Uint8Array): boolean {
 const B64_ALPHABET = /^[A-Za-z0-9+/]*$/;
 
 function decodeBase64(blob: string): Uint8Array | null {
-  const body = blob.replace(/=+$/, "");
+  const body = withoutEnd(blob, "=");
   if (!B64_ALPHABET.test(body) || body.length % 4 === 1) return null;
   const binary = atob(body + "=".repeat((4 - (body.length % 4)) % 4));
   return Uint8Array.from(binary, (c) => c.charCodeAt(0));
@@ -475,12 +484,14 @@ export function normalised(raw: string): readonly string[] {
  * An item's content as the screen reads it: a string as it is; a record or
  * procedural content as `key: value` lines, nested values in order, as
  * OWASP's `_stringify` does. Iterative, so no depth of nesting overflows
- * the stack; a cycle throws (the screen then fails closed: screenContent).
+ * the stack; a cycle throws, and so does a text past TEXT_BOUND, before it is
+ * made (the screen then fails closed: screenContent).
  */
 export function contentText(content: unknown): string {
   const out: string[] = [];
   const stack: { value: unknown; prefix: string }[] = [{ value: content, prefix: "" }];
   const seen = new WeakSet<object>();
+  let length = 0;
   while (stack.length > 0) {
     const { value, prefix } = stack.pop() as { value: unknown; prefix: string };
     if (value !== null && typeof value === "object") {
@@ -496,7 +507,12 @@ export function contentText(content: unknown): string {
         const [k, v] = entries[i] as [string, unknown];
         stack.push({ value: v, prefix: `${prefix}${k}: ` });
       }
-    } else out.push(`${prefix}${value === null || value === undefined ? "" : String(value)}`);
+    } else {
+      const text = value === null || value === undefined ? "" : String(value);
+      length += prefix.length + text.length + 1;
+      if (length > TEXT_BOUND) throw new RangeError("the content's text is too long to be made");
+      out.push(prefix + text);
+    }
   }
   return out.join("\n");
 }
@@ -558,7 +574,7 @@ function fail(profile: ScreenProfile, hits: ScreenHit[], rule: string, why: stri
 
 /**
  * Screens content of provenance `kind`: its text (contentText), then the
- * rules. Content whose text cannot be read (a cycle) fails closed.
+ * rules. Content whose text cannot be read (a cycle, or one too long) fails closed.
  */
 export function screenContent(
   content: unknown,

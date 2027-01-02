@@ -50,7 +50,29 @@ import {
  * Finnish and Polish forms.
  */
 const WROTE =
-  /(?:^|\s)(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|skrev|kirjoitti|napisał)(?:\s.*)?\s?:\s*$/i;
+  /(?:^|\s)(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|skrev|kirjoitti|napisał)(?=[\s:])/gi;
+/** What ends a line; the verb and the colon stand on one. */
+const LINE_END = /[\n\r\u2028\u2029]/;
+
+/**
+ * Whether `line` ends as an attribution does. Only its last verb is asked
+ * (card GV66): what follows an earlier one holds all that follows the last,
+ * and a pattern for the whole of it read on to the line's end from each.
+ */
+export function attributes(line: string): boolean {
+  const said = line.trimEnd();
+  if (!said.endsWith(":")) return false;
+  const colon = said.length - 1;
+  let verb = -1;
+  for (const m of said.matchAll(WROTE)) {
+    const end = m.index + m[0].length;
+    if (end === colon || said[end] !== ":") verb = end;
+  }
+  if (verb === -1) return false;
+  // A space after the verb, then anything on its line, then perhaps a space before the colon.
+  const rest = said.slice(verb + 1, colon);
+  return !LINE_END.test(/\s$/.test(rest) ? rest.slice(0, -1) : rest);
+}
 /** How an attribution may open, indented or not: "On", German "Am", French "Le", Spanish "El", Italian "Il", Dutch "Op", "Den", Polish "W dniu". */
 const OPENS = /^\s*(?:On|Am|Le|El|Il|Op|Den|W dniu)\s/;
 /** The most lines an attribution is wrapped over (a long name and address wrap a narrow client's line). */
@@ -76,23 +98,32 @@ function attribution(lines: readonly string[], i: number): boolean {
     const line = lines[i + k];
     if (line === undefined || (k > 0 && line.trim() === "")) return false;
     joined = `${joined} ${line.trim()}`;
-    if (WROTE.test(joined)) return true;
+    if (attributes(joined)) return true;
   }
   return false;
 }
 
-/** Whether the first non-blank line after line `i` is a quotation. */
-const quoteFollows = (lines: readonly string[], i: number) =>
-  /^\s*>/.test(lines.slice(i + 1).find((l) => l.trim() !== "") ?? "");
+/** Whether the first line that is not blank after each is a quotation, for every line at once (card GV66). */
+function quotesFollow(lines: readonly string[]): boolean[] {
+  const out = new Array<boolean>(lines.length);
+  let quoted = false;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    out[i] = quoted;
+    const line = (lines[i] as string).trimStart();
+    if (line !== "") quoted = line.startsWith(">");
+  }
+  return out;
+}
 
 /** Where the person's own words end in `lines`: the first line that opens what they did not write. */
 function cutAt(lines: readonly string[]): number {
+  const quoteFollows = quotesFollow(lines);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     if (CUTS.some((c) => c.test(line))) return i;
     if (OPENS.test(line) && attribution(lines, i)) return i;
     // "Sam Lee wrote:" alone: an attribution only when a quotation follows it.
-    if (WROTE.test(line) && quoteFollows(lines, i)) return i;
+    if (quoteFollows[i] && attributes(line)) return i;
     if (FROM_HEADER.test(line) && [1, 2, 3, 4].some((k) => SENT_HEADER.test(lines[i + k] ?? "")))
       return i;
   }

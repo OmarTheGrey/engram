@@ -39,6 +39,7 @@ import {
   realpathSync,
 } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { withoutEnd } from "@engram/core";
 import {
   MULTI_PARTY,
   type Reader,
@@ -423,7 +424,7 @@ export async function readSources(
         }
       }
     };
-    await walk(root, given.replace(/[\\/]+$/, "") || basename(root), 0);
+    await walk(root, withoutEnd(given, "\\/") || basename(root), 0);
   }
   return { results, refused, skipped, bounded };
 }

@@ -13,6 +13,7 @@
 // the envelope, check a signature over PAE(payloadType, payload) under a key
 // the verifier trusts, and only then read the payload. The keyid is a hint,
 // never trusted: a signature counts only when it verifies under the pinned key.
+import { withoutEnd } from "../ends.ts";
 import type { CheckpointSigner, SignatureCheck } from "../log/verify.ts";
 
 /** The payload type of an in-toto Statement (in-toto/attestation, spec/v1/envelope.md). */
@@ -78,8 +79,8 @@ function base64Bytes(text: string): Buffer | null {
   const url = /[-_]/.test(text);
   if (!(url ? /^[A-Za-z0-9_-]*={0,2}$/ : /^[A-Za-z0-9+/]*={0,2}$/).test(text)) return null;
   const bytes = Buffer.from(text, url ? "base64url" : "base64");
-  const again = bytes.toString(url ? "base64url" : "base64").replace(/=+$/, "");
-  return again === text.replace(/=+$/, "") ? bytes : null;
+  const again = bytes.toString(url ? "base64url" : "base64");
+  return withoutEnd(again, "=") === withoutEnd(text, "=") ? bytes : null;
 }
 
 /** The envelope in `value`, or a sentence on why it is not one. */

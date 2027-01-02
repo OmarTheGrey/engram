@@ -85,6 +85,7 @@
 import { sealedContentText } from "../crypto/sealed.ts";
 import type { Db, Param } from "../db/db.ts";
 import { numberOf, storedNumber } from "../db/stored-json.ts";
+import { withoutEnd } from "../ends.ts";
 import type { MemoryItem } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 
@@ -236,8 +237,11 @@ export function termComponents(
   sealed = false,
 ): Record<string, number> {
   const out: Record<string, number> = {};
+  // Each word's first place, found once for all of them (card GV66).
+  const places = new Map<string, number>();
+  if (sealed) for (const [i, t] of terms.entries()) if (!places.has(t)) places.set(t, i);
   for (const t of matched)
-    out[sealed ? `term#${terms.indexOf(t) + 1}` : `term:${t}`] = 1 / terms.length;
+    out[sealed ? `term#${(places.get(t) ?? -1) + 1}` : `term:${t}`] = 1 / terms.length;
   return out;
 }
 
@@ -477,7 +481,8 @@ export function fetchOrder(a: Fetched, b: Fetched): number {
  * than 'Z' of the same second, which the text itself sorts before it.
  */
 export function instantKey(ts: string): string {
-  return ts.slice(0, 19) + ts.slice(19).replace(/Z$/, "").replace(/0+$/, "").replace(/^\./, "");
+  // A caller writes as many digits as it likes: the zeros are read once (card GV66).
+  return ts.slice(0, 19) + withoutEnd(ts.slice(19).replace(/Z$/, ""), "0").replace(/^\./, "");
 }
 
 /**

@@ -3,7 +3,7 @@
   "invariant": "I7",
   "area": "adoption",
   "file": "packages/core/src/plane/write.ts",
-  "find": "known.grants.some((h) => sameGrant(g, h))) : [];",
-  "replace": "known.grants.some((h) => sameGrant(g, h))) : item.grants;",
+  "find": "item.grants.filter((g) => had.has(g)) : [];",
+  "replace": "item.grants.filter((g) => had.has(g)) : item.grants;",
   "what": "adoption keeps the grants of a record whose id the plane never held"
 }

@@ -80,6 +80,7 @@
 // Plane.write (AGENTS.md rule 2).
 
 import type { Distiller, DistillMethod, Session } from "../distill.ts";
+import { type ScanSteps, withoutEnd } from "../ends.ts";
 import { canonicalJson, type ModelCall, type ModelRequest, sha256 } from "../model.ts";
 import { leastTrusted } from "../policy/promotion.ts";
 import type { MemoryItem } from "../schema.ts";
@@ -479,36 +480,124 @@ export interface ParsedWorkflow {
   steps: { think: string; actions: string[] }[];
 }
 
-const WORKFLOW_LINE = /^\s*(?:#+\s*)?(?:\*\*)?\s*Workflow\s+\d+\s*[:.]\s*(.*?)\s*(?:\*\*)?\s*$/i;
-const WHEN_LINE = /^\s*(?:\*\*)?Use when(?:\*\*)?\s*:\s*(.*?)\s*$/i;
-const BLOCK =
-  /<think>([\s\S]*?)<\/think>\s*<action>([\s\S]*?)<\/action>|<action>([\s\S]*?)<\/action>/g;
+const WORKFLOW_HEAD = /^\s*(?:#+\s*)?(?:\*\*\s*)?Workflow\s+\d+\s*[:.]/i;
+const WHEN_HEAD = /^\s*(?:\*\*)?Use when(?:\*\*)?\s*:/i;
+/** What `.` does not match. */
+const LINE_END = /[\n\r\u2028\u2029]/;
+
+/** What follows `head` on a line, trimmed; undefined when the line does not begin with it, or breaks within. */
+function after(head: RegExp, line: string): string | undefined {
+  const m = head.exec(line);
+  if (m === null) return undefined;
+  const rest = line.slice(m[0].length).trim();
+  return LINE_END.test(rest) ? undefined : rest;
+}
+
+/** The title of a `Workflow <n>: <title>` line, a bold's closing `**` left out; undefined for any other line. */
+function workflowTitle(line: string): string | undefined {
+  const m = WORKFLOW_HEAD.exec(line);
+  if (m === null) return undefined;
+  const rest = line.slice(m[0].length).trim();
+  const title = rest.endsWith("**") ? rest.slice(0, -2).trimEnd() : rest;
+  return LINE_END.test(title) ? undefined : title;
+}
+
+const THINK = "<think>";
+const ACTION = "<action>";
+const ACTION_END = "</action>";
+/** Where a thought ends and its action begins. */
+const JOINT = /<\/think>\s*<action>/g;
+interface Mark {
+  at: number;
+  end: number;
+}
+
+/**
+ * The blocks of a workflow's body, in order: a `<think>` up to the first
+ * `</think>` an `<action>` follows, with that action, or an `<action>`
+ * alone. Each tag is looked for once, on from the last one found (card GV66):
+ * a pattern for the whole of a block read to the body's end from every
+ * `<think>` that nothing closed, and again from every joint after it.
+ */
+export function workflowBlocks(
+  body: string,
+  steps: ScanSteps = { n: 0 },
+): { think: string; action: string }[] {
+  /** The first of a mark at or after `from`, which only grows; undefined once none is left. */
+  const marks = (find: (from: number) => Mark | undefined) => {
+    let held: Mark | undefined = { at: -1, end: -1 };
+    return (from: number): Mark | undefined => {
+      if (held !== undefined && held.at < from) {
+        held = find(from);
+        steps.n += (held?.at ?? body.length) - from + 1;
+      }
+      return held;
+    };
+  };
+  const literal = (what: string) => (from: number) => {
+    const at = body.indexOf(what, from);
+    return at === -1 ? undefined : { at, end: at + what.length };
+  };
+  const think = marks(literal(THINK));
+  const action = marks(literal(ACTION));
+  const joint = marks((from) => {
+    JOINT.lastIndex = from;
+    const m = JOINT.exec(body);
+    return m === null ? undefined : { at: m.index, end: m.index + m[0].length };
+  });
+  /** What begins past here is never closed. */
+  const lastEnd = body.lastIndexOf(ACTION_END);
+  steps.n += body.length - Math.max(0, lastEnd);
+  const out: { think: string; action: string }[] = [];
+  let from = 0;
+  for (;;) {
+    const t = think(from);
+    const a = action(from);
+    const thinks = t !== undefined && (a === undefined || t.at < a.at);
+    const begun = thinks ? t : a;
+    if (begun === undefined) return out;
+    const open = thinks ? joint(begun.end) : begun;
+    if (open === undefined || lastEnd < open.end) {
+      // An action nothing closes: no later one is closed either. A thought: an action alone may follow.
+      if (!thinks) return out;
+      from = begun.at + 1;
+      continue;
+    }
+    const end = body.indexOf(ACTION_END, open.end);
+    steps.n += end - open.end;
+    out.push({
+      think: thinks ? body.slice(begun.end, open.at) : "",
+      action: body.slice(open.end, end),
+    });
+    from = end + ACTION_END.length;
+  }
+}
 
 /** The reply's workflows, in order (AWM writes the reply whole; here it is split on its `Workflow <n>:` lines). */
 export function parseWorkflows(text: string): ParsedWorkflow[] {
   const lines = text.replaceAll("\r\n", "\n").split("\n");
-  const starts = lines.flatMap((l, i) => (WORKFLOW_LINE.test(l) ? [i] : []));
+  const starts = lines.flatMap((l, i) => (workflowTitle(l) !== undefined ? [i] : []));
   return starts.map((start, k) => {
     const end = starts[k + 1] ?? lines.length;
-    const title = (WORKFLOW_LINE.exec(lines[start] as string)?.[1] ?? "")
+    const title = (workflowTitle(lines[start] as string) ?? "")
       .replace(/\*+/g, "")
       .replace(/\s+/g, " ")
       .trim();
     const rest = lines.slice(start + 1, end);
     const firstBlock = rest.findIndex((l) => /<think>|<action>/.test(l));
     const head = firstBlock < 0 ? rest : rest.slice(0, firstBlock);
-    const whenLine = head.map((l) => WHEN_LINE.exec(l)).find((m) => m !== null);
+    const when = head.map((l) => after(WHEN_HEAD, l)).find((w) => w !== undefined);
     const body = rest.join("\n");
     const steps: ParsedWorkflow["steps"] = [];
-    for (const m of body.matchAll(BLOCK)) {
-      const think = (m[1] ?? "").replace(/\s+/g, " ").trim();
-      const actions = (m[2] ?? m[3] ?? "")
+    for (const block of workflowBlocks(body)) {
+      const think = block.think.replace(/\s+/g, " ").trim();
+      const actions = block.action
         .split("\n")
         .map((a) => a.trim())
         .filter((a) => a !== "");
       steps.push({ think, actions });
     }
-    return { title, when: whenLine?.[1]?.trim() || null, steps };
+    return { title, when: when || null, steps };
   });
 }
 
@@ -519,11 +608,7 @@ const fence = (text: string) =>
   "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
 
 /** A sentence without its closing period, so one can be added. */
-const clause = (s: string) =>
-  s
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/[.\s]+$/, "");
+const clause = (s: string) => withoutEnd(s.replace(/\s+/g, " ").trim(), ". ");
 
 /** The SKILL.md body of a workflow: its title, its description, its steps. */
 export function workflowBody(w: ParsedWorkflow): string {

@@ -6,6 +6,7 @@
 // gateway. The key is in no message this module makes, and an upstream's
 // error text is passed on only with the key taken out of it, and not at all
 // when the upstream refused the key itself, since a provider quotes part of it.
+import { withoutEnd } from "@engram/core";
 import { GatewayError } from "./errors.ts";
 import { type Redactor, redactorOf } from "./redact.ts";
 
@@ -47,7 +48,7 @@ export function upstreamUrl(spec: string): URL {
     throw new Error(
       `the upstream ${url.origin} must be https, or http on loopback: released memory is sent to it`,
     );
-  const path = url.pathname.replace(/\/+$/, "");
+  const path = withoutEnd(url.pathname, "/");
   url.pathname = `${path === "" ? "/v1" : path}/chat/completions`;
   return url;
 }

@@ -22,7 +22,8 @@ import {
   type SyncReader,
 } from "../reader.ts";
 
-const TS_BARE = String.raw`\d{1,4}[.\-/]\d{1,2}[.\-/]\d{1,4}(?:,\s*|\s+)\d{1,2}[:.]\d{2}(?:[:.]\d{2})?\s*(?:[APap]\.?[Mm]\.?)?`;
+// The space before AM or PM belongs to it, so what follows a time without one is read one way (card GV66).
+const TS_BARE = String.raw`\d{1,4}[.\-/]\d{1,2}[.\-/]\d{1,4}(?:,\s*|\s+)\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s*[APap]\.?[Mm]\.?)?`;
 const LINE_PATTERNS = [
   new RegExp(String.raw`^\[\s*(?<ts>${TS_BARE})\s*\]\s+(?<sender>[^:]{1,100}?):\s(?<text>.*)$`),
   new RegExp(String.raw`^(?<ts>${TS_BARE})\s+-\s+(?<sender>[^:]{1,100}?):\s(?<text>.*)$`),
