@@ -110,6 +110,12 @@ export interface Prefetch {
    * with a transaction's begin and never later (db/postgres.ts).
    */
   kept?: true;
+  /**
+   * Card GV59g: with `kept`, a text the caller will ask inside the transaction,
+   * with parameters it does not know yet. It is not sent ahead; the server may
+   * keep its plan as it keeps those that are.
+   */
+  later?: true;
 }
 
 /** Forwards `inner`'s prefetch through a wrapper that routes every statement to `inner` (card GV21). */

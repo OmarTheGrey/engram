@@ -43,6 +43,7 @@ import { keepAs } from "../db/values.ts";
 import { projectInto } from "../events.ts";
 import { approvalsReady } from "../plane/approval-events.ts";
 import { isSealedContent, postingsOf } from "../plane/text-index.ts";
+import { passOver } from "../progress.ts";
 import type { MemoryEvent, MemoryItem } from "../schema.ts";
 
 /** The first place the stored projection differs from the one rebuilt from the events. */
@@ -256,7 +257,16 @@ const cmpKey = (a: (string | null)[], b: (string | null)[]) => {
  */
 function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDifference | null } {
   const want = new Map<string, Set<string>>();
+  // The log is asked nothing while the rebuilt items' words are found.
+  const told = passOver(db, "items' words found again", () =>
+    Number(copy.prepare("SELECT count(*) AS n FROM items").get()?.n ?? 0),
+  );
+  let items = 0;
   for (const r of rowsOf(copy, { table: "items", keys: ["id"], columns: ["body"] })) {
+    if (++items % PAGE_ROWS === 0) {
+      stillHere(db);
+      told(items);
+    }
     const item = JSON.parse(String(r.body)) as MemoryItem;
     if (isSealedContent(item.content)) continue;
     for (const p of postingsOf(item, item.content)) {
@@ -292,26 +302,58 @@ function comparePostings(db: Db, copy: Db): { rows: number; first: ProjectionDif
       if (!stored.has(id)) differs(id, posting, "a posting missing", "present");
     want.delete(posting);
   };
-  if (db.dialect === "sqlite") {
-    db.exec(
-      "CREATE VIRTUAL TABLE IF NOT EXISTS temp.engram_verify_vocab USING fts5vocab(main, item_text, 'row')",
-    );
-    const held = db
-      .prepare("SELECT term FROM temp.engram_verify_vocab ORDER BY term")
-      .all()
-      .map((r) => String(r.term));
-    const listed = db.prepare(
-      "SELECT r.item_id FROM item_text JOIN item_text_rows r ON r.n = item_text.rowid WHERE item_text MATCH ?",
-    );
-    for (const p of held) compare(p, new Set(listed.all(`"${p}"`).map((r) => String(r.item_id))));
-    db.exec("DROP TABLE IF EXISTS temp.engram_verify_vocab");
-  } else for (const [p, stored] of heldPostings(db)) compare(p, stored);
+  for (const [p, stored] of db.dialect === "sqlite" ? ftsPostings(db) : heldPostings(db))
+    compare(p, stored);
   for (const p of [...want.keys()]) compare(p, NONE);
   return { rows, first };
 }
 
-/** Postings of the text index one statement reads on Postgres. */
+/** Postings of the text index one statement reads, and on SQLite a word's all however many. */
 const POSTINGS = 5_000;
+
+/**
+ * Every posting the log holds on SQLite with the items it lists, words
+ * together until they list POSTINGS items (GV54 item 2): FTS5's own tables of
+ * its words, where a statement a posting was a search for each.
+ */
+function* ftsPostings(db: Db): Generator<[string, Set<string>]> {
+  db.exec(
+    `CREATE VIRTUAL TABLE IF NOT EXISTS temp.engram_verify_vocab USING fts5vocab(main, item_text, 'row');
+     CREATE VIRTUAL TABLE IF NOT EXISTS temp.engram_verify_held USING fts5vocab(main, item_text, 'instance')`,
+  );
+  const words = db
+    .prepare("SELECT term, doc FROM temp.engram_verify_vocab ORDER BY term")
+    .all()
+    .map((r) => ({ term: String(r.term), docs: Number(r.doc) }));
+  const page = db.prepare(
+    `SELECT v.term, r.item_id FROM temp.engram_verify_held v JOIN item_text_rows r ON r.n = v.doc
+     WHERE v.term >= ? AND v.term <= ?`,
+  );
+  for (let at = 0; at < words.length; ) {
+    const from = at;
+    for (let docs = 0; at < words.length && (at === from || docs < POSTINGS); at++)
+      docs += words[at]?.docs ?? 0;
+    const some = words.slice(from, at);
+    const found = new Map(some.map(({ term }) => [term, new Set<string>()]));
+    for (const r of page.all(some[0]?.term ?? "", some.at(-1)?.term ?? ""))
+      found.get(String(r.term))?.add(String(r.item_id));
+    yield* found;
+  }
+  db.exec(
+    "DROP TABLE IF EXISTS temp.engram_verify_vocab; DROP TABLE IF EXISTS temp.engram_verify_held",
+  );
+}
+
+/**
+ * Has the server hear from this session, which a long work in this process
+ * alone leaves idle in its transaction until `idle_in_transaction_session_timeout`
+ * ends it (GV54 item 1). A cut holds the log's lock in that transaction, so the
+ * limit stands as it is: a process that stops between two such calls is still
+ * ended, and what it held let go.
+ */
+function stillHere(db: Db): void {
+  if (db.dialect === "postgres") db.prepare("SELECT 1 AS here").get();
+}
 
 /**
  * Every posting the log holds on Postgres with the items it lists, by the
@@ -430,6 +472,14 @@ export function compareProjection(db: Db): ProjectionReport {
   const copy = openSqlite(":memory:");
   try {
     migrate(copy);
+    // The log's words are compared with the rebuilt items' own (comparePostings),
+    // so the copy's index of them is not made.
+    copy.exec(
+      `DROP TABLE item_text;
+       CREATE VIEW item_text AS SELECT 0 AS rowid, '' AS terms WHERE false;
+       CREATE TRIGGER item_text_kept INSTEAD OF INSERT ON item_text BEGIN SELECT 1; END;
+       CREATE TRIGGER item_text_gone INSTEAD OF DELETE ON item_text BEGIN SELECT 1; END`,
+    );
     // The copy opens nothing (it holds no key): its digests are checked below
     // on the log's own handle.
     keepAs(copy, db);

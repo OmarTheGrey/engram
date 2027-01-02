@@ -1540,10 +1540,7 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
       item_ids: shown.map((a) => a.item.id),
       schema_version: UNLABELLED_VERSION,
     });
-    const insert = db.prepare(
-      "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",
-    );
-    for (const e of explanations) insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));
+    putExplanations(db, appended.id, explanations);
     // The reader is shown its read event without the out-of-reach count
     // (card RD2, read-reason.ts); the log keeps it.
     const result: ReadResult = {
@@ -1575,6 +1572,25 @@ export function decideRead(deps: PlaneDeps, prepared: PreparedRead): DecidedRead
     return result;
   };
   return { at, requested, record };
+}
+
+/** Explanation rows one statement carries to Postgres. */
+const EXPLANATIONS = 250;
+
+/**
+ * Writes a read's explanation rows. On Postgres many to a statement (card
+ * GV59g): each is parsed, planned and answered by the server on its own, and a
+ * guard's ten were most of what its commit sent.
+ */
+function putExplanations(db: PlaneDeps["db"], readId: string, rows: readonly Explanation[]): void {
+  const one = "(?, ?, ?, ?)";
+  const many = db.dialect === "postgres" ? EXPLANATIONS : 1;
+  for (let at = 0; at < rows.length; at += many) {
+    const some = rows.slice(at, at + many);
+    db.prepare(
+      `INSERT INTO explanations (read_id, rank, item_id, body) VALUES ${some.map(() => one).join(", ")}`,
+    ).run(...some.flatMap((e) => [readId, e.rank, e.item_id, JSON.stringify(e)]));
+  }
 }
 
 /**

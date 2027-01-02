@@ -1,4 +1,4 @@
-﻿// What engram doctor waits for and asks (card GV59g): a check that waits holds
+// What engram doctor waits for and asks (card GV59g): a check that waits holds
 // back no other, the log is opened once whatever is asked of it, and each
 // check that fails says what to do next. Counted, never timed.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";

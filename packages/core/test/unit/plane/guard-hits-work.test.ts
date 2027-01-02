@@ -59,8 +59,8 @@ const GRANT = {
   expires: "2027-06-01T00:00:00Z",
 };
 
-/** The statements a guard runs when it returns K items, whatever the log holds. */
-const STATEMENTS = 14 + K;
+/** The statements a guard runs when it returns K items, whatever the log holds: an explanation a statement, or on Postgres all in one (card GV59g). */
+const statementsOn = (backend: Backend) => 14 + (backend.name === "postgres" ? 1 : K);
 /** The rows it is returned beside its matches, the items it returns and the granted ones that match. */
 const FIXED_ROWS = 8;
 
@@ -151,10 +151,14 @@ function world(backend: Backend, s: Shape) {
 type Cost = { statements: number; rows: number; bodies: number };
 
 /** The budget: exact, so a statement or a row more fails it, and one fewer says to lower it. */
-function within(cost: Cost, of: { matches?: number; granted?: number } = {}): void {
+function budget(
+  backend: Backend,
+  cost: Cost,
+  of: { matches?: number; granted?: number } = {},
+): void {
   const granted = of.granted ?? 0;
   expect(cost).toEqual({
-    statements: STATEMENTS,
+    statements: statementsOn(backend),
     rows: FIXED_ROWS + (of.matches ?? MATCHES) + K + granted,
     bodies: K + granted,
   });
@@ -165,6 +169,8 @@ const written = (w: ReturnType<typeof world>, scope: string) =>
   plant(w.raw, [item(w.first, { scope, owner: WRITER, content: "other late note" })]);
 
 forEachBackend((backend) => {
+  const within = (cost: Cost, of?: { matches?: number; granted?: number }) =>
+    budget(backend, cost, of);
   describe(`what a guard costs, on ${backend.name}`, () => {
     for (const bulk of [60, 600])
       test(`first, repeated and after a write, with ${bulk} items it does not match in reach`, async () => {

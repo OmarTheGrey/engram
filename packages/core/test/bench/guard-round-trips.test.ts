@@ -156,6 +156,24 @@ describe.skipIf(url === undefined)("round trips a guard takes on Postgres", () =
     expect(trips).toEqual([3, 3, 3]);
   }, 120_000);
 
+  // Card GV59g: each statement is parsed, planned and answered by the server on
+  // its own, so their number is a guard's time as its exchanges are.
+  test("a guard sends as many statements for ten items as for one, and none that undoes nothing", async () => {
+    const { raw, plane } = await seeded((db) => db);
+    await plane.guard(ASKER, { question: "pager runbook", at: AT });
+    const sent = async (k: number) => {
+      const before = postgresWire(raw)?.statements ?? 0;
+      const g = await plane.guard(ASKER, { question: "pager runbook", at: AT, k });
+      expect(g.items).toHaveLength(k);
+      return (postgresWire(raw)?.statements ?? 0) - before;
+    };
+    // The begin and the twelve reads with it; what is returned, in its savepoint;
+    // the release, the event, its projection, its chain, its explanations, the commit.
+    const one = await sent(1);
+    expect(await sent(10)).toBe(one);
+    expect(one).toBeLessThanOrEqual(24);
+  }, 120_000);
+
   // The review of card GV21: the count above is of messages between the main
   // thread and the worker. This one is of the exchanges on the wire, at a TCP
   // proxy that holds every chunk 50 ms each way: what a network's own time is

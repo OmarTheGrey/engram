@@ -46,12 +46,12 @@
 // first read event it has no room for, and reads the log a page at a time, so
 // what a rollup holds in memory is one file's rows, not its range's.
 import type { Db, Row } from "../db/db.ts";
-import { pageOf } from "../db/pages.ts";
+import { PAGE_CHARS } from "../db/pages.ts";
 import { rowsByKeySql, rowsBySeqSql } from "../db/values.ts";
-import { parseReadReason, readAskedOf, readByIdTarget, readValidAt } from "../plane/read-reason.ts";
+import { readSaid } from "../plane/read-reason.ts";
 import { countStubbed } from "../plane/timeline-table.ts";
-import { clauseIn } from "../policy/person-acts.ts";
 import { passOver } from "../progress.ts";
+import { dropRows } from "../projection-rows.ts";
 import type { MemoryEvent } from "../schema.ts";
 import {
   chainCanonical,
@@ -109,6 +109,8 @@ export {
 
 /** Read events a rollup reads at a time, with their explanation rows. */
 const PAGE = 200;
+/** Reads whose sizes one statement asks for. */
+const SIZES = 10_000;
 
 /** Whether a read event holds a part an erasure would rewrite, which a rollup never moves. */
 const holdsContent = (body: MemoryEvent) =>
@@ -131,6 +133,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
   // The head when the run began: what is appended meanwhile is the next run's.
   let end: number | undefined = options.through;
   let content: number | undefined;
+  let pages: ReadPages | undefined;
   return cutRun(
     db,
     "rollup",
@@ -138,19 +141,15 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
     () => {
       const from = (lastCutEnd(db, "rollup") ?? -1) + 1;
       const through = options.through ?? Number.MAX_SAFE_INTEGER;
-      // Bytes first, which a row's header tells: no text has fewer bytes than
-      // characters, so its characters are counted, by reading it, only where they may be too many.
-      const big = db
-        .prepare(
-          `SELECT e.seq FROM events e WHERE e.op = 'read' AND e.seq >= ? AND e.seq <= ?
-             AND CASE WHEN octet_length(e.body) + coalesce((SELECT sum(octet_length(x.body))
-                 FROM explanations x WHERE x.read_id = e.id), 0) > ?
-               THEN length(e.body) + coalesce((SELECT sum(length(x.body)) FROM explanations x
-                 WHERE x.read_id = e.id), 0) ELSE 0 END > ? ORDER BY e.seq LIMIT 1`,
-        )
-        .get(from, through, limits.alone, limits.alone);
-      if (big !== undefined) {
-        const seq = Number(big.seq);
+      pages = readPages(db, from, through);
+      // No text has fewer bytes than characters, so a read's characters are
+      // counted, by reading it, only where its bytes may be too many.
+      const chars = db.prepare(
+        `SELECT length(e.body) + coalesce((SELECT sum(length(x.body)) FROM explanations x
+           WHERE x.read_id = e.id), 0) AS n FROM events e WHERE e.seq = ?`,
+      );
+      const seq = pages.wide(limits.alone).find((s) => Number(chars.get(s)?.n) > limits.alone);
+      if (seq !== undefined) {
         throw new CutRefused(
           CUT_RULES.size,
           `read event ${seq} and its explanation rows hold more than the ${limits.alone} characters one file can take of one read, so nothing is rolled up; ${seq > from ? `roll up to seq ${seq - 1} (--through ${seq - 1}), which leaves it live` : "it is the next read to roll up, so it and what follows stay live"}`,
@@ -176,7 +175,7 @@ export function rollupReads(db: Db, options: CutOptions & { through?: number }):
             : `the next rollup begins at seq ${from}, after the last one; ${end < from ? `seq ${end} is before it, so ` : ""}there is nothing to roll up`,
         );
       if (content !== undefined) throw contentRefusal(content);
-      return rollupPart(db, context, options, limits, from, end);
+      return rollupPart(db, context, options, limits, from, end, pages as ReadPages);
     },
   );
 }
@@ -199,17 +198,65 @@ const nothing = (from: number, through: number): CutResult => ({
   snapshot_skipped: null,
 });
 
-/** The live read events of a seq range with their explanation rows and chain entries, a page at a time. */
-function* readsOf(db: Db, from: number, through: number) {
-  // A page ends at a number of characters too, the explanation rows' among them (db/pages.ts).
+/** Where the pages of a range's read events end, and its largest reads, from one look at their sizes. */
+interface ReadPages {
+  /** The seq each page ends at, in order; the reads after the last make one page. */
+  ends: number[];
+  /** The reads of more than `bytes` bytes with their explanation rows, in order. */
+  wide(bytes: number): number[];
+}
+
+/**
+ * The pages of the read events of a seq range (card GV59g: their sizes were
+ * asked once to find one too large for any file and again a page at a time). A
+ * page ends at PAGE reads, or before the read that would make it, its
+ * explanation rows counted, more than PAGE_CHARS bytes (db/pages.ts), which a
+ * row's header tells without its text. A read is counted among the large from
+ * the size of a page on, and its seq kept.
+ */
+function readPages(db: Db, from: number, through: number): ReadPages {
   const sizes = db.prepare(
     `SELECT e.seq, octet_length(e.body) + coalesce((SELECT sum(octet_length(x.body))
        FROM explanations x WHERE x.read_id = e.id), 0) AS n
-     FROM events e WHERE e.op = 'read' AND e.seq >= ? AND e.seq <= ? ORDER BY e.seq LIMIT ${PAGE}`,
+     FROM events e WHERE e.op = 'read' AND e.seq >= ? AND e.seq <= ? ORDER BY e.seq LIMIT ${SIZES}`,
   );
+  const ends: number[] = [];
+  const large: { seq: number; n: number }[] = [];
+  let [reads, bytes, last] = [0, 0, -1];
+  for (let next = from; ; next = last + 1) {
+    const rows = sizes.all(next, through);
+    for (const r of rows) {
+      const [seq, n] = [Number(r.seq), Number(r.n)];
+      if (reads > 0 && (reads === PAGE || bytes + n > PAGE_CHARS)) {
+        ends.push(last);
+        [reads, bytes] = [0, 0];
+      }
+      if (n > PAGE_CHARS) large.push({ seq, n });
+      reads++;
+      bytes += n;
+      last = seq;
+    }
+    if (rows.length < SIZES) break;
+  }
+  return {
+    ends,
+    wide(least) {
+      if (least >= PAGE_CHARS) return large.flatMap(({ seq, n }) => (n > least ? [seq] : []));
+      // A limit no product names: every read's characters are counted.
+      return db
+        .prepare("SELECT seq FROM events WHERE op = 'read' AND seq >= ? AND seq <= ? ORDER BY seq")
+        .all(from, through)
+        .map((r) => Number(r.seq));
+    },
+  };
+}
+
+/** The live read events of a seq range with their explanation rows and chain entries, a page at a time. */
+function* readsOf(db: Db, from: number, through: number, pages: ReadPages) {
   const page = db.prepare(
     "SELECT seq, id, body FROM events WHERE op = 'read' AND seq >= ? AND seq <= ? ORDER BY seq",
   );
+  let ahead = pages.ends.findIndex((end) => end >= from);
   const explain = db.prepare(
     rowsByKeySql(db, "explanations", { column: "read_id", type: "text" }, [
       "read_id",
@@ -221,9 +268,9 @@ function* readsOf(db: Db, from: number, through: number) {
   const chain = db.prepare(rowsBySeqSql(db, "chain", ["seq", "pos", "data"]));
   const told = passOver(db, "events gone over for the rollup", () => through + 1);
   for (let next = from; ; ) {
-    const asked = sizes.all(next, through);
-    if (asked.length === 0) return;
-    const last = Number((asked[pageOf(asked.map((r) => Number(r.n))) - 1] as Row).seq);
+    if (next > through) return;
+    const end = ahead < 0 ? undefined : pages.ends[ahead++];
+    const last = Math.min(end ?? through, through);
     const live = page.all(next, last).map((r) => {
       const text = String(r.body);
       const body = JSON.parse(text) as MemoryEvent;
@@ -261,8 +308,23 @@ function* readsOf(db: Db, from: number, through: number) {
   }
 }
 
-/** Whether an explanation row shows a grant used. */
+const GRANTS = '"grants_used"';
+
+/**
+ * Whether an explanation row shows a grant used. Most name the key once, with
+ * an empty list after it, and the text alone tells that: JSON escapes a quote
+ * inside a string, so these characters are a key wherever they stand. A text
+ * that escapes a letter could spell the key another way, so it is parsed.
+ */
 const showsGrant = (row: { body: string }): boolean => {
+  const at = row.body.indexOf(GRANTS);
+  if (
+    at >= 0 &&
+    row.body.startsWith(":[]", at + GRANTS.length) &&
+    row.body.indexOf(GRANTS, at + 1) < 0 &&
+    !row.body.includes("\\u")
+  )
+    return false;
   const g = (JSON.parse(row.body) as { grants_used?: unknown }).grants_used;
   return Array.isArray(g) && g.length > 0;
 };
@@ -278,6 +340,40 @@ const countable = (e: MemoryEvent) => ({
   item_ids: (e.item_ids ?? []).slice(0, 1),
 });
 
+/**
+ * The reads a rollup moves: their stubs put in their place and their
+ * explanation rows deleted, a page at a time (card GV59g). On Postgres each
+ * statement is an exchange with the server, and there were two for each read.
+ */
+function movedReads(db: Db) {
+  let taken: { seq: number; id: string; stub: string }[] = [];
+  const write = () => {
+    if (taken.length === 0) return;
+    if (db.dialect === "postgres")
+      db.prepare(
+        `UPDATE events SET body = v.body FROM (VALUES ${taken.map(() => "(?::bigint, ?::text)").join(", ")}) AS v(seq, body) WHERE events.seq = v.seq`,
+      ).run(...taken.flatMap((t) => [t.seq, t.stub]));
+    else {
+      const update = db.prepare("UPDATE events SET body = ? WHERE seq = ?");
+      for (const t of taken) update.run(t.stub, t.seq);
+    }
+    dropRows(
+      db,
+      "explanations",
+      "read_id",
+      taken.map((t) => t.id),
+    );
+    taken = [];
+  };
+  return {
+    take(seq: number, id: string, stub: string): void {
+      taken.push({ seq, id, stub });
+      if (taken.length >= PAGE) write();
+    },
+    write,
+  };
+}
+
 /** One rollup of the range from `from`: to `end`, or as far as one file goes. */
 function rollupPart(
   db: Db,
@@ -286,6 +382,7 @@ function rollupPart(
   limits: CutLimits,
   from: number,
   end: number,
+  pages: ReadPages,
 ): CutPart {
   const { log, walker } = context;
   const n = walker.counts.rollups + 1;
@@ -297,21 +394,21 @@ function rollupPart(
   const leaves = new TreeBuilder();
   const stubs = new TreeBuilder();
   const rows = new TreeBuilder();
-  const update = db.prepare("UPDATE events SET body = ? WHERE seq = ?");
+  const moved = movedReads(db);
   const stubbed: Parameters<typeof countStubbed>[1][number][] = [];
-  const drop = db.prepare("DELETE FROM explanations WHERE read_id = ?");
   let chars = CUT_FRAME_CHARS;
   let through = end;
   let more = false;
-  for (const e of readsOf(db, from, end)) {
+  for (const e of readsOf(db, from, end, pages)) {
     // What redaction rewrites (log/redact.ts, the chain's committed parts):
     // a moved event must hold none of it.
     if (holdsContent(e.body)) throw contentRefusal(e.seq);
-    if (readAskedOf(e.body) !== null) {
+    const said = readSaid(e.body.reason);
+    if (said !== null && said.askedOf !== null) {
       kept.asks++;
       continue;
     }
-    if (namesMore(e.body)) {
+    if (saysMore(said)) {
       kept.named++;
       continue;
     }
@@ -346,10 +443,10 @@ function rollupPart(
       rows.push(x.leaf);
       explanations.push(x.text);
     }
-    update.run(JSON.stringify(stub), e.seq);
+    moved.take(e.seq, String(e.body.id), JSON.stringify(stub));
     stubbed.push({ seq: e.seq, before: countable(e.body), after: countable(stub) });
-    drop.run(String(e.body.id));
   }
+  moved.write();
   if (ends === undefined) return { cut: { ...nothing(from, through), kept }, more: false };
   // Card GV59d4: the timeline's totals follow the reasons the stubs lost.
   countStubbed(db, stubbed, n);
@@ -469,18 +566,14 @@ export function rolledUpRead(db: Db, event: Pick<MemoryEvent, "op" | "reason">):
  * Whether a read event's reason says more than its counts, a guard's mark
  * and a narrowing (GV18's review, finding 1): a reason the read path did not
  * write (an export, card E9.8; a scope listing, card E8.14; an older format),
- * or one naming a validity time (readValidAt), a by-id target
- * (readByIdTarget) or an agent's act for its person (clauseIn, card TW62).
+ * or one naming a validity time, a by-id target or an agent's act for its
+ * person (card TW62): plane/read-reason.ts readSaid. `body` is a read's.
  * The dogfood report, the Knowledge lineage, the subject access report and
  * the person's notices read those from the stored reason, so such a read
  * stays live. What a moved read's reason held beyond that, its counts, is
  * read from its file; nothing reads them from an old read but an explain.
  */
-export function namesMore(body: MemoryEvent): boolean {
-  return (
-    parseReadReason(body.reason) === null ||
-    readValidAt(body) !== null ||
-    readByIdTarget(body) !== null ||
-    clauseIn(body.reason) !== null
-  );
-}
+export const namesMore = (body: MemoryEvent): boolean => saysMore(readSaid(body.reason));
+
+const saysMore = (said: ReturnType<typeof readSaid>): boolean =>
+  said === null || said.validAt !== null || said.byId !== null || said.delegated;

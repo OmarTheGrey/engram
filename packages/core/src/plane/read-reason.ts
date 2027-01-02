@@ -346,13 +346,40 @@ export function readByIdTarget(event: Pick<MemoryEvent, "op" | "reason">): strin
 }
 
 /**
+ * What a read's reason says beyond its counts, read once (card GV59g: a rollup
+ * asks it of every read of a log): readAskedOf, readValidAt and readByIdTarget
+ * of it, and whether it ends with an agent's act's clause (clauseIn); null
+ * where parseReadReason gives null. `reason` is a read event's.
+ */
+export function readSaid(reason: string): {
+  askedOf: string | null;
+  validAt: string | null;
+  byId: string | null;
+  delegated: boolean;
+} | null {
+  const c = clauseIn(reason);
+  const m = REASON.exec(c === null ? reason : reason.slice(0, c.at));
+  if (m === null || countsOf(m) === null) return null;
+  return {
+    askedOf: m[14] ?? null,
+    validAt: m[11] ?? null,
+    byId: m[13] ?? null,
+    delegated: c !== null,
+  };
+}
+
+/**
  * The counts in a reason formatReadReason wrote, or null for any other text
  * (an older read event, or one whose filtered total is not its categories' sum).
  */
 export function parseReadReason(reason: string): ReadCounts | null {
   // A minted key's read ends with its clause (card TW62's second review, A).
   const m = REASON.exec(withoutClause(reason));
-  if (m === null) return null;
+  return m === null ? null : countsOf(m);
+}
+
+/** The counts REASON found, or null where they do not agree with one another. */
+function countsOf(m: RegExpExecArray): ReadCounts | null {
   const [returned, candidates, filtered, outside_validity, not_active, expired, excluded] = m
     .slice(1, 8)
     .map(Number) as [number, number, number, number, number, number, number];
