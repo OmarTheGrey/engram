@@ -1036,9 +1036,9 @@ forEachBackend((backend) => {
     });
     const before = await asked();
     expect(before.list.filter((r) => r.state === "pending").length).toBeGreaterThan(5);
-    // Each promoted item names the first of its set, whose request that closed.
-    expect(before.one).toMatchObject([{ state: "approved" }]);
-    expect(before.sunk).toMatchObject([{ state: "approved" }, { state: "pending" }]);
+    // Each promoted item names the first of its set, whose request waits all the same (card GV73).
+    expect(before.one).toMatchObject([{ state: "pending" }]);
+    expect(before.sunk).toMatchObject([{ state: "pending" }, { state: "pending" }]);
     expect(before.others).toEqual([]);
     compared(w);
     listed(w);
@@ -1367,7 +1367,7 @@ forEachBackend((backend) => {
     const evidence = new Evidence({ ...w.deps, db: seen }, AT);
     const one = itemById(w.db, id(1)) as MemoryItem;
     evidence.confirmations(one);
-    evidence.authors(one);
+    evidence.authors(one, ada.id);
     evidence.duplicate(one, "team:platform", "semantic");
     const plan = ({ sql, params }: (typeof asked)[number]) =>
       w.db

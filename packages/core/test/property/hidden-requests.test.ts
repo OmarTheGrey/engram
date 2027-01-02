@@ -15,7 +15,10 @@
 //   only she is shown, whoever else is a member of her scope;
 // - what became of an item of the team once it was moved out of sam's reach;
 // - what else dana withholds, of items sam may see and of others: more rows
-//   for items, and other facets.
+//   for items, and other facets;
+// - items of zed's own that name one sam may see as their source, each accepted
+//   by zed (card GV73).
+// What sam may see names some of the hidden ids as its source, in both logs.
 // Statements, rows, the characters they return, transactions, bodies opened
 // and, on Postgres, round trips are equal on both, and so is every answer. The ids the acts name are the
 // hidden ones: in log A no item has them, so the pair says too that a held
@@ -113,6 +116,8 @@ interface Case {
   moved: number;
   /** How many more withholds dana set. */
   kept: number;
+  /** How many items of zed's own name an item sam may see as their source. */
+  named: number;
 }
 const arbCase: fc.Arbitrary<Case> = fc.record({
   member: fc.boolean(),
@@ -146,6 +151,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
   ),
   moved: fc.integer({ min: 0, max: 3 }),
   kept: fc.integer({ min: 0, max: 4 }),
+  named: fc.integer({ min: 0, max: 3 }),
 });
 
 interface Log {
@@ -211,7 +217,9 @@ const held = (log: Log, n: number, by: Actor, over: Partial<MemoryItem>, at: str
 async function shared(log: Log, c: Case): Promise<void> {
   for (const [i, s] of c.shown.entries()) {
     const scope = s.place === "team" ? "team:x" : DANA.id;
-    await held(log, i + 1, DANA, { scope }, T_SHARED);
+    // A held answer is shown to a co-member of its scope in the timeline, so its id is no secret there.
+    const lineage = c.hidden.flatMap((h, k) => (c.member && h.how === "hold" ? [] : [id(100 + k)]));
+    await held(log, i + 1, DANA, { scope, lineage }, T_SHARED);
     const by = s.place === "team" ? ADA : DANA;
     if (s.fate === "approved")
       await allowed(log.plane.promote(by, id(i + 1), scope, T_SHARED, { review: true }));
@@ -226,7 +234,7 @@ async function shared(log: Log, c: Case): Promise<void> {
   await allowed(log.plane.withhold(DANA, { facet: HELD_FACET }, T_SHARED) as never);
 }
 
-const seen: Record<Hidden | "moved" | "kept" | "sealed" | "member", number> = {
+const seen: Record<Hidden | "moved" | "kept" | "sealed" | "member" | "named", number> = {
   far: 0,
   "clearance-team": 0,
   "clearance-dana": 0,
@@ -238,6 +246,7 @@ const seen: Record<Hidden | "moved" | "kept" | "sealed" | "member", number> = {
   kept: 0,
   sealed: 0,
   member: 0,
+  named: 0,
 };
 
 /** What log B holds and log A does not: the ids of its items. */
@@ -284,6 +293,12 @@ async function hide(log: Log, c: Case): Promise<number[]> {
   for (let v = 0; v < c.moved; v++) {
     await held(log, 50, ADA, { scope: "team:far", version: 3 + v }, T_HIDDEN);
     seen.moved++;
+  }
+  for (let k = 0; k < c.named; k++) {
+    const mine = { scope: ZED.id, lineage: [id((k % c.shown.length) + 1)] };
+    await held(log, 70 + k, ZED, mine, T_HIDDEN);
+    await allowed(log.plane.promote(ZED, id(70 + k), ZED.id, T_HIDDEN, { review: true }));
+    seen.named++;
   }
   for (let k = 0; k < c.kept; k++) {
     const what =
@@ -425,12 +440,20 @@ forEachBackend((backend) => {
           ],
           moved: 0,
           kept: 0,
+          named: 0,
         }));
 
   for (const shred of [false, true])
     test(`what else a person withholds is no work of who reads their scope${shred ? ", under shred" : ""}`, () =>
       run(backend, {
-        ...{ member: true, shred, hidden: [{ how: "far", fate: "waits" }], moved: 0, kept: 4 },
+        ...{
+          member: true,
+          shred,
+          hidden: [{ how: "far", fate: "waits" }],
+          moved: 0,
+          kept: 4,
+          named: 0,
+        },
         shown: [
           { place: "dana", fate: "waits" },
           { place: "dana", fate: "approved" },
@@ -445,6 +468,21 @@ forEachBackend((backend) => {
       hidden: [{ how: "far", fate: "waits" }],
       moved: 5,
       kept: 0,
+      named: 0,
+    }));
+
+  test("an item another names as its source is none of the work, nor of the answer, of who reads it", () =>
+    run(backend, {
+      member: false,
+      shred: false,
+      shown: [
+        { place: "team", fate: "waits" },
+        { place: "team", fate: "approved" },
+      ],
+      hidden: [{ how: "far", fate: "waits" }],
+      moved: 0,
+      kept: 0,
+      named: 3,
     }));
 
   for (const shred of [false, true])

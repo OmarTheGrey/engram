@@ -17,7 +17,10 @@
 // a request at most once, and a final sweep leaves none due. One run in
 // five has no approval block (finding F2): then refusing and sweeping are
 // each one `engram/approval/off` deny and change nothing, and ADR 0026's
-// review stands.
+// review stands. Since card GV73 an outsider, who reads none of these scopes,
+// also accepts items of her own that name one of these as their source: no
+// request is closed but by an event of its own item, or by the promotion that
+// its retirement was appended with.
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
@@ -64,6 +67,9 @@ const ACTORS: Record<string, Actor> = {
 };
 ACTORS.adaAgent = { ...(ACTORS.ada as Actor), source: "model" };
 ACTORS.danaAgent = { ...(ACTORS.dana as Actor), source: "model" };
+/** In no scope but her own: she names the others' items and reads none. */
+const EVE = user("eve", []);
+const EVERYONE = [...Object.values(ACTORS), EVE];
 const NAMES = Object.keys(ACTORS);
 const actor = (name: string) => ACTORS[name] as Actor;
 
@@ -149,6 +155,7 @@ type Step =
   | { kind: "refuse"; n: number; who: string; target: "own" | "org" | "team:platform"; dt: number }
   | { kind: "ask-and-refuse"; n: number; who: string; dt: number }
   | { kind: "procedure"; dt: number }
+  | { kind: "name"; n: number; dt: number }
   | { kind: "expire"; who: string; scope: "team:platform" | "person:dana"; dt: number };
 
 /** Items 1 and 2 are semantic; item 3, when written, is the held procedure. */
@@ -204,6 +211,10 @@ const arbStep: fc.Arbitrary<Step> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.record({ kind: fc.constant("procedure" as const), dt: arbDt }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({ kind: fc.constant("name" as const), n: arbN, dt: arbDt }),
+  },
   {
     weight: 1,
     arbitrary: fc.record({
@@ -287,6 +298,7 @@ async function run(routes: Routes | undefined, steps: Step[]): Promise<Run> {
   const reviewed = new Set<string>();
   const released = new Set<string>();
   let at = AT;
+  let hers = 100;
   const home = (h: "team" | "person" | "role") =>
     h === "team"
       ? { scope: "team:platform", owner: "person:omar", writer: "omar" }
@@ -296,7 +308,14 @@ async function run(routes: Routes | undefined, steps: Step[]): Promise<Run> {
   for (const s of steps) {
     at = later(at, s.dt);
     const now = "n" in s ? currentItems(db).find((i) => i.id === id(s.n)) : undefined;
-    if (s.kind === "procedure") {
+    if (s.kind === "name") {
+      const mine = item(++hers, {
+        ...{ scope: EVE.id, owner: EVE.id, lineage: [id(s.n)], status: "candidate" },
+      });
+      await plane.write(EVE, mine, at);
+      const r = await plane.promote(EVE, mine.id, EVE.id, at, { review: true });
+      reviewed.add(r.event.id);
+    } else if (s.kind === "procedure") {
       if (currentItems(db).some((i) => i.id === id(3))) continue;
       const skill = {
         ...item(3, { scope: "role:lead" }),
@@ -451,6 +470,7 @@ const tally = {
   widenRefusals: 0,
   offDenials: 0,
   unblockedLandings: 0,
+  namedWhileOpen: 0,
 };
 
 describe("the approval queue's invariant (card E2.19)", () => {
@@ -464,6 +484,28 @@ describe("the approval queue's invariant (card E2.19)", () => {
           async (routes, steps) => {
             const { policy, events, reviewed, released } = await run(routes, steps);
             const queue = approvalQueue(policy, events, AT);
+            // Card GV73: what closed a request is a decision on its own item.
+            for (const r of queue) {
+              const named = (e: MemoryEvent) =>
+                e.actor === EVE.id && e.op === "promote" && e.item?.lineage[0] === r.item_id;
+              const from = events.findIndex((e) => e.id === r.opened_by);
+              const i = events.findIndex((e) => e.id === r.closed_by);
+              tally.namedWhileOpen += events
+                .slice(from, i < 0 ? undefined : i)
+                .filter(named).length;
+              if (i < 0) {
+                expect(r.state).toBe("pending");
+                continue;
+              }
+              if (events[i]?.item_id === r.item_id) continue;
+              expect(
+                stateBefore(events, (events[i] as MemoryEvent).seq).has(
+                  events[i]?.item_id as string,
+                ),
+                `request on ${r.item_id} closed by a promotion of another item`,
+              ).toBe(false);
+              expect(events[i + 1]).toMatchObject({ op: "retire", item_id: r.item_id });
+            }
             for (const e of events) {
               if (e.policy_id === APPROVAL_ROUTE_ID) tally.routeRefusals++;
               if (e.policy_id === APPROVAL_REFUSED_ID && e.decision === "allow") tally.refusals++;
@@ -482,7 +524,7 @@ describe("the approval queue's invariant (card E2.19)", () => {
               const release = released.has(e.id);
               const procedure = source.class === "procedural";
               // The oracle, with its own reading of the approval block.
-              const promoter = Object.values(ACTORS).find(
+              const promoter = EVERYONE.find(
                 (a) =>
                   a.id === e.actor &&
                   promotionPermitted(
@@ -517,7 +559,7 @@ describe("the approval queue's invariant (card E2.19)", () => {
               ).toBe(true);
               if (procedure) tally.releasedLandings++;
               if (route) {
-                const named = Object.values(ACTORS).some(
+                const named = EVERYONE.some(
                   (a) => a.id === e.actor && a.source === "user" && names(route, a, source),
                 );
                 expect(named, `${e.actor} is not routed for ${target}`).toBe(true);
@@ -564,6 +606,7 @@ describe("the approval queue's invariant (card E2.19)", () => {
       expect(tally.widenRefusals).toBeGreaterThan(5);
       expect(tally.closedRefusals).toBeGreaterThan(5);
       expect(tally.unblockedLandings).toBeGreaterThan(5);
+      expect(tally.namedWhileOpen).toBeGreaterThan(20);
     },
     SLOW,
   );

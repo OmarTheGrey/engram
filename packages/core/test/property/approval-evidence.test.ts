@@ -138,7 +138,10 @@ forEachBackend((backend) => {
               seen.confirmations += want.length - 1;
               const line = new Set([it.id, ...lineage(db, it.id).ancestors.map((a) => a.id)]);
               const writers = log.filter((e) => e.op === "write" && line.has(e.item_id as string));
-              expect(evidence.authors(it)).toEqual([...new Set(writers.map((e) => e.actor))]);
+              for (const who of [OMAR.id, "person:ada", "person:zed"])
+                expect(evidence.authors(it, who)).toEqual(
+                  writers.some((e) => e.actor === who) ? [who] : [],
+                );
               for (const scope of ["team:a", OMAR.id])
                 for (const cls of ["semantic", "episodic"] as const) {
                   const held = items.find(

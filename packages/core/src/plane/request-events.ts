@@ -3,8 +3,9 @@
 // decides which events it is given, so that no caller reads the log whole.
 //
 // Two facts make that possible. A request belongs to one item: it opens by an
-// event of the item, and closes by one, or by the promotion of an item whose
-// lineage starts at it (requestEvents). So the queue of an item is the queue
+// event of the item, and closes by one (card GV73). Where that is the item's
+// retirement by its own promotion into a new version, the promotion is the
+// event before it, read with it (withPromotions). So the queue of an item is the queue
 // of those events, and a list is the queues of its items, ordered by the seq
 // that opened each request. And an
 // opening is told by its columns and one substring of its body
@@ -22,7 +23,7 @@ import type { Actor } from "../actor.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db, Param } from "../db/db.ts";
 import { storedField, storedJson } from "../db/stored-json.ts";
-import { listOf, valueList } from "../db/values.ts";
+import { listOf, rowsBySeqSql, valueList } from "../db/values.ts";
 import type { ClearSql } from "../policy/clearance.ts";
 import { APPROVAL_EXPIRED_ID, APPROVAL_REFUSED_ID } from "../policy/promotion.ts";
 import type { MemoryEvent, Policy } from "../schema.ts";
@@ -32,7 +33,7 @@ import {
   TWIN_ANSWER_REF,
   TWIN_ANSWER_WORDS,
 } from "./answer-record.ts";
-import { approvalsReady, byTables } from "./approval-events.ts";
+import { byTables, successorOf } from "./approval-events.ts";
 import { type ApprovalRequest, approvalQueue } from "./approvals.ts";
 import { ASK_OPEN_ID } from "./ask-mark.ts";
 import { keptFrom, lossy } from "./hits.ts";
@@ -260,9 +261,6 @@ const whileHere = (values: string): string =>
     ELSE e.scope_to IN ${values} OR (SELECT p.scope_to FROM events p WHERE p.item_id = e.item_id AND p.seq < e.seq
       AND p.decision = 'allow' AND p.op IN ('write', 'update', 'promote') ORDER BY p.seq DESC LIMIT 1) IN ${values} END)`;
 
-/** The id a promotion's item starts its lineage at, as SQL. */
-const cameFrom = (db: Dialect): string => valueAt(db, "e.body", "item", "lineage", 0);
-
 /** Whether `e` can open a request (approvalQueue), told of its columns and its item. */
 const opens = (e: MemoryEvent): boolean =>
   e.op === "gate"
@@ -273,20 +271,15 @@ const opens = (e: MemoryEvent): boolean =>
 
 /**
  * The events that tell the queue of the items under `ids`, in log order: each
- * item's own, by the events' item index, and every promotion of an item whose
- * lineage starts at one of them (ADR 0053, decision 3). That is the new
- * version a promotion made of it, and also another item naming it as its
- * source, wherever that was promoted. Those are sought in the table that holds
- * them (approval-events.ts) when it is `ready`, and else the log's promotions
- * are looked through from the first request on the items to the end; not at all
- * for items with no request. With `within`, an item's own events are only
- * those of the time it lay in those scopes.
+ * item's own, by the events' item index, and the promotion that made a new
+ * version of one (withPromotions). An item that names one of them in its
+ * lineage is nothing to it, and is not read (card GV73). With `within`, an
+ * item's own events are only those of the time it lay in those scopes.
  */
 export function requestEvents(
   db: Db,
   ids: readonly string[],
   within?: readonly string[],
-  ready: boolean = approvalsReady(db),
 ): MemoryEvent[] {
   if (ids.length === 0) return [];
   const from =
@@ -302,23 +295,25 @@ export function requestEvents(
     .prepare(`SELECT e.body FROM ${from} WHERE ${TELLS}${here} ORDER BY e.seq`)
     .all(list(ids), ...params)
     .map((r) => parseEvent(db, r.body));
-  const first = own.find(opens);
-  if (first === undefined) return own;
-  const read = new Set(own.map((e) => e.seq));
-  const sought =
-    db.dialect === "postgres"
-      ? `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT seq FROM approval_events WHERE kind = 'from' AND key = t.value COLLATE "C" OFFSET 0) a CROSS JOIN LATERAL (SELECT * FROM events WHERE seq = a.seq OFFSET 0) e WHERE`
-      : "json_each(?) t CROSS JOIN approval_events a ON a.kind = 'from' AND a.key = t.value CROSS JOIN events e ON e.seq = a.seq WHERE";
-  const promotions = db
-    .prepare(
-      `SELECT e.body FROM ${ready ? sought : "events e WHERE"} e.seq > ? AND e.op = 'promote' AND e.decision = 'allow'
-         AND ${cameFrom(db)} IN ${valueList(db)} ORDER BY e.seq`,
-    )
-    .all(...(ready ? [list(ids)] : []), first.seq, list(ids))
-    .map((r) => parseEvent(db, r.body))
-    .filter((e) => !read.has(e.seq));
-  return [...own, ...promotions].sort((a, b) => a.seq - b.seq);
+  return own.some(opens) ? withPromotions(db, own) : own;
 }
+
+/**
+ * `events` and, for each retirement of an item by its own promotion, that
+ * promotion, in log order. It is the event before the retirement, so it is
+ * read by its place: what else names the item adds no row (card GV73).
+ */
+function withPromotions(db: Db, events: readonly MemoryEvent[]): MemoryEvent[] {
+  const places = events.flatMap((e) => (successorOf(e) === undefined ? [] : [e.seq - 1]));
+  if (places.length === 0) return [...events];
+  const promotions = db
+    .prepare(rowsBySeqSql(db, "events", ["body"]))
+    .all(JSON.stringify(places))
+    .map((r) => parseEvent(db, r.body))
+    .filter((e) => e.op === "promote" && e.decision === "allow");
+  return [...events, ...promotions].sort((a, b) => a.seq - b.seq);
+}
+
 /**
  * The events of the item of `r` after `seq`, up to the first that closes the
  * request (approvals.ts closing); none when nothing has.
@@ -328,13 +323,14 @@ function closedElsewhere(db: Db, r: ApprovalRequest, seq: number): MemoryEvent[]
   const closes = `((c.decision = 'allow' AND (c.op IN ('promote', 'retire', 'evict')
       OR (c.op IN ('write', 'update') AND ${storedField(db, "c.body", "item", "version")} <> ${text})))
     OR (c.decision = 'deny' AND c.op = 'promote' AND ${storedField(db, "c.body", "policy_id")} IN ('"${APPROVAL_EXPIRED_ID}"', '"${APPROVAL_REFUSED_ID}"')))`;
-  return db
+  const read = db
     .prepare(
       `SELECT e.body FROM events e WHERE e.item_id = ? AND e.seq > ? AND ${TELLS}
          AND e.seq <= (SELECT min(c.seq) FROM events c WHERE c.item_id = ? AND c.seq > ? AND ${closes}) ORDER BY e.seq`,
     )
     .all(r.item_id, seq, r.item_id, seq, String(r.version))
     .map((x) => parseEvent(db, x.body));
+  return withPromotions(db, read);
 }
 
 /** Every request the log opened on the items under `ids`, in the order they opened, at `now`. */
@@ -344,15 +340,14 @@ export function requestsOn(
   ids: readonly string[],
   now: string,
 ): ApprovalRequest[] {
-  const events = byTables(db, (ready) => requestEvents(db, ids, undefined, ready));
-  return approvalQueue(policy, events, now);
+  return approvalQueue(policy, requestEvents(db, ids), now);
 }
 
 /**
  * The requests `ask` names, in the order they opened, at `now`: a statement
- * for the items, one for their events and one for the promotions that came
- * from them, twice over where an item has since left the scopes;
- * however many requests there are.
+ * for the items, one for their events and, where a promotion made a new
+ * version of one, one for those promotions, twice over where an item has since
+ * left the scopes; however many requests there are.
  */
 export function requestsIn(db: Db, policy: Policy, ask: RequestsAsk, now: string): RequestsRead {
   // Asked for the whole answer, so that every part of it is read the one way or the other.
@@ -371,10 +366,7 @@ function readRequests(
   const gone = found.flatMap((f) => (f.here ? [] : [f.id]));
   // Once each: a promotion may be read both as its item's own and as what superseded another.
   const read = new Map(
-    [
-      ...requestEvents(db, here, undefined, ready),
-      ...requestEvents(db, gone, ask.scopes, ready),
-    ].map((e) => [e.seq, e]),
+    [...requestEvents(db, here), ...requestEvents(db, gone, ask.scopes)].map((e) => [e.seq, e]),
   );
   let events = [...read.values()].sort((a, b) => a.seq - b.seq);
   const scopes = new Set(ask.scopes);

@@ -8,9 +8,10 @@
 //
 // The events are appended as they are drawn, not made by the plane, so the
 // log holds what a plane would seldom write in a row: moves and rewrites
-// under any version, promotions in place and into a new version, with or
-// without the retirement that follows one, of an item naming another as its
-// source, refusals and expiries into any target, evictions, erasures, asks,
+// under any version, promotions in place, of items naming another as their
+// source among them, which close nothing of the other's (card GV73), and into
+// a new version with the retirement of its source that is appended with one,
+// refusals and expiries into any target, evictions, erasures, asks,
 // and times that run back. On SQLite and embedded Postgres.
 //
 // ENGRAM_REQUEST_EVENTS_RUNS sets the run count (Postgres: backend.runs of it).
@@ -97,8 +98,10 @@ function play(db: Parameters<typeof appendEvent>[0], steps: readonly Step[]): nu
         } as MemoryItem;
         const to = { scope_from: was.scope, scope_to: scope, decision: "allow" as const };
         append({ op: "promote", item_id: next.id, ...to, item: next });
-        if (s.rule === 0) break;
-        append({ op: "retire", item_id: was.id, ...to });
+        append({
+          ...{ op: "retire", item_id: was.id, ...to, policy_id: "test/promotion/superseded" },
+          reason: `superseded by ${next.id}, its promotion to a semantic item in ${scope}`,
+        });
         gone();
         break;
       }
@@ -139,7 +142,7 @@ const NAME =
 forEachBackend((backend) => {
   test(NAME, () => {
     // What was drawn: requests, those closed, and those whose item lies outside the scopes asked for.
-    const seen = { requests: 0, closed: 0, elsewhere: 0 };
+    const seen = { requests: 0, closed: 0, elsewhere: 0, named: 0, made: 0 };
     fc.assert(
       fc.property(fc.array(arbStep, { minLength: 3, maxLength: 14 }), (steps) => {
         const db = backend.migrated();
@@ -171,6 +174,21 @@ forEachBackend((backend) => {
             expect(requestsOn(db, POLICY, [id(n)], at)).toEqual(
               every.filter((r) => r.item_id === id(n)),
             );
+          // A request is closed by an event of its own item, or by the promotion
+          // that its item's retirement comes straight after.
+          const at2 = new Map(log.map((e, i) => [e.id, i]));
+          for (const r of every) {
+            const i = at2.get(r.closed_by ?? "");
+            if (i === undefined || log[i]?.item_id === r.item_id) continue;
+            expect(log[i + 1]).toMatchObject({ op: "retire", item_id: r.item_id });
+            seen.made++;
+          }
+          seen.named += log.filter(
+            (e) =>
+              e.op === "promote" &&
+              e.scope_from === e.scope_to &&
+              every.some((r) => r.item_id === e.item?.lineage[0] && r.state === "pending"),
+          ).length;
           seen.requests += every.length;
           seen.closed += every.filter((r) => r.state !== "pending").length;
         } finally {

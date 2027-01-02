@@ -15,8 +15,12 @@
 // does not reopen or extend it, and a version and target whose request
 // expired or was refused is closed for good: no ask reopens it. It closes at
 // the first of:
-//   approved  an allowed `promote` of the item into its target (in place, or
-//             a new version whose lineage starts at it);
+//   approved  an allowed `promote` of the item into its target: in place, or
+//             into a new version, which the item's own retirement, appended
+//             with it, names (approval-events.ts successorOf). Never the
+//             promotion of another item that names this one in its lineage,
+//             which is what that item's writer states and may be of an item
+//             they cannot read (card GV73);
 //   expired   a `promote` deny into its target under `engram/approval/expired`:
 //             the sweep (expireRequests) or a promotion attempted after it;
 //   denied    an approver's refusal (`engram/approval/refused`: a `retire`
@@ -143,6 +147,7 @@ import {
   recordOf,
   releaseIn,
 } from "./answer-record.ts";
+import { successorOf } from "./approval-events.ts";
 import {
   ASK_ANSWERED_ID,
   ASK_OPEN_ID,
@@ -266,14 +271,10 @@ function holdFieldOf(e: MemoryEvent): Pick<ApprovalRequest, "hold"> {
   };
 }
 
-/** How `e` closes the open request `r`, or null when it does not. */
+/** How `e`, an event of its item or the promotion that made its new version, closes the open request `r`, or null when it does not. */
 function closing(e: MemoryEvent, r: ApprovalRequest): RequestState | null {
-  const id = r.item_id;
-  if (e.op === "promote" && e.decision === "allow" && e.item) {
-    if (e.item_id !== id && e.item.lineage[0] !== id) return null;
+  if (e.op === "promote" && e.decision === "allow" && e.item)
     return e.item.scope === r.target ? "approved" : "denied";
-  }
-  if (e.item_id !== id) return null;
   if (e.op === "promote" && e.decision === "deny") {
     if (e.scope_to !== r.target) return null;
     if (e.policy_id === APPROVAL_EXPIRED_ID) return "expired";
@@ -309,8 +310,8 @@ export function approvalQueue(
   at: string,
 ): ApprovalRequest[] {
   const items = new Map<string, MemoryItem>();
-  // Open requests by item id, then target (card GV59d2: an event closes only
-  // requests of the item it names or, a promotion, of the item it came from).
+  // Open requests by item id, then target (card GV73: an event closes only
+  // requests of the item it names).
   const open = new Map<string, Map<string, ApprovalRequest>>();
   // Versions and targets whose request expired or was refused: closed for good.
   const decided = new Set<string>();
@@ -327,12 +328,16 @@ export function approvalQueue(
       decided.add(`${r.item_id}@${r.version}|${r.target}`);
     open.get(r.item_id)?.delete(r.target);
   };
+  let promoted: MemoryEvent | undefined;
   for (const e of events) {
-    for (const of of new Set([e.item_id, e.op === "promote" ? e.item?.lineage[0] : undefined]))
-      for (const r of [...(open.get(of ?? "")?.values() ?? [])]) {
-        const state = closing(e, r);
-        if (state !== null) close(r, e, state);
-      }
+    if (e.op === "promote" && e.decision === "allow") promoted = e;
+    // The retirement of an item its promotion made a new version of is told as
+    // that promotion, which decided the request.
+    const by = promoted !== undefined && successorOf(e) === promoted.item_id ? promoted : e;
+    for (const r of [...(open.get(e.item_id ?? "")?.values() ?? [])]) {
+      const state = closing(by, r);
+      if (state !== null) close(r, by, state);
+    }
     if (e.item_id !== null) {
       if (erases(e)) items.delete(e.item_id);
       else {
@@ -430,7 +435,7 @@ export function deciderProblem(
   actor: Actor,
   item: MemoryItem,
   target: string,
-  authors: () => readonly string[] = () => authorsOf(deps, item),
+  authors: () => readonly string[] = () => authorsOf(deps, item, actor.id),
 ): { policy_id: string; reason: string } | null {
   const ownPerson = actor.id === item.owner && item.scope === actor.id;
   if (!actor.memberships.includes(item.scope) && !ownPerson)
@@ -640,7 +645,7 @@ export async function approvals(
     const decider =
       live &&
       deciderProblem(deps, actor, item as MemoryItem, r.target, () =>
-        evidence.authors(item as MemoryItem),
+        evidence.authors(item as MemoryItem, actor.id),
       ) === null;
     const allowed =
       decider &&
