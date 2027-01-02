@@ -109,8 +109,24 @@ const WORD = /^[A-Za-z][A-Za-z_:.-]*$/;
  * Prose saying the person reviewed or approved the answer: only card TW15's
  * label may say that, and only after the person's own review (card TW18).
  */
-export const REVIEW_CLAIM =
-  /\b(?:reviewed|approved)\s+(?:it|this|this answer|the answer)\b[^.!?\n]*?\b(?:before|prior to)\b|\b(?:has|have|had)\s+(?:reviewed|approved)\s+(?:it|this)\b/i;
+export function claimsReview(text: string): boolean {
+  if (HAD_REVIEWED.test(text)) return true;
+  // Once through the text (card GV66): "reviewed it", then "before" with no
+  // sentence's end between them. A pattern for the whole of it read on to the
+  // sentence's end from each "reviewed it".
+  let claiming = false;
+  for (const [part] of text.matchAll(REVIEW_PART)) {
+    if (part.length === 1) claiming = false;
+    else if (!/^[bp]/i.test(part)) claiming = true;
+    else if (claiming) return true;
+  }
+  return false;
+}
+/** "has reviewed it", a claim by itself. */
+const HAD_REVIEWED = /\b(?:has|have|had)\s+(?:reviewed|approved)\s+(?:it|this)\b/i;
+/** A sentence's end, or one of the two halves of a claim. */
+const REVIEW_PART =
+  /[.!?\n]|\b(?:before|prior to)\b|\b(?:reviewed|approved)\s+(?:it|this|the answer)\b/gi;
 /** The shortest quoted phrase matched against an item's words. */
 const PHRASE_MIN = 4;
 /** Where one sentence ends: after . ! or ?, before anything but a citation of the same sentence. */
@@ -154,6 +170,54 @@ function single(matches: readonly string[], how: Recovery): Resolved {
   return { kind: "uncited", why: one.length === 0 ? "unknown" : "ambiguous" };
 }
 
+/** What the check has read of one evidence, so a reply of many citations folds each item's words once (card GV66). */
+interface Read {
+  /** The items as they were read: one whose content is another is read again. */
+  items: readonly CitationEvidence["items"][number][];
+  contents: readonly unknown[];
+  words: (string | undefined)[];
+  /** What each quoted phrase resolved to. */
+  phrases: Map<string, Resolved>;
+}
+const reads = new WeakMap<CitationEvidence, Read>();
+
+function readOf(evidence: CitationEvidence): Read {
+  const held = reads.get(evidence);
+  if (
+    held !== undefined &&
+    held.items.length === evidence.items.length &&
+    evidence.items.every((i, k) => i === held.items[k] && i.content === held.contents[k])
+  )
+    return held;
+  const fresh: Read = {
+    items: [...evidence.items],
+    contents: evidence.items.map((i) => i.content),
+    words: [],
+    phrases: new Map(),
+  };
+  reads.set(evidence, fresh);
+  return fresh;
+}
+
+/** A quoted phrase matched against the items' words: each phrase once, and each item's words folded once. */
+function byPhrase(p: string, evidence: CitationEvidence): Resolved {
+  const read = readOf(evidence);
+  let r = read.phrases.get(p);
+  if (r === undefined) {
+    r = single(
+      evidence.items
+        .filter((i, k) => {
+          read.words[k] ??= contentWords(i.content);
+          return (read.words[k] as string).includes(p);
+        })
+        .map((i) => i.item_id),
+      "title",
+    );
+    read.phrases.set(p, r);
+  }
+  return r;
+}
+
 /** A quoted or plain title matched against the evidence's fact keys, then (quoted only) its words. */
 function byTitle(phrase: string, evidence: CitationEvidence, quoted: boolean): Resolved {
   const p = folded(phrase);
@@ -166,10 +230,7 @@ function byTitle(phrase: string, evidence: CitationEvidence, quoted: boolean): R
   // An unquoted bracket of words that names no fact is prose, not a citation (`[sic]`).
   if (!quoted) return { kind: "none" };
   if (p.length < PHRASE_MIN) return { kind: "uncited", why: "unknown" };
-  return single(
-    evidence.items.filter((i) => contentWords(i.content).includes(p)).map((i) => i.item_id),
-    "title",
-  );
+  return byPhrase(p, evidence);
 }
 
 /** An id-shaped part: exact, in another case, or a fragment of exactly one evidence id. */
@@ -212,7 +273,7 @@ function resolvePart(written: string, evidence: CitationEvidence): Resolved {
 /** The parts of a bracket: split on commas and semicolons, and on spaces between ids. */
 function partsOf(inner: string): string[] {
   return inner
-    .split(/\s*[,;]\s*/)
+    .split(/[,;]/)
     .map((p) => p.trim())
     .filter((p) => p !== "")
     .flatMap((p) => {
@@ -255,13 +316,13 @@ function resolveCitations(
 
 /** The ids a text cites as exact `[<id>]` brackets, each once, in the order written. */
 export function citationIds(text: string): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const m of text.matchAll(MARKER)) {
     const parts = partsOf(m[2] as string);
     if (!parts.every((p) => ID_SHAPED.test(p))) continue;
-    for (const p of parts) if (!out.includes(p)) out.push(p);
+    for (const p of parts) out.add(p);
   }
-  return out;
+  return [...out];
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -315,7 +376,7 @@ export function checkCitations(
     for (const id of listed) if (!cited.has(id)) warnings.push(`STRUCTURED_NOT_INLINE:${id}`);
   }
   // Prose that claims the person's review contradicts the label (the review's finding 6).
-  const claimed = REVIEW_CLAIM.test(text);
+  const claimed = claimsReview(text);
   if (claimed) warnings.push("REVIEW_CLAIMED");
   const refused = evidence.outcome !== "evidence" || evidence.items.length === 0;
   const outcome = !refused && grounded && !claimed ? "answer" : "refusal";
@@ -392,7 +453,7 @@ export function checkReply(
   const offered = reply.gaps ?? [];
   for (const gap of offered) {
     const { line, ids } = lineOf(gap, evidence, known);
-    if (REVIEW_CLAIM.test(line)) claimed = true;
+    if (claimsReview(line)) claimed = true;
     const words = termsOf(line);
     if (line === "") continue;
     if (ids.length > 0 || (words.length > 0 && words.every((w) => asked.has(w)))) gaps.push(line);
@@ -400,7 +461,7 @@ export function checkReply(
   const named = reply.conflicts ?? [];
   for (const c of named) {
     const { line, ids } = lineOf(c.note, evidence, known);
-    if (REVIEW_CLAIM.test(line)) claimed = true;
+    if (claimsReview(line)) claimed = true;
     const items = [...new Set(c.item_ids.map((id) => plainCitationText(id)))];
     if (items.length === 0 || !items.every((id) => known.has(id)) || ids.length === 0) continue;
     conflicts.push({ item_ids: items, note: line });

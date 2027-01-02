@@ -49,6 +49,7 @@
 //   `author`, `max_tokens`, `prompt_tokens` and `keyword` are kept, and
 //   `tokens`, `authorization` and `SSHKEY` are still taken);
 //   and the table's rule that takes full SHAs and UUIDs, from before card D1.
+import { withoutEnd } from "../ends.ts";
 import { isSecretName, REDACTED_SECRET, redactSecrets } from "../plane/bypass.ts";
 import type { AbandonedBranch, Episode, EpisodeJson, Outcome, Step } from "./episode.ts";
 
@@ -145,9 +146,10 @@ const NOT_A_VALUE = new Set([
 function namedValue(match: string, before: string, name: string, value: string): string {
   if (!isSecretValueName(name)) return match;
   const q = value[0];
-  const bare = (q === '"' || q === "'" ? value.slice(1, value.endsWith(q) ? -1 : undefined) : value)
-    .replace(/[)]+$/, "")
-    .toLowerCase();
+  const bare = withoutEnd(
+    q === '"' || q === "'" ? value.slice(1, value.endsWith(q) ? -1 : undefined) : value,
+    ")",
+  ).toLowerCase();
   // A literal, a keyword or a type annotation (`password: str`), or a value
   // that opens a structure (`token: {`), is kept: it is code, not a secret.
   if (NOT_A_VALUE.has(bare) || /^[{[]/.test(bare)) return match;

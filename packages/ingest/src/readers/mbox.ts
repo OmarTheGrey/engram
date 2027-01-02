@@ -22,15 +22,20 @@ const CHUNK = 1 << 20;
 
 /** Each line of a source as bytes, without its line break (a `\r` before it dropped). */
 function* byteLines(input: SourceInput): Generator<Buffer> {
-  let rest: Buffer = Buffer.alloc(0);
+  // The chunks of the line not yet ended, joined once it ends (card GV66).
+  let rest: Buffer[] = [];
   const take = function* (chunk: Buffer) {
-    let buf = rest.length === 0 ? chunk : Buffer.concat([rest, chunk]);
+    if (chunk.indexOf(0x0a) === -1) {
+      rest.push(chunk);
+      return;
+    }
+    let buf = rest.length === 0 ? chunk : Buffer.concat([...rest, chunk]);
     for (let nl = buf.indexOf(0x0a); nl !== -1; nl = buf.indexOf(0x0a)) {
       const end = nl > 0 && buf[nl - 1] === 0x0d ? nl - 1 : nl;
       yield buf.subarray(0, end);
       buf = buf.subarray(nl + 1);
     }
-    rest = Buffer.from(buf);
+    rest = [Buffer.from(buf)];
   };
   if (input.bytes !== undefined) yield* take(Buffer.from(input.bytes));
   else {
@@ -46,7 +51,8 @@ function* byteLines(input: SourceInput): Generator<Buffer> {
       closeSync(fd);
     }
   }
-  if (rest.length > 0) yield rest[rest.length - 1] === 0x0d ? rest.subarray(0, -1) : rest;
+  const last = Buffer.concat(rest);
+  if (last.length > 0) yield last[last.length - 1] === 0x0d ? last.subarray(0, -1) : last;
 }
 
 /** Each message of a mailbox as its bytes, the separator line left out, mboxrd escapes undone. */

@@ -67,7 +67,7 @@ import { appendEvent, applyEvent, erases, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
 import { CONSENT_DECLARE_ID } from "../policy/consent.ts";
-import { STORE_FAILURE_ID, sameGrant, scopeLevel } from "../policy/evaluate.ts";
+import { HeldGrants, STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
 import { GRANT_CONFLICT_ID } from "../policy/grants.ts";
 import type { Grant, MemoryEvent, MemoryItem } from "../schema.ts";
 import { idProblem } from "../text.ts";
@@ -457,10 +457,9 @@ const sameAsWritten = (deps: PlaneDeps, event: MemoryEvent, wrote: MemoryItem) =
         derived,
       );
     const adopted = event.item;
-    return (
-      strip(adopted) === strip(wrote) &&
-      adopted.grants.every((g) => wrote.grants.some((h) => sameGrant(g, h)))
-    );
+    if (strip(adopted) !== strip(wrote)) return false;
+    const had = new HeldGrants(wrote.grants);
+    return adopted.grants.every((g) => had.has(g));
   }
   return adoptionNotes(wrote, derived, deps.digest).matches(event.reason);
 };
@@ -533,28 +532,44 @@ function recovery(deps: PlaneDeps, itemId: string, stale: StaleWrite): Recovery 
       restored: before ? ({ ...before, version: now.version + 1 } as MemoryItem) : null,
     };
   if (own.decision !== "allow" || !own.item) return null;
-  const had = before?.grants ?? [];
-  const reintroduced = own.item.grants.filter((g) => !had.some((h) => sameGrant(g, h)));
-  // Only a grant every allowed version since the adoption carried without a
-  // break: one the owner removed and then added again after the adoption is
-  // the owner's own, and stays (verification pass 3, V3-3).
   const versions = history.filter((e) => e.seq >= own.seq && e.decision === "allow" && e.item);
-  const removed = now.grants.filter(
-    (g) =>
-      reintroduced.some((r) => sameGrant(g, r)) &&
-      versions.every((e) => e.item?.grants.some((h) => sameGrant(g, h))),
+  const removed = grantsToNarrow(
+    now.grants,
+    own.item.grants,
+    before?.grants ?? [],
+    versions.map((e) => e.item?.grants ?? []),
   );
   if (removed.length === 0) return null;
+  const narrowing = new HeldGrants(removed);
   return {
     kind: "narrow",
     own,
     removed,
     narrowed: {
       ...now,
-      grants: now.grants.filter((g) => !removed.some((r) => sameGrant(g, r))),
+      grants: now.grants.filter((g) => !narrowing.has(g)),
       version: now.version + 1,
     } as MemoryItem,
   };
+}
+
+/**
+ * The grants of `now` an adoption brought back: those the adopted item
+ * carried and the version before it lacked. Only a grant every allowed version
+ * since the adoption carried without a break: one the owner removed and then
+ * added again after the adoption is the owner's own, and stays (verification
+ * pass 3, V3-3).
+ */
+export function grantsToNarrow(
+  now: readonly Grant[],
+  adopted: readonly Grant[],
+  before: readonly Grant[],
+  versions: readonly (readonly Grant[])[],
+): Grant[] {
+  const had = new HeldGrants(before);
+  const reintroduced = new HeldGrants(adopted.filter((g) => !had.has(g)));
+  const since = versions.map((grants) => new HeldGrants(grants));
+  return now.filter((g) => reintroduced.has(g) && since.every((held) => held.has(g)));
 }
 
 /** The retraction adoption appends when it denies the store's version (plane/adopt.ts). */

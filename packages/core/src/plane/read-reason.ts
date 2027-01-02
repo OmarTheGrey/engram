@@ -278,7 +278,7 @@ export const OUT_OF_REACH_WITHHELD =
   "items outside the reader's reach are not counted for the reader";
 
 const OUT_OF_REACH_COUNT =
-  /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
+  /(?<!\d)\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
   /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?(; guard(?:; (\d+) (id|ids) proposed, (\d+) admitted)?(?:; fetch cut at ([1-9]\d*))?(?:; cut at deadline after (\d+) of (\d+) fetched)?(?:; cut to (\d+) of (\d+))?)?(?:; purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?(?:; audience ([1-9]\d*) (sha256:[0-9a-f]{64}|hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}))?(?:; viewing as (\S+?) \(level (person|role|team|org), member of (no scope|[A-Za-z0-9._\-/:]+(?:, [A-Za-z0-9._\-/:]+)*)\)(?: for purpose ([a-z][a-z0-9]*(?:-[a-z0-9]+)*))?)?$/;

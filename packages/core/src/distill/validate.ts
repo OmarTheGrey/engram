@@ -123,16 +123,16 @@ export function replayProblem(e: ReplayEvidence): string | null {
   if (e.threshold !== REPLAY_THRESHOLD)
     return `the replay's threshold ${String(e.threshold)} is not the registered 2/3`;
   if (e.outcomes.length === 0) return "the replay ran no held-out task";
-  const seeds = new Map<string, number[]>();
+  const seeds = new Map<string, Set<number>>();
   for (const o of e.outcomes) {
     if (typeof o.task !== "string" || o.task === "") return "a replayed task has no id";
     if (!Number.isInteger(o.seed))
       return `task ${o.task} ran on seed ${String(o.seed)}, not an integer`;
     if (!isReward(o.without) || !isReward(o.with))
       return `task ${o.task} at seed ${o.seed} has a reward outside 0 to 1`;
-    const own = seeds.get(o.task) ?? [];
-    if (own.includes(o.seed)) return `task ${o.task} ran twice on seed ${o.seed}`;
-    seeds.set(o.task, [...own, o.seed]);
+    const own = seeds.get(o.task) ?? new Set<number>();
+    if (own.has(o.seed)) return `task ${o.task} ran twice on seed ${o.seed}`;
+    seeds.set(o.task, own.add(o.seed));
   }
   const lists = [...seeds].map(([t, s]) => [t, [...s].sort((a, b) => a - b).join(", ")] as const);
   const [first, ...rest] = lists;

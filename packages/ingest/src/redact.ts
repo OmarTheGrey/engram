@@ -94,7 +94,11 @@ const PII_RULES: readonly GuardRule[] = guardRulesFor({
 /** The text as the rules read it: core's fold (policy/fold.ts), which this module's review fix pass wrote and card TW47's review moved to core. */
 const fold = foldText;
 
-/** A Slack member mention: `<@U...>`, with an optional `|label`. */
+/**
+ * A Slack member mention: `<@U...>`, with an optional `|label`. Asked only of
+ * the text up to its last `>` (card GV66): past it, a label nothing closes was
+ * read to the text's end from each mention.
+ */
 const MENTION = /<@([UW][A-Z0-9]{2,})(?:\|[^>]*)?>/g;
 
 /** A WhatsApp mention of a member by number: `@` and 6 to 15 digits, not inside a word or an address. */
@@ -148,16 +152,21 @@ function hits(text: string): Hit[] {
     kind: kindOf(f),
     value: normalise(kindOf(f), t.slice(f.start, f.end)),
   }));
+  // The characters an identifier already holds, each marked once (card GV66).
+  const taken = new Uint8Array(t.length);
+  for (const h of found) taken.fill(1, h.start, h.end);
   for (const [pattern, kind] of [
     [MENTION, "member"],
     [NUMBER_MENTION, "phone"],
     [HANDLE, "handle"],
     [BARE_NUMBER, "phone"],
   ] as const) {
-    for (const m of t.matchAll(pattern)) {
+    const asked = pattern === MENTION ? t.slice(0, t.lastIndexOf(">") + 1) : t;
+    for (const m of asked.matchAll(pattern)) {
       const start = m.index ?? 0;
       const end = start + m[0].length;
-      if (found.some((h) => h.start < end && start < h.end)) continue;
+      if (taken.subarray(start, end).includes(1)) continue;
+      taken.fill(1, start, end);
       found.push({ start, end, kind, value: normalise(kind, m[1] as string) });
     }
   }

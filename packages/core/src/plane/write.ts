@@ -56,11 +56,11 @@ import type { PlaneDeps, WriteCheckResult, WriteResult } from "../plane.ts";
 import type { DeclaredLookup } from "../policy/consent.ts";
 import {
   evaluateWrite,
+  HeldGrants,
   holderText,
   readableScope,
   SCHEMA_ID,
   STORE_FAILURE_ID,
-  sameGrant,
   scopeLevel,
   WRITE_MEMBERSHIP_ID,
   type WriteDecision,
@@ -574,8 +574,8 @@ export function heldUntrustedRefusal(
   existing: MemoryItem | undefined,
   item: Pick<MemoryItem, "id" | "class" | "grants" | "lineage">,
 ): { reason: string; policy_id: string } | null {
-  const prior = existing?.grants ?? [];
-  const adds = item.grants.some((g) => !prior.some((h) => sameGrant(g, h)));
+  const had = new HeldGrants(existing?.grants);
+  const adds = item.grants.some((g) => !had.has(g));
   const reclasses =
     existing !== undefined && existing.class !== item.class && item.grants.length > 0;
   if (!adds && !reclasses) return null;
@@ -619,8 +619,10 @@ export function adoptedItem(
   known: MemoryItem | undefined,
   sameContent: readonly Kind[] = [],
 ): [MemoryItem, string] {
-  const kept = known ? item.grants.filter((g) => known.grants.some((h) => sameGrant(g, h))) : [];
-  const dropped = item.grants.filter((g) => !kept.includes(g));
+  const had = new HeldGrants(known?.grants);
+  const kept = known ? item.grants.filter((g) => had.has(g)) : [];
+  const keeps = new Set(kept);
+  const dropped = item.grants.filter((g) => !keeps.has(g));
   const asHeld =
     known !== undefined &&
     canonical(item.content) === canonical(known.content) &&
@@ -981,10 +983,11 @@ export function judgeWrite(
     decision.decision === "allow" &&
     actor.id === existing.owner
   ) {
+    const carries = new HeldGrants(item.grants);
     const dropped = existing.grants.filter(
       (g) =>
         (g.expires === undefined || g.expires === null || compareTimestamps(g.expires, at) > 0) &&
-        !item.grants.some((h) => sameGrant(g, h)),
+        !carries.has(g),
     );
     if (dropped.length > 0)
       provenanceNote = `${provenanceNote}; this version does not carry ${dropped.length === 1 ? "the 1 live grant" : `${dropped.length} live grants`} of version ${existing.version}: a grant was consent to what the item said, so it admits no read of this version`;

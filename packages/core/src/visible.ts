@@ -84,6 +84,7 @@
 // from the timeline, which eventVisibleTo still decides alone.
 // The log is unchanged: only what an answer shows is narrowed.
 import type { Actor } from "./actor.ts";
+import { withoutSpans } from "./ends.ts";
 import { erases } from "./events.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
 import { membershipSubject } from "./plane/governance.ts";
@@ -140,16 +141,17 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
  * each cut whole for anyone but the maker and the item's owner: adoption's
  * dropped grants (plane/write.ts, adoptedItem), a store failure's mend
  * (commit.ts, removedGrantsNote), and the count of grants a promotion's new
- * version does not carry (policy/promotion.ts; RD1 review finding 4).
+ * version does not carry (policy/promotion.ts; RD1 review finding 4). A
+ * reason may quote an approver's own words, of any length, so each clause is
+ * looked for once (card GV66, ends.ts).
  */
-const GRANT_CLAUSES: readonly RegExp[] = [
-  /; adoption dropped .*?; the plane narrows, never widens/gs,
-  new RegExp(
-    `; the plane removed .*?, which an adoption of this write's bytes had reintroduced \\(${escaped(ADOPT_NARROWED_ID)}\\)`,
-    "gs",
-  ),
-  notCarriedPattern(),
-];
+const withoutGrantClauses = (reason: string): string =>
+  withoutSpans(
+    withoutSpans(reason, "; adoption dropped ", "; the plane narrows, never widens"),
+    "; the plane removed ",
+    `, which an adoption of this write's bytes had reintroduced (${ADOPT_NARROWED_ID})`,
+  ).replace(NOT_CARRIED, "");
+const NOT_CARRIED = notCarriedPattern();
 
 /** notCarriedClause as a pattern, built from the clause itself so a rewording follows (singular and plural). */
 function notCarriedPattern(): RegExp {
@@ -290,7 +292,7 @@ export function readShownToOwner(
  * items outside the reader's reach, and a promotion's retire of its source
  * names the successor only to a viewer who may ask for it by id (card RD2).
  * A reason that quotes grants
- * (GRANT_REASON_IDS, GRANT_CHANGE_IDS, GRANT_CLAUSES) is shown whole only to the event's maker
+ * (GRANT_REASON_IDS, GRANT_CHANGE_IDS, withoutGrantClauses) is shown whole only to the event's maker
  * and the item's owner; anyone else is told what was decided under which
  * rule, not which grants, and no clause about grants.
  */
@@ -311,7 +313,7 @@ export function disclosedReason(viewer: Actor, event: MemoryEvent, view: EventVi
     (event.op === "update" && GRANT_CHANGE_IDS.has(event.policy_id))
   )
     return withheldGrantReason(event);
-  return GRANT_CLAUSES.reduce((reason, clause) => reason.replace(clause, ""), event.reason);
+  return withoutGrantClauses(event.reason);
 }
 
 /** A promotion's retire of its source: `superseded by <id>, its promotion to ...` (promote.ts). */

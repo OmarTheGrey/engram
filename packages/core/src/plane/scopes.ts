@@ -22,7 +22,7 @@
 import { type Actor, checkCall } from "../actor.ts";
 import { appendEvent } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
-import { evaluateRead, readableScope, readRuleId } from "../policy/evaluate.ts";
+import { evaluateRead, readableMemberships, readRuleId } from "../policy/evaluate.ts";
 import { type MemoryEvent, UNLABELLED_VERSION } from "../schema.ts";
 import { asking, grantedReached, keptFrom } from "./reached.ts";
 import { accessTime } from "./read.ts";
@@ -71,7 +71,7 @@ export async function listScopes(deps: PlaneDeps, actor: Actor, requested: strin
   return db.transaction((): ScopeList => {
     const at = accessTime(db, requested);
     const memberships = [...new Set(actor.memberships)];
-    const readable = memberships.filter((s) => readableScope(policy, actor, s));
+    const readable = readableMemberships(policy, actor);
     const granted = new Set<string>();
     // A scope reached only through grants on items a withhold keeps from the
     // actor (card TW11) is one a read would not show it.

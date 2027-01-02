@@ -42,7 +42,7 @@
 // outside USER_BLOCKS, or an entry whose `version` (the Claude Code version
 // that wrote it) has a major version outside TESTED_MAJORS refuses the file
 // with what it saw. Nothing of a refused file is read.
-import type { RecordAuthor } from "@engram/core";
+import { type RecordAuthor, withoutSpans } from "@engram/core";
 import { firstValues, jsonLinesOf } from "../jsonl.ts";
 import {
   AGENT,
@@ -107,12 +107,7 @@ const INJECTED_OPENINGS = [
   "This session is being continued from a previous conversation",
 ];
 /** Blocks a harness appends to a typed prompt, cut wherever they lie. */
-const APPENDED = [
-  /<system-reminder>[\s\S]*?<\/system-reminder>/g,
-  /<ide_opened_file>[\s\S]*?<\/ide_opened_file>/g,
-  /<ide_selection>[\s\S]*?<\/ide_selection>/g,
-  /<post-tool-use-hook>[\s\S]*?<\/post-tool-use-hook>/g,
-];
+const APPENDED = ["system-reminder", "ide_opened_file", "ide_selection", "post-tool-use-hook"];
 const MEMORY_NOTE = /^<user-memory-input>([\s\S]*)<\/user-memory-input>$/;
 
 /** A typed turn's text and kind: the prompt the person typed, or what the harness put there. */
@@ -127,7 +122,7 @@ export function claudeUserText(raw: string): { kind: RecordKind; text: string; t
       typed: false,
     };
   let text = trimmed;
-  for (const re of APPENDED) text = text.replace(re, "");
+  for (const tag of APPENDED) text = withoutSpans(text, `<${tag}>`, `</${tag}>`);
   text = text.trim();
   if (text === "") return { kind: "injected", text: trimmed, typed: false };
   if (INJECTED_OPENINGS.some((o) => text.startsWith(o)))

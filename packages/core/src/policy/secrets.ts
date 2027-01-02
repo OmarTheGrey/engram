@@ -654,7 +654,34 @@ function allowed(
   return allow.stopwords.some((w) => lower.includes(w));
 }
 
-const compileAllow = (a: GitleaksAllow) => a.regexes.map(([s, f]) => new RegExp(s, f));
+/**
+ * What of gitleaks' allowlists has more than one way to match a run of the
+ * same characters, which RE2 does not mind and this engine does, and the same
+ * with one (card GV66). Each is only asked whether it matches, so what an
+ * unanchored one may begin with is left out. The vendored table stays as
+ * generated; `secrets-growth.test.ts` holds each pair equal and fails on a
+ * left side the table no longer holds.
+ */
+export const ONE_WAY: readonly (readonly [vendored: string, here: string])[] = [
+  [".+EXAMPLE$", ".EXAMPLE$"],
+  [
+    "^\\{\\{[ \\t]*[\\w ().|]+[ \\t]*}}$",
+    "^\\{\\{(?:\\t* [ \\t]*|[ \\t]*[\\w().|]+(?: +[\\w().|]+)*[ \\t]*)}}$",
+  ],
+  [
+    "^\\$\\{\\{[ \\t]*(?:(?:env|github|secrets|vars)(?:\\.[A-Za-z]\\w+)+[\\w \"'&./=|]*)[ \\t]*}}$",
+    "^\\$\\{\\{[ \\t]*(?:env|github|secrets|vars)\\.[A-Za-z]\\w[\\w \"'&./=|]*(?:\\t[ \\t]*)?}}$",
+  ],
+  ["[a-z0-9-]*?api[a-z0-9-]*?:jar:", ":jar:(?<=api[a-z0-9-]*:jar:)"],
+  ["[A-Z_]+=\\n", "[A-Z_]=\\n"],
+  ["[a-z_]+=\\n", "[a-z_]=\\n"],
+  ["[A-Z.]+=\\n", "[A-Z.]=\\n"],
+  ["[a-z.]+=\\n", "[a-z.]=\\n"],
+];
+const oneWay = (source: string) =>
+  ONE_WAY.reduce((s, [vendored, here]) => s.replaceAll(vendored, () => here), source);
+
+const compileAllow = (a: GitleaksAllow) => a.regexes.map(([s, f]) => new RegExp(oneWay(s), f));
 const GLOBAL_ALLOW = compileAllow(GITLEAKS_ALLOW);
 
 /**
@@ -761,7 +788,7 @@ const COUNT_WORDS = new Set([
 export function nameWords(name: string): string[] {
   return name
     .replace(/([a-z])([A-Z])/g, "$1_$2")
-    .replace(/([A-Z]+)([A-Z][a-z]{2,})/g, "$1_$2")
+    .replace(/(?<=[A-Z])[A-Z][a-z]{2}/g, "_$&")
     .toLowerCase()
     .split(/[^a-z]+/)
     .filter((w) => w !== "");
@@ -779,9 +806,12 @@ export function isSecretWordName(name: string): boolean {
   const words = nameWords(name);
   const countWord = words.some((w) => COUNT_WORDS.has(w));
   // A counted `tokens`: the letters right before it, or another word, a count.
-  rest = rest.replace(/([a-z]*)tokens/g, (match, before: string) =>
-    countWord || COUNT_WORDS.has(before) ? `${before}      ` : match,
-  );
+  // The last one of each run of letters, every letter before it its word.
+  rest = rest.replace(/[a-z]+/g, (run) => {
+    const at = run.lastIndexOf("tokens");
+    if (at === -1 || !(countWord || COUNT_WORDS.has(run.slice(0, at)))) return run;
+    return `${run.slice(0, at)}      ${run.slice(at + "tokens".length)}`;
+  });
   for (const over of NOT_SECRET) rest = rest.replaceAll(over, " ".repeat(over.length));
   return STEMS.some((stem) => rest.includes(stem));
 }
@@ -789,12 +819,14 @@ export function isSecretWordName(name: string): boolean {
 /**
  * The candidates of the name rule: a name holding a secret word anywhere, in
  * any case (the rule before card E2.16, unchanged). Matched with the `i` flag;
- * isSecretWordName decides.
+ * isSecretWordName decides. The word is looked for once, from the name's
+ * beginning, and the name is then read whole (card GV66): looked for on the
+ * way through the name, each one found was a place to read its rest from.
  */
 export const SECRET_NAME =
-  "[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|AUTH|CREDENTIALS?)[A-Za-z0-9_]*";
+  "\\b(?=[A-Za-z0-9_]*?(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|AUTH|CREDENTIAL))[A-Za-z0-9_]+";
 /** A candidate's assignment anywhere in a value. */
-const CANDIDATE_ASSIGNMENT = new RegExp(`\\b${SECRET_NAME}=`, "i");
+const CANDIDATE_ASSIGNMENT = new RegExp(`${SECRET_NAME}=`, "i");
 const VALUE = `(?:'[^']*'|"[^"]*"|\\S+)`;
 const REDACTED = "<redacted>";
 const BYPASS: TableEntry[] = [
@@ -803,7 +835,7 @@ const BYPASS: TableEntry[] = [
   // candidate's assignment, which goes whole, as before the card.
   {
     kind: "secret/named-assignment",
-    pattern: new RegExp(`(\\b${SECRET_NAME}=)${VALUE}`, "gi"),
+    pattern: new RegExp(`(${SECRET_NAME}=)${VALUE}`, "gi"),
     redact: (match: string, assigned: string) =>
       isSecretWordName(assigned.slice(0, -1)) ||
       CANDIDATE_ASSIGNMENT.test(match.slice(assigned.length))
@@ -1055,6 +1087,12 @@ export function contentBytes(content: unknown): number {
     .length;
 }
 
+/** Whether `existing` carries every grant `item` does, each written once (card GV66). */
+function grantsAmong(item: MemoryItem, existing: MemoryItem): boolean {
+  const held = new Set(existing.grants.map((g) => canonicalJson(g)));
+  return item.grants.every((g) => held.has(canonicalJson(g)));
+}
+
 const LISTED = 3;
 
 /**
@@ -1116,7 +1154,7 @@ export function contentGuard(
     // A rewrite that changes the ref is judged (card E2.16).
     existing.provenance.ref === item.provenance.ref &&
     // A rewrite that adds a grant widens who reads the content: judged (V-9).
-    item.grants.every((g) => existing.grants.some((h) => canonicalJson(g) === canonicalJson(h)))
+    grantsAmong(item, existing)
   )
     return null;
   const deny = (reason: string, policy_id: string): WriteDecision => ({

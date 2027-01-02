@@ -67,6 +67,28 @@ describe("the counting matcher", () => {
     expect(ratio(/\bsk-[A-Za-z0-9]{20}\b/g)).toBeLessThan(5);
   });
 
+  test("reads the patterns wherever a value may stand, and no string, template or element", () => {
+    const source = [
+      "if (a) { return 1; } else return s.search(/foo\\s*\\n/);",
+      "/* why */ const b = /b+$/;",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: the source of a template, as text
+      'const c = `a/${x ? s.replace(/c}/g, "/") : "}"}/v1/`;',
+      "const d = { path: \"a/b/c\", of: 'x', re: /[/'\"]d/ };",
+      "const e = n / 2 / m; // f = /f/;",
+      "/**",
+      " * g = /g/;",
+      " */",
+      "const h = <p>{i} <b /> j</p>;",
+      "const k = o.in / 2 / 3;",
+    ].join("\n");
+    expect(literals(source).map((l) => [l.line, String(l.re)])).toEqual([
+      [1, "/foo\\s*\\n/"],
+      [2, "/b+$/"],
+      [3, "/c}/g"],
+      [4, "/[/'\"]d/"],
+    ]);
+  });
+
   test("reads the patterns of a source and no division or comment", () => {
     const source = "const a = /x\\/[/]y/gi;\n// b = /no/;\nconst c = a / b / 2;\nf(/z/u, 1);";
     expect(literals(source).map((l) => [l.line, String(l.re)])).toEqual([

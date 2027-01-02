@@ -79,6 +79,7 @@
 //   and instructions that hide actions from the user, hence the credential
 //   upload and credential pipe rules.
 import type { Actor } from "../actor.ts";
+import { withoutEnd } from "../ends.ts";
 import { scopeLevel } from "../policy/evaluate.ts";
 import {
   APPROVAL_ROUTE_ID,
@@ -142,11 +143,12 @@ export interface ScanFinding {
   end: number;
 }
 
-/** A regular expression as a matcher; a fresh one per search, so no lastIndex is shared. */
+/** A regular expression as a matcher, compiled once; neither global nor sticky, so no lastIndex is shared. */
 function re(source: string, flags = "i"): Matcher {
+  const pattern = new RegExp(source, flags.replace("g", ""));
   return {
     search(text) {
-      const m = new RegExp(source, flags.replace("g", "")).exec(text);
+      const m = pattern.exec(text);
       return m ? { start: m.index, end: m.index + m[0].length } : null;
     },
   };
@@ -219,8 +221,11 @@ const RUN_OF_FILE = new RegExp(
   "gim",
 );
 
+/** A word without the quotes it begins and ends with. */
+const unquoted = (word: string) => withoutEnd(word.replace(/^["']+/, ""), "\"'");
+
 function baseName(path: string): string {
-  const bare = (path.replace(/^["']+|["']+$/g, "").split("?")[0] as string).split("#")[0] as string;
+  const bare = (unquoted(path).split("?")[0] as string).split("#")[0] as string;
   return bare.slice(bare.lastIndexOf("/") + 1);
 }
 
@@ -237,7 +242,7 @@ function savedName(tool: string, tokens: string[]): string | null {
   let urlName: string | null = null;
   const outFlag = tool === "curl" ? "o" : "O";
   for (let i = 0; i < tokens.length; i++) {
-    const tok = (tokens[i] as string).replace(/^["']+|["']+$/g, "");
+    const tok = unquoted(tokens[i] as string);
     const next = tokens[i + 1] ?? null;
     if (tok.startsWith(">")) {
       const target = tok.replace(/^>+/, "");
@@ -351,9 +356,11 @@ export function isWipeTarget(word: string): boolean {
 const STATEMENT_END = /[;&|`)]|(?<=\s)#|(?<!\\)(?<!\\\r)\n/g;
 
 function onWipeTarget(head: string, options: (opts: string[]) => boolean): Matcher {
+  const pattern = new RegExp(head, "gi");
   return {
     search(text) {
-      const heads = new RegExp(head, "gi");
+      // One of its own for each search, which moves its lastIndex.
+      const heads = new RegExp(pattern);
       for (;;) {
         const h = heads.exec(text);
         if (!h) return null;

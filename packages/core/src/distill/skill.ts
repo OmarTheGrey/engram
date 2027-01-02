@@ -45,6 +45,7 @@
 // `--- ` with a trailing space, `name : x`, and `allowed-tools` as a list.
 // The cases marked `subset` in skill-spec/cases.json pin each of these.
 import type { z } from "zod";
+import { withoutEnd } from "../ends.ts";
 import type { MemoryItem, ProceduralContent as ProceduralContentSchema } from "../schema.ts";
 
 /** A procedural item's content: its SKILL.md body and tool allowlist. */
@@ -108,8 +109,9 @@ export function skillName(title: string): string {
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  const name = cut(slug, SKILL_NAME_MAX).replace(/-+$/, "");
+    // No two hyphens stand together here.
+    .replace(/^-|-$/g, "");
+  const name = withoutEnd(cut(slug, SKILL_NAME_MAX), "-");
   if (name === "")
     throw new SkillFormatError([`the title ${JSON.stringify(title)} gives no skill name`]);
   return name;
@@ -191,6 +193,14 @@ export function toSkillMd(item: MemoryItem): string {
 
 type Frontmatter = Record<string, string | Record<string, string>>;
 
+/** A scalar up to the space before its comment, `/\s+#.*$/` read one way (card GV66): a comment holds no line's end. */
+function withoutComment(v: string): string {
+  const hash = /\s#/g;
+  hash.lastIndex = Math.max(0, ...["\r", "\u2028", "\u2029"].map((end) => v.lastIndexOf(end)));
+  const m = hash.exec(v);
+  return m === null ? v : v.slice(0, m.index).trimEnd();
+}
+
 /** The value of one scalar, or an error message. */
 function scalar(raw: string): { value: string } | { error: string } {
   const v = raw.trim();
@@ -210,7 +220,7 @@ function scalar(raw: string): { value: string } | { error: string } {
       : { error: `unreadable single-quoted value ${v}` };
   }
   if (/^[[{|>&*!%@`]/.test(v)) return { error: `value ${v} is not a plain scalar` };
-  const plain = v.replace(/\s+#.*$/, "");
+  const plain = withoutComment(v);
   if (/:\s/.test(plain) || plain.endsWith(":")) return { error: `value ${v} holds a mapping` };
   return { value: plain };
 }

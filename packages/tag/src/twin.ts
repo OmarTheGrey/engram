@@ -233,14 +233,32 @@ export const TWIN_REPLY_PARAMETERS = Type.Object({
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : [];
 
+/** A fence's first line: its backticks, the language it may name, and the line's end. */
+const FENCE_OPENS = /^```(?:json)?[ \t]*\r?\n/;
+
+/**
+ * What a reply that is one fenced block holds, up to the first line's end
+ * with nothing but space between it and the closing fence; undefined for any
+ * other reply. Read from both ends (card GV66): a pattern for the whole of it
+ * read the space after each of a block's blank lines again.
+ */
+function fencedBlock(text: string): string | undefined {
+  const reply = text.trim();
+  const from = FENCE_OPENS.exec(reply)?.[0].length;
+  if (from === undefined || !reply.endsWith("```")) return undefined;
+  const inside = reply.slice(from, Math.max(from, reply.length - 3));
+  const end = inside.indexOf("\n", inside.trimEnd().length);
+  if (end === -1) return undefined;
+  return inside.slice(0, inside[end - 1] === "\r" ? end - 1 : end);
+}
+
 /**
  * A model's reply read under the contract: its JSON object (a fenced block
  * included), its fields' wrong-typed entries dropped; any other text is the
  * answer itself, its citations then read from the text alone.
  */
 export function parseTwinReply(text: string): TwinReply {
-  const fenced = /^\s*```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n\s*```\s*$/.exec(text);
-  const body = (fenced?.[1] ?? text).trim();
+  const body = (fencedBlock(text) ?? text).trim();
   if (body.startsWith("{")) {
     try {
       const v: unknown = JSON.parse(body);

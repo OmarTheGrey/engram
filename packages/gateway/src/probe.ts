@@ -4,6 +4,7 @@
 // caller saw; the reply is read to its end and dropped. The gateway says who
 // it guarded as, and a probe that expected someone else answers nothing but
 // that, so no one's released ids reach another actor through it.
+import { withoutEnd } from "@engram/core";
 import { GUARD_HEADERS, headerText, META_FORMAT, type Meta } from "./meta.ts";
 import { redactorOf } from "./redact.ts";
 import { HEADERS, type Mode } from "./route.ts";
@@ -45,7 +46,7 @@ export class ProbeFailed extends Error {}
 export async function probeGateway(options: ProbeOptions): Promise<ProbeResult> {
   const timer = options.timer ?? (() => performance.now());
   const call = options.fetch ?? globalThis.fetch;
-  const base = options.url.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const base = withoutEnd(options.url, "/").replace(/\/v1$/, "");
   const began = timer();
   const since = () => Math.round((timer() - began) * 1000) / 1000;
   let response: Response;

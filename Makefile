@@ -97,8 +97,8 @@ BENCH_OUT ?= .engram/bench/$(BENCH)
 
 GATEMEM_DATA ?= .engram/upstream/gatemem/bench/data
 
-pattern-steps: ## card GV63: every regular expression under packages/*/src (or UNDER="<path prefix> ...") whose work grows faster than the text it reads, counted in steps by a matcher of its own (scripts/pattern-steps.ts), with the growth from n to 4n characters (4 the line, 16 the square) and the text that shows it; slow, many minutes for every package
-	node scripts/pattern-steps.ts $(UNDER)
+pattern-steps: ## card GV63: every regular expression under packages/*/src (or UNDER="<path prefix> ...") whose work grows faster than the text it reads, counted in steps by a matcher of its own (scripts/pattern-steps.ts), with the growth from n to 4n characters (4 the line, 16 the square) and the text that shows it; slow, many minutes for every package; CHECK=1 (card GV66): only those someone else's text reaches, each against the line, in seconds
+	node scripts/pattern-steps.ts $(if $(CHECK),--check,$(UNDER))
 
 bench: ## run one benchmark on its fixture subset with the scripted model, offline: make bench BENCH=gatemem, BENCH=longmemeval, BENCH=merit (MERIT's pinned harness through the cassette proxy and the plane; fetches the checkout and installs its Python 3.11 environment under .engram/ once) or BENCH=tau2 (tau2-bench at its pin in its own environment under .engram, fetched once, its agent and user-simulator calls replayed through the cassette proxy, card B11); DRY=1 (gatemem) counts the live run's calls on the full set, and its keys with MODEL=
 ifeq ($(BENCH),gatemem)
