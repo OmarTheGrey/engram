@@ -194,13 +194,15 @@ export async function serversDurability(
   viewer: ServedMode,
 ): Promise<ToolAnswer> {
   const s = answer.structured as {
-    checks?: { name: string; status: string; detail: string }[];
+    checks?: { name: string; status: string; detail: string; next?: string }[];
     exit?: number;
     verdict?: string;
   };
   if (!answer.ok || !Array.isArray(s?.checks)) return answer;
   for (const c of s.checks)
     if (c.name === "durability") {
+      // What to do about the check this replaces is nothing to do with the server's.
+      delete c.next;
       if (!viewer.answered || viewer.mode === undefined) {
         const silent = viewer.answered
           ? "this server does not state it on GET /viewer"

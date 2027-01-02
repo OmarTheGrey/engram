@@ -1322,7 +1322,28 @@ export const MIGRATIONS: readonly Migration[] = [
 ];
 
 /**
- * Applies pending migrations in id order; returns the ids it applied.
+ * A log that holds a migration this Engram does not know, or knows by another
+ * name: a newer Engram's, or another program's (GV54 item 23). Its tables may
+ * hold what this one would leave empty or read wrongly, so nothing is applied.
+ */
+export class LogNewerError extends Error {
+  override readonly name = "LogNewerError";
+  readonly unknown: readonly number[];
+  constructor(unknown: readonly number[]) {
+    super(
+      `this log holds ${unknown.length === 1 ? "a migration" : "migrations"} this Engram does not know (${unknown.join(", ")}), so a newer Engram wrote it; update Engram; nothing was changed`,
+    );
+    this.unknown = unknown;
+  }
+}
+
+/**
+ * Applies pending migrations in id order; returns the ids it applied. Refuses,
+ * having applied nothing, a log that holds one it does not know
+ * (LogNewerError): every surface's opener refuses such a log already
+ * (packages/server/src/workspace.ts logRefusal), and this holds for a script
+ * that calls `migrate` alone. It is judged again under the lock of each
+ * migration, since a newer Engram may be migrating the same log.
  *
  * Safe when several processes open one fresh log at once (card E1.9): the
  * migrations table is created, and each migration re-read and applied, inside
@@ -1339,13 +1360,13 @@ export const MIGRATIONS: readonly Migration[] = [
 export function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): number[] {
   const create =
     "CREATE TABLE IF NOT EXISTS schema_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL)";
-  const ids = () =>
-    new Set(
-      db
-        .prepare("SELECT id FROM schema_migrations")
-        .all()
-        .map((r) => Number(r.id)),
-    );
+  const known = new Map([...MIGRATIONS, ...migrations].map((m) => [m.id, m.name]));
+  const ids = () => {
+    const rows = db.prepare("SELECT id, name FROM schema_migrations ORDER BY id").all();
+    const unknown = rows.filter((r) => known.get(Number(r.id)) !== String(r.name));
+    if (unknown.length > 0) throw new LogNewerError(unknown.map((r) => Number(r.id)));
+    return new Set(rows.map((r) => Number(r.id)));
+  };
   // Two concurrent CREATE TABLE IF NOT EXISTS can both find the table absent
   // on Postgres, and the second then fails on the catalogue; under the lock
   // the second finds it.

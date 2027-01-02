@@ -6,7 +6,7 @@
 // "documented differences" block pins per dialect (ADR 0024 amendments).
 import { afterEach, describe, expect, test } from "vitest";
 import { type Db, DbLockWaitError, type Param, SnapshotUseError } from "../../src/db/db.ts";
-import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
+import { LogNewerError, MIGRATIONS, migrate } from "../../src/db/migrate.ts";
 import { STATEMENT_CACHE_SIZE, statementCacheStats } from "../../src/db/statement-cache.ts";
 import { type Backend, backendDb } from "./backends.ts";
 
@@ -43,7 +43,7 @@ export function dbContract(backend: Backend): void {
       const db = fresh();
       db.exec(typed(db));
       const row: Param[] = [
-        'it\'s "quoted", ? and é',
+        'it\'s "quoted", ? and Ã©',
         42,
         0.5,
         2n ** 40n,
@@ -336,6 +336,41 @@ export function dbContract(backend: Backend): void {
         .map((r) => r.id);
       expect(ids).not.toContain(999);
       expect(() => db.prepare("SELECT a FROM x").all()).toThrow();
+    });
+
+    // GV54 item 23: a script that calls migrate alone meets what openLog refuses.
+    test("refuses a log that holds a migration it does not know, and applies nothing to it", () => {
+      const held = (db: Db) =>
+        db.prepare("SELECT id, name FROM schema_migrations ORDER BY id").all();
+      const last = MIGRATIONS.at(-1) as (typeof MIGRATIONS)[number];
+      const newer = { id: 9_999, name: "from the future" };
+      const note = (db: Db, m: { id: number; name: string }) =>
+        db.prepare("INSERT INTO schema_migrations (id, name) VALUES (?, ?)").run(m.id, m.name);
+
+      // A newer log that lacks one this Engram has: the one it lacks is not applied either.
+      const db = fresh();
+      migrate(db, MIGRATIONS.slice(0, -1));
+      note(db, newer);
+      const before = held(db);
+      expect(() => migrate(db)).toThrow(LogNewerError);
+      expect(() => migrate(db)).toThrow(/does not know \(9999\).*update Engram/);
+      expect(held(db)).toEqual(before);
+      // The list it is given counts as known, so a caller's own migration stays open to it.
+      expect(migrate(db, [...MIGRATIONS, { ...newer, up: "" }])).toEqual([last.id]);
+
+      // One of its numbers under another name is another program's, or another branch's.
+      const other = fresh();
+      migrate(other, MIGRATIONS.slice(0, -1));
+      note(other, { id: last.id, name: "another branch's" });
+      expect(() => migrate(other)).toThrow(`(${last.id})`);
+
+      // And one that lands while this one migrates: judged again under the lock.
+      const raced = fresh();
+      const during = MIGRATIONS.map((m) =>
+        m.id === 2 ? { ...m, fill: (d: Db) => void note(d, newer) } : m,
+      );
+      expect(() => migrate(raced, during)).toThrow(LogNewerError);
+      expect(held(raced).map((r) => Number(r.id))).toEqual([1, 2, newer.id]);
     });
   });
 
