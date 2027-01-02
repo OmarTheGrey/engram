@@ -12,8 +12,8 @@ table configs less their excluded keys, and the parts of the input files those c
 then the combined sha256;
 `--json` prints the manifest as JSON. `--freeze <name>` writes the milestone
 `research/configs/freeze/<name>.json` from the current tree (the orchestrating session runs
-`make analysis-freeze NAME=prereg-interim` at the tag), never over an existing one. No model, no
-network, no tag.
+`make analysis-freeze NAME=prereg-v1` before that tag; none precedes the interim runs, card PC21),
+never over an existing one. No model, no network, no tag.
 """
 
 from __future__ import annotations

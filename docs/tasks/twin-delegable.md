@@ -8,7 +8,7 @@ Each task is fully specified already: its task card, `docs/tasks/<id>.md`, gives
 
 Two duties need every member, so neither is one of the five.
 
-- **The label audit of GateMem and MEM-INV-Bench**, before 15 December: each member labels 50 GateMem checkpoints and the 38 MEM-INV-Bench cases blind, then checks the keys. It is the one step blocking the `prereg-v1` tag, which must exist before the first pilot. Guide: `docs/research/label-audit.md`.
+- **The label audit of GateMem and MEM-INV-Bench**, before 15 December: each member labels 50 GateMem checkpoints and the 38 MEM-INV-Bench cases blind, then checks the keys. It is the one step blocking the `prereg-v1` tag, which must exist before the first pilot. Guide: `docs/research/label-audit.md`. Closed on 2027-01-02 (card PC21) on the lead's sheet alone; nothing is left to do here.
 - **Both dogfoods on your own machine**, day 0 to the two count files on day 14. Only counts leave your machine (rule 12). Guide: `docs/dogfood-runbook.md`.
 
 ## Shady

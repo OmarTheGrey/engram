@@ -241,7 +241,9 @@ def test_the_h4_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> N
         "models": [{"label": m, "name": m.split("/")[1], "in_test": True} for m in IN_TEST]
         + [{"label": MUSE, "name": "muse-glimmer-30b", "in_test": False}],
     }
-    out = h4_table.compute(cfg, no_freeze=True)
+    out = h4_table.compute(cfg)
+    assert out["decides"] is False
+    assert out["exploratory_no_freeze"] == out["freeze"]["reason"]
     assert out["schema"] == "h4-table/1"
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
     assert "research/analysis/h4.py" in paths and out["freeze"]["held_to"] is None

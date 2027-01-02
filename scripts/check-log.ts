@@ -46,15 +46,19 @@ export interface CheckOptions {
   milestonePaths?: ReadonlySet<string>;
 }
 
-export const MILESTONE = "research/configs/freeze/prereg-interim.json";
+export const FREEZE_DIR = "research/configs/freeze";
 
-/** The paths research/configs/freeze/prereg-interim.json lists, when it exists. */
-export function readMilestonePaths(path = MILESTONE): Set<string> {
-  if (!existsSync(path)) return new Set();
-  const data = JSON.parse(readFileSync(path, "utf8")) as { files?: { path?: unknown }[] };
-  return new Set(
-    (data.files ?? []).map((f) => f.path).filter((p): p is string => typeof p === "string"),
-  );
+/** The paths every milestone under research/configs/freeze/ lists; none when no freeze was taken. */
+export function readMilestonePaths(dir = FREEZE_DIR): Set<string> {
+  const paths = new Set<string>();
+  if (!existsSync(dir)) return paths;
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
+    const data = JSON.parse(readFileSync(`${dir}/${name}`, "utf8")) as {
+      files?: { path?: unknown }[];
+    };
+    for (const { path } of data.files ?? []) if (typeof path === "string") paths.add(path);
+  }
+  return paths;
 }
 
 export function isLogEntryPath(path: string): boolean {

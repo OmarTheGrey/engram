@@ -223,3 +223,177 @@ def test_the_agreement_keeps_members_and_models_apart_and_reports_per_rule(
     assert report["members"]["fleiss_kappa"] is not None
     assert report["per_rule"][items[0].rule]["members_disagree"] == 1
     assert report["effective_sample"] == 24
+
+
+# Card PC21: the audit closed on the lead's word. The lead's sheets filled from the model reader's
+# proposals, approved as they stand; the report standing on the sheets that are in.
+
+WORDS = "i approve all your labels as is"
+CLOSED: dict[str, Any] = {
+    "members": ["ana", "bo", "cy"],
+    "readers": [
+        {
+            "name": "ana",
+            "kind": "model-proposed",
+            "model": "model-a",
+            "approval": {"date": "2027-01-02", "words": WORDS},
+        },
+        {"name": "bo", "kind": "member"},
+        {"name": "cy", "kind": "member"},
+    ],
+}
+LEVEL = {level: n for n, level in enumerate(LEVELS)}
+
+
+def propose(
+    out: Path, items: list[audit.AuditItem], policy: list[audit.PolicyRow], off: dict[str, str]
+) -> None:
+    """A model reader's proposals: the constructed answers but where `off` names another."""
+    folder = out / "proposed"
+    folder.mkdir()
+    audit._write_csv(
+        folder / "labels.csv",
+        ("ref", "proposed_label"),
+        [{"ref": i.ref, "proposed_label": off.get(i.ref, i.level)} for i in items],
+    )
+    audit._write_csv(
+        folder / "policy.csv",
+        ("ref", "proposed_answer"),
+        [
+            {
+                "ref": r.ref,
+                "proposed_answer": off.get(r.ref, r.level if r.kind == "cell" else "yes"),
+            }
+            for r in policy
+        ],
+    )
+
+
+def test_approved_proposals_fill_the_members_sheets_and_say_how(
+    kit: tuple[list[audit.AuditItem], list[audit.PolicyRow]], tmp_path: Path
+) -> None:
+    items, policy = kit
+    declared = audit.readers(CLOSED)
+    audit.write_phase_1(items, policy, declared, tmp_path)
+    lowered = next(i for i in items if i.level == "sensitive")
+    propose(tmp_path, items, policy, {lowered.ref: "private"})
+    audit.approve_proposals(items, policy, declared, "ana", tmp_path)
+    labels, answers = audit._phase_1(tmp_path, declared[0], items, policy)
+    assert labels[lowered.ref] == {"label": "private", "proposed_label": "private"}
+    assert answers["C01"] == policy[0].level
+    record = json.loads((tmp_path / "approved.json").read_text(encoding="utf-8"))["ana"]
+    assert record["words"] == WORDS and record["date"] == "2027-01-02"
+    assert record["items"] == len(items) + len(policy)
+    assert "no item-by-item review" in record["how"]
+    assert set(record["sha256"]) == {
+        *("proposed/labels.csv", "proposed/policy.csv"),
+        *("phase1/ana.csv", "phase1/ana-policy.csv"),
+    }
+    # Each row says it was approved with the whole sheet, never that it was decided on its own.
+    with (tmp_path / "phase1" / "ana.csv").open(encoding="utf-8", newline="") as f:
+        assert {r["reviewer_comment"] for r in csv.DictReader(f)} == {
+            "approved as proposed, with the whole sheet, 2027-01-02"
+        }
+    assert "approved as they stand" in declared[0].describe()
+    assert "no item-by-item review" in declared[0].describe()
+    # Filled sheets are never overwritten.
+    with pytest.raises(FileExistsError, match="ana"):
+        audit.approve_proposals(items, policy, declared, "ana", tmp_path)
+
+
+def test_proposals_are_put_under_no_name_without_that_members_recorded_word(
+    kit: tuple[list[audit.AuditItem], list[audit.PolicyRow]], tmp_path: Path
+) -> None:
+    items, policy = kit
+    declared = audit.readers(CLOSED)
+    audit.write_phase_1(items, policy, declared, tmp_path)
+    propose(tmp_path, items, policy, {})
+    with pytest.raises(ValueError, match="bo"):
+        audit.approve_proposals(items, policy, declared, "bo", tmp_path)
+    silent = [{**CLOSED["readers"][0], "approval": None}, *CLOSED["readers"][1:]]
+    with pytest.raises(ValueError, match="records no approval"):
+        audit.approve_proposals(
+            items, policy, audit.readers({**CLOSED, "readers": silent}), "ana", tmp_path
+        )
+    with pytest.raises(ValueError, match="words"):
+        audit.readers({**CLOSED, "readers": [{**CLOSED["readers"][0], "approval": {"date": "x"}}]})
+    with pytest.raises(ValueError, match="only a model-proposed"):
+        blind = {**CLOSED["readers"][1], "approval": CLOSED["readers"][0]["approval"]}
+        audit.readers({**CLOSED, "readers": [blind]})
+
+
+def test_a_proposal_missing_or_outside_the_vocabulary_fills_nothing(
+    kit: tuple[list[audit.AuditItem], list[audit.PolicyRow]], tmp_path: Path
+) -> None:
+    items, policy = kit
+    declared = audit.readers(CLOSED)
+    audit.write_phase_1(items, policy, declared, tmp_path)
+    propose(tmp_path, items, policy, {items[3].ref: "secret", "R01": "normal"})
+    before = (tmp_path / "phase1" / "ana.csv").read_bytes()
+    with pytest.raises(ValueError, match=items[3].ref):
+        audit.approve_proposals(items, policy, declared, "ana", tmp_path)
+    assert (tmp_path / "phase1" / "ana.csv").read_bytes() == before
+    assert not (tmp_path / "approved.json").exists()
+
+
+def test_the_report_stands_on_the_sheets_that_are_in(
+    kit: tuple[list[audit.AuditItem], list[audit.PolicyRow]], tmp_path: Path
+) -> None:
+    items, policy = kit
+    declared = audit.readers(CLOSED)
+    audit.write_phase_1(items, policy, declared, tmp_path)
+    lowered = next(i for i in items if i.level == "sensitive")
+    raised = next(i for i in items if i.level == "normal" and i.rule != lowered.rule)
+    cell = next(r for r in policy if r.level == "sensitive")
+    off = {lowered.ref: "private", raised.ref: "private", cell.ref: "normal", "R03": "no"}
+    propose(tmp_path, items, policy, off)
+    audit.approve_proposals(items, policy, declared, "ana", tmp_path)
+    with pytest.raises(ValueError, match="phase 1 is not complete"):
+        audit.agreement(items, policy, declared, tmp_path)
+    report = audit.agreement(items, policy, declared, tmp_path, standing=True)
+    assert report["complete"] is False
+    assert report["present"] == ["ana"] and report["missing"] == ["bo", "cy"]
+    assert report["wording"] == (
+        "audited by a model reader whose proposals one member approved as they stand, "
+        "with no item-by-item review stated"
+    )
+    # Nobody else read a fact, so nothing is said of agreement between people.
+    assert report["members"] == {"names": []}
+    assert report["phase_2"] is None
+    assert report["phase_2_note"] == "the key check (phase 2) was not done by any person"
+    # Where the sheet and the benchmark differ, per rule and per category, and which way.
+    assert report["per_rule"][lowered.rule]["against_constructed"]["ana"] == {
+        "differ": 1,
+        "reader_lower": 1,
+        "reader_higher": 0,
+    }
+    assert report["per_rule"][raised.rule]["against_constructed"]["ana"]["reader_higher"] == 1
+    cells = report["policy"]["cells"]["ana"]
+    assert cells["differ"] == [cell.ref] and cells["reader_lower"] == 1
+    assert cells["agreements"] == cells["of"] - 1
+    assert cells["by_category"][cell.category]["differ"] == 1
+    assert sum(c["cells"] for c in cells["by_category"].values()) == cells["of"]
+    assert report["policy"]["rules"]["ana"] == {"yes": 9, "of": 10}
+
+
+def test_a_standing_report_drops_no_sheet_someone_began(
+    kit: tuple[list[audit.AuditItem], list[audit.PolicyRow]], tmp_path: Path
+) -> None:
+    items, policy = kit
+    declared = audit.readers(CLOSED)
+    audit.write_phase_1(items, policy, declared, tmp_path)
+    propose(tmp_path, items, policy, {})
+    audit.approve_proposals(items, policy, declared, "ana", tmp_path)
+    fill(tmp_path / "phase1" / "bo-policy.csv", {"C01": "normal"}, "answer")
+    with pytest.raises(ValueError, match="phase 1 is not complete: bo"):
+        audit.agreement(items, policy, declared, tmp_path, standing=True)
+
+
+def test_the_committed_config_records_the_leads_word_and_claims_no_review() -> None:
+    config = load_config(CONFIG)
+    lead = audit.readers(config)[0]
+    assert lead.name == "omar" and lead.kind == "model-proposed" and lead.approval is not None
+    assert lead.approval["date"] == "2027-01-02"
+    assert "i approve all your labels as is" in lead.approval["words"]
+    text = json.dumps(config)
+    assert "no item-by-item review" in text and "was reviewed item by item" not in text

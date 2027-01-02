@@ -1829,6 +1829,11 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 - **2026-12-29, GV72, failure.** On Postgres a guard that named in its audience a person whose id holds an emoji or a rare Han character failed, and so did that person's own reads once the log held a withhold. Consequence: This was an ordinary user's case and no hostile one. Reads, guards, audiences, view as and grants to a pattern are tested with such ids on both backends.
 - **2026-12-29, GV72, failure.** One record in a store whose owner holds U+0000 failed every read of its scope on Postgres, by anyone. Consequence: Whoever can write a file in the folder could have done it. A line of an MCP memory file nested so failed its whole file too, and is now reported as unreadable.
 - **2026-12-29, GV72, failure.** On Postgres, one memory holding half of a surrogate pair stopped every keyed fact its owner wrote and every grant of a facet. Consequence: The routes test is what a later slice has to pass.
+- **2027-01-02, PC21, failure.** With the flag gone, a table held to no freeze still wrote `decides: true` and a registered verdict on H1. Consequence: A paid run before `prereg-v1` cannot be quoted as a registered test.
+- **2027-01-02, PC21, failure.** `make guard-baselines FIXTURE=1` would have been refused from the day a milestone existed. Consequence: The freeze taken for `prereg-v1` leaves both fixture targets working.
+- **2027-01-02, PC21, failure.** The review found the freeze record wrong in four more ways. Consequence: Each has a test that fails on the code before.
+- **2027-01-02, PC21, failure.** The team-memory audit's guide gave the sheet's answers for named cells and paraphrased the model reader's remarks. Consequence: Nothing more.
+- **2027-01-02, PC21, failure.** `--standing` refused the kit it was written for. Consequence: Nothing more.
 
 ## Govern
 

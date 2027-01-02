@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { checkLogEntry } from "../check-log.ts";
+import { checkLogEntry, readMilestonePaths } from "../check-log.ts";
 
 const PATH = "docs/log/2026-10-17-x.md";
 const existing = new Set(["Makefile", "docs/log/2026-10-16-old.md"]);
@@ -79,6 +82,21 @@ describe("checkLogEntry deviation field", () => {
         milestonePaths,
       }),
     ).toEqual([`${PATH}: deviation path does not exist: research/analysis/other.py`]);
+  });
+
+  test("reads the paths of every milestone, whichever tag it was taken for", () => {
+    const dir = mkdtempSync(join(tmpdir(), "engram-check-log-"));
+    try {
+      expect(readMilestonePaths(join(dir, "none"))).toEqual(new Set());
+      const list = (path: string) => JSON.stringify({ files: [{ path }] });
+      writeFileSync(join(dir, "prereg-v1.json"), list("research/analysis/a.py"));
+      writeFileSync(join(dir, "prereg-interim.json"), list("research/analysis/b.py"));
+      expect(readMilestonePaths(dir)).toEqual(
+        new Set(["research/analysis/a.py", "research/analysis/b.py"]),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("refuses a deviation on an entry that is not a decision", () => {

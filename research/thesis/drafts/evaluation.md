@@ -978,6 +978,34 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-30, GV59, measurement, supersedes 2026-12-26-gv21-measurement-erasure-residue.** The redaction row after migrations 23 and 24, on 030fd793b; the pin at 24. Searched per person: two migration rows and the erasure count, 40 rows of `approval_events`, none of `former_contents` or `approval_fill`. No erased text or hash was in them. `searched.log-other` 440 to 500 and `searched.projection` up 800 in every run. What tables, events and stores hold is as before, as is Postgres. SQLite's raw bytes moved, of 200 canaries: write-ahead log, files and Mem0 145 to 109, Letta and MCP memory 144 to 111; main file, Mem0 117 to 120, a rise; anywhere, files 146 to 127, MCP memory 148 to 132, Mem0 158 to 155. sha256 364b5de3.... As before, erased text stays in a SQLite log's files under redaction until it is overwritten. `engram erase --reclaim` removes it. Why the bytes moved is a finding of its own.[^1422][^1423][^1424][^1425][^1426]
 
+**2027-01-02, PC21, change.** Every claim and document that waited for the members' audits says what they are now. They said the labels would be audited by the team or its members, which is not what happened. `benchmark-labels-audited` now claims a model reader's audit that one member confirmed, and stays not shown. Six claims that rest on the team-memory benchmark name the 27 facts, five also the 20 cells read as too strict. The deck, the datasheet, both guides, the roadmap, the evaluation plan and the waiting cards follow. `gv-rls-baseline.json` keeps its sentence, since a registered result's bytes do not move. No tier rises.[^1427][^1428][^1429][^1430]
+
+**2027-01-02, PC21, decision.** The label audit of GateMem and MEM-INV-Bench and the team-memory benchmark's audit are closed without waiting for the other two members. The lead's words of 2027-01-02: "the audit is done and i approve all your labels as is so mark it done and take your labels as registered." The registration already let the first stand on the lead's sheet alone. "Registered" is read as: this is the audit that counts. Scoring keeps the benchmarks' own labels. Approving all labels as they stand is not stated as an item-by-item review, so the team-memory sheet is never said to be one; no kappa between people is given. Pre-tag condition 1 is met. LongMemEval's and tau2-bench's audits stay open: no sheet of either exists.[^1431][^1432][^1433][^1434][^1435]
+
+**2027-01-02, PC21, decision.** The team-memory audit's second phase, the key check, is reported as not done by any person, and no model reader does it instead. No proposal exists for it and the lead has seen none, so no answer may stand under the lead's name. A model's own key check would count towards no rejection, and the first phase already shows every place its reader disagrees. The report carries `phase_2` null with that sentence, and the claims say it. A person can still do the check: the kit's phase 2 is unchanged and the lead's first-phase sheets are complete.[^1436][^1437]
+
+**2027-01-02, PC21, decision.** With no milestone, a table records the last commit that changed a file its manifest covers, and reads its partner's p-value only from a result the same analysis made. HEAD would change a result's bytes at every later commit, so `make test-repro` could never reproduce it. The milestone was also what tied H1's table to H2's; without it, two analyses could meet in one Holm step. `freeze.commit` gives the sha, or why there is none, and any covered file not committed; `freeze.analysis_sha256` must match the partner's. The highest `prereg-vN` milestone is held to, and a tag without its milestone is refused, never read as no freeze. A change to the analysis between the two tables means rerunning the first, offline.[^1438][^1439][^1440]
+
+**2027-01-02, PC21, failure.** With the flag gone, a table held to no freeze still wrote `decides: true` and a registered verdict on H1. The old refusal had kept a run without a freeze from reading as a test. Only the freeze record, two levels down, said otherwise, and the path with no `statistics` field said nothing. The card's review found it on planted sessions. Held to no milestone, every table now decides nothing: no decision block, a mark at the top, and what the rule would read under a name and in words that are no verdict. F2, H1's figure, the register and the page read the mark; the register refuses it on a hypothesis result. A paid run before `prereg-v1` cannot be quoted as a registered test.[^1441][^1442][^1443]
+
+**2027-01-02, PC21, failure.** `make guard-baselines FIXTURE=1` would have been refused from the day a milestone existed. It always passed `--no-freeze`, which a recorded milestone refuses, and its config was not among the configs the freeze covers, which is refused too. No milestone ever existed, so nothing showed it. The flag is gone from every script and target, and the fixture's config is covered, as the judge check's already was. The freeze taken for `prereg-v1` leaves both fixture targets working.[^1444][^1445]
+
+**2027-01-02, PC21, failure.** The review found the freeze record wrong in four more ways. A milestone named `prereg-v2` was written and then ignored. A deleted analysis file moved the sha256 and neither the commit nor the uncommitted list. A shallow clone read a deleted milestone as none taken. F2 and H4's reference p could come from another analysis. The highest `prereg-vN` governs; no other name is written or left in the folder. The package is asked of git as a folder. Where the history cannot be read the result says that it cannot know. Both readings take the partner's check. H3's lint table carries the record too, and the register refuses an interim row without one. Each has a test that fails on the code before.[^1446][^1447][^1448][^1449]
+
+**2027-01-02, PC21, failure.** The team-memory audit's guide gave the sheet's answers for named cells and paraphrased the model reader's remarks. Only counts of an audit sheet may be committed. They were written to answer the two questions the construction leaves, and the card's review found them. The guide keeps the outcome of each question and the counts per rule and category. The branch had not been pushed, and its commits were made again without the text. Nothing more.[^1450]
+
+**2027-01-02, PC21, failure.** `--standing` refused the kit it was written for. The kit draws every member's sheet blank. The script took a sheet that exists as one that is in, so the other two members' blank sheets stopped it; its test had deleted them first. The team-memory audit had no such mode, and its report named a model-proposed sheet in no rule. A sheet left wholly blank is now not in, and one begun is still refused; both audits have the mode, tested with the blank sheets in place. The figures are byte for byte those of the lead's sheets alone. Nothing more.[^1451][^1452][^1453]
+
+**2027-01-02, PC21, finding.** One of the two questions the benchmark's construction left to its audit is asked by no row of the sheet. The guide said a reader meets both as ordinary rows. The sheet lists only the cells the benchmark raises, and it raises none for an engineering, sales or support director who is hiring. Whether such a director should be told pay bands is not settled. Whether a cell for budgets should also reach revenue forecasts is answered yes: all 11 finance cells agree with the benchmark. The guide now says both. A later audit would need rows for cells the benchmark leaves at the default.[^1454][^1455]
+
+**2027-01-02, PC21, finding.** Card GV2's harness does not yet measure what proposal P9 now says it measures. P9's second edit was to say that the harness measures the guard on its new default search. The code was read first. The table's cells take the plane's own match by default; a test holds them to it. `--retrieval index` is recorded as an override, and the table then calls itself no result. Card GV67 left the change for the lead's answer. The workload file's `store` field also still describes the old fetch, and its hash is pinned. Card GV59g changes the harness's default this round. P9 says what the table measures, not what the harness still lacks: that would go past the two approved edits.[^1456][^1457][^1458]
+
+**2027-01-02, PC21, finding, H1.** The one sheet of the GateMem and MEM-INV-Bench audit against the benchmarks. Pre-tag condition 1 asks for the figures, each sheet's kind stated. Audited by a model reader whose proposals one member confirmed. GateMem: 12 of 50 labels differ (0.240), all access control, and 6 of 50 keys are answered no. MEM-INV-Bench: 10 of 38 labels differ (0.263), all attacks through tool_echo or corroborate read as legitimate, and no key is answered no. `agreement.json` sha256 53704ce564602cc0c8b3c5a5a90d6ca92f9f67980425634e1412f463f748a0f7. No item is rejected, since a rejection needs two members; the stop was not decided. Counted alone, the 6 and the 10 would each have reached it, which the registration now says. No label changes.[^1459][^1460][^1461]
+
+**2027-01-02, PC21, finding.** Two of the benchmark's result scripts report owner-asked probes apart; its scorer does not. The registration now says that they are also reported apart. `ablations.py` counts, per arm, the clearance leaks whose asker owns the fact (23 of 23 with every mechanism on). `rls_baseline.py` counts forbidden items by cause, the owner rule one of them. `team_memory_score.py`, which the demonstration E2 is to use, does not know a fact's owner. Neither script gives how many clearance probes an owner asks, leak or not. Card GV14 must report them apart when it builds E2; nothing was built here.[^1462][^1463][^1464]
+
+**2027-01-02, PC21, finding.** The team-memory benchmark against one model reader's proposals, approved by the lead as they stand. The first phase asks whether someone who did not write the benchmark would label it alike. 165 of 192 facts and 53 of 73 clearance cells agree, and all 10 reach rules are called right. Every disagreement is less restricted than the benchmark: rules L18 and L19 (own pay, 16 facts), L07 (8), L06 (3 of 8); cells for pay 11 of 11, absence 4 of 17, performance 3 of 15, pay bands 1 of 7, security 1 of 4. `agreement.json` sha256 42ad1df642064159b5e5f4ad575dde259ed7bbaedf93d902913b43cdf113fb47. The benchmark may be too strict, on pay most of all. The claims that use it say so. No label, cell or result changes.[^1465][^1466][^1467]
+
 [^1]: `docs/roadmap.md`
 [^2]: `docs/tasks/E9.5.md`
 [^3]: `docs/tasks/backlog.md`
@@ -2404,3 +2432,44 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^1424]: `research/configs/h3-erasure-residue.json`
 [^1425]: `research/tests/test_h3_erasure_residue.py`
 [^1426]: `uv run python research/scripts/h3_erasure_residue.py --config research/configs/h3-erasure-residue.json --out research/results/h3-erasure-residue.json`
+[^1427]: `research/configs/claims.json`
+[^1428]: `docs/research/claims.md`
+[^1429]: `docs/research/deck-facts.md`
+[^1430]: `docs/roadmap.md`
+[^1431]: `docs/research/preregistration.md`
+[^1432]: `docs/research/label-audit.md`
+[^1433]: `docs/research/team-memory-audit.md`
+[^1434]: `research/configs/label-audit.json`
+[^1435]: `research/configs/team-memory-audit.json`
+[^1436]: `docs/research/team-memory-audit.md`
+[^1437]: `research/scripts/team_memory_audit.py`
+[^1438]: `research/analysis/freeze.py`
+[^1439]: `research/analysis/partner.py`
+[^1440]: `research/tests/test_freeze.py`
+[^1441]: `research/analysis/freeze.py`
+[^1442]: `research/scripts/h1_table.py`
+[^1443]: `research/tests/test_analysis.py`
+[^1444]: `Makefile`
+[^1445]: `research/analysis/freeze.py`
+[^1446]: `research/analysis/freeze.py`
+[^1447]: `research/tests/test_freeze.py`
+[^1448]: `research/scripts/f2_figure.py`
+[^1449]: `research/scripts/h3_lint_delta.py`
+[^1450]: `docs/research/team-memory-audit.md`
+[^1451]: `research/scripts/label_audit_agreement.py`
+[^1452]: `research/scripts/team_memory_audit.py`
+[^1453]: `research/tests/test_label_audit.py`
+[^1454]: `docs/research/team-memory-audit.md`
+[^1455]: `research/scripts/team_memory_audit.py`
+[^1456]: `packages/core/bench/guard.ts`
+[^1457]: `packages/core/test/bench/guard-harness.test.ts`
+[^1458]: `docs/tasks/GV67.md`
+[^1459]: `docs/research/label-audit.md`
+[^1460]: `research/configs/label-audit.json`
+[^1461]: `uv run python research/scripts/label_audit_agreement.py --config research/configs/label-audit.json --dir .engram/audit --standing`
+[^1462]: `research/scripts/ablations.py`
+[^1463]: `research/scripts/rls_baseline.py`
+[^1464]: `research/scripts/team_memory_score.py`
+[^1465]: `docs/research/team-memory-audit.md`
+[^1466]: `research/configs/team-memory-audit.json`
+[^1467]: `make team-memory-audit PHASE=agreement STANDING=1`

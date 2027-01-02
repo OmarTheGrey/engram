@@ -432,11 +432,12 @@ def test_the_script_writes_its_table_and_the_code_it_ran(tmp_path: Path) -> None
         str(path.relative_to(REPO)) if path.is_relative_to(REPO) else str(path)
     ]
     cfg["guards"] = list(GUARDS)
-    out = guard_baselines.compute(cfg, no_freeze=True)
+    out = guard_baselines.compute(cfg)
     assert out["decides"] is False and out["freeze"]["held_to"] is None
+    assert out["exploratory_no_freeze"] == out["freeze"]["reason"]
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
     assert "research/analysis/guards.py" in paths
     assert "research/scripts/guard_baselines.py" in paths
     assert "packages/runner/src/research/guard-sessions.ts" in paths
     with pytest.raises(ValueError, match="unknown key"):
-        guard_baselines.compute({**cfg, "extra": 1}, no_freeze=True)
+        guard_baselines.compute({**cfg, "extra": 1})

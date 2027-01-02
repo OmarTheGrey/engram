@@ -13,11 +13,13 @@
     },
     {
       "name": "mohamad",
-      "kind": "member"
+      "kind": "member",
+      "note": "No answer was given: the audit was closed on 2027-01-02 on the lead's word, standing on the lead's sheet alone, with this member's sheets blank."
     },
     {
       "name": "shady",
-      "kind": "member"
+      "kind": "member",
+      "note": "No answer was given: the audit was closed on 2027-01-02 on the lead's word, standing on the lead's sheet alone, with this member's sheets blank."
     }
   ],
   "reject_quorum": 2,

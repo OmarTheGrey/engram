@@ -1,7 +1,14 @@
 """The freeze: one manifest of every file that can alter a registered table, and its milestone.
 
-The pre-registration's header ("Before the `prereg-interim` tag"): the tag records the sha256 of
-"`research/analysis/` and the scripts that turn a run's rows into its table", and every results
+Since card PC21 (the lead's word of 2027-01-02, "we're skipping the freeze") no milestone
+precedes the interim runs: a table script needs no milestone and no flag, and its result says
+plainly that no freeze was taken, with the sha256 of the analysis it ran and the commit that
+dates it. The freeze itself is kept for the `prereg-v1` tag, and once a milestone is recorded the
+scripts hold to it as before.
+
+The pre-registration's header ("Before the `prereg-interim` tag"): the tag was to record the
+sha256 of "`research/analysis/` and the scripts that turn a run's rows into its table", and every
+results
 script writes into its result the sha256 of the analysis code it ran and refuses to run when that
 differs from the recorded hash unless a deviation entry is named (card PC18 builds the check for
 the registered tests). Card PC18's first review found a version escapable: it hashed
@@ -42,8 +49,11 @@ This version:
   script's folder whose stem is an importable top-level module is refused (`ShadowedModule`).
 - The milestone (`write_milestone`, `make analysis-freeze NAME=<milestone>`). A committed file
   at `research/configs/freeze/<name>.json` holding the manifest, the tag and the date, written
-  once and never overwritten. The thesis scripts hold to `MILESTONE` by that fixed path; the
-  hold is never read from a config.
+  once and never overwritten, named as the tag it is taken for: `prereg-vN`, N from 1 (the
+  registration tags its versions so), or `prereg-interim`. No other name is written, and any other
+  `.json` in that folder is refused, so a freeze under a name no script reads cannot pass for none.
+  The thesis scripts hold to the recorded milestone with the highest N, `prereg-interim` below them
+  all; the hold is never read from a config.
 - The check (`freeze_record`). The milestone is checked before it is trusted: its files must give
   its own combined sha256, and once the tag exists (`refs/tags/<name>`, and the tag the file
   names) its bytes, line endings aside, must equal the copy in the tag's tree. Every result
@@ -52,10 +62,18 @@ This version:
   against HEAD) whose type is `decision` (the documentation convention has no type of its own
   for a deviation; a deviation is a decision another person could have made differently, and the
   entry's body must call it a deviation) and whose body names every differing file as a whole
-  path. Without a milestone, the script refuses unless told that no freeze exists yet
-  (`no_freeze`), which the result records as `held_to: null` with the reason, and which is
-  refused once a milestone exists, or existed in the repository's history, or the tag is there
-  (`freeze_recorded`).
+  path.
+- No milestone (card PC21). With none recorded the script runs, and the result records
+  `milestone` and `held_to` null with the reason. It is refused once a milestone existed in the
+  repository's history or its tag is there (`freeze_recorded`), so a freeze taken is never dropped
+  by deleting its file; a shallow clone, or a tree with no history, cannot know that, and its
+  result says so instead. Either way the result decides nothing (`settle`): `decides` is false, the
+  top-level key `EXPLORATORY` says why, and what the numbers would read under the registered rule
+  stands in `exploratory_reading`, in words that are no verdict. So a paid run made before
+  `prereg-v1` is never read as a registered test. Every result, held or not, gives
+  `analysis_sha256`, the manifest's combined sha256, and `commit`: the last commit that changed,
+  added or deleted a covered file, which dates the analysis and stays the same under later commits
+  that touch none of it, with the covered files that differed from HEAD when it ran.
 """
 
 from __future__ import annotations
@@ -75,8 +93,17 @@ REPO = Path(__file__).resolve().parents[2]
 ANALYSIS_DIR = "research/analysis"
 RESEARCH_DIR = "research"
 FREEZE_DIR = "research/configs/freeze"
-MILESTONE = "prereg-interim"
-"""The milestone the thesis's table scripts hold to: the `prereg-interim` tag's."""
+MILESTONE_NAME = re.compile(r"prereg-(?:interim|v([1-9][0-9]*))")
+"""The names a milestone may have: the tag it is taken for. `prereg-v1` is the tag before the first
+paid call and a later version is `prereg-vN`; `prereg-v0` is older than the freeze, and
+`prereg-interim`, dropped by card PC21, is held to only if it is ever recorded."""
+EXPLORATORY = "exploratory_no_freeze"
+"""The top-level key of every result held to no milestone; its value says why (`settle`)."""
+_READS = {
+    "supported": "the rule would be met",
+    "not supported": "the rule would not be met",
+    "undecided": "the rule would be left open",
+}
 
 THESIS_SCRIPTS = (
     "research/scripts/h1_table.py",
@@ -88,6 +115,8 @@ THESIS_SCRIPTS = (
     "research/scripts/instruction_arm.py",
     "research/scripts/f2_figure.py",
     "research/scripts/guard_baselines.py",
+    # Card PC21: H3's interim and pilot runs end in this table.
+    "research/scripts/h3_lint_delta.py",
 )
 THESIS_CONFIGS = (
     "research/configs/h1-table-thesis.json",
@@ -100,6 +129,9 @@ THESIS_CONFIGS = (
     "research/configs/instruction-arm.json",
     "research/configs/f2-figure.json",
     "research/configs/guard-baselines.json",
+    "research/configs/guard-baselines-fixture.json",
+    "research/configs/h3-lint-delta.json",
+    "research/configs/h3-lint-delta-fixture.json",
 )
 CONVERTER = (
     "packages/runner/src/research/h1-sessions.ts",
@@ -171,6 +203,7 @@ THESIS_TARGETS = (
     "instruction-arm",
     "f2-figure",
     "guard-baselines",
+    "h3-lint-delta",
 )
 """The Makefile targets that run the converter and the thesis scripts; their recipes are run-time
 inputs, recorded in each result beside the manifest (`runtime_inputs`)."""
@@ -630,7 +663,7 @@ def config_path_of(path: Path, root: Path = REPO) -> str:
         return path.as_posix()
 
 
-def milestone_path(root: Path = REPO, name: str = MILESTONE) -> Path:
+def milestone_path(root: Path, name: str) -> Path:
     return root / FREEZE_DIR / f"{name}.json"
 
 
@@ -639,6 +672,11 @@ def write_milestone(
 ) -> Path:
     """Write the milestone file from the current tree; never over an existing one."""
     require_safe_path("writing the freeze milestone")
+    if MILESTONE_NAME.fullmatch(name) is None:
+        raise ValueError(
+            f"{name!r} is no milestone's name: a freeze is taken for a tag of the registration, "
+            "prereg-vN with N from 1, and the scripts hold to no other"
+        )
     path = milestone_path(root, name)
     if path.exists():
         raise FileExistsError(f"{path} exists: a milestone is written once")
@@ -662,17 +700,128 @@ def _tag_exists(root: Path, tag: str) -> bool:
     return done is not None and done.returncode == 0
 
 
-def _ever_existed(root: Path, name: str) -> bool:
-    """Whether the milestone file is in the repository's history, or its tag exists."""
-    rel = f"{FREEZE_DIR}/{name}.json"
-    log = _git(root, "log", "--all", "--format=%H", "--", rel)
-    return bool(log is not None and log.stdout.strip()) or _tag_exists(root, name)
+def _version(name: str) -> int:
+    """A milestone's place: N for `prereg-vN`, 0 for `prereg-interim`, below them all."""
+    match = MILESTONE_NAME.fullmatch(name)
+    return int(match[1]) if match is not None and match[1] else 0
 
 
-def freeze_recorded(root: Path = REPO, name: str = MILESTONE) -> bool:
-    """Whether a freeze is recorded: the milestone exists, existed in the history, or its tag is
-    there. Once it is, the confirmatory path writes no decision (research/scripts/h1_table.py)."""
-    return milestone_path(root, name).exists() or _ever_existed(root, name)
+def recorded_milestone(root: Path = REPO) -> str | None:
+    """The milestone a run holds to: of the names that have a file, had one in the history or have
+    a tag, the one with the highest N; None when none is found. A `.json` of any other name in the
+    freeze folder is refused."""
+    folder = root / FREEZE_DIR
+    found: set[str] = set()
+    if folder.is_dir():
+        for path in sorted(folder.iterdir()):
+            if path.suffix.lower() != ".json":
+                continue
+            if path.suffix != ".json" or MILESTONE_NAME.fullmatch(path.stem) is None:
+                raise FrozenCodeChanged(
+                    f"{FREEZE_DIR}/{path.name} is not a milestone's name (prereg-vN.json): a "
+                    "freeze under a name no script holds to would pass for none; rename it or "
+                    "remove it"
+                )
+            found.add(path.stem)
+    log = _git(root, "log", "--all", "--format=", "--name-only", "--", FREEZE_DIR)
+    if log is not None and log.returncode == 0:
+        found |= {Path(line).stem for line in log.stdout.decode("utf-8").split("\n") if line}
+    tags = _git(root, "tag", "--list", "prereg-*")
+    if tags is not None and tags.returncode == 0:
+        found |= set(tags.stdout.decode("utf-8").split())
+    names = [n for n in found if MILESTONE_NAME.fullmatch(n)]
+    return max(names, key=_version, default=None)
+
+
+def history_unknown(root: Path = REPO) -> str | None:
+    """Why this tree cannot show whether a milestone was ever recorded, or None when it can."""
+    shallow = _git(root, "rev-parse", "--is-shallow-repository")
+    if shallow is None or shallow.returncode != 0:
+        return "not run in a git repository"
+    if shallow.stdout.strip() == b"true":
+        return "run in a shallow clone, which holds no history"
+    return None
+
+
+def freeze_recorded(root: Path = REPO) -> bool:
+    """Whether a freeze is recorded (`recorded_milestone`). Once it is, the confirmatory path
+    writes no decision (research/scripts/h1_table.py)."""
+    return recorded_milestone(root) is not None
+
+
+def analysis_commit(root: Path, files: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """The last commit that changed a file the manifest covers, and the covered files that differ
+    from HEAD. That commit, and not HEAD, dates the analysis: a later commit that touches no
+    covered file leaves a rerun's bytes as they were. The analysis package is asked for as a
+    folder, since the manifest takes whatever it holds and a file deleted from it is in no list."""
+    named = {str(f["path"]).split("#")[0] for f in files}
+    paths = [ANALYSIS_DIR, *sorted(p for p in named if not p.startswith(f"{ANALYSIS_DIR}/"))]
+    unknown: dict[str, Any] = {"sha": None, "uncommitted": None}
+    why = history_unknown(root)
+    if why is not None:
+        return {**unknown, "reason": why}
+    last = _git(root, "log", "-1", "--format=%H", "--", *paths)
+    status = _git(
+        root,
+        *("--no-optional-locks", "status", "--porcelain=v1", "-z", "-uall", "--no-renames"),
+        "--",
+        *paths,
+    )
+    if last is None or last.returncode != 0 or status is None or status.returncode != 0:
+        return {**unknown, "reason": "git could not date the analysis"}
+    sha = last.stdout.decode().strip() or None
+    changed = [e[3:] for e in status.stdout.decode("utf-8").split("\0") if len(e) > 3]
+    reason = None if sha else "no covered file is committed"
+    return {"sha": sha, "uncommitted": sorted(changed), "reason": reason}
+
+
+def _unheld_reason(root: Path, commit: Mapping[str, Any]) -> str:
+    """What a result held to no milestone says of itself. A commit dates the analysis only when
+    there is one and every covered file is as it left them."""
+    unknown = history_unknown(root)
+    if unknown is not None:
+        return (
+            f"whether a freeze was taken cannot be known here: {unknown}, so a milestone deleted "
+            "or never fetched would not be seen; none is in the tree and this result is held to "
+            "none. "
+            "analysis_sha256 names the code that ran"
+        )
+    if commit["sha"] is not None and not commit["uncommitted"]:
+        dated = "and the commit named dates it"
+    else:
+        left = ", ".join(commit["uncommitted"] or []) or str(commit["reason"])
+        dated = f"and no commit dates it: {left}"
+    return (
+        "no freeze was taken: no milestone fixed this analysis before the run, so nothing here "
+        f"shows it was fixed in advance; analysis_sha256 names the code that ran {dated}"
+    )
+
+
+def settle(table: Mapping[str, Any], freeze: Mapping[str, Any]) -> dict[str, Any]:
+    """A table with its freeze record, and, when it is held to no milestone, with no verdict.
+
+    Held to one, the table stands as built. Held to none (card PC21), it decides nothing and says
+    so at the top (`EXPLORATORY`); a registered decision is taken out, and what the rule would read
+    off the numbers stands apart in `exploratory_reading`, without a verdict's words."""
+    if freeze["held_to"] is not None:
+        return {**table, "freeze": freeze}
+    out = {k: v for k, v in table.items() if k != "decision"}
+    out |= {"decides": False, EXPLORATORY: freeze["reason"]}
+    decision = table.get("decision")
+    if isinstance(decision, Mapping):
+        reading: dict[str, Any] = {
+            k: _READS.get(v, v) if isinstance(v, str) else v
+            for k, v in decision.items()
+            if k != "reasons"
+        }
+        if "reasons" in decision:
+            reading["reasons"] = [r.replace("undecided", "left open") for r in decision["reasons"]]
+        reading["reads_as"] = (
+            "what the registered rule would read off these numbers had the analysis been fixed "
+            "before them; it was not, so this is no decision and no test of a hypothesis"
+        )
+        out["exploratory_reading"] = reading
+    return {**out, "freeze": freeze}
 
 
 def _committed(root: Path, rel: str) -> bool:
@@ -858,9 +1007,7 @@ def _checked_milestone(path: Path, root: Path, name: str) -> tuple[dict[str, Any
 def freeze_record(
     root: Path = REPO,
     *,
-    no_freeze: bool,
     deviation: Path | None,
-    name: str = MILESTONE,
     config_path: str | None = None,
     **lists: Sequence[str],
 ) -> dict[str, Any]:
@@ -868,30 +1015,34 @@ def freeze_record(
     require_safe_path("a thesis table script")
     manifest = build_manifest(root, **lists)
     frozen_configs = lists.get("configs", THESIS_CONFIGS)
-    path = milestone_path(root, name)
-    rel = f"{FREEZE_DIR}/{name}.json"
-    if not path.exists():
-        if not no_freeze:
+    ran = {
+        "analysis_sha256": manifest["combined_sha256"],
+        "commit": analysis_commit(root, manifest["files"]),
+        "manifest": manifest,
+        "runtime_inputs": runtime_inputs(root, frozen_configs),
+    }
+    name = recorded_milestone(root)
+    if name is None:
+        if deviation is not None:
             raise FrozenCodeChanged(
-                f"no freeze milestone at {rel}: pass --no-freeze (make ... NO_FREEZE=1) to run "
-                "before the freeze is recorded, which the result records"
-            )
-        if _ever_existed(root, name):
-            raise FrozenCodeChanged(
-                f"the milestone {rel} existed (in the history or as the tag {name}) and is gone: "
-                "restore it; --no-freeze is refused once a freeze was recorded"
+                f"no freeze was taken, so {deviation} can name no deviation from one: run without "
+                "--deviation"
             )
         return {
             "milestone": None,
             "held_to": None,
-            "reason": "no freeze recorded",
-            "manifest": manifest,
+            "reason": _unheld_reason(root, ran["commit"]),
             "differing": [],
             "deviation": None,
-            "runtime_inputs": runtime_inputs(root, frozen_configs),
+            **ran,
         }
-    if no_freeze:
-        raise FrozenCodeChanged(f"the milestone {rel} exists: --no-freeze is refused")
+    path = milestone_path(root, name)
+    rel = f"{FREEZE_DIR}/{name}.json"
+    if not path.exists():
+        raise FrozenCodeChanged(
+            f"the tag {name} is made or the history holds {rel}, and the file is not in the tree: "
+            "restore it; once a freeze is recorded no table runs without it"
+        )
     held, tags_checked = _checked_milestone(path, root, name)
     if config_path is not None and config_path not in frozen_configs:
         raise FrozenCodeChanged(
@@ -921,10 +1072,9 @@ def freeze_record(
         },
         "held_to": held["combined_sha256"],
         "reason": None,
-        "manifest": manifest,
         "differing": differing,
         "deviation": None,
-        "runtime_inputs": runtime_inputs(root, frozen_configs),
+        **ran,
     }
     if differing:
         if deviation is None:

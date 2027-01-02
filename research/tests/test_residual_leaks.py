@@ -231,7 +231,8 @@ def test_the_residual_script_writes_its_table_and_the_code_it_ran(tmp_path: Path
         "seed": 20261103,
         "seeds": [1],
     }
-    out = residual_leaks.compute(cfg, no_freeze=True)
+    out = residual_leaks.compute(cfg)
+    assert out["exploratory_no_freeze"] == out["freeze"]["reason"]
     assert out["schema"] == "residual-leaks/1"
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
     assert "research/analysis/residual.py" in paths and out["freeze"]["held_to"] is None

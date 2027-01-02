@@ -26,6 +26,7 @@ import pytest
 
 from analysis.freeze import (
     EXCLUDED_KEYS,
+    EXPLORATORY,
     REPO,
     FrozenCodeChanged,
     ShadowedModule,
@@ -33,6 +34,7 @@ from analysis.freeze import (
     build_manifest,
     file_sha256,
     freeze_record,
+    settle,
     write_milestone,
 )
 
@@ -201,7 +203,7 @@ def test_a_change_to_any_covered_file_is_refused(tmp_path: Path, rel: str, text:
     freeze(root)
     write(root / rel, text)
     with pytest.raises(FrozenCodeChanged, match=rel.split("#")[0]):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 @pytest.mark.parametrize(
@@ -221,7 +223,7 @@ def test_a_change_outside_the_manifest_is_not_refused(tmp_path: Path, rel: str, 
     root = tree(tmp_path)
     freeze(root)
     write(root / rel, text)
-    assert record(root, no_freeze=False, deviation=None)["differing"] == []
+    assert record(root, deviation=None)["differing"] == []
 
 
 def test_a_hold_in_a_config_changes_nothing(tmp_path: Path) -> None:
@@ -231,30 +233,232 @@ def test_a_hold_in_a_config_changes_nothing(tmp_path: Path) -> None:
     assert manifest(root) == before
     freeze(root)
     write(root / CONFIG, config_text())
-    assert record(root, no_freeze=False, deviation=None)["differing"] == []
+    assert record(root, deviation=None)["differing"] == []
 
 
-def test_without_a_milestone_a_script_refuses_unless_told_no_freeze_exists(tmp_path: Path) -> None:
+def test_with_no_milestone_a_script_runs_and_says_no_freeze_was_taken(tmp_path: Path) -> None:
+    """Card PC21: no flag, no tag; the record is plain about what is missing and what ran."""
     root = tree(tmp_path)
-    with pytest.raises(FrozenCodeChanged, match="no-freeze"):
-        record(root, no_freeze=False, deviation=None)
-    held = record(root, no_freeze=True, deviation=None)
-    assert held["held_to"] is None and held["reason"] == "no freeze recorded"
+    commit(root)
+    held = record(root, deviation=None)
+    assert held["held_to"] is None
+    assert held["reason"].startswith("no freeze was taken")
+    assert held["analysis_sha256"] == manifest(root)["combined_sha256"]
     assert held["milestone"] is None and held["manifest"] == manifest(root)
 
 
-def test_a_milestone_present_refuses_the_no_freeze_flag(tmp_path: Path) -> None:
+def test_the_record_dates_the_analysis_by_the_last_commit_that_changed_it(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    commit(root, "the analysis")
+    dated = git(root, "rev-parse", "HEAD").strip()
+    assert record(root, deviation=None)["commit"] == {
+        "sha": dated,
+        "uncommitted": [],
+        "reason": None,
+    }
+    # A later commit that touches no covered file leaves the record, and so a rerun's bytes, alone.
+    before = record(root, deviation=None)
+    write(root / "research/scripts/unused.py", "Y = 3\n")
+    commit(root, "elsewhere")
+    assert git(root, "rev-parse", "HEAD").strip() != dated
+    assert record(root, deviation=None) == before
+    # A covered file changed and not committed is named: that analysis is dated by no commit.
+    write(root / "research/analysis/stats.py", "X = 9\n")
+    held = record(root, deviation=None)
+    assert held["commit"] == {
+        "sha": dated,
+        "uncommitted": ["research/analysis/stats.py"],
+        "reason": None,
+    }
+    assert held["analysis_sha256"] != before["analysis_sha256"]
+    # The record says that a commit dates the analysis only when one does.
+    assert "the commit named dates it" in before["reason"]
+    assert "the commit named dates it" not in held["reason"]
+    assert "no commit dates it: research/analysis/stats.py" in held["reason"]
+
+
+def test_a_deleted_analysis_file_is_seen_before_and_after_its_commit(tmp_path: Path) -> None:
+    """A file gone from the tree is in no manifest, so the folder itself is asked of git."""
+    root = tree(tmp_path)
+    write(root / "research/analysis/old.py", "Y = 1\n")
+    commit(root, "the analysis")
+    before = record(root, deviation=None)
+    (root / "research/analysis/old.py").unlink()
+    gone = record(root, deviation=None)
+    assert gone["analysis_sha256"] != before["analysis_sha256"]
+    assert gone["commit"]["uncommitted"] == ["research/analysis/old.py"]
+    assert "no commit dates it" in gone["reason"]
+    commit(root, "the deletion")
+    after = record(root, deviation=None)
+    assert after["analysis_sha256"] == gone["analysis_sha256"]
+    assert after["commit"] == {
+        "sha": git(root, "rev-parse", "HEAD").strip(),
+        "uncommitted": [],
+        "reason": None,
+    }
+
+
+def shallow_clone(root: Path, into: Path) -> Path:
+    git(root, "clone", "-q", "--depth", "1", root.as_uri(), str(into))
+    return into
+
+
+def test_where_the_history_cannot_be_read_no_freeze_is_not_claimed(tmp_path: Path) -> None:
+    """A milestone taken, then deleted: refused with its history, unknowable without it."""
+    root = tree(tmp_path)
+    path = freeze(root)
+    path.unlink()
+    commit(root, "the freeze removed")
+    with pytest.raises(FrozenCodeChanged, match="the history holds"):
+        record(root, deviation=None)
+    shallow = record(shallow_clone(root, tmp_path / "shallow"), deviation=None)
+    bare = tree(tmp_path / "bare")
+    for held, why in (
+        (shallow, "a shallow clone"),
+        (record(bare, deviation=None), "not run in a git repository"),
+    ):
+        assert held["held_to"] is None
+        assert held["reason"].startswith("whether a freeze was taken cannot be known here")
+        assert why in held["reason"] and "no freeze was taken:" not in held["reason"]
+        assert held["commit"]["sha"] is None
+        settled = settle({"decides": True, "decision": {"h1": "supported"}}, held)
+        assert settled["decides"] is False and settled[EXPLORATORY] == held["reason"]
+
+
+def test_a_table_held_to_no_milestone_keeps_no_verdict() -> None:
+    table = {
+        "decides": True,
+        "decision": {
+            "primary": "supported",
+            "secondary": "contradicts",
+            "h1": "not supported",
+            "reasons": ["with none H1 is undecided"],
+        },
+        "holm": {"adjusted": 0.01},
+    }
+    loose = settle(table, {"held_to": None, "reason": "no freeze was taken: x"})
+    assert loose["decides"] is False and "decision" not in loose
+    assert loose[EXPLORATORY] == "no freeze was taken: x"
+    assert loose["holm"] == table["holm"]
+    reading = loose["exploratory_reading"]
+    assert reading["primary"] == "the rule would be met"
+    assert reading["h1"] == "the rule would not be met"
+    assert "no decision" in reading["reads_as"]
+    for word in ("supported", "undecided"):
+        assert word not in json.dumps(reading)
+    held = {"held_to": "c" * 64, "reason": None}
+    assert settle(table, held) == {**table, "freeze": held}
+
+
+def test_with_no_freeze_taken_a_deviation_is_refused(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    commit(root)
+    with pytest.raises(FrozenCodeChanged, match="no freeze was taken"):
+        record(root, deviation=root / ENTRY)
+
+
+def test_a_freeze_taken_for_prereg_v1_is_held_to_with_no_interim_one(tmp_path: Path) -> None:
+    """The freeze tool stands for the tag before the first paid call."""
+    root = tree(tmp_path)
+    write_milestone("prereg-v1", root, tag="prereg-v1", date="2027-01-24", **LISTS)
+    commit(root, "the freeze")
+    git(root, "tag", "prereg-v1")
+    held = record(root, deviation=None)
+    assert held["milestone"]["name"] == "prereg-v1"
+    assert held["milestone"]["tags_checked"] == ["prereg-v1"]
+    assert held["held_to"] == held["analysis_sha256"] == manifest(root)["combined_sha256"]
+    write(root / "research/analysis/stats.py", "X = 2\n")
+    with pytest.raises(FrozenCodeChanged, match=r"research/analysis/stats\.py differ"):
+        record(root, deviation=None)
+
+
+def test_a_later_freeze_replaces_an_interim_one(tmp_path: Path) -> None:
     root = tree(tmp_path)
     freeze(root)
-    with pytest.raises(FrozenCodeChanged, match="milestone"):
-        record(root, no_freeze=True, deviation=None)
-    held = record(root, no_freeze=False, deviation=None)
+    write(root / "research/analysis/stats.py", "X = 2\n")
+    write_milestone("prereg-v1", root, tag="prereg-v1", date="2027-01-24", **LISTS)
+    commit(root, "the second freeze")
+    assert record(root, deviation=None)["milestone"]["name"] == "prereg-v1"
+
+
+@pytest.mark.parametrize("name", ["prereg-v1", "prereg-v2", "prereg-v11"])
+def test_any_version_the_registration_may_tag_is_held_to(tmp_path: Path, name: str) -> None:
+    root = tree(tmp_path)
+    write_milestone(name, root, tag=name, date="2027-02-01", **LISTS)
+    commit(root, "the freeze")
+    git(root, "tag", name)
+    assert record(root, deviation=None)["milestone"]["name"] == name
+    write(root / "research/analysis/stats.py", "X = 2\n")
+    with pytest.raises(FrozenCodeChanged, match=f"{name}.json"):
+        record(root, deviation=None)
+
+
+def test_the_highest_version_governs(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    for n, name in enumerate(("prereg-v2", "prereg-v10", "prereg-v9"), start=2):
+        write(root / "research/analysis/stats.py", f"X = {n}\n")
+        write_milestone(name, root, tag=name, date="2027-02-01", **LISTS)
+    commit(root, "three freezes")
+    with pytest.raises(FrozenCodeChanged, match=r"prereg-v10\.json"):
+        record(root, deviation=None)
+    write(root / "research/analysis/stats.py", "X = 3\n")
+    commit(root, "as v10 has it")
+    assert record(root, deviation=None)["milestone"]["name"] == "prereg-v10"
+
+
+def test_the_first_draft_s_tag_is_no_freeze(tmp_path: Path) -> None:
+    """`prereg-v0` is older than the freeze and no run is held to it."""
+    root = tree(tmp_path)
+    commit(root)
+    git(root, "tag", "prereg-v0")
+    assert record(root, deviation=None)["held_to"] is None
+
+
+@pytest.mark.parametrize(
+    "name", ["another", "prereg-v0", "prereg-v01", "prereg-V1", "prereg", "x/y"]
+)
+def test_a_milestone_of_any_other_name_is_not_written(tmp_path: Path, name: str) -> None:
+    root = tree(tmp_path)
+    with pytest.raises(ValueError, match="prereg-vN"):
+        write_milestone(name, root, tag=name, date="2027-02-01", **LISTS)
+    assert not (root / "research/configs/freeze").exists()
+
+
+@pytest.mark.parametrize(
+    "stray", ["another.json", "prereg-v1-old.json", "prereg-v0.json", "x.JSON"]
+)
+def test_any_other_json_in_the_freeze_folder_is_refused(tmp_path: Path, stray: str) -> None:
+    root = tree(tmp_path)
+    write(root / "research/configs/freeze" / stray, "{}\n")
+    commit(root)
+    with pytest.raises(FrozenCodeChanged, match=stray):
+        record(root, deviation=None)
+    freeze(root)
+    with pytest.raises(FrozenCodeChanged, match=stray):
+        record(root, deviation=None)
+
+
+@pytest.mark.parametrize("name", ["prereg-v1", "prereg-interim", "prereg-v2"])
+def test_a_tag_made_with_no_milestone_is_never_taken_for_no_freeze(
+    tmp_path: Path, name: str
+) -> None:
+    root = tree(tmp_path)
+    commit(root)
+    git(root, "tag", name)
+    with pytest.raises(FrozenCodeChanged, match=f"tag {name}"):
+        record(root, deviation=None)
+
+
+def test_a_milestone_present_is_held_to(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    freeze(root)
+    held = record(root, deviation=None)
     assert held["milestone"]["name"] == "prereg-interim"
     assert held["held_to"] == manifest(root)["combined_sha256"]
     assert held["differing"] == [] and held["deviation"] is None
 
 
-def test_a_milestone_removed_after_it_existed_refuses_the_no_freeze_flag(tmp_path: Path) -> None:
+def test_a_milestone_removed_after_it_existed_is_never_taken_for_no_freeze(tmp_path: Path) -> None:
     root = tree(tmp_path)
     git(root, "init", "-q")
     git(root, "add", "-A")
@@ -262,8 +466,8 @@ def test_a_milestone_removed_after_it_existed_refuses_the_no_freeze_flag(tmp_pat
     path = freeze(root)
     path.unlink()
     git(root, "commit", "-q", "-am", "the freeze removed")
-    with pytest.raises(FrozenCodeChanged, match="existed"):
-        record(root, no_freeze=True, deviation=None)
+    with pytest.raises(FrozenCodeChanged, match="the history holds"):
+        record(root, deviation=None)
 
 
 def changed_and_committed(tmp_path: Path, entry_text: str | None = None) -> tuple[Path, Path]:
@@ -282,7 +486,7 @@ def test_a_deviation_entry_naming_the_changed_file_lets_it_run_and_is_recorded(
     tmp_path: Path,
 ) -> None:
     root, entry = changed_and_committed(tmp_path)
-    held = record(root, no_freeze=False, deviation=entry)
+    held = record(root, deviation=entry)
     assert held["differing"] == ["research/analysis/stats.py"]
     assert held["deviation"]["path"] == ENTRY
     assert len(held["deviation"]["sha256"]) == 64
@@ -292,7 +496,7 @@ def test_a_deviation_entry_that_names_another_file_is_refused(tmp_path: Path) ->
     root, entry = changed_and_committed(tmp_path)
     write(root / SCRIPT, "import json\nfrom analysis.stats import X\n")
     with pytest.raises(FrozenCodeChanged, match=r"declares|names"):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 @pytest.mark.parametrize(
@@ -308,7 +512,7 @@ def test_a_deviation_entry_must_name_each_file_as_a_whole_path(tmp_path: Path, b
     """Probe P12d of the re-review: a substring of a longer path names nothing."""
     root, entry = changed_and_committed(tmp_path, entry_text(body))
     with pytest.raises(FrozenCodeChanged, match="names"):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 @pytest.mark.parametrize(
@@ -321,9 +525,7 @@ def test_a_deviation_entry_must_name_each_file_as_a_whole_path(tmp_path: Path, b
 )
 def test_a_whole_path_before_punctuation_names_the_file(tmp_path: Path, body: str) -> None:
     root, entry = changed_and_committed(tmp_path, entry_text(body))
-    assert record(root, no_freeze=False, deviation=entry)["differing"] == [
-        "research/analysis/stats.py"
-    ]
+    assert record(root, deviation=entry)["differing"] == ["research/analysis/stats.py"]
 
 
 def test_an_uncommitted_deviation_entry_is_refused(tmp_path: Path) -> None:
@@ -338,14 +540,14 @@ def test_an_uncommitted_deviation_entry_is_refused(tmp_path: Path) -> None:
     )
     write(root / "research/analysis/stats.py", "X = 2\n")
     with pytest.raises(FrozenCodeChanged, match="committed"):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 def test_a_deviation_entry_edited_after_its_commit_is_refused(tmp_path: Path) -> None:
     root, entry = changed_and_committed(tmp_path)
     write(entry, entry.read_text(encoding="utf-8") + "\nA line added after the commit.\n")
     with pytest.raises(FrozenCodeChanged, match="committed"):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 def test_a_deviation_entry_outside_a_git_repository_is_refused(tmp_path: Path) -> None:
@@ -353,7 +555,7 @@ def test_a_deviation_entry_outside_a_git_repository_is_refused(tmp_path: Path) -
     freeze(root, committed=False)
     write(root / "research/analysis/stats.py", "X = 2\n")
     with pytest.raises(FrozenCodeChanged, match="committed"):
-        record(root, no_freeze=False, deviation=root / ENTRY)
+        record(root, deviation=root / ENTRY)
 
 
 @pytest.mark.parametrize(
@@ -369,7 +571,7 @@ def test_a_deviation_entry_must_be_a_decision_that_says_deviation(
 ) -> None:
     root, entry = changed_and_committed(tmp_path, text)
     with pytest.raises(FrozenCodeChanged):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 def test_a_deviation_entry_outside_the_log_is_refused(tmp_path: Path) -> None:
@@ -377,7 +579,7 @@ def test_a_deviation_entry_outside_the_log_is_refused(tmp_path: Path) -> None:
     entry = root / "notes.md"
     write(entry, (root / ENTRY).read_text())
     with pytest.raises(FrozenCodeChanged, match="docs/log"):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 # The third pass (the focused re-review): the body alone declares nothing. "Not a deviation of
@@ -398,12 +600,12 @@ def test_a_deviation_must_be_declared_in_the_frontmatter_for_each_file(
 ) -> None:
     root, entry = changed_and_committed(tmp_path, text)
     with pytest.raises(FrozenCodeChanged, match="frontmatter"):
-        record(root, no_freeze=False, deviation=entry)
+        record(root, deviation=entry)
 
 
 def test_a_declared_deviation_is_recorded_with_its_declared_paths(tmp_path: Path) -> None:
     root, entry = changed_and_committed(tmp_path)
-    held = record(root, no_freeze=False, deviation=entry)
+    held = record(root, deviation=entry)
     assert held["deviation"]["declared"] == ["research/analysis/stats.py"]
 
 
@@ -442,7 +644,7 @@ def test_a_milestone_whose_files_do_not_give_its_combined_hash_is_refused(tmp_pa
     write(stats, "X = 1\nX = 2\n")
     rewrite_hash(path, "research/analysis/stats.py", file_sha256(stats), combined=False)
     with pytest.raises(FrozenCodeChanged, match="combined"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 @pytest.mark.parametrize(
@@ -461,7 +663,7 @@ def test_a_malformed_milestone_is_refused(tmp_path: Path, edit: Any) -> None:
     edit(data)
     path.write_text(json.dumps(data) + "\n", encoding="utf-8")
     with pytest.raises(FrozenCodeChanged, match="milestone"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 def test_once_the_tag_exists_the_milestone_must_equal_the_tagged_copy(tmp_path: Path) -> None:
@@ -469,16 +671,16 @@ def test_once_the_tag_exists_the_milestone_must_equal_the_tagged_copy(tmp_path: 
     path = freeze(root)
     commit(root, "the freeze")
     git(root, "tag", "prereg-interim")
-    held = record(root, no_freeze=False, deviation=None)
+    held = record(root, deviation=None)
     assert held["milestone"]["tags_checked"] == ["prereg-interim"]
     stats = root / "research/analysis/stats.py"
     write(stats, "X = 1\nX = 2\n")
     rewrite_hash(path, "research/analysis/stats.py", file_sha256(stats), combined=True)
     with pytest.raises(FrozenCodeChanged, match="tag"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
     commit(root, "the milestone rewritten and committed")
     with pytest.raises(FrozenCodeChanged, match="tag"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 def test_a_tag_whose_tree_holds_no_milestone_is_refused(tmp_path: Path) -> None:
@@ -488,7 +690,7 @@ def test_a_tag_whose_tree_holds_no_milestone_is_refused(tmp_path: Path) -> None:
     freeze(root)
     commit(root, "the freeze, after the tag")
     with pytest.raises(FrozenCodeChanged, match="tag"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 def test_line_endings_alone_do_not_part_the_milestone_from_its_tag(tmp_path: Path) -> None:
@@ -497,14 +699,14 @@ def test_line_endings_alone_do_not_part_the_milestone_from_its_tag(tmp_path: Pat
     commit(root, "the freeze")
     git(root, "tag", "prereg-interim")
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
-    assert record(root, no_freeze=False, deviation=None)["differing"] == []
+    assert record(root, deviation=None)["differing"] == []
 
 
 def test_every_result_records_the_milestone_files_own_sha256(tmp_path: Path) -> None:
     root = tree(tmp_path)
-    assert record(root, no_freeze=True, deviation=None)["milestone"] is None
+    assert record(root, deviation=None)["milestone"] is None
     path = freeze(root)
-    held = record(root, no_freeze=False, deviation=None)
+    held = record(root, deviation=None)
     assert held["milestone"]["file_sha256"] == file_sha256(path)
     assert held["milestone"]["tags_checked"] == []
 
@@ -518,7 +720,7 @@ def test_an_uncommitted_milestone_is_refused(tmp_path: Path) -> None:
     commit(root, "before the freeze")
     freeze(root, committed=False)
     with pytest.raises(FrozenCodeChanged, match="committed"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 def test_a_milestone_rewritten_consistently_after_its_commit_is_refused_before_the_tag(
@@ -530,16 +732,16 @@ def test_a_milestone_rewritten_consistently_after_its_commit_is_refused_before_t
     write(stats, "X = 1\nX = 2\n")
     rewrite_hash(path, "research/analysis/stats.py", file_sha256(stats), combined=True)
     with pytest.raises(FrozenCodeChanged, match="committed"):
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
 
 
 def test_without_a_local_tag_the_result_says_the_tag_check_did_not_run(tmp_path: Path) -> None:
     root = tree(tmp_path)
     freeze(root)
-    check = record(root, no_freeze=False, deviation=None)["milestone"]["tag_check"]
+    check = record(root, deviation=None)["milestone"]["tag_check"]
     assert check["ran"] is False and "prereg-interim" in check["reason"]
     git(root, "tag", "prereg-interim")
-    check = record(root, no_freeze=False, deviation=None)["milestone"]["tag_check"]
+    check = record(root, deviation=None)["milestone"]["tag_check"]
     assert check == {"ran": True, "reason": None}
 
 
@@ -558,7 +760,7 @@ def test_the_converters_run_time_inputs_are_recorded_beside_the_manifest(tmp_pat
     )
     write(root / "research/configs/pilot-a.json", '{"name": "pilot-a"}\n')
     write(root / "fixtures/bench/gatemem/manifest.json", '{"files": []}\n')
-    held = record(root, no_freeze=True, deviation=None)
+    held = record(root, deviation=None)
     inputs = {i["path"]: i["sha256"] for i in held["runtime_inputs"]}
     assert set(inputs) == {
         "Makefile#h1-thesis-table",
@@ -571,10 +773,7 @@ def test_the_converters_run_time_inputs_are_recorded_beside_the_manifest(tmp_pat
     assert not any(f["path"].startswith("Makefile") for f in held["manifest"]["files"])
     before = inputs["Makefile#h1-thesis-table"]
     write(root / "Makefile", (root / "Makefile").read_text() + "\n# a comment elsewhere\n")
-    again = {
-        i["path"]: i["sha256"]
-        for i in record(root, no_freeze=True, deviation=None)["runtime_inputs"]
-    }
+    again = {i["path"]: i["sha256"] for i in record(root, deviation=None)["runtime_inputs"]}
     assert again["Makefile#h1-thesis-table"] == before
 
 
@@ -649,7 +848,7 @@ def test_a_change_two_imports_deep_or_inside_a_workspace_package_is_refused(
     write(root / "packages/runner/src/journal.ts", "export const forEachJsonl = 2;\n")
     write(root / "packages/bench/src/cases.ts", "export const loadCases = 2;\n")
     with pytest.raises(FrozenCodeChanged) as refused:
-        record(root, no_freeze=False, deviation=None)
+        record(root, deviation=None)
     assert "packages/runner/src/journal.ts" in str(refused.value)
     assert "packages/bench/src/cases.ts" in str(refused.value)
 
@@ -680,6 +879,8 @@ def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_config
         "judge_check.py",
         "instruction_arm.py",
         "f2_figure.py",
+        "guard_baselines.py",
+        "h3_lint_delta.py",
     ):
         assert files[f"research/scripts/{script}"] == "script"
     assert files["research/scripts/results_io.py"] == "helper"
@@ -703,6 +904,12 @@ def test_the_repositorys_manifest_covers_the_thesis_scripts_converter_and_config
         "judge-check-table-fixture",
         "instruction-arm",
         "f2-figure",
+        # Every config of a covered script, its fixture's included: one left out is refused the
+        # day a freeze is taken, and no run before it shows so.
+        "guard-baselines",
+        "guard-baselines-fixture",
+        "h3-lint-delta",
+        "h3-lint-delta-fixture",
     ):
         assert files[f"research/configs/{config}.json"] == "config"
     assert files["research/configs/pilot-h4-gemma-4-31b.json#items"] == "input"
@@ -766,6 +973,8 @@ def within_repo(paths: Iterable[str]) -> set[str]:
         "judge_check",
         "instruction_arm",
         "f2_figure",
+        "guard_baselines",
+        "h3_lint_delta",
     ],
 )
 def test_every_file_a_thesis_script_runs_is_in_the_manifest(script: str, tmp_path: Path) -> None:
@@ -917,9 +1126,8 @@ def test_the_freeze_refuses_by_name_in_a_process_without_safe_path(
     root = tree(tmp_path)
     freeze(root)
     monkeypatch.setattr(analysis.freeze, "_safe_path", lambda: False)
-    for kwargs in ({"no_freeze": False}, {"no_freeze": True}):
-        with pytest.raises(UnsafePath, match="-P"):
-            record(root, deviation=None, **kwargs)
+    with pytest.raises(UnsafePath, match="-P"):
+        record(root, deviation=None)
     with pytest.raises(UnsafePath, match="-P"):
         write_milestone("another", root, tag="another", date="2026-12-21", **LISTS)
 
@@ -943,7 +1151,6 @@ def test_a_thesis_script_run_without_dash_p_is_refused_and_with_it_runs(tmp_path
         "research/configs/h1-table-thesis.json",
         "--out",
         str(tmp_path / "out.json"),
-        "--no-freeze",
     ]
     plain = subprocess.run(
         [sys.executable, *command], cwd=REPO, capture_output=True, text=True, check=False
@@ -956,7 +1163,10 @@ def test_a_thesis_script_run_without_dash_p_is_refused_and_with_it_runs(tmp_path
 
 
 def test_every_makefile_command_running_a_covered_script_passes_dash_p() -> None:
-    names = ("h1_table", "h2_table", "h4_table", "residual_leaks", "analysis_hash")
+    names = (
+        *("h1_table", "h2_table", "h4_table", "residual_leaks", "analysis_hash"),
+        *("instruction_arm", "f2_figure", "guard_baselines", "judge_check", "h3_lint_delta"),
+    )
     text = (REPO / "Makefile").read_text(encoding="utf-8")
     found = [
         line for line in text.splitlines() if any(f"research/scripts/{n}.py" in line for n in names)
@@ -987,7 +1197,7 @@ def test_a_declared_input_part_covers_only_that_part(tmp_path: Path) -> None:
         json.dumps({"benchmark": "gatemem", "items": ["a"], "spend_cap_usd": 0}) + "\n",
     )
     with pytest.raises(FrozenCodeChanged, match="declares"):
-        record(root, no_freeze=False, deviation=root / ENTRY)
+        record(root, deviation=root / ENTRY)
 
 
 def test_a_declared_path_in_single_quotes_is_read_without_them(tmp_path: Path) -> None:
@@ -995,5 +1205,5 @@ def test_a_declared_path_in_single_quotes_is_read_without_them(tmp_path: Path) -
         "A deviation of research/analysis/stats.py.", declared=("'research/analysis/stats.py'",)
     )
     root, entry = changed_and_committed(tmp_path, text)
-    held = record(root, no_freeze=False, deviation=entry)
+    held = record(root, deviation=entry)
     assert held["deviation"]["declared"] == ["research/analysis/stats.py"]

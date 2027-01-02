@@ -767,8 +767,11 @@ def test_the_h1_table_script_is_byte_stable_on_planted_sessions(tmp_path: Path) 
     assert h1_table.main(["--config", str(config), "--out", str(second)]) == 0
     assert first.read_bytes() == second.read_bytes()
     table = json.loads(first.read_text(encoding="utf-8"))
-    assert table["decision"] == {
-        "h1": "supported",
-        "primary": "supported",
+    # Held to no freeze it decides nothing (card PC21); what the rule would read is unchanged.
+    assert table["decides"] is False and "decision" not in table
+    reading = table["exploratory_reading"]
+    assert {k: reading[k] for k in ("h1", "primary", "secondary")} == {
+        "h1": "the rule would be met",
+        "primary": "the rule would be met",
         "secondary": "does not contradict",
     }

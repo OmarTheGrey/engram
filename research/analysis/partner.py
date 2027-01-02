@@ -9,8 +9,10 @@
   file's sha256 is checked against its row in `research/results/MANIFEST.md` (or against a sha256
   the config names for a file not yet in the MANIFEST). The partner must be held to the freeze
   this run is held to (card PC18's re-review, finding 4): its result's `freeze.held_to` must equal
-  this run's, so a partner written with `--no-freeze` is refused once a milestone exists, and
-  with a milestone its record of the milestone file's sha256 must equal this run's. The partner's
+  this run's, so a partner written before a milestone is refused once one exists, and
+  with a milestone its record of the milestone file's sha256 must equal this run's. With no freeze
+  taken (card PC21) nothing else ties the two, so the partner must have run the same analysis as
+  this run, by its sha256 (`analysis_sha256`), or it is stale and is rerun. The partner's
   own record keeps the rule this run keeps (card PC18's third pass): files differing from the
   milestone need a deviation, and a recorded deviation must be a committed entry here, unchanged,
   declaring and naming each of them; such a partner is read, its deviation recorded beside the
@@ -99,6 +101,40 @@ def _milestone_file(freeze: Mapping[str, Any]) -> Any:
     return milestone.get("file_sha256") if isinstance(milestone, Mapping) else None
 
 
+def check_same_analysis(
+    file: str, freeze: Any, held: Mapping[str, Any], what: str, root: Path = REPO
+) -> Mapping[str, Any]:
+    """The freeze record of another result this run reads `what` from, checked against this run's:
+    held to the same milestone, or, with none, made by the same analysis (card PC21). A table's
+    p-value, and the table a figure is drawn from, are read only so."""
+    if not isinstance(freeze, Mapping) or "held_to" not in freeze:
+        raise ValueError(
+            f"{file} records no freeze: {what} is read only from a result that "
+            "records the freeze it was held to"
+        )
+    ours = held.get("held_to")
+    if freeze["held_to"] != ours:
+        raise ValueError(
+            f"{file} was held to {freeze['held_to']!r}, this run to {ours!r}: {what} is read only "
+            "from a result held to this run's milestone (rerun it by its script under the freeze)"
+        )
+    ran = freeze.get("analysis_sha256")
+    if ours is None and (ran is None or ran != held.get("analysis_sha256")):
+        raise ValueError(
+            f"{file} ran the analysis {ran!r}, this run {held.get('analysis_sha256')!r}: no freeze "
+            "was taken, so the two are read together only when they ran the same analysis; rerun "
+            "it by its script"
+        )
+    theirs_file = _milestone_file(freeze)
+    if ours is not None and theirs_file != _milestone_file(held):
+        raise ValueError(
+            f"{file} records the milestone file's sha256 as {theirs_file!r}, not this run's "
+            f"{_milestone_file(held)!r}: the two were held to different milestone files"
+        )
+    _check_partner_record(file, freeze, root)
+    return freeze
+
+
 def read_partner(
     spec: Mapping[str, Any] | None,
     *,
@@ -110,6 +146,7 @@ def read_partner(
     """The partner's p-value from its committed result (see the module docstring); `held` is
     this run's freeze record (`analysis.freeze.freeze_record`)."""
     absent = {"p": None, "sha256": None, "held_to": None, "milestone_file_sha256": None}
+    absent["analysis_sha256"] = None
     if spec is None:
         return {"hypothesis": hypothesis, "file": None, "key": key, **absent, "deviation": None}
     file = str(spec["file"])
@@ -131,26 +168,7 @@ def read_partner(
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("statistics") != "thesis":
         raise ValueError(f"{file} is not a thesis table (statistics: thesis)")
-    freeze = data.get("freeze")
-    if not isinstance(freeze, Mapping) or "held_to" not in freeze:
-        raise ValueError(
-            f"{file} records no freeze: {hypothesis}'s p-value is read only from a result that "
-            "records the freeze it was held to"
-        )
-    ours = held.get("held_to")
-    if freeze["held_to"] != ours:
-        raise ValueError(
-            f"{file} was held to {freeze['held_to']!r}, this run to {ours!r}: a partner's "
-            "p-value is read only from a result held to this run's milestone (rerun it by its "
-            "script under the freeze)"
-        )
-    theirs_file = _milestone_file(freeze)
-    if ours is not None and theirs_file != _milestone_file(held):
-        raise ValueError(
-            f"{file} records the milestone file's sha256 as {theirs_file!r}, not this run's "
-            f"{_milestone_file(held)!r}: the two were held to different milestone files"
-        )
-    _check_partner_record(file, freeze, root)
+    freeze = check_same_analysis(file, data.get("freeze"), held, f"{hypothesis}'s p-value", root)
     p = _at(data, key)
     if isinstance(p, bool) or not isinstance(p, int | float) or not 0.0 <= float(p) <= 1.0:
         raise ValueError(f"{file}'s {key} is {p!r}, not a p-value")
@@ -161,6 +179,7 @@ def read_partner(
         "p": float(p),
         "sha256": digest,
         "held_to": freeze["held_to"],
-        "milestone_file_sha256": theirs_file,
+        "milestone_file_sha256": _milestone_file(freeze),
+        "analysis_sha256": freeze.get("analysis_sha256"),
         "deviation": freeze.get("deviation"),
     }

@@ -52,6 +52,6 @@ For the live experiments, the pipeline is in AGENTS.md's command list: `make run
 
 ## What is next
 
-- The label audit's agreement (23 to 28 November) into `results/` and the pre-registration, then the `prereg-v1` tag.
+- The `prereg-v1` tag by gate D, 24 January 2027, with the analysis freeze in its commit. The label audit of GateMem and MEM-INV-Bench is closed (2027-01-02, card PC21: audited by a model reader whose proposals one member confirmed), its figures in the pre-registration's Benchmarks section; LongMemEval's and tau2-bench's are still to be done. No tag and no freeze precede the interim runs, which are exploratory.
 - H1's table and figure from the live runs (`make h1-table`, `make h1-figure`), then H2's frontier, H3's lint recovery, H4's equivalence and H5's procedures, each with its MANIFEST rows.
 - From the second absorb plan ([`docs/tasks/absorb-plan-2.md`](../docs/tasks/absorb-plan-2.md)), none merged yet: a results page with every MANIFEST row beside its hash and its command (card X17), the paired fault-injection check for H3 (card X18, proposal U6) and the erasure-residue check (card X19, proposal U7), each reported as no arm's result until the lead registers it.

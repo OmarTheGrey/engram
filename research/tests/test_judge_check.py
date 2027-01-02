@@ -561,7 +561,8 @@ def test_the_fixtures_run_is_analysed_and_its_draw_rederived_in_python(fixture_r
         (REPO / "research/configs/judge-check-table-fixture.json").read_text(encoding="utf-8")
     )
     cfg["run"] = str(fixture_run)
-    out = judge_check.compute(cfg, no_freeze=True)
+    out = judge_check.compute(cfg)
+    assert out["exploratory_no_freeze"] == out["freeze"]["reason"]
     assert out["draw"]["rederived"] and out["draw"]["size"] == 40
     assert out["census"] == 72
     assert out["second_judge"] == {"model": "scripted/judge-2", "seed": 1}
@@ -626,12 +627,10 @@ def test_a_draw_recording_a_source_path_outside_the_repository_is_refused(
     )
     cfg["run"] = str(run)
     with pytest.raises(ValueError, match="outside the repository"):
-        judge_check.compute(cfg, no_freeze=True)
+        judge_check.compute(cfg)
     draw["source"][key] = "<outside the repository>"
     (run / "draw.json").write_text(json.dumps(draw), encoding="utf-8")
-    assert judge_check.compute(cfg, no_freeze=True)["run"]["source"][key] == (
-        "<outside the repository>"
-    )
+    assert judge_check.compute(cfg)["run"]["source"][key] == ("<outside the repository>")
 
 
 def test_the_script_refuses_the_fixture_run_under_another_draw_seed(
@@ -651,4 +650,4 @@ def test_the_script_refuses_the_fixture_run_under_another_draw_seed(
     cfg["run"] = str(fixture_run)
     cfg["run_config"] = str(other)
     with pytest.raises(DrawRefused, match="seed"):
-        judge_check.compute(cfg, no_freeze=True)
+        judge_check.compute(cfg)

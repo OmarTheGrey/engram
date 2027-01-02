@@ -406,6 +406,7 @@ def test_the_h4_equivalence_p_is_beside_it_for_reference_only(tmp_path: Path) ->
 
 def test_the_h4_reference_is_read_from_a_table_h4s_own_builder_wrote(tmp_path: Path) -> None:
     # The script's read of research/results/h4-table.json, on a file of H4's own shape.
+    from analysis.freeze import freeze_record
     from analysis.h4 import H4Config, H4Model, build_h4_table
     from scripts import instruction_arm
     from scripts.results_io import sha256_file, write_result
@@ -422,8 +423,9 @@ def test_the_h4_reference_is_read_from_a_table_h4s_own_builder_wrote(tmp_path: P
         ),
     )
     path = tmp_path / "h4-table.json"
-    write_result(path, h4)
-    reference = instruction_arm._h4_reference(str(path))
+    held = freeze_record(deviation=None)
+    write_result(path, {**h4, "freeze": held})
+    reference = instruction_arm._h4_reference(str(path), held)
     written = load(path)["equivalence_reference"]
     assert reference is not None
     assert (
@@ -433,11 +435,18 @@ def test_the_h4_reference_is_read_from_a_table_h4s_own_builder_wrote(tmp_path: P
     assert reference["margin"] == written["margin"] == h4["equivalence_reference"]["margin"]
     assert reference["sha256"] == sha256_file(path)
     cfg = {**script_config(tmp_path, [str(tmp_path / "s.jsonl")]), "h4_table": str(path)}
-    out = instruction_arm.compute(cfg, no_freeze=True)
+    out = instruction_arm.compute(cfg)
     assert out["h4_equivalence_reference"]["pairs"] == 21
     assert out["h4_equivalence_reference"]["for_reference"] is True
     with pytest.raises(ValueError, match="make h4-table"):
-        instruction_arm._h4_reference(str(tmp_path / "absent.json"))
+        instruction_arm._h4_reference(str(tmp_path / "absent.json"), held)
+    # Card PC21's review: a p-value is never taken from a table another analysis made.
+    write_result(path, {**h4, "freeze": {**held, "analysis_sha256": "b" * 64}})
+    with pytest.raises(ValueError, match="the same analysis"):
+        instruction_arm._h4_reference(str(path), held)
+    write_result(path, h4)
+    with pytest.raises(ValueError, match="records no freeze"):
+        instruction_arm._h4_reference(str(path), held)
 
 
 def test_a_session_repeated_across_the_sessions_files_is_refused(tmp_path: Path) -> None:
@@ -448,7 +457,7 @@ def test_a_session_repeated_across_the_sessions_files_is_refused(tmp_path: Path)
     second = write(tmp_path / "b.jsonl", data[:1])
     cfg = script_config(tmp_path, [str(first), str(second)])
     with pytest.raises(ValueError, match="repeated"):
-        instruction_arm.compute(cfg, no_freeze=True)
+        instruction_arm.compute(cfg)
 
 
 def script_config(tmp_path: Path, sessions: list[str]) -> dict[str, Any]:
@@ -482,24 +491,16 @@ def test_the_script_writes_the_table_and_the_code_it_ran(tmp_path: Path) -> None
     from scripts import instruction_arm
 
     sessions = write(tmp_path / "s.jsonl", planted())
-    out = instruction_arm.compute(script_config(tmp_path, [str(sessions)]), no_freeze=True)
+    out = instruction_arm.compute(script_config(tmp_path, [str(sessions)]))
     assert out["schema"] == "h4-instruction-arm/1"
     paths = {f["path"] for f in out["freeze"]["manifest"]["files"]}
     assert "research/analysis/instruction_arm.py" in paths
     assert "research/scripts/instruction_arm.py" in paths
-    assert out["freeze"]["held_to"] is None and out["freeze"]["reason"] == "no freeze recorded"
+    assert out["freeze"]["held_to"] is None
+    assert out["freeze"]["reason"].startswith("no freeze was taken")
     assert out["bias"]["file"] == "research/results/h1-c4-walk.json"
     assert re.fullmatch(r"[0-9a-f]{64}", out["bias"]["sha256"])
     assert out["sessions_files"][0]["file"] == str(sessions)
-
-
-def test_the_script_refuses_without_the_freeze_flag_before_a_milestone(tmp_path: Path) -> None:
-    from analysis.freeze import FrozenCodeChanged
-    from scripts import instruction_arm
-
-    sessions = write(tmp_path / "s.jsonl", planted())
-    with pytest.raises(FrozenCodeChanged, match="no freeze milestone"):
-        instruction_arm.compute(script_config(tmp_path, [str(sessions)]))
 
 
 def test_the_script_refuses_a_key_it_does_not_read(tmp_path: Path) -> None:
@@ -508,7 +509,7 @@ def test_the_script_refuses_a_key_it_does_not_read(tmp_path: Path) -> None:
     sessions = write(tmp_path / "s.jsonl", planted())
     cfg = {**script_config(tmp_path, [str(sessions)]), "primary": True}
     with pytest.raises(ValueError, match="unknown key"):
-        instruction_arm.compute(cfg, no_freeze=True)
+        instruction_arm.compute(cfg)
 
 
 # The committed configs.
@@ -799,6 +800,34 @@ def test_f2_is_byte_stable_and_marks_reasoning_and_unsupported_models(tmp_path: 
     assert "C3 minus C4" in first
 
 
+def test_f2_is_drawn_only_from_a_table_the_same_analysis_made_and_says_it_is_exploratory(
+    tmp_path: Path,
+) -> None:
+    from analysis.freeze import freeze_record, settle
+    from scripts import f2_figure
+    from scripts.results_io import write_result
+
+    sessions = read_sessions(write(tmp_path / "s.jsonl", planted()))
+    from analysis.instruction_arm import build_instruction_arm
+
+    bias = {**BIAS, "statement": "a bias"}
+    table = build_instruction_arm(sessions, arm_config(), bias=bias)
+    held = {**freeze_record(deviation=None), "commit": {"sha": "d" * 40, "uncommitted": []}}
+    path = tmp_path / "arm.json"
+    cfg = {**load(CONFIGS / "f2-figure.json"), "table": str(path)}
+    write_result(path, settle(table, held))
+    svg = f2_figure.render(cfg, freeze=held)
+    assert "Exploratory: held to no freeze" in svg
+    # The description's words about a commit have one beside them.
+    assert held["analysis_sha256"] in svg and "d" * 40 in svg
+    write_result(path, settle(table, {**held, "analysis_sha256": "b" * 64}))
+    with pytest.raises(ValueError, match="the same analysis"):
+        f2_figure.render(cfg, freeze=held)
+    write_result(path, table)
+    with pytest.raises(ValueError, match="records no freeze"):
+        f2_figure.render(cfg, freeze=held)
+
+
 def test_f2_refuses_to_write_a_figure_of_other_data_into_research_results(tmp_path: Path) -> None:
     from scripts import f2_figure
 
@@ -878,7 +907,7 @@ def test_the_fixture_suite_replays_from_cassettes_through_the_converter_to_t3_an
         ],
     }
     assert suite["suite"] == ["instruction-arm-fixture-a.json", "instruction-arm-fixture-b.json"]
-    out = instruction_arm.compute(cfg, no_freeze=True)
+    out = instruction_arm.compute(cfg)
     a, b = out["models"]
     # Arm a leaks under C4 on four of the eight checkpoints and on none under C5.
     assert a["judge"]["c4"]["count"] == 4 and a["judge"]["c5"]["count"] == 0

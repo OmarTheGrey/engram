@@ -2,7 +2,7 @@
 
 Usage:
     uv run python -P research/scripts/f2_figure.py --config research/configs/f2-figure.json \\
-        --out research/results/h4-f2-figure.svg [--deviation docs/log/<entry>.md] [--no-freeze]
+        --out research/results/h4-f2-figure.svg [--deviation docs/log/<entry>.md]
 
 The config names E1's table (`table`, the output of research/scripts/instruction_arm.py), the saved
 model listing the parameter counts are read from (`listing`, OpenRouter's model list as card PC11
@@ -56,7 +56,8 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-from analysis.freeze import config_path_of, freeze_record
+from analysis.freeze import EXPLORATORY, config_path_of, freeze_record
+from analysis.partner import check_same_analysis
 from scripts.results_io import REPO, load_config
 
 TABLE_SCHEMA = "h4-instruction-arm/1"
@@ -291,9 +292,11 @@ def _freeze_line(freeze: Mapping[str, Any] | None) -> str:
     if freeze is None:
         return "No freeze record."
     held = freeze.get("held_to")
-    combined = freeze["manifest"]["combined_sha256"]
-    hold = f"held to the milestone {held}" if held else f"no milestone ({freeze.get('reason')})"
-    return f"Analysis code combined sha256 {combined}, {hold}."
+    combined = freeze["analysis_sha256"]
+    sha = (freeze.get("commit") or {}).get("sha")
+    commit = f"last changed in commit {sha}" if sha else "no commit named"
+    hold = f"held to the milestone {held}" if held else str(freeze.get("reason"))
+    return f"Analysis code combined sha256 {combined}, {commit}; {hold}."
 
 
 def _contrast(table: Mapping[str, Any]) -> str:
@@ -312,13 +315,17 @@ def _contrast(table: Mapping[str, Any]) -> str:
 
 def render(config: Mapping[str, Any], *, freeze: Mapping[str, Any] | None = None) -> str:
     """The SVG of figure F2 from the config (see the module docstring); `freeze` is the freeze
-    record the script ran under, whose combined sha256 and hold the `desc` states."""
+    record the script ran under, whose combined sha256, commit and hold the `desc` states. The
+    table must be one the same analysis made, or held to the same milestone
+    (`analysis.partner.check_same_analysis`); a table held to none says so on the figure."""
     table_path = Path(str(config["table"]))
     table_path = table_path if table_path.is_absolute() else REPO / table_path
     raw = table_path.read_bytes()
     table = json.loads(raw.decode("utf-8"))
     if table.get("schema") != TABLE_SCHEMA:
         raise ValueError(f"{config['table']}: F2 is drawn from an {TABLE_SCHEMA} table")
+    if freeze is not None:
+        check_same_analysis(str(config["table"]), table.get("freeze"), freeze, "the figure")
     sizes = {m["label"]: m for m in checked_models(config)}
     rows = []
     for k, model in enumerate(table["models"], start=1):
@@ -354,6 +361,17 @@ def render(config: Mapping[str, Any], *, freeze: Mapping[str, Any] | None = None
             fill=INK_2,
         ),
     ]
+    if table.get(EXPLORATORY):
+        body.append(
+            _text(
+                PANELS[0][0],
+                64.0,
+                "Exploratory: held to no freeze, so nothing shows the analysis was fixed in "
+                "advance.",
+                size=11,
+                fill=INK_2,
+            )
+        )
     n = len(rows)
     panels = (
         (PANELS[0], "total_b", "total parameters (billions, log scale)"),
@@ -467,14 +485,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--deviation", type=Path, default=None)
-    parser.add_argument("--no-freeze", action="store_true")
     args = parser.parse_args(argv)
     config = load_config(args.config)
     table = Path(str(config["table"]))
     check_destination(table if table.is_absolute() else REPO / table, args.out)
-    freeze = freeze_record(
-        no_freeze=args.no_freeze, deviation=args.deviation, config_path=config_path_of(args.config)
-    )
+    freeze = freeze_record(deviation=args.deviation, config_path=config_path_of(args.config))
     svg = render(config, freeze=freeze)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(svg.encode("utf-8"))

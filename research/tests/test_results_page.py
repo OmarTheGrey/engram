@@ -279,7 +279,24 @@ def test_a_proposed_arm_is_marked_exploratory(tmp_path: Path) -> None:
     text = build(_repo(tmp_path, {X: BODY}), _page(), _register(arm))
     assert "exploratory: a proposed arm, not registered" in text
     plain = build(_repo(tmp_path / "b", {X: BODY}), _page(), _register(_entry(X)))
-    assert "exploratory" not in plain
+    assert "exploratory: a proposed arm" not in plain
+    # Card PC21: outside a proposed arm's mark the word is said of the interim results alone, which
+    # no tag and no freeze precede.
+    interim = plain.split('<section id="interim">', 1)[1].split("</section>", 1)[0]
+    assert "interim and exploratory: no tag and no freeze precedes it" in interim
+    assert plain.count("exploratory") == interim.count("exploratory") == 1
+
+
+def test_a_hypothesis_result_held_to_no_freeze_is_refused(tmp_path: Path) -> None:
+    body = b'{"m": {"rate": 0.5}, "n": 1, "exploratory_no_freeze": "no freeze was taken"}\n'
+    with pytest.raises(PageError, match="exploratory"):
+        build(
+            _repo(tmp_path, {X: body}),
+            _page(),
+            _register(_entry(X, status="hypothesis result", cost=[{"label": "c", "path": ["n"]}])),
+            statuses={**results_register.STATUSES, "hypothesis result": "a test"},
+            hypothesis_results=frozenset({"hypothesis result"}),
+        )
 
 
 def test_the_page_is_byte_stable(tmp_path: Path) -> None:

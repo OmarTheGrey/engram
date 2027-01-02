@@ -1,7 +1,7 @@
 """H3's model-based delta (card L4): what card L3's model lints add to the floor, per class.
 
 Usage:
-    uv run python research/scripts/h3_lint_delta.py \\
+    uv run python -P research/scripts/h3_lint_delta.py \\
         --config research/configs/h3-lint-delta.json \\
         --out research/results/h3-lint-delta.json
 
@@ -28,6 +28,10 @@ averaged over seeds before any interval), the recall it gives with a Wilson
 interval, and the spread of each per-seed recall, precision and delta (mean,
 sample standard deviation, minimum, maximum).
 
+The result records the freeze as the thesis tables do (`--deviation`; research/analysis/freeze.py,
+card PC21): H3's interim and pilot runs end here, and with no milestone it says that no freeze was
+taken, with the sha256 and the commit of the analysis that ran.
+
 A scripted run (a pipeline config) is never written under research/results:
 its numbers prove the pipeline and are not results (AGENTS.md rule 9).
 """
@@ -44,6 +48,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from analysis.freeze import config_path_of, freeze_record, settle
 from scripts.lint_scores import (
     CLASSES,
     KEYS,
@@ -298,6 +303,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--deviation", type=Path, default=None)
     args = parser.parse_args(argv)
     config = load_config(args.config)
     runner = load_config(REPO / str(config["runner_config"]))
@@ -307,7 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{args.out} is under research/results, and this run is a scripted model's: its"
             " numbers are not results (AGENTS.md rule 9); write it elsewhere, such as .engram/"
         )
-    write_result(args.out, build(config))
+    freeze = freeze_record(deviation=args.deviation, config_path=config_path_of(args.config))
+    write_result(args.out, settle(build(config), freeze))
     return 0
 
 
