@@ -5,8 +5,7 @@
 // D4), simulate replays only the server's own calls, the HTTP transport refuses a
 // foreign Origin, and loading the server loads no pi package.
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -21,6 +20,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { toolList } from "../src/server.ts";
 import { type HttpListening, MCP_PATH, serveHttp } from "../src/transports.ts";
 import { DANA, FIXTURE, readIdOf, testWorkspace, textOf } from "./helpers.ts";
@@ -261,7 +261,7 @@ describe("over streamable HTTP", () => {
 
 describe("over stdio, launched as engram mcp", () => {
   it("explains a read of the Claude Code memory fixture adopted by the server", async () => {
-    const root = await mkdtemp(join(tmpdir(), "engram-mcp-"));
+    const root = tempFolder("engram-mcp-");
     dirs.push(root);
     await cp(join(REPO, "fixtures/stores/claude-code-memory"), root, { recursive: true });
     const transport = new StdioClientTransport({

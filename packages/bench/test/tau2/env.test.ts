@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { checkTau2, dotenvFiles, setupTau2, tau2Paths } from "../../src/tau2/env.ts";
 
 const git = (cwd: string, ...args: string[]) => {
@@ -13,7 +13,7 @@ const git = (cwd: string, ...args: string[]) => {
 
 /** A checkout of one commit, standing in for the pinned tau2, under a fresh repository root. */
 function checkout() {
-  const repo = mkdtempSync(join(tmpdir(), "tau2-env-"));
+  const repo = tempFolder("tau2-env-");
   const paths = tau2Paths(repo);
   mkdirSync(join(paths.upstream, "src", "tau2", "utils"), { recursive: true });
   writeFileSync(join(paths.upstream, "src", "tau2", "utils", "utils.py"), "load_dotenv()\n");
@@ -37,7 +37,7 @@ describe("tau2's own environment", () => {
   });
 
   test("a missing checkout and environment are reported, and fetching them is refused offline", () => {
-    const paths = tau2Paths(mkdtempSync(join(tmpdir(), "tau2-env-")));
+    const paths = tau2Paths(tempFolder("tau2-env-"));
     const problems = checkTau2(paths);
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(/not checked out/);

@@ -7,7 +7,7 @@
 // commands get no provider key and a model no built-in provider serves
 // (review R5-3).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { OfflineMissError } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { readRunnerConfig } from "../src/config.ts";
 import {
   LiveRunRefused,
@@ -38,7 +39,7 @@ const one = { ...b3, items: [b3.items[1] as string], store: "fake" as const };
 const FAUX_MODEL = "faux-live/model-1";
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-b3-live-"));
+  const dir = tempFolder("engram-b3-live-");
   temp.push(dir);
   return dir;
 };

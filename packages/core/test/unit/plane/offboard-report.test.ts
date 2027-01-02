@@ -241,7 +241,7 @@ forEachBackend((backend) => {
   describe("the fault: a question among what is erased, and a record not deleted", () => {
     for (const shape of [REFUSED, MISSING, BOTH])
       test(`${shape.name}: the report is made, names it, and has its receipt`, async () => {
-        const env = await asked(backend.open());
+        const env = await asked(backend.migrated());
         faultIn(env, shape);
         const report = await leave(env, 6);
         expect(report.decision).toBe("allow");
@@ -273,7 +273,7 @@ forEachBackend((backend) => {
       });
 
     test("a question the leaver asked another person, beside a record the store refuses", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       const mine = await env.plane.askPerson(alice, BOB, `${CANARY} who is on call?`, at(5));
       faultIn(env, BOTH);
       const report = await leave(env, 6);
@@ -286,7 +286,7 @@ forEachBackend((backend) => {
   describe("a second run over a log the fault was met in", () => {
     for (const shape of [REFUSED, MISSING, BOTH])
       test(`${shape.name}: it says what the first erased and what is still there, and has a receipt of both`, async () => {
-        const env = await asked(backend.open());
+        const env = await asked(backend.migrated());
         faultIn(env, shape);
         await hit(env, 6);
         const report = await leave(env, 7);
@@ -338,7 +338,7 @@ forEachBackend((backend) => {
       });
 
     test("once the person deleted the record in the store, a run says it is not there, and never that it was proven", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, REFUSED);
       await hit(env, 6);
       await env.store.inner.delete({ adapter: "fake", key: id(1) });
@@ -349,7 +349,7 @@ forEachBackend((backend) => {
     });
 
     test("earlier offboardings that did report: a later run still says what is there, and completes nothing", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, REFUSED);
       await leave(env, 6);
       await leave(env, 7);
@@ -363,7 +363,7 @@ forEachBackend((backend) => {
     });
 
     test("a record found nowhere at the erasure and back since is named as there; adoption's delete ends it", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, MISSING);
       await hit(env, 6);
       env.store.faults.moved.clear();
@@ -378,7 +378,7 @@ forEachBackend((backend) => {
     });
 
     test("a record the person changed and the plane adopted since is the person's: erased again, once", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, REFUSED);
       const first = await leave(env, 6);
       expect(first.erased.left_in_store).toHaveLength(1);
@@ -399,7 +399,7 @@ forEachBackend((backend) => {
 
     for (const seen of ["the sweep could not delete it", "the store could not be listed"])
       test(`a deleted record restored before the second run, where ${seen}: its receipt is unchecked, never invalid`, async () => {
-        const env = await asked(backend.open());
+        const env = await asked(backend.migrated());
         const backup = (await env.store.inner.read({ adapter: "fake", key: id(1) })) as MemoryItem;
         const first = await leave(env, 6);
         expect(first.erased.store_refs).toHaveLength(3);
@@ -426,7 +426,7 @@ forEachBackend((backend) => {
       });
 
     test("a store that cannot read what was left: said so, and never that the record is there", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, BOTH);
       await hit(env, 6);
       env.store.faults.unreadable.add(id(1)).add(id(2));
@@ -441,7 +441,7 @@ forEachBackend((backend) => {
     });
 
     test("other content the person put at the ref since is not called the erased record", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, REFUSED);
       await hit(env, 6);
       await env.store.inner.write(
@@ -455,7 +455,7 @@ forEachBackend((backend) => {
     });
 
     test("two people offboarded by one actor at one time: each receipt counts its own", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       await env.plane.write(bob, item(50, { scope: BOB, owner: BOB, content: "Bob's." }), at(5));
       const hr: Actor = { ...actor("person:hr"), memberships: [ALICE, BOB, "role:lead"] };
       const lead: Actor = { ...bob, memberships: [BOB, "role:lead"] };
@@ -487,7 +487,7 @@ forEachBackend((backend) => {
     });
 
     test("a later run over another store: what was left in the first is said unread, and its receipt is unchecked", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, REFUSED);
       await hit(env, 6);
       const first = env.store.adapter;
@@ -505,7 +505,7 @@ forEachBackend((backend) => {
     });
 
     test("under shred, the second run shreds, and its receipt holds the key's digest", async () => {
-      const env = await asked(backend.open(), "shred");
+      const env = await asked(backend.migrated(), "shred");
       faultIn(env, BOTH);
       await hit(env, 6);
       const wrapped = wrappedKeyDigests(env.db, ALICE);
@@ -523,7 +523,7 @@ forEachBackend((backend) => {
     });
 
     test("a receipt issued before the card, naming no earlier offboarding, still verifies, with a note", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       await hit(env, 6);
       const { statement } = await receiptOf(env, await leave(env, 7));
       const before = structuredClone(statement) as ReceiptStatement;
@@ -545,7 +545,7 @@ forEachBackend((backend) => {
 
   describe("every later step that could lose the report", () => {
     test("a store that cannot be listed: the report is made and says what was not swept; a second run sweeps", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       await env.store.inner.write(
         item(9, { scope: ALICE, owner: ALICE, content: "Never committed." }),
       );
@@ -578,7 +578,7 @@ forEachBackend((backend) => {
     });
 
     test("a store that lists nothing: one event for every scope, in the person scope, naming none; the report names the caller's own", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       for (let k = 0; k < 40; k++) {
         const who = actor(`person:p${k}`);
         const mine = item(100 + k, { scope: who.id, owner: who.id, content: `Note ${k}.` });
@@ -606,7 +606,7 @@ forEachBackend((backend) => {
     });
 
     test("a put-back the store fails in a scope the caller is no member of is counted, never named", async () => {
-      const [mine, theirs] = backend.pair();
+      const [mine, theirs] = backend.migratedPair();
       const env = await asked(mine);
       keepChain(theirs, seededKeeper(70));
       const secret: Actor = { ...bob, memberships: [BOB, "team:secret"] };
@@ -637,7 +637,7 @@ forEachBackend((backend) => {
     });
 
     test("a put-back the store fails: the report is made and names the item the store lost", async () => {
-      const [mine, theirs] = backend.pair();
+      const [mine, theirs] = backend.migratedPair();
       const env = await asked(mine);
       keepChain(theirs, seededKeeper(70));
       await env.store.inner.write(
@@ -671,7 +671,7 @@ forEachBackend((backend) => {
     });
 
     test("a log that takes no more: the error says what stands and what to do, and the run after it completes", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       faultIn(env, BOTH);
       env.store.faults.list = async () => {
         env.lock.locked = true;
@@ -691,7 +691,7 @@ forEachBackend((backend) => {
     });
 
     test("a checkpoint the database refuses after the report: the report is answered and says so", async () => {
-      const env = await asked(backend.open(), "shred");
+      const env = await asked(backend.migrated(), "shred");
       const prepare = env.db.prepare;
       env.db.prepare = (sql) => {
         if (/wal_checkpoint/.test(sql)) throw new Error("disk I/O error");
@@ -706,7 +706,7 @@ forEachBackend((backend) => {
     });
 
     test("a connection lost at the report's own commit: whether it was made is said to be unknown", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       env.store.faults.list = async () => {
         throw new DbConnectionLostError("postgres: read ECONNRESET 10.0.0.5:5432", true);
       };
@@ -716,7 +716,7 @@ forEachBackend((backend) => {
     });
 
     test("a lost connection keeps its own error, which says the erasure stands", async () => {
-      const env = await asked(backend.open());
+      const env = await asked(backend.migrated());
       env.store.faults.list = async () => {
         throw new DbConnectionLostError("postgres: read ECONNRESET 10.0.0.5:5432");
       };
@@ -731,7 +731,7 @@ forEachBackend((backend) => {
 
   for (const mode of ["redact", "shred"] as const)
     test(`an unlisted scope's never-committed record, after the report: adopted under redaction only (${mode})`, async () => {
-      const env = await asked(backend.open(), mode);
+      const env = await asked(backend.migrated(), mode);
       await env.store.inner.write(
         item(9, { scope: ALICE, owner: ALICE, content: "Never committed." }),
       );
@@ -753,7 +753,7 @@ forEachBackend((backend) => {
     });
 
   test("a log that met no fault: the report's words and the receipt's fields are as before the card", async () => {
-    const env = await asked(backend.open());
+    const env = await asked(backend.migrated());
     const report = await leave(env, 6);
     expect(report.reason).toBe(
       "offboarded person:alice: 4 items erased, 0 handed over in 0 role scopes",

@@ -2,11 +2,11 @@
 // path that resolves inside an adapter root (realpath where it exists, else
 // the normalised absolute path, without case on Windows). A recursive tool
 // (grep, find) is also blocked when a root lies inside what it searches.
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { shellDrivePath, storeRootOf, toolPaths } from "../../src/paths.ts";
 
 let base: string;
@@ -14,7 +14,7 @@ let root: string;
 let cwd: string;
 
 beforeAll(() => {
-  base = mkdtempSync(join(tmpdir(), "engram-paths-"));
+  base = tempFolder("engram-paths-");
   root = join(base, "memory");
   cwd = join(base, "work");
   mkdirSync(root);

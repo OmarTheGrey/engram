@@ -177,7 +177,7 @@ forEachBackend((backend) => {
     for (const shred of [false, true])
       for (const [who, asked] of askers)
         test(`for ${who}${shred ? ", under shred" : ""}: the bytes of the code before, whole and in steps`, async () => {
-          const db = backend.open();
+          const db = backend.migrated();
           const { policy } = await logOf(db, 12, shred);
           writeCheckpoint(db, at(400), signer, pinned);
           const o: AuditExportOptions = { ...WINDOW, at: ISSUED, policy, ...pinned, ...asked };
@@ -188,7 +188,7 @@ forEachBackend((backend) => {
 
     test("reads each event's body once, and asks no oracle nobody was declared to", async () => {
       for (const n of [5, 25]) {
-        const inner = backend.open();
+        const inner = backend.migrated();
         const { policy } = await logOf(inner, n);
         const events = Number(inner.prepare("SELECT count(*) AS n FROM events").get()?.n);
         const { db, bodies } = countingBodies(inner);
@@ -205,7 +205,7 @@ forEachBackend((backend) => {
     // Card GV59d6: the check of a report, which verified the chain and then read every event again.
     test("is checked against the log with each event's body read once, those since the report too", async () => {
       for (const n of [5, 25]) {
-        const inner = backend.open();
+        const inner = backend.migrated();
         const { policy, plane } = await logOf(inner, n);
         const o = { ...WINDOW, at: ISSUED, policy, ...pinned };
         const reports = [{}, { viewer: dana }, { declared: [dana] }].map((asked) => ({
@@ -226,7 +226,7 @@ forEachBackend((backend) => {
     });
 
     test("over a log that does not verify is refused by its break, in steps as whole", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { policy } = await logOf(db, 6);
       setBodyAt(db, 5, { ...bodyAt(db, 5), reason: "edited" });
       const o = { ...WINDOW, at: ISSUED, policy, ...pinned };
@@ -251,7 +251,7 @@ forEachBackend((backend) => {
     const SLOW = 120_000;
 
     test("ends with the checks that end a walk: a head moved after the last page is caught", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { policy } = await logOf(db, 6);
       const steps = new AuditSteps(db, pinned);
       while (!steps.step(() => true).done);
@@ -264,7 +264,7 @@ forEachBackend((backend) => {
     test(
       "covers what is written, checkpointed and erased while it runs, and tells no false break",
       async () => {
-        const db = backend.open();
+        const db = backend.migrated();
         const { policy, plane, deps } = await logOf(db, ROUNDS);
         const o = { ...WINDOW, at: ISSUED, policy, ...pinned };
         const steps = new AuditSteps(db, pinned);
@@ -284,7 +284,7 @@ forEachBackend((backend) => {
     test(
       "reads the events again when an erasure rewrote one it had counted",
       async () => {
-        const db = backend.open();
+        const db = backend.migrated();
         const { policy, plane, deps } = await logOf(db, 1);
         const fact = { facet: "tone", key: "k", value: "brief" };
         const kept = item(90_001, { scope: dana.id, owner: dana.id, content: fact });
@@ -312,7 +312,7 @@ forEachBackend((backend) => {
     test(
       "names a break made on an entry it had not reached",
       async () => {
-        const db = backend.open();
+        const db = backend.migrated();
         const { policy } = await logOf(db, ROUNDS);
         const steps = new AuditSteps(db, pinned);
         expect(steps.step(() => true).done).toBe(false);

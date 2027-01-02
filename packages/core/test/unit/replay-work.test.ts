@@ -87,7 +87,7 @@ function counted(db: Db, failAt = Number.POSITIVE_INFINITY) {
 
 forEachBackend((backend) => {
   test("a rebuild's statements and round trips do not grow with the events beside the pages they are read in", () => {
-    const [db, other] = backend.pair();
+    const [db, other] = backend.migratedPair();
     other.close();
     migrate(db);
     fill(db, 200);
@@ -132,8 +132,7 @@ forEachBackend((backend) => {
   ])(
     "items %s, of %i characters, are read no more than once an event, and no more at a time than may be held",
     (what, wide) => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       const event = (n: number) => ({
         ...{ id: id(500_000 + n), ts: AT, actor: "person:omar", decision: "allow" as const },
         ...{ scope_from: null, scope_to: null, reason: "r", schema_version: 1 as const },
@@ -203,8 +202,7 @@ forEachBackend((backend) => {
   );
 
   test("a rebuild that fails at any statement leaves the projection it found", () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     fill(db, 40);
     // What the log holds differs from what a rebuild makes, so a part of one would show.
     db.exec("UPDATE items SET owner = 'person:edited'; UPDATE read_counts SET n = n + 1");

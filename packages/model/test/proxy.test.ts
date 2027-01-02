@@ -3,13 +3,13 @@
 // runner. Every upstream here is a scripted model; no test reaches a
 // provider. Each proxy listens on 127.0.0.1 on an ephemeral port and is
 // closed after its test.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ModelRequest, requestHash } from "@engram/core";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   type CallContext,
   type ChatCall,
@@ -97,7 +97,7 @@ afterEach(() => {
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 function tempRepo(): string {
-  const root = mkdtempSync(join(tmpdir(), "b10-"));
+  const root = tempFolder("b10-");
   temporary.push(root);
   const repo = join(root, "repo");
   mkdirSync(join(repo, "fixtures"), { recursive: true });

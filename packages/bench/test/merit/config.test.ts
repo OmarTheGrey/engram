@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { cellItem, keyedPreset, readMeritConfig, runCells } from "../../src/merit/config.ts";
 
 const FIXTURE = fileURLToPath(
@@ -42,7 +42,7 @@ describe("MERIT run config", () => {
   });
 
   it("refuses a config that repeats a seed", () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-b7-config-"));
+    const dir = tempFolder("engram-b7-config-");
     const path = join(dir, "c.json");
     const config = JSON.parse(JSON.stringify(readMeritConfig(FIXTURE)));
     writeFileSync(path, JSON.stringify({ ...config, cassettes: "x", seeds: [1, 1] }));
@@ -50,7 +50,7 @@ describe("MERIT run config", () => {
   });
 
   it("refuses two cells with the same item, which would share keys and folders", () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-b7-config-"));
+    const dir = tempFolder("engram-b7-config-");
     const path = join(dir, "c.json");
     const config = JSON.parse(JSON.stringify(readMeritConfig(FIXTURE)));
     const cell = { domain: "d1", difficulty: "easy", arcs: 1, episodes: 5 };
@@ -62,7 +62,7 @@ describe("MERIT run config", () => {
   });
 
   it("refuses a condition the pre-registration does not run on MERIT", () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-b7-config-"));
+    const dir = tempFolder("engram-b7-config-");
     const path = join(dir, "c.json");
     const config = JSON.parse(JSON.stringify(readMeritConfig(FIXTURE)));
     writeFileSync(path, JSON.stringify({ ...config, cassettes: "x", conditions: ["C3"] }));

@@ -2,11 +2,9 @@
 // connection was lost may meet a server that now runs with other settings, so
 // the mode GET /viewer states is read back again on the new session. The
 // settings are the whole server's, so the server is this file's own.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { openPostgres } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { useServerOfItsOwn } from "../../core/test/db/own-server.ts";
 import { createApp } from "../src/app.ts";
 import { openWorkspace } from "../src/workspace.ts";
@@ -18,7 +16,7 @@ describe("the durability a served log states after a reconnection", () => {
   test.skipIf(server.skip || Boolean(process.env.ENGRAM_PG_URL))(
     "is the new session's: a server that no longer syncs is unsynced, not full",
     async () => {
-      const home = mkdtempSync(join(tmpdir(), "engram-durability-"));
+      const home = tempFolder("engram-durability-");
       let ids = 0;
       const w = openWorkspace({
         db: server.url() ?? "",

@@ -11,15 +11,14 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import { RunJournal, runFingerprint } from "../src/journal.ts";
 import { liveConfig, liveOptions, spendModels } from "../src/live.ts";
@@ -97,7 +96,7 @@ const one = { ...b3, items: [b3.items[1] as string], store: "fake" as const };
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-x22-"));
+  const dir = tempFolder("engram-x22-");
   temp.push(dir);
   return dir;
 };

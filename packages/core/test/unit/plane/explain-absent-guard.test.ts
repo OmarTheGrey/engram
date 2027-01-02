@@ -8,7 +8,6 @@
 // answer is the guard's by construction; on SQLite and embedded Postgres.
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { migrate } from "../../../src/db/migrate.ts";
 import { ABSENT_RANK_CUT_ID } from "../../../src/plane/explain-absent.ts";
 import { GUARD_CAP_ID, GUARD_FETCH_LIMIT_ID } from "../../../src/plane/guard.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
@@ -27,8 +26,7 @@ const WRITER: Actor = { ...READER, id: "person:w", memberships: ["person:w", "te
 forEachBackend((backend: Backend) => {
   describe(`card GV7: why not this item, for a guard, on ${backend.name}`, () => {
     test("each stage of the guard: its word match, the fetch's cut, the filter, the cap; and nothing recorded", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const plane = createPlane({
         db,
@@ -111,8 +109,7 @@ forEachBackend((backend: Backend) => {
     test("under the core pipeline with a limit, an admitted item below the limit is rank-cut, not the cap's", async () => {
       // Card GV7's review (a nit): the core pipeline's read limit cuts before
       // the guard's cap is reached, so its rule is the read's rank cut.
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const plane = createPlane({
         db,
@@ -154,8 +151,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("an asker who may not know the item exists gets the refusal an unknown id gets", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const plane = createPlane({
         db,

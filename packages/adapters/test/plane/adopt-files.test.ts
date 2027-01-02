@@ -1,8 +1,7 @@
 // Adoption on the files adapter: the read-only memories Claude Code wrote
 // cross the write gate and become readable through Plane.read, without a
 // ReadOnlyItemError and without a byte of the folder changing.
-import { cp, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -14,6 +13,7 @@ import {
   openSqlite,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const FIXTURE = resolve(
@@ -35,7 +35,7 @@ async function snapshot(dir: string) {
 
 describe("adopting a Claude Code memory folder", () => {
   test("imported memories are adopted, readable, and the folder is untouched", async () => {
-    const root = await mkdtemp(join(tmpdir(), "engram-adopt-"));
+    const root = tempFolder("engram-adopt-");
     dirs.push(root);
     await cp(FIXTURE, root, { recursive: true });
     const before = await snapshot(root);
@@ -76,7 +76,7 @@ describe("adopting a Claude Code memory folder", () => {
   });
 
   test("a deleted memory file is retired and an edited one is read as the folder now has it", async () => {
-    const root = await mkdtemp(join(tmpdir(), "engram-adopt-"));
+    const root = tempFolder("engram-adopt-");
     dirs.push(root);
     await cp(FIXTURE, root, { recursive: true });
     const adapter = createFilesAdapter({
@@ -112,7 +112,7 @@ describe("adopting a Claude Code memory folder", () => {
   });
 
   test("touching a file, its content unchanged, adds no event and gates nothing again", async () => {
-    const root = await mkdtemp(join(tmpdir(), "engram-adopt-"));
+    const root = tempFolder("engram-adopt-");
     dirs.push(root);
     await cp(FIXTURE, root, { recursive: true });
     const first = new Date("2026-10-01T00:00:00.000Z");
@@ -143,7 +143,7 @@ describe("adopting a Claude Code memory folder", () => {
   });
 
   test("a file the adapter can no longer parse is retired with the store's diagnostic", async () => {
-    const root = await mkdtemp(join(tmpdir(), "engram-adopt-"));
+    const root = tempFolder("engram-adopt-");
     dirs.push(root);
     await cp(FIXTURE, root, { recursive: true });
     const adapter = createFilesAdapter({

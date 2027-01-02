@@ -11,7 +11,6 @@ import { createHash } from "node:crypto";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents } from "../../../src/events.ts";
 import { OFFBOARD_BEGIN_ID, offboard } from "../../../src/plane/offboard.ts";
 import { planPersonAct } from "../../../src/plane/person-acts.ts";
@@ -36,8 +35,7 @@ const LEAVE = { person: "person:dana", roles: [{ scope: "role:lead", successor: 
 
 forEachBackend((backend) => {
   async function world() {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     let n = 0;
     const deps: PlaneDeps = {
       db,

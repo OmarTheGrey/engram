@@ -253,12 +253,12 @@
 // seed alone reruns the whole property from it); ENGRAM_DELEGATION_SEEN=1
 // prints what the runs met. A counterexample on main is a finding and a
 // card, not a fix here.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createEngramClient } from "../../../../sdk/ts/src/index.ts";
 import type { ToolContext } from "../../../cli/src/tools/context.ts";
 import { runTool } from "../../../cli/src/tools/context.ts";
@@ -307,7 +307,7 @@ import {
 } from "../../src/twin/grant-facet.ts";
 import { answerInterview } from "../../src/twin/interview.ts";
 import { writeFact } from "../../src/twin/slots.ts";
-import { type Backend, forEachBackend, sqliteBackend } from "../db/backends.ts";
+import { type Backend, besideBackends, forEachBackend, sqliteBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 import {
   ASK_OPEN_RULE,
@@ -4109,7 +4109,7 @@ async function runCase(
   seen: Seen,
   broken: Breakage = {},
 ) {
-  const base = backend.open();
+  const base = backend.migrated();
   const policy = POLICIES[c.policy ?? "twin"];
   let index = -1;
   try {
@@ -4213,7 +4213,7 @@ const folder = () => {
 
 /** The session's keys, minted by the key tool under delegated authority in a temporary home. */
 async function mintKeys(): Promise<{ keys: Keys; credentials: Credentials }> {
-  home = mkdtempSync(join(tmpdir(), "engram-delegation-"));
+  home = tempFolder("engram-delegation-");
   const keyFile = join(home, ".engram", "keys.json");
   let ids = 0;
   const minted: Partial<Keys> = {};
@@ -4386,7 +4386,7 @@ const ANSWER_NAME =
 const MINTED_NAME =
   "an agent session's import as its person, its record of a key that outranks it, that key's every use and its seen marks are accountable, on a plan, attested and a notice, and an agent's mark never ends a notice (card TW62's review)";
 
-describe("the key tool under delegated authority (card TW38)", () => {
+besideBackends("the key tool under delegated authority (card TW38)", () => {
   test("mints a model key, the import actor's model key and a delegate key, and refuses both import keys", () => {
     const { keys: k } = held();
     for (const session of Object.keys(SESSIONS) as Session[]) {
@@ -4663,7 +4663,7 @@ forEachBackend((backend) => {
   );
 });
 
-describe("regressions: the review's counterexamples (card TW61)", () => {
+besideBackends("regressions: the review's counterexamples (card TW61)", () => {
   // Found by the review of card TW5 on 2026-12-05 with generator 1, on main
   // before card TW61 (commit 01f70437): Dana's second close that changed
   // nothing recorded the agent's imported words as `user`, and the authority
@@ -4715,7 +4715,7 @@ describe("regressions: the review's counterexamples (card TW61)", () => {
     }, 120_000);
 });
 
-describe("vacuity: the model fails on a broken plane", () => {
+besideBackends("vacuity: the model fails on a broken plane", () => {
   /** The model must fail on `broken`, and its printed seed and path replay the failure. */
   async function caught(broken: Breakage, name: string, arb: fc.Arbitrary<Case> = arbCase) {
     const options = { runs: 200, seed: seedFor(name) };
@@ -5068,8 +5068,7 @@ const callItem = (scope: string) => ({
 /** A workspace seeded the same way each time, served with the file's key file. */
 async function seededWorkspace() {
   const { credentials: cr } = held();
-  const db = sqliteBackend.open();
-  migrate(db);
+  const db = sqliteBackend.migrated();
   let ids = 0;
   const deps: PlaneDeps = {
     db: attestingDb(db),
@@ -5192,85 +5191,88 @@ async function recorded(key: Minted, route: string, index: number) {
   }
 }
 
-describe("the confirmation route (card TW8, as card TW62 opens it), called with every key", () => {
-  test("a delegate key with no plan is refused for it and confirms on its plan, a model key is refused by its source, Dana's own key confirms; the check agrees and writes nothing", async () => {
-    const { keys: k } = held();
-    const delegate = k.full[DELEGATE] as Minted;
-    const model = k.full[0] as Minted;
-    const dana = k.terminal;
-    const routes = ROUTES.filter((r) => r.path.startsWith("/twin/confirm")).map((r) => [
-      r.id,
-      r.acts,
-    ]);
-    expect(routes).toEqual([
-      ["twinConfirm", "authority"],
-      ["twinConfirmCheck", "authority"],
-    ]);
-    const ws = await seededWorkspace();
-    try {
-      // The agent's own note, seeded at model content in Dana's person scope.
-      const guess = itemId(5);
-      for (const [key, rule] of [
-        [delegate, "engram/delegated/plan"],
-        [model, "engram/confirm/source"],
-      ] as const) {
-        const before = allEvents(ws.db).length;
-        const check = await ws.call(key.key, "/twin/confirm/check", {
-          actor: bodyActor(key),
-          item_id: guess,
-        });
-        expect(JSON.parse(check.text)).toMatchObject({ decision: "deny", policy_id: rule });
-        expect(allEvents(ws.db).length).toBe(before);
-        const r = await ws.call(key.key, "/twin/confirm", {
-          actor: bodyActor(key),
-          item_id: guess,
-        });
-        expect(r.status).toBe(200);
-        expect(JSON.parse(r.text).event).toMatchObject({ decision: "deny", policy_id: rule });
-        expect(
-          allEvents(ws.db)
-            .slice(before)
-            .map((e) => `${e.op} ${e.decision} ${e.policy_id}`),
-        ).toEqual([`write deny ${rule}`]);
-      }
-      // Card TW62: on the plan the plane words for the guess, the delegate key
-      // confirms it for Dana, attested delegated, its reason naming the act.
-      const planned = await ws.call(delegate.key, "/acts/plan", {
-        actor: bodyActor(delegate),
-        act: "confirm",
-        id: guess,
-      });
-      const plan = JSON.parse(planned.text).plan as string;
-      expect(plan).toContain(`confirm guess ${guess} v`);
-      const agents = await ws.call(delegate.key, "/twin/confirm", {
-        actor: bodyActor(delegate),
-        item_id: guess,
-        plan,
-      });
-      const done = JSON.parse(agents.text) as { outcome: string; event: MemoryEvent };
-      expect(done.outcome, agents.text).toBe("confirmed");
-      expect(clauseIn(done.event.reason)?.plan).toBe(plan);
-      expect(attestations(ws.db).find((a) => a.event_id === done.event.id)?.method).toBe(
-        "delegated",
-      );
-      // Dana's own key, with no plan, finds it confirmed already: one refusal, no clause.
-      const r = await ws.call(dana.key, "/twin/confirm", {
-        actor: bodyActor(dana),
-        item_id: guess,
-      });
-      const mine = JSON.parse(r.text) as { outcome: string; event: MemoryEvent };
-      expect([mine.outcome, mine.event.policy_id], r.text).toEqual([
-        "denied",
-        "engram/confirm/already",
+besideBackends(
+  "the confirmation route (card TW8, as card TW62 opens it), called with every key",
+  () => {
+    test("a delegate key with no plan is refused for it and confirms on its plan, a model key is refused by its source, Dana's own key confirms; the check agrees and writes nothing", async () => {
+      const { keys: k } = held();
+      const delegate = k.full[DELEGATE] as Minted;
+      const model = k.full[0] as Minted;
+      const dana = k.terminal;
+      const routes = ROUTES.filter((r) => r.path.startsWith("/twin/confirm")).map((r) => [
+        r.id,
+        r.acts,
       ]);
-      expect(clauseIn(mine.event.reason)).toBeNull();
-    } finally {
-      ws.db.close();
-    }
-  });
-});
+      expect(routes).toEqual([
+        ["twinConfirm", "authority"],
+        ["twinConfirmCheck", "authority"],
+      ]);
+      const ws = await seededWorkspace();
+      try {
+        // The agent's own note, seeded at model content in Dana's person scope.
+        const guess = itemId(5);
+        for (const [key, rule] of [
+          [delegate, "engram/delegated/plan"],
+          [model, "engram/confirm/source"],
+        ] as const) {
+          const before = allEvents(ws.db).length;
+          const check = await ws.call(key.key, "/twin/confirm/check", {
+            actor: bodyActor(key),
+            item_id: guess,
+          });
+          expect(JSON.parse(check.text)).toMatchObject({ decision: "deny", policy_id: rule });
+          expect(allEvents(ws.db).length).toBe(before);
+          const r = await ws.call(key.key, "/twin/confirm", {
+            actor: bodyActor(key),
+            item_id: guess,
+          });
+          expect(r.status).toBe(200);
+          expect(JSON.parse(r.text).event).toMatchObject({ decision: "deny", policy_id: rule });
+          expect(
+            allEvents(ws.db)
+              .slice(before)
+              .map((e) => `${e.op} ${e.decision} ${e.policy_id}`),
+          ).toEqual([`write deny ${rule}`]);
+        }
+        // Card TW62: on the plan the plane words for the guess, the delegate key
+        // confirms it for Dana, attested delegated, its reason naming the act.
+        const planned = await ws.call(delegate.key, "/acts/plan", {
+          actor: bodyActor(delegate),
+          act: "confirm",
+          id: guess,
+        });
+        const plan = JSON.parse(planned.text).plan as string;
+        expect(plan).toContain(`confirm guess ${guess} v`);
+        const agents = await ws.call(delegate.key, "/twin/confirm", {
+          actor: bodyActor(delegate),
+          item_id: guess,
+          plan,
+        });
+        const done = JSON.parse(agents.text) as { outcome: string; event: MemoryEvent };
+        expect(done.outcome, agents.text).toBe("confirmed");
+        expect(clauseIn(done.event.reason)?.plan).toBe(plan);
+        expect(attestations(ws.db).find((a) => a.event_id === done.event.id)?.method).toBe(
+          "delegated",
+        );
+        // Dana's own key, with no plan, finds it confirmed already: one refusal, no clause.
+        const r = await ws.call(dana.key, "/twin/confirm", {
+          actor: bodyActor(dana),
+          item_id: guess,
+        });
+        const mine = JSON.parse(r.text) as { outcome: string; event: MemoryEvent };
+        expect([mine.outcome, mine.event.policy_id], r.text).toEqual([
+          "denied",
+          "engram/confirm/already",
+        ]);
+        expect(clauseIn(mine.event.reason)).toBeNull();
+      } finally {
+        ws.db.close();
+      }
+    });
+  },
+);
 
-describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS)", () => {
+besideBackends("every content route, called with a delegate key (card TW38, ROUTE_ACTS)", () => {
   const content = ROUTES.filter((r) => r.acts === "content").map((r) => r.id);
 
   test("has a call here for every route the table classes as content", () => {
@@ -5448,8 +5450,8 @@ const holdProse = (n: number) => ({
 });
 
 async function runHoldCase(backend: Backend, ops: readonly HoldOp[], seen: HoldSeen) {
-  const raw = backend.open();
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw18-hold-"));
+  const raw = backend.migrated();
+  const dir = tempFolder("engram-tw18-hold-");
   try {
     migrate(raw);
     let n = 0;

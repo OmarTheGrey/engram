@@ -5,8 +5,7 @@
 // name, adopted into one log, never retire each other's items. RV-ADP-3: an
 // item the plane retired leaves no line in the folder's MEMORY.md, which
 // Claude Code loads into every session outside the plane's read filter.
-import { copyFile, cp, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, cp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -20,6 +19,7 @@ import {
   openSqlite,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const FIXTURE = resolve(
@@ -38,7 +38,7 @@ const erin = person("erin");
 
 const dirs: string[] = [];
 const tempDir = async (prefix = "engram-rv3-plane-") => {
-  const dir = await mkdtemp(join(tmpdir(), prefix));
+  const dir = tempFolder(prefix);
   dirs.push(dir);
   return dir;
 };

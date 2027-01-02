@@ -3,8 +3,7 @@
 // served each call recorded in its cassette and in the usage ledger. The
 // wire test drives pi-ai's own OpenRouter provider against a fetch that
 // answers in OpenRouter's stream format; nothing reaches the network.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   type Api,
@@ -15,6 +14,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { type CacheEntry, fileCache, type UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { LiveModels } from "../src/answers.ts";
 import { type Condition, parseRunnerConfig, readRunnerConfig } from "../src/config.ts";
 import { liveJudgeCall } from "../src/judge.ts";
@@ -34,7 +34,7 @@ import { B3 } from "./paths.ts";
 const REPO = resolve(import.meta.dirname, "../../..");
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-rv6u-"));
+  const dir = tempFolder("engram-rv6u-");
   temp.push(dir);
   return dir;
 };

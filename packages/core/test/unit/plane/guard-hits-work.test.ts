@@ -21,7 +21,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { countingDb } from "../../../bench/count.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { type Actor, createPlane, type GuardQuery, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
@@ -100,8 +99,7 @@ interface Shape {
 
 /** A log of `s`, a guard over it by either path, and what one call of it costs. */
 function world(backend: Backend, s: Shape) {
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   const items: MemoryItem[] = [];
   let n = 0;
   const add = (over: Partial<MemoryItem>) =>

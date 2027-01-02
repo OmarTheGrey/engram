@@ -28,12 +28,17 @@ import {
   type Db,
   keepChain,
   loadPreset,
-  migrate,
 } from "@engram/core";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
-import { type Backend, forEachBackend, sqliteBackend } from "../../core/test/db/backends.ts";
+import {
+  type Backend,
+  besideBackends,
+  filePart,
+  forEachBackend,
+  sqliteBackend,
+} from "../../core/test/db/backends.ts";
 import { seedFor } from "../../core/test/generators.ts";
 import { createApp } from "../src/app.ts";
 import {
@@ -468,8 +473,14 @@ function tally(): Tally {
   };
 }
 
-/** Runs one case and folds what it found into `t`. */
-async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?: Plant) {
+/** Runs one case and folds what it found into `t`; returns the differences. */
+async function judge(
+  open: () => Db,
+  c: Case,
+  option: boolean,
+  t: Tally,
+  plant?: Plant,
+): Promise<Diff[]> {
   t.runs++;
   t.setups.set(c.setup ?? "plain", (t.setups.get(c.setup ?? "plain") ?? 0) + 1);
   const removed = DISCLOSURES.filter((e) => e.under === "removed");
@@ -519,6 +530,27 @@ async function judge(open: () => Db, c: Case, option: boolean, t: Tally, plant?:
     if (seen === undefined) t.undeclared.set(key, { ...d, n: 1 });
     else seen.n++;
   }
+  return result.diffs;
+}
+
+/**
+ * The witnesses, run once a backend and mode and judged by every test that
+ * names them: their ids, clocks and order are fixed, so a second run gives the
+ * same answers. Each test gets a tally of its own.
+ */
+const witnessed = new Map<string, Promise<{ t: Tally; diffs: Diff[] }>>();
+async function witnesses(backend: Backend, option: boolean): Promise<{ t: Tally; diffs: Diff[] }> {
+  const key = `${backend.name} ${option}`;
+  const run = async () => {
+    const t = tally();
+    const diffs: Diff[] = [];
+    for (const c of WITNESSES) diffs.push(...(await judge(() => backend.migrated(), c, option, t)));
+    return { t, diffs };
+  };
+  const known = witnessed.get(key) ?? run();
+  witnessed.set(key, known);
+  const { t, diffs } = await known;
+  return { t: structuredClone(t), diffs };
 }
 
 /**
@@ -570,7 +602,7 @@ function report(t: Tally, mode: string) {
   return body;
 }
 
-describe("GV31: the declared list and the kit", () => {
+besideBackends("GV31: the declared list and the kit", () => {
   test("every route has requests and a declared entry, and neither names a route the table lacks", () => {
     const ids = ROUTES.map((r) => r.id);
     expect(disclosureCoverage(ids)).toEqual({ missing: [], stale: [] });
@@ -902,7 +934,7 @@ const PLANTED: Plant = (route, answer: Answer, db) => {
   };
 };
 
-describe("GV31: the kit bites", () => {
+besideBackends("GV31: the kit bites", () => {
   const one: Case = {
     policy: "medium",
     level: "person",
@@ -916,7 +948,7 @@ describe("GV31: the kit bites", () => {
   for (const option of [false, true])
     test(`a planted leak on health and policy is found ${option ? "under" : "without"} the option`, async () => {
       const t = tally();
-      await judge(() => sqliteBackend.open(), one, option, t, PLANTED);
+      await judge(() => sqliteBackend.migrated(), one, option, t, PLANTED);
       const keys = [...t.undeclared.keys()];
       for (const k of [
         "health planted_items",
@@ -1035,7 +1067,7 @@ describe("GV31: the kit bites", () => {
   for (const [name, { plant, caught, option }] of Object.entries(PLANTS))
     test(`the review's plant is caught: ${name}`, async () => {
       const t = tally();
-      await judge(() => sqliteBackend.open(), one, option, t, plant);
+      await judge(() => sqliteBackend.migrated(), one, option, t, plant);
       const found = [...t.undeclared.keys(), ...t.present];
       expect(
         found.some((k) => k.startsWith(caught)),
@@ -1046,7 +1078,7 @@ describe("GV31: the kit bites", () => {
 
 // The review of card GV32b: the process A started records bob's membership
 // changes under A's id; none of them may move what A is answered.
-describe("GV31: a governed workspace A itself started", () => {
+besideBackends("GV31: a governed workspace A itself started", () => {
   for (const option of [false, true])
     test(`bob's recorded membership changes are in no answer to A ${option ? "under" : "without"} the option`, async () => {
       const op = { kind: "read", who: "bob" } as const;
@@ -1057,7 +1089,7 @@ describe("GV31: a governed workspace A itself started", () => {
         hidden: [0, 3, 9].map((at) => ({ at, op })),
       };
       const answered: string[] = [];
-      const { diffs, ran } = await runCase(() => sqliteBackend.open(), c, option, {
+      const { diffs, ran } = await runCase(() => sqliteBackend.migrated(), c, option, {
         inspect: (route, a, b) => {
           if (a.text.includes("engram/policy/change")) answered.push(route);
           for (const text of [a.text, b.text]) expect(text, route).not.toContain("role:hidden-");
@@ -1070,17 +1102,14 @@ describe("GV31: a governed workspace A itself started", () => {
     });
 });
 
-describe("GV31: the option closes what it removes", () => {
+besideBackends("GV31: the option closes what it removes", () => {
   test("judged by the kept fields alone, the property fails without the option on each route the option changes, and holds with it", async () => {
     const kept = DISCLOSURES.filter((e) => e.under === "kept");
     const failing = async (option: boolean) => {
       const routes = new Set<string>();
-      for (const c of WITNESSES) {
-        const { diffs } = await runCase(() => sqliteBackend.open(), c, option);
-        for (const d of diffs)
-          if (declaredFor(d, true, kept) === undefined && d.when !== "seq-addressed")
-            routes.add(d.route);
-      }
+      for (const d of (await witnesses(sqliteBackend, option)).diffs)
+        if (declaredFor(d, true, kept) === undefined && d.when !== "seq-addressed")
+          routes.add(d.route);
       return [...routes].sort();
     };
     const without = await failing(false);
@@ -1114,11 +1143,10 @@ describe("GV31: the option closes what it removes", () => {
 // and every reason is the redacted wording.
 // Card GV31's fourth review: the audit route's refusal of a broken log named
 // the break's check and detail (a chain position, a seq) under the option.
-describe("GV31: a broken log's refusal under the option", () => {
+besideBackends("GV31: a broken log's refusal under the option", () => {
   test("names no chain position or seq under the option, and the break without it", async () => {
     const answer = async (option: boolean) => {
-      const db = sqliteBackend.open();
-      migrate(db);
+      const db = sqliteBackend.migrated();
       let salts = 0;
       keepChain(db, { salt: () => Buffer.alloc(32, ++salts) });
       let n = 0;
@@ -1193,12 +1221,28 @@ describe("GV31: a broken log's refusal under the option", () => {
   });
 });
 
-describe("GV31: budget evictions in a scope the asker reads", () => {
+/** `register` in this file itself and in the companion `part`, and nothing in the other (filePart). */
+const inPart = <T extends typeof describe | typeof test>(
+  register: T,
+  part: "postgres" | "postgres-option",
+): T => (filePart() === undefined || filePart() === part ? register : ((() => {}) as unknown as T));
+
+inPart(describe, "postgres")("GV31: budget evictions in a scope the asker reads", () => {
   forEachBackend((backend: Backend) => {
+    // Card GV54, item 17: three tests below judge the same pairs of logs, each
+    // made and asked in full, its ids, clock and order fixed. So each pair is made
+    // once, by whichever test asks first, and a test run by name makes its own.
+    const made = new Map<string, Promise<Diff[]>>();
+    const evictions = (variant: (typeof EVICTION_VARIANTS)[number], option: boolean) => {
+      const key = `${variant} ${option}`;
+      const known = made.get(key) ?? evictionCase(() => backend.migrated(), variant, option);
+      made.set(key, known);
+      return known;
+    };
     for (const variant of EVICTION_VARIANTS)
       for (const option of [false, true])
         test(`${variant} ${option ? "under" : "without"} the option: every difference is declared${option ? ", and only kept channels differ" : ""}`, async () => {
-          const diffs = await evictionCase(() => backend.open(), variant, option);
+          const diffs = await evictions(variant, option);
           const undeclared = diffs.filter((d) => declaredFor(d, option) === undefined);
           expect(
             undeclared.map((d) => `${d.path}: ${JSON.stringify(d.l1)} | ${JSON.stringify(d.l2)}`),
@@ -1236,7 +1280,7 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
       const used = new Set<string>();
       for (const option of [false, true])
         for (const variant of EVICTION_VARIANTS)
-          for (const d of await evictionCase(() => backend.open(), variant, option)) {
+          for (const d of await evictions(variant, option)) {
             const e = declaredFor(d, option);
             if (e?.when === "eviction-choice") used.add(`${e.field} ${e.under}`);
           }
@@ -1245,7 +1289,7 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
       );
       expect(declared.length).toBeGreaterThanOrEqual(12);
       expect(declared.filter((f) => !used.has(f))).toEqual([]);
-    }, 180_000);
+    });
     // The sixth check: an event's id is pinned to an item the asker may read,
     // and a reworded event accepts only the wording core gives, so a pair whose
     // other side names any other id, or says anything else, is undeclared.
@@ -1259,7 +1303,7 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
       for (const option of [false, true]) {
         const hits: Diff[] = [];
         for (const variant of EVICTION_VARIANTS)
-          for (const d of await evictionCase(() => backend.open(), variant, option))
+          for (const d of await evictions(variant, option))
             if (d.route === "events" && declaredFor(d, option)?.field === "events[]") hits.push(d);
         expect(
           hits.length,
@@ -1276,32 +1320,36 @@ describe("GV31: budget evictions in a scope the asker reads", () => {
           expect(declaredFor(worded, option), `${d.path} worded otherwise`).toBeUndefined();
         }
       }
-    }, 180_000);
+    });
   });
 });
 
 // Card GV31's seventh fix pass: an id pinned to the asker's items is also of
 // the request's item's scope and class where the request names an item (a
 // budget's victim is of the written item's scope and class).
-test("asker-item holds for an item the asker may read of the request's scope and class, and for no other", () => {
-  const x = "00000000-0000-4000-8000-0000000000aa";
-  const readable = new Map([[x, { scope: "person:a", class: "semantic" }]]);
-  const ctx = (req: unknown) => ({
-    req,
-    b1: null,
-    b2: null,
-    now: "2026-01-01T00:00:00Z",
-    policy: "p",
-    readable: [readable, readable] as [typeof readable, typeof readable],
-    side: 0 as const,
-  });
-  const c = { kind: "asker-item" } as const;
-  expect(satisfies(c, x, ctx({}))).toBe(true);
-  expect(satisfies(c, x, ctx({ item: { scope: "person:a", class: "semantic" } }))).toBe(true);
-  expect(satisfies(c, x, ctx({ item: { scope: "person:a", class: "episodic" } }))).toBe(false);
-  expect(satisfies(c, x, ctx({ item: { scope: "team:b", class: "semantic" } }))).toBe(false);
-  expect(satisfies(c, "00000000-0000-4000-8000-0000000000bb", ctx({}))).toBe(false);
-});
+const inTheFile = filePart() === undefined ? test : ((() => {}) as unknown as typeof test);
+inTheFile(
+  "asker-item holds for an item the asker may read of the request's scope and class, and for no other",
+  () => {
+    const x = "00000000-0000-4000-8000-0000000000aa";
+    const readable = new Map([[x, { scope: "person:a", class: "semantic" }]]);
+    const ctx = (req: unknown) => ({
+      req,
+      b1: null,
+      b2: null,
+      now: "2026-01-01T00:00:00Z",
+      policy: "p",
+      readable: [readable, readable] as [typeof readable, typeof readable],
+      side: 0 as const,
+    });
+    const c = { kind: "asker-item" } as const;
+    expect(satisfies(c, x, ctx({}))).toBe(true);
+    expect(satisfies(c, x, ctx({ item: { scope: "person:a", class: "semantic" } }))).toBe(true);
+    expect(satisfies(c, x, ctx({ item: { scope: "person:a", class: "episodic" } }))).toBe(false);
+    expect(satisfies(c, x, ctx({ item: { scope: "team:b", class: "semantic" } }))).toBe(false);
+    expect(satisfies(c, "00000000-0000-4000-8000-0000000000bb", ctx({}))).toBe(false);
+  },
+);
 
 describe("GV31: noninterference over the served app", () => {
   forEachBackend((backend: Backend) => {
@@ -1309,94 +1357,102 @@ describe("GV31: noninterference over the served app", () => {
     // statement is a round trip, so it runs a quarter as many (at least 4)
     // beside the witnesses.
     const runs = backend.name === "postgres" ? Math.max(4, Math.ceil(RUNS / 4)) : RUNS;
-    test("report mode: every difference without the option is a declared field, and each removed field leaks without it", async () => {
-      const t = tally();
-      const name = `${backend.name} GV31 report`;
-      for (const c of WITNESSES) await judge(() => backend.open(), c, false, t);
-      await fc.assert(
-        fc.asyncProperty(arbCase(CALLS), (c) => judge(() => backend.open(), c, false, t)),
-        { numRuns: runs, seed: seedFor(name) },
-      );
-      const r = report(t, `report-${backend.name}`);
-      console.info(`[GV31] ${backend.name} report mode: ${JSON.stringify(r, null, 2)}`);
-      expect(r.undeclared, "differences outside the declared list").toEqual([]);
-      // Every entry differed in some run, or says why no pair reaches it; an
-      // entry that says so and differed is stale. The count is printed.
-      // The eviction channels are the eviction cases' own (their suite checks each is used).
-      const silent = DISCLOSURES.filter(
-        (e) => !t.used.has(entryKey(e)) && e.when !== "eviction-choice",
-      );
-      console.info(
-        `[GV31] ${backend.name}: ${DISCLOSURES.length} entries, ${silent.length} exercised by no pair, ${r.unexercised} marked so`,
-      );
-      expect(
-        silent.filter((e) => e.unexercised === undefined).map(entryKey),
-        "entries no pair exercised that do not say so",
-      ).toEqual([]);
-      expect(
-        DISCLOSURES.filter((e) => e.unexercised !== undefined && t.used.has(entryKey(e))).map(
-          entryKey,
-        ),
-        "entries marked unexercised that a pair exercised",
-      ).toEqual([]);
-      // Every route reached its real branch in some call, but those named with why.
-      expect(
-        r.not_reached.filter((id) => !Object.hasOwn(NOT_REACHED, id)),
-        "routes every call of which was a refusal or empty",
-      ).toEqual([]);
-      expect(
-        Object.keys(NOT_REACHED).filter((id) => t.reached.has(id)),
-        "routes named as not reached that were",
-      ).toEqual([]);
-      // Not vacuous: hidden operations of every kind ran.
-      for (const k of [
-        "write",
-        "withheld",
-        "facet-withheld",
-        "paused",
-        "regrant",
-        "read",
-        "offboard",
-        "derive",
-        "expired",
-        "revoked",
-        "supersede",
-        "approval",
-        "fact",
-        "import",
-        "adopt",
-        "fill",
-        "matrix",
-        "above-clearance",
-      ] as const)
-        expect(t.ran.get(k) ?? 0, `${k} never ran`).toBeGreaterThan(0);
-      // And on every workspace setup (card GV31's third fix pass).
-      for (const s of SETUPS)
-        expect(t.setups.get(s) ?? 0, `setup ${s} never ran`).toBeGreaterThan(0);
-      expectHeard(t);
-    }, 900_000);
+    inPart(test, "postgres")(
+      "report mode: every difference without the option is a declared field, and each removed field leaks without it",
+      async () => {
+        const { t } = await witnesses(backend, false);
+        const name = `${backend.name} GV31 report`;
+        await fc.assert(
+          fc.asyncProperty(arbCase(CALLS), async (c) => {
+            await judge(() => backend.migrated(), c, false, t);
+          }),
+          { numRuns: runs, seed: seedFor(name) },
+        );
+        const r = report(t, `report-${backend.name}`);
+        console.info(`[GV31] ${backend.name} report mode: ${JSON.stringify(r, null, 2)}`);
+        expect(r.undeclared, "differences outside the declared list").toEqual([]);
+        // Every entry differed in some run, or says why no pair reaches it; an
+        // entry that says so and differed is stale. The count is printed.
+        // The eviction channels are the eviction cases' own (their suite checks each is used).
+        const silent = DISCLOSURES.filter(
+          (e) => !t.used.has(entryKey(e)) && e.when !== "eviction-choice",
+        );
+        console.info(
+          `[GV31] ${backend.name}: ${DISCLOSURES.length} entries, ${silent.length} exercised by no pair, ${r.unexercised} marked so`,
+        );
+        expect(
+          silent.filter((e) => e.unexercised === undefined).map(entryKey),
+          "entries no pair exercised that do not say so",
+        ).toEqual([]);
+        expect(
+          DISCLOSURES.filter((e) => e.unexercised !== undefined && t.used.has(entryKey(e))).map(
+            entryKey,
+          ),
+          "entries marked unexercised that a pair exercised",
+        ).toEqual([]);
+        // Every route reached its real branch in some call, but those named with why.
+        expect(
+          r.not_reached.filter((id) => !Object.hasOwn(NOT_REACHED, id)),
+          "routes every call of which was a refusal or empty",
+        ).toEqual([]);
+        expect(
+          Object.keys(NOT_REACHED).filter((id) => t.reached.has(id)),
+          "routes named as not reached that were",
+        ).toEqual([]);
+        // Not vacuous: hidden operations of every kind ran.
+        for (const k of [
+          "write",
+          "withheld",
+          "facet-withheld",
+          "paused",
+          "regrant",
+          "read",
+          "offboard",
+          "derive",
+          "expired",
+          "revoked",
+          "supersede",
+          "approval",
+          "fact",
+          "import",
+          "adopt",
+          "fill",
+          "matrix",
+          "above-clearance",
+        ] as const)
+          expect(t.ran.get(k) ?? 0, `${k} never ran`).toBeGreaterThan(0);
+        // And on every workspace setup (card GV31's third fix pass).
+        for (const s of SETUPS)
+          expect(t.setups.get(s) ?? 0, `setup ${s} never ran`).toBeGreaterThan(0);
+        expectHeard(t);
+      },
+      900_000,
+    );
 
-    test("under responses.noninterference the property holds: only kept fields differ, and no removed field is answered", async () => {
-      const t = tally();
-      const name = `${backend.name} GV31 noninterference`;
-      for (const c of WITNESSES) await judge(() => backend.open(), c, true, t);
-      expect([...t.undeclared.keys()], "the witnesses under the option").toEqual([]);
-      await fc.assert(
-        fc.asyncProperty(arbCase(CALLS), async (c) => {
-          await judge(() => backend.open(), c, true, t);
-          // Inside the property, so fast-check shrinks a failing case and prints its seed.
-          if (t.undeclared.size > 0 || t.present.size > 0)
-            throw new Error(
-              `differences outside the kept fields: ${JSON.stringify(report(t, `noninterference-${backend.name}`).undeclared)}; removed fields still answered: ${[...t.present].join(", ")}`,
-            );
-        }),
-        { numRuns: runs, seed: seedFor(name) },
-      );
-      const r = report(t, `noninterference-${backend.name}`);
-      console.info(`[GV31] ${backend.name} under the option: ${JSON.stringify(r, null, 2)}`);
-      expect(r.undeclared, "differences outside the kept fields").toEqual([]);
-      expect(r.removed_still_present, "removed fields still answered").toEqual([]);
-      expectHeard(t);
-    }, 900_000);
+    inPart(test, "postgres-option")(
+      "under responses.noninterference the property holds: only kept fields differ, and no removed field is answered",
+      async () => {
+        const { t } = await witnesses(backend, true);
+        const name = `${backend.name} GV31 noninterference`;
+        expect([...t.undeclared.keys()], "the witnesses under the option").toEqual([]);
+        await fc.assert(
+          fc.asyncProperty(arbCase(CALLS), async (c) => {
+            await judge(() => backend.migrated(), c, true, t);
+            // Inside the property, so fast-check shrinks a failing case and prints its seed.
+            if (t.undeclared.size > 0 || t.present.size > 0)
+              throw new Error(
+                `differences outside the kept fields: ${JSON.stringify(report(t, `noninterference-${backend.name}`).undeclared)}; removed fields still answered: ${[...t.present].join(", ")}`,
+              );
+          }),
+          { numRuns: runs, seed: seedFor(name) },
+        );
+        const r = report(t, `noninterference-${backend.name}`);
+        console.info(`[GV31] ${backend.name} under the option: ${JSON.stringify(r, null, 2)}`);
+        expect(r.undeclared, "differences outside the kept fields").toEqual([]);
+        expect(r.removed_still_present, "removed fields still answered").toEqual([]);
+        expectHeard(t);
+      },
+      900_000,
+    );
   });
 });

@@ -97,8 +97,8 @@ forEachBackend((backend) => {
   const population = guardPopulation(workload, size);
 
   test(`on ${size} items the loader's log is Plane.write's, byte for byte, and its chain verifies`, async () => {
-    const viaPlane = backend.open();
-    const viaLoader = backend.open();
+    const viaPlane = backend.migrated();
+    const viaLoader = backend.migrated();
     migrate(viaPlane);
     migrate(viaLoader);
     keepChain(viaPlane, countingSalts());
@@ -142,8 +142,8 @@ forEachBackend((backend) => {
       question: topicWord(workload, a.topic),
       k: workload.questions.k,
     }));
-    const viaPlane = backend.open();
-    const viaLoader = backend.open();
+    const viaPlane = backend.migrated();
+    const viaLoader = backend.migrated();
     migrate(viaPlane);
     migrate(viaLoader);
     keepChain(viaPlane, countingSalts());
@@ -173,8 +173,7 @@ forEachBackend((backend) => {
   }, 600_000);
 
   test("the loader refuses reads over a store with its own search", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     const [one] = guardHistory(workload, 1);
     const asker = guardAskers(workload)[one?.asker ?? 0] as ReturnType<typeof guardAskers>[number];
     await expect(
@@ -190,8 +189,7 @@ forEachBackend((backend) => {
 
   describe("what the loader refuses, before anything is written", () => {
     const fresh = () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       return { db, adapter: createFakeAdapter({ search: false }) };
     };
     const first = population.slice(0, 3);

@@ -3,20 +3,17 @@
 // pipeline, the pre-registration's "Shared retrieval for C2 to C5"); it
 // judges time at the items' own date, so an episodic item it admits is read
 // back; and its read ids are seeded, so two runs show the model the same tag.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createFilesAdapter } from "@engram/adapters";
 import type { MemoryItem } from "@engram/core";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { agentActor } from "../../src/tau2/launcher.ts";
 import { startUngovernedMemory } from "../../src/tau2/memory.ts";
 import { startPlaneMemory } from "../../src/tau2/plane.ts";
 
 const AT = "2024-05-15T15:00:00Z";
 const actor = agentActor("airline");
-const store = () =>
-  createFilesAdapter({ root: mkdtempSync(join(tmpdir(), "tau2-plane-")), owner: "tau2-agent" });
+const store = () => createFilesAdapter({ root: tempFolder("tau2-plane-"), owner: "tau2-agent" });
 
 const item = (n: number, content: string, cls: "semantic" | "episodic" = "semantic"): MemoryItem =>
   ({

@@ -31,6 +31,7 @@ import { describe, expect, test } from "vitest";
 import { fakeKeyProvider } from "../../../core/test/fakes/key-provider.ts";
 import { createLettaAdapter } from "../../src/letta/index.ts";
 import { sealLettaAdapter } from "../../src/letta/sealed.ts";
+import { overLetta } from "../conformance/registry.ts";
 import { conformance, lexicalSearchRecall } from "../conformance/suite.ts";
 import { freshLettaRepo, id } from "./helpers.ts";
 
@@ -121,50 +122,27 @@ function treeText(dir: string): string {
   return out.join("\n");
 }
 
-conformance("letta, sealed (erasure.mode shred)", async () => {
+/** Sealed stores under one log's data keys, so a repository copied with the corpus in it opens. */
+const sealedStores = (options: { check?: "stamps" } = {}) => {
   const db = openSqlite(":memory:");
   migrate(db);
   useSealing(db, fakeKeyProvider(), true);
-  const sealed = sealLettaAdapter(await createLettaAdapter({ root: await freshLettaRepo() }), db);
-  return {
-    ...sealed,
-    write: (item: MemoryItem) => {
-      ensureScopeKey(db, item.scope, at(0));
-      return sealed.write(item);
-    },
-  };
-});
+  return overLetta(async (root) => {
+    const sealed = sealLettaAdapter(await createLettaAdapter({ root, ...options }), db);
+    return {
+      ...sealed,
+      write: (item: MemoryItem) => {
+        ensureScopeKey(db, item.scope, at(0));
+        return sealed.write(item);
+      },
+    };
+  });
+};
 
-conformance("letta, sealed, that say what changed", async () => {
-  const db = openSqlite(":memory:");
-  migrate(db);
-  useSealing(db, fakeKeyProvider(), true);
-  const sealed = sealLettaAdapter(
-    await createLettaAdapter({ root: await freshLettaRepo(), check: "stamps" }),
-    db,
-  );
-  return {
-    ...sealed,
-    write: (item: MemoryItem) => {
-      ensureScopeKey(db, item.scope, at(0));
-      return sealed.write(item);
-    },
-  };
-});
-
-lexicalSearchRecall("letta, sealed (erasure.mode shred)", async () => {
-  const db = openSqlite(":memory:");
-  migrate(db);
-  useSealing(db, fakeKeyProvider(), true);
-  const sealed = sealLettaAdapter(await createLettaAdapter({ root: await freshLettaRepo() }), db);
-  return {
-    ...sealed,
-    write: (item: MemoryItem) => {
-      ensureScopeKey(db, item.scope, at(0));
-      return sealed.write(item);
-    },
-  };
-});
+const sealed = sealedStores();
+conformance("letta, sealed (erasure.mode shred)", sealed);
+conformance("letta, sealed, that say what changed", sealedStores({ check: "stamps" }));
+lexicalSearchRecall("letta, sealed (erasure.mode shred)", sealed);
 
 describe("the Letta sealing wrapper", () => {
   test("marks the store as sealing, and keeps the adapter's history", async () => {

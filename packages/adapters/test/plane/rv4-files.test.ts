@@ -17,8 +17,7 @@
 //    recovers the same way. Erased content stays refused across the move,
 //    and an item retired by anything but adoption is not brought back under
 //    its new id while it holds the same content.
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -40,6 +39,7 @@ import {
   parsePolicy,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -68,7 +68,7 @@ const ID = (n: number) => `01920000-0000-7000-8000-${String(n).padStart(12, "0")
 
 const dirs: string[] = [];
 const tempDir = async (prefix = "engram-rv4-") => {
-  const dir = await mkdtemp(join(tmpdir(), prefix));
+  const dir = tempFolder(prefix);
   dirs.push(dir);
   return dir;
 };

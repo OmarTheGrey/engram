@@ -92,7 +92,7 @@ const count = (db: Db, sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
 forEachBackend((backend) => {
   describe("the snapshot at open", () => {
     test("a log never cut keeps no snapshot, opens as before and rebuilds from every event", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(1, { scope: "person:dana" }), AT);
       await s.plane.read(DANA, { at: AT });
@@ -109,7 +109,7 @@ forEachBackend((backend) => {
     });
 
     test("the cut's boundary commits to the snapshot's digest, and the chain verifies with it", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(2, { scope: "role:lead" }), AT);
       await s.plane.read(DANA, { at: AT });
@@ -125,7 +125,7 @@ forEachBackend((backend) => {
     });
 
     test("at most SNAPSHOTS_KEPT snapshots are kept, the latest last", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       for (let k = 0; k < SNAPSHOTS_KEPT + 2; k++) {
         await s.plane.write(DANA, dana(10 + k, { scope: "role:lead" }), AT);
@@ -139,7 +139,7 @@ forEachBackend((backend) => {
     });
 
     test("the residue check reads the snapshot table, and finds nothing of the erased person after the offboarding", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(20, { scope: "person:dana", content: `${CANARY} plan` }), AT);
       await s.plane.read(DANA, { at: AT });
@@ -168,7 +168,7 @@ forEachBackend((backend) => {
     });
 
     test("a rebuild moves the reach epoch's generation, and appends keep it", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(30, { scope: "role:lead" }), AT);
       const gen = () => Number(db.prepare("SELECT gen FROM reach_epoch WHERE k = 0").get()?.gen);
@@ -183,7 +183,7 @@ forEachBackend((backend) => {
     });
 
     test("a cut over a projection edited by hand saves no snapshot and says why; a rebuild gives the planted grant nothing", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(50, { scope: "person:dana", content: "gamma plan" }), AT);
       await s.plane.read(DANA, { at: AT });
@@ -226,7 +226,7 @@ forEachBackend((backend) => {
     });
 
     test("a snapshot above the size it holds is not saved, and the cut says why", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(60, { scope: "role:lead" }), AT);
       await s.plane.read(DANA, { at: AT });
@@ -242,7 +242,7 @@ forEachBackend((backend) => {
     test("the size counted is never under the JSON's length, and at most five over it (card GV53)", async () => {
       // Card GV19's final review: a fixed frame of 256 undercounted a payload
       // whose head and ids are longer (3041 against 3062).
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       const empty = captureProjection(db);
       await s.plane.write(DANA, dana(80, { scope: "role:lead" }), AT);
@@ -257,7 +257,7 @@ forEachBackend((backend) => {
     });
 
     test("an open that sees the head behind outside the lock, but not under it, rebuilds nothing", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(70, { scope: "role:lead" }), AT);
       await s.plane.read(DANA, { at: AT });
@@ -289,7 +289,7 @@ forEachBackend((backend) => {
     });
 
     test("a snapshot with no epoch row keeps the generation when restored", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const s = system(db);
       await s.plane.write(DANA, dana(80, { scope: "role:lead" }), AT);
       await s.plane.read(DANA, { at: AT });

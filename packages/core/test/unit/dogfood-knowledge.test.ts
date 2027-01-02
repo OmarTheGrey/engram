@@ -14,12 +14,12 @@
 // `make fixtures` regenerates them (ENGRAM_UPDATE_FIXTURES=1).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Actor } from "../../src/actor.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
@@ -953,7 +953,7 @@ describe("the printed report (scripts/dogfood-report.ts)", () => {
   });
   /** The log of a fixture as a member's SQLite file. */
   const sqlite = (name: string) => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-knowledge-"));
+    const dir = tempFolder("engram-knowledge-");
     dirs.push(dir);
     const path = join(dir, "engram.db");
     const db = openSqlite(path);

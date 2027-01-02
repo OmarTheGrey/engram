@@ -4,17 +4,18 @@
 // .NET, Python, Node and Git Bash, and opened the file with one of them at
 // least. What a name stands for is worked out from its text, so that half is
 // tested on every platform; the checks over real folders, on Windows.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { type BypassCheck, type ShellFlavor, shellBypass, toolBypass } from "../../src/index.ts";
 import { foldersNamed } from "../../src/no-bypass/commands.ts";
 import { otherNames, windowsPath } from "../../src/no-bypass/names.ts";
 
 const WINDOWS = process.platform === "win32";
 const D = "$";
-const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "engram-names-")));
+const dir = realpathSync.native(tempFolder("engram-names-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const home = join(dir, "home");
 const project = join(home, "work", "proj");

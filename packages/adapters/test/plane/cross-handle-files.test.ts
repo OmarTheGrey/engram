@@ -5,8 +5,7 @@
 // never leave an erased item's file in the folder or its content in the log,
 // whichever is slow, and adopting the folder again, which `engram read` does
 // before every read, brings nothing back.
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -28,6 +27,7 @@ import {
   WRITE_CONFLICT_ID,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -112,14 +112,14 @@ function pausable(store: Adapter) {
 
 /** Dana's folder with one item the plane wrote into it, and two handles on one log file. */
 async function twoHandles() {
-  const root = await mkdtemp(join(tmpdir(), "engram-e26-"));
+  const root = tempFolder("engram-e26-");
   dirs.push(root);
   const store = createFilesAdapter({
     root,
     owner: "dana",
     importValidFrom: "2026-10-01T00:00:00Z",
   });
-  const logDir = await mkdtemp(join(tmpdir(), "engram-e26-log-"));
+  const logDir = tempFolder("engram-e26-log-");
   dirs.push(logDir);
   const logPath = join(logDir, "engram.db");
   const mine = openSqlite(logPath);

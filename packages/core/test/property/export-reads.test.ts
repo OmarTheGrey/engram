@@ -166,7 +166,7 @@ forEachBackend((backend) => {
       const seen = { rows: 0, derived: 0, erased: 0 };
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
-          const db = backend.open();
+          const db = backend.migrated();
           try {
             const { deps, plane } = await made(db, c);
             if (c.leave) seen.erased++;
@@ -201,7 +201,7 @@ forEachBackend((backend) => {
     }, 300_000);
 
     test("reads no more rows for what other people did", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         const op = { scope: "own" as const, model: false, op: "write" as const };
         const mine = Array.from({ length: 5 }, (_, k) => ({ ...op, who: 0, k: 1 + 3 * k }));

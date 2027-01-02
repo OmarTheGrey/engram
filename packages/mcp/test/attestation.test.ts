@@ -8,9 +8,8 @@
 // (never the waiver), naming the event's own actor; and no refused call left
 // an event. Keys only: the token path is the API's (packages/server).
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { type Actor, allEvents, loadPreset, migrate, openSqlite } from "@engram/core";
@@ -27,6 +26,7 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createMcpServer } from "../src/server.ts";
 import { type HttpListening, serveHttp } from "../src/transports.ts";
 import { id, NOW } from "./helpers.ts";
@@ -101,7 +101,7 @@ const refusedWrite = (n: number) =>
 
 it("every event the MCP HTTP surface writes names its session's authenticated actor", async () => {
   const { seed, pick } = rng("every event the MCP HTTP surface writes names its session's actor");
-  const dir = await mkdtemp(join(tmpdir(), "engram-mcp-attest-"));
+  const dir = tempFolder("engram-mcp-attest-");
   dirs.push(dir);
   const keys = join(dir, "keys.json");
   const expires = "2026-12-29T12:00:00.000Z";

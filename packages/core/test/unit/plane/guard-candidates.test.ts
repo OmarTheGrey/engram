@@ -261,7 +261,7 @@ describe("Plane.guard with candidates admits a subset, in the retriever's order"
 forEachBackend((backend) => {
   describe(`candidates match an item stored under an upper-case id (${backend.name})`, () => {
     test("either spelling reaches it, both count once, and a guard without candidates agrees", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         let n = 0;
@@ -305,7 +305,7 @@ forEachBackend((backend) => {
     // answered by one of them at most, so the guard never returns an id the
     // retriever did not propose and never admits more ids than were proposed.
     test("two items whose ids differ only in case: one item per proposal, its exact spelling first", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         let n = 0;

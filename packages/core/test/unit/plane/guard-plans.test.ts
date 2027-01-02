@@ -27,7 +27,7 @@ import { insertWithhold } from "../../../src/plane/withhold-table.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
-import { type Backend, forEachBackend } from "../../db/backends.ts";
+import { analyse, type Backend, forEachBackend } from "../../db/backends.ts";
 
 const POLICY = parsePolicy(
   readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
@@ -738,7 +738,7 @@ forEachBackend((backend: Backend) => {
     expect(stale, "statements GUARD_PATH lists that no longer run").toEqual([]);
 
     for (const analyzed of [false, true]) {
-      if (analyzed) raw.exec("ANALYZE");
+      if (analyzed) analyse(raw);
       const scans: string[] = [];
       for (const [sql, params] of rec.seen) {
         const plan = planOf(raw, sql, params);

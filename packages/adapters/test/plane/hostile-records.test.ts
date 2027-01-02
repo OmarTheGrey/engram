@@ -4,8 +4,7 @@
 // deep, beside sound ones: the sound ones are adopted and read by any member,
 // each odd one is refused alone, once, or is one the store itself says it
 // cannot read, and the next adoption finds nothing to do.
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Actor,
@@ -22,6 +21,7 @@ import {
   TEXT_ID,
 } from "@engram/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 import { createMcpMemoryAdapter } from "../../src/mcp-memory/index.ts";
 import { ADAPTERS, cleanupAdapters, setupAdapters } from "../conformance/registry.ts";
@@ -66,7 +66,7 @@ const ODD: Record<string, unknown>[] = [
 
 const dirs: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-hostile-records-"));
+  const dir = tempFolder("engram-hostile-records-");
   dirs.push(dir);
   return dir;
 };

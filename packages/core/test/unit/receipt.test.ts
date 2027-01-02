@@ -14,18 +14,11 @@
 // reached here only on a SQLite file after reclaimSqlite; the sealed flag is
 // checked (E9.14-9) and a rotation's keys are trusted together (E9.14-6).
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Actor } from "../../src/actor.ts";
 import { type Adapter, NotDeletableError, type StoreRef } from "../../src/adapter.ts";
 import {
@@ -292,14 +285,14 @@ forEachBackend((backend) => {
         ...testPolicy(),
         approval: { routes: [{ scope: "person", approvers: ["owner"], expires_after: 604_800 }] },
       } as Policy;
-      const f = await receipted(backend.open(), {
+      const f = await receipted(backend.migrated(), {
         policy,
         before: async (plane) => {
           const ask = await plane.askPerson(alice, BOB, `${CANARY} when is the freeze?`, at(5));
           expect(ask.decision, ask.event.reason).toBe("allow");
         },
       });
-      const plain = await receipted(sqliteBackend.open(), { policy });
+      const plain = await receipted(sqliteBackend.migrated(), { policy });
       expect(f.statement.predicate.results.items_erased).toBe(
         plain.statement.predicate.results.items_erased + 1,
       );
@@ -310,7 +303,7 @@ forEachBackend((backend) => {
       expect(apartFromBytes(v), JSON.stringify(v.checks)).toBe("valid");
     });
     test("the receipt as issued: every check agrees, and only the log's bytes are left unread", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect(v.checks.map((c) => [c.name, c.status])).toEqual([
         ["envelope", "ok"],
@@ -335,7 +328,7 @@ forEachBackend((backend) => {
     });
 
     test("an edited receipt fails at its signature", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const s = payload(f.text);
       s.predicate.results.items_erased += 1;
       const env = reparse(f.text) as { payload: string };
@@ -346,7 +339,7 @@ forEachBackend((backend) => {
     });
 
     test("a flipped hash fails: in the receipt, re-signed by the operator, at the record; in the log, at the chain", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const flip = (h: string) => (h[0] === "0" ? "1" : "0") + h.slice(1);
       const lying = resigned(f.statement, (s) => {
         s.predicate.manifest.merkle_root = flip(s.predicate.manifest.merkle_root);
@@ -363,7 +356,7 @@ forEachBackend((backend) => {
     });
 
     test("a swapped key fails at the signature: the receipt re-signed under another key, or another key trusted", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const theirs = resigned(f.statement, () => {}, other);
       const v = await verifyErasureReceipt(f.db, theirs, f.options);
       expect([v.verdict, failedAt(v)]).toEqual(["invalid", "signature"]);
@@ -381,7 +374,7 @@ forEachBackend((backend) => {
 
     test("a truncated tail fails: the log cut below the receipt's head, or a store target dropped and re-signed", async () => {
       // The report cut off: the chain left verifies, and the receipt's head is beyond it.
-      const truncated = await receipted(backend.open());
+      const truncated = await receipted(backend.migrated());
       truncateTail(truncated.db, truncated.statement.predicate.log.head.size - 1);
       const v = await verifyErasureReceipt(
         truncated.db,
@@ -390,12 +383,12 @@ forEachBackend((backend) => {
       );
       expect([v.verdict, failedAt(v)]).toEqual(["invalid", "head"]);
       // Cut through the offboarding's manifest: its redactions are no longer accounted for.
-      const deeper = await receipted(backend.open());
+      const deeper = await receipted(backend.migrated());
       truncateTail(deeper.db, deeper.statement.predicate.log.head.size - 2);
       const d = await verifyErasureReceipt(deeper.db, reparse(deeper.text), deeper.options);
       expect([d.verdict, failedAt(d)]).toEqual(["invalid", "chain"]);
 
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const dropped = resigned(f.statement, (s) => {
         s.predicate.targets = s.predicate.targets.filter((t) => t.kind !== "store");
         s.predicate.cannot_prove = s.predicate.cannot_prove.filter((c) => c.target !== "fake");
@@ -407,7 +400,7 @@ forEachBackend((backend) => {
 
   describe("E9.14-1: the store reread is the store erased from", () => {
     test("another store of the same kind (another identity) is unchecked, never valid and never invalid (E914V-2)", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       // Even holding an erased record: another identity is no evidence against the receipt.
       await f.adapter.write(item(1, { scope: ALICE, owner: ALICE, content: "a backup" }));
       const v = await verifyErasureReceipt(f.db, reparse(f.text), {
@@ -421,7 +414,7 @@ forEachBackend((backend) => {
     });
 
     test("an empty store given under the right identity holds none of the log's live records: unchecked, never valid", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const empty = createFakeAdapter({ history: false });
       const v = await verifyErasureReceipt(f.db, reparse(f.text), {
         ...f.options,
@@ -435,14 +428,14 @@ forEachBackend((backend) => {
     });
 
     test("no identity given, a receipt that binds none, or a missing root are unchecked", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const v = await verifyErasureReceipt(f.db, reparse(f.text), {
         ...f.options,
         stores: [{ name: "fake", adapter: f.adapter }],
       });
       expect(uncheckedAt(v)).toContain("store:fake");
       expect(detailOf(v, "store:fake")).toContain("identity was not given");
-      const g = await receipted(backend.open(), { noIdentity: true });
+      const g = await receipted(backend.migrated(), { noIdentity: true });
       expect(g.statement.predicate.targets.find((t) => t.kind === "store")).toMatchObject({
         identity: null,
       });
@@ -459,7 +452,7 @@ forEachBackend((backend) => {
     });
 
     test("a store with no live record of the log cannot be told from an empty one: unchecked", async () => {
-      const f = await receipted(backend.open(), {
+      const f = await receipted(backend.migrated(), {
         before: async (_plane, deps) => {
           // The team and role records leave the store, as if written elsewhere.
           for (const k of [4, 5]) await deps.adapter.delete({ adapter: "fake", key: id(k) });
@@ -474,7 +467,7 @@ forEachBackend((backend) => {
 
   describe("what the verifier cannot prove gives unchecked, never valid", () => {
     test("no trusted key: the signature is not checked", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const v = await verifyErasureReceipt(f.db, reparse(f.text), { ...f.options, trusted: [] });
       expect(v.verdict).toBe("unchecked");
       expect(uncheckedAt(v)).toEqual(["signature", "bytes"]);
@@ -482,7 +475,7 @@ forEachBackend((backend) => {
     });
 
     test("a store the receipt names and the verifier was not given, or cannot read, is unchecked; its error's words are not echoed", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const v = await verifyErasureReceipt(f.db, reparse(f.text), { ...f.options, stores: [] });
       expect([v.verdict, uncheckedAt(v)]).toEqual(["unchecked", ["store:fake", "bytes"]]);
       const broken: Adapter = {
@@ -499,7 +492,9 @@ forEachBackend((backend) => {
     });
 
     test("a store with a history of its own (Letta's git) still holds the erased versions: unchecked, named", async () => {
-      const f = await receipted(backend.open(), { adapter: createFakeAdapter({ history: true }) });
+      const f = await receipted(backend.migrated(), {
+        adapter: createFakeAdapter({ history: true }),
+      });
       expect(f.statement.predicate.cannot_prove).toContainEqual({
         target: "fake",
         what: expect.stringContaining("history of its own"),
@@ -526,7 +521,7 @@ forEachBackend((backend) => {
           return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
         },
       };
-      const f = await receipted(backend.open(), { adapter: refusing });
+      const f = await receipted(backend.migrated(), { adapter: refusing });
       expect(f.statement.predicate.results.store).toMatchObject({ deleted: 2, left_in_store: 1 });
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect(apartFromBytes(v)).toBe("unchecked");
@@ -537,7 +532,7 @@ forEachBackend((backend) => {
     });
 
     test("an item kept back by a store failure, or one not handed over, leaves the erasure incomplete: unchecked", async () => {
-      const f = await receipted(backend.open(), { adapter: failingFor(id(2)) });
+      const f = await receipted(backend.migrated(), { adapter: failingFor(id(2)) });
       expect(f.statement.predicate.results).toMatchObject({ items_erased: 2, kept_back: 1 });
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect(v.checks.find((c) => c.name === "complete")).toMatchObject({
@@ -548,7 +543,7 @@ forEachBackend((backend) => {
     });
 
     test("a record in the person scope that the log does not account for is unchecked", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       await f.adapter.write(item(77, { scope: ALICE, owner: ALICE, content: "by hand" }));
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect(detailOf(v, "store:fake")).toContain(
@@ -558,7 +553,7 @@ forEachBackend((backend) => {
     });
 
     test("a ref the erasure found empty is not proven deleted: unchecked", async () => {
-      const f = await receipted(backend.open(), { adapter: movedFor(id(3)) });
+      const f = await receipted(backend.migrated(), { adapter: movedFor(id(3)) });
       expect(f.statement.predicate.results.store).toMatchObject({ deleted: 2, not_found: 1 });
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect(detailOf(v, "store:fake")).toContain(
@@ -570,14 +565,14 @@ forEachBackend((backend) => {
 
   describe("a reread that contradicts the receipt is invalid", () => {
     test("an erased record written back into the store", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       await f.adapter.write(item(1, { scope: ALICE, owner: ALICE, content: "back" }));
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect([v.verdict, failedAt(v)]).toEqual(["invalid", "store:fake"]);
     });
 
     test("an erased item put back in the projection, or an explanation row of one", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       reinsertItem(f.db, id(4), id(1));
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect([v.verdict, failedAt(v), detailOf(v, "log")]).toEqual([
@@ -585,7 +580,7 @@ forEachBackend((backend) => {
         "log",
         "1 erased item back in the projection",
       ]);
-      const g = await receipted(backend.open());
+      const g = await receipted(backend.migrated());
       const begin = g.db.prepare("SELECT id FROM events WHERE seq = ?").get(g.seqs.begin);
       g.db
         .prepare("INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, 99, ?, ?)")
@@ -599,7 +594,7 @@ forEachBackend((backend) => {
     });
 
     test("a store whose history or sealing differs from the receipt's", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const withHistory = createFakeAdapter({ history: true });
       const v = await verifyErasureReceipt(f.db, reparse(f.text), {
         ...f.options,
@@ -608,7 +603,7 @@ forEachBackend((backend) => {
       expect([v.verdict, failedAt(v)]).toEqual(["invalid", "targets"]);
       expect(detailOf(v, "targets")).toContain("keeps history of its own");
       // A receipt stating a sealed store over one Engram does not seal (E9.14-9), and the reverse.
-      const g = await receipted(backend.open(), {
+      const g = await receipted(backend.migrated(), {
         issuedAgainst: markSealingStore({ ...createFakeAdapter({ history: false }) }),
       });
       expect(g.statement.predicate.targets.find((t) => t.kind === "store")).toMatchObject({
@@ -628,7 +623,7 @@ forEachBackend((backend) => {
     });
 
     test("another policy given to verify", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const v = await verifyErasureReceipt(f.db, reparse(f.text), {
         ...f.options,
         policy: { ...f.policy, version: 2 },
@@ -637,7 +632,7 @@ forEachBackend((backend) => {
     });
 
     test("a limit dropped from what it cannot prove, re-signed by the operator", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const lying = resigned(f.statement, (s) => {
         s.predicate.cannot_prove = s.predicate.cannot_prove.slice(1);
       });
@@ -646,7 +641,7 @@ forEachBackend((backend) => {
     });
 
     test("the subject repointed at another person, re-signed by the operator (inspeximus: every header field is bound)", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const keyring = keepDigestKey(f.db, { newKey: () => new Uint8Array(32) });
       const lying = resigned(f.statement, (s) => {
         s.predicate.subject = receiptHash(keyring.current, "subject", BOB);
@@ -656,7 +651,7 @@ forEachBackend((backend) => {
     });
 
     test("a flipped count re-signed by the operator (inspeximus: a flipped verdict still fails)", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const lying = resigned(f.statement, (s) => {
         s.predicate.results.store.deleted -= 1;
         s.predicate.results.store.left_in_store += 1;
@@ -668,7 +663,7 @@ forEachBackend((backend) => {
 
   describe("each structural check stops a receipt at its own step (E9.14-4)", () => {
     test("a head whose hash is rewritten and re-signed fails at the head", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const lying = resigned(f.statement, (s) => {
         const h = s.predicate.log.head.hash;
         s.predicate.log.head.hash = (h[0] === "0" ? "1" : "0") + h.slice(1);
@@ -681,7 +676,7 @@ forEachBackend((backend) => {
     });
 
     test("a head moved before the report, re-signed, fails at the offboarding", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const genesis = readGenesis(f.db) as { start: number };
       const earlier = headAt(f.db, f.statement.predicate.log.head.size - 1, genesis.start);
       const lying = resigned(f.statement, (s) => {
@@ -695,7 +690,7 @@ forEachBackend((backend) => {
     });
 
     test("another log's id, re-signed, fails at the chain", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const lying = resigned(f.statement, (s) => {
         s.predicate.log.id = "ab".repeat(16);
       });
@@ -707,7 +702,7 @@ forEachBackend((backend) => {
     });
 
     test("a log target of another backend, its limits rewritten to match and re-signed, fails at the targets", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const lying = resigned(f.statement, (s) => {
         const p = s.predicate;
         for (const t of p.targets)
@@ -722,7 +717,7 @@ forEachBackend((backend) => {
     });
 
     test("a payload not in canonical form, though signed, fails at the statement", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const pretty = Buffer.from(JSON.stringify(f.statement, null, 2), "utf8");
       const env = signEnvelope(IN_TOTO_PAYLOAD_TYPE, pretty, signer);
       const v = await verifyErasureReceipt(f.db, reparse(envelopeText(env)), f.options);
@@ -733,7 +728,7 @@ forEachBackend((backend) => {
     });
 
     test("another payload type, signed under it, fails at the envelope", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       const env = signEnvelope("application/json", receiptBytes(f.statement), signer);
       const v = await verifyErasureReceipt(f.db, reparse(envelopeText(env)), f.options);
       expect([v.verdict, failedAt(v)]).toEqual(["invalid", "envelope"]);
@@ -741,7 +736,7 @@ forEachBackend((backend) => {
 
     test("a begin mark its report does not close, re-signed, fails at the offboarding", async () => {
       // Two offboardings by one actor at one time: the second's report closes only its own begin.
-      const f = await receipted(backend.open(), { twice: true });
+      const f = await receipted(backend.migrated(), { twice: true });
       const first = f.db
         .prepare(
           "SELECT seq FROM events WHERE seq < ? AND body LIKE '%engram/offboard/begin%' ORDER BY seq DESC LIMIT 1",
@@ -764,7 +759,7 @@ forEachBackend((backend) => {
   describe("the facet commitments an offboarding keeps (card GV49)", () => {
     for (const mode of ["redact", "shred"] as const)
       test(`a person who set a facet withhold: the receipt names the commitments, and verifies as before${mode === "shred" ? ", under shred" : ""}`, async () => {
-        const f = await receipted(backend.open(), {
+        const f = await receipted(backend.migrated(), {
           ...(mode === "shred" ? { mode } : {}),
           before: async (plane) => {
             const c = await plane.withhold(alice, { facet: "expertise" }, at(5));
@@ -781,7 +776,7 @@ forEachBackend((backend) => {
       });
 
     test("a person who never set one: no such limit", async () => {
-      const f = await receipted(backend.open());
+      const f = await receipted(backend.migrated());
       expect(
         f.statement.predicate.cannot_prove.some((l) => l.what.includes("facet withhold")),
       ).toBe(false);
@@ -790,7 +785,7 @@ forEachBackend((backend) => {
 
   describe("under shred (ADR 0051)", () => {
     test("the receipt names the shredded key by version and operator key, and the key's row is a tombstone", async () => {
-      const f = await receipted(backend.open(), { mode: "shred" });
+      const f = await receipted(backend.migrated(), { mode: "shred" });
       const p = f.statement.predicate;
       expect(p.erasure_mode).toBe("shred");
       expect(p.shred?.state).toBe("shredded");
@@ -808,7 +803,7 @@ forEachBackend((backend) => {
 
     test("a copy of the wrapped key in the log's bytes is named: unchecked", async () => {
       let hex = "";
-      const f = await receipted(backend.open(), {
+      const f = await receipted(backend.migrated(), {
         mode: "shred",
         before: async (_plane, deps) => {
           hex = String(
@@ -832,11 +827,11 @@ forEachBackend((backend) => {
     });
 
     test("the key's state at the report: shredded at an earlier offboarding, or kept while an item is kept back", async () => {
-      const f = await receipted(backend.open(), { mode: "shred", twice: true });
+      const f = await receipted(backend.migrated(), { mode: "shred", twice: true });
       expect(f.statement.predicate.shred).toEqual({ state: "earlier", keys: [] });
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       expect(v.checks.find((c) => c.name === "keys")?.status).toBe("ok");
-      const g = await receipted(backend.open(), { mode: "shred", adapter: failingFor(id(2)) });
+      const g = await receipted(backend.migrated(), { mode: "shred", adapter: failingFor(id(2)) });
       expect(g.statement.predicate.shred).toEqual({ state: "kept", keys: [] });
       expect(g.statement.predicate.cannot_prove).toContainEqual({
         target: "log",
@@ -845,7 +840,7 @@ forEachBackend((backend) => {
     });
 
     test("a shredded key's row restored as live is invalid", async () => {
-      const f = await receipted(backend.open(), { mode: "shred" });
+      const f = await receipted(backend.migrated(), { mode: "shred" });
       f.db
         .prepare("UPDATE data_keys SET wrapped = ?, shredded_at = NULL WHERE scope = ?")
         .run("ab".repeat(60), ALICE);
@@ -854,13 +849,13 @@ forEachBackend((backend) => {
     });
 
     test("a shredded version's tombstone deleted, or a new live key of the subject added, is invalid", async () => {
-      const f = await receipted(backend.open(), { mode: "shred" });
+      const f = await receipted(backend.migrated(), { mode: "shred" });
       f.db.prepare("DELETE FROM data_keys WHERE scope = ? AND version = 1").run(ALICE);
       const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
       // The kek the receipt names is read from the tombstone, so the record differs first.
       expect([v.verdict, failedAt(v)]).toEqual(["invalid", "record"]);
 
-      const g = await receipted(backend.open(), { mode: "shred" });
+      const g = await receipted(backend.migrated(), { mode: "shred" });
       g.db
         .prepare(
           "INSERT INTO data_keys (scope, version, kek, alg, wrapped, created_at, shredded_at) VALUES (?, 2, 'kek-1', 'aes-256-gcm', ?, ?, NULL)",
@@ -870,13 +865,13 @@ forEachBackend((backend) => {
       expect([w.verdict, failedAt(w)]).toEqual(["invalid", "keys"]);
       expect(w.checks.find((c) => c.name === "keys")?.detail).toContain("1 live data key");
 
-      const h = await receipted(backend.open(), { mode: "shred" });
+      const h = await receipted(backend.migrated(), { mode: "shred" });
       h.db.prepare("UPDATE data_keys SET kek = 'kek-other' WHERE scope = ?").run(ALICE);
       const x = await verifyErasureReceipt(h.db, reparse(h.text), h.options);
       expect([x.verdict, failedAt(x)]).toEqual(["invalid", "record"]);
 
       // A tombstone whose shred time is wiped is no longer one, though it holds no key.
-      const j = await receipted(backend.open(), { mode: "shred" });
+      const j = await receipted(backend.migrated(), { mode: "shred" });
       j.db.prepare("UPDATE data_keys SET shredded_at = NULL WHERE scope = ?").run(ALICE);
       const y = await verifyErasureReceipt(j.db, reparse(j.text), j.options);
       expect([y.verdict, failedAt(y)]).toEqual(["invalid", "keys"]);
@@ -935,7 +930,7 @@ forEachBackend((backend) => {
 
     for (const c of cases)
       test(`${c.name}: no labelled item erased, the limits the code before card GV9 wrote, and its receipt verifies`, async () => {
-        const f = await receipted(backend.open(), c.setup());
+        const f = await receipted(backend.migrated(), c.setup());
         const whats = f.statement.predicate.cannot_prove.map((l) => l.what);
         for (const k of c.pinned) expect(whats).toContain(BEFORE_GV9[k]);
         expect(whats.filter((w) => /label/.test(w))).toEqual([]);
@@ -955,8 +950,8 @@ forEachBackend((backend) => {
     // Card GV50, item 10 (GV9's final review, point 4): the sealing store's case is pinned too.
     for (const c of cases)
       test(`${c.name}: a labelled item erased adds one limit naming the label, and the receipt verifies`, async () => {
-        const plain = await receipted(backend.open(), c.setup());
-        const f = await receipted(backend.open(), {
+        const plain = await receipted(backend.migrated(), c.setup());
+        const f = await receipted(backend.migrated(), {
           ...c.setup(),
           before: async (plane) => labelled(plane),
         });
@@ -987,8 +982,8 @@ forEachBackend((backend) => {
     // before the chain adds no limit.
     for (const c of cases)
       test(`${c.name}: a labelled item written before the chain began still states the label's limit`, async () => {
-        const plain = await receipted(backend.open(), c.setup());
-        const unlabelledFirst = await receipted(backend.open(), {
+        const plain = await receipted(backend.migrated(), c.setup());
+        const unlabelledFirst = await receipted(backend.migrated(), {
           ...c.setup(),
           preChain: async (plane) => {
             const own = item(7, { scope: ALICE, owner: ALICE, content: `${CANARY} early` });
@@ -998,7 +993,7 @@ forEachBackend((backend) => {
         expect(unlabelledFirst.statement.predicate.cannot_prove.map((l) => l.what)).toEqual(
           plain.statement.predicate.cannot_prove.map((l) => l.what),
         );
-        const f = await receipted(backend.open(), {
+        const f = await receipted(backend.migrated(), {
           ...c.setup(),
           preChain: async (plane) => labelled(plane),
         });
@@ -1017,7 +1012,7 @@ forEachBackend((backend) => {
   });
 
   test("E9.14-6: checkpoints signed under a rotation's old key verify when both keys are trusted", async () => {
-    const f = await receipted(backend.open(), {
+    const f = await receipted(backend.migrated(), {
       before: async (_plane, deps) => {
         writeCheckpoint(deps.db, at(5), other, { verify: ed25519Check, pin: other.key });
       },
@@ -1035,7 +1030,7 @@ forEachBackend((backend) => {
 
 /** A SQLite log in a file of its own folder, with its bytes as the CLI reads them. */
 function fileLog() {
-  const path = join(mkdtempSync(join(tmpdir(), "engram-e914-")), "log.sqlite");
+  const path = join(tempFolder("engram-e914-"), "log.sqlite");
   const db = openSqlite(path);
   const bytes = () =>
     [
@@ -1134,7 +1129,7 @@ describe("E9.14-5: the log's own bytes (SQLite)", () => {
     const log = fileLog();
     const f = await receipted(log.db);
     // A write-ahead log left by a process that stopped: copy the files while the writer holds them.
-    const copy = join(mkdtempSync(join(tmpdir(), "engram-e914-ro-")), "log.sqlite");
+    const copy = join(tempFolder("engram-e914-ro-"), "log.sqlite");
     copyFileSync(log.path, copy);
     copyFileSync(`${log.path}-wal`, `${copy}-wal`);
     log.db.close();
@@ -1153,7 +1148,7 @@ describe("E9.14-5: the log's own bytes (SQLite)", () => {
 
 describe("content-free and deterministic", () => {
   test("no content, item id, actor, person or store identity in the receipt's bytes (AGENTS.md rule 12)", async () => {
-    const f = await receipted(sqliteBackend.open(), { mode: "shred" });
+    const f = await receipted(sqliteBackend.migrated(), { mode: "shred" });
     const decoded = payloadBytes(reparse(f.text) as Parameters<typeof payloadBytes>[0]).toString(
       "utf8",
     );
@@ -1171,14 +1166,14 @@ describe("content-free and deterministic", () => {
   });
 
   test("the same log, clock and key give the same bytes", async () => {
-    const a = await receipted(sqliteBackend.open());
-    const b = await receipted(sqliteBackend.open());
+    const a = await receipted(sqliteBackend.migrated());
+    const b = await receipted(sqliteBackend.migrated());
     // The chain's genesis id is drawn from the keeper's seed, so two logs built alike agree.
     expect(a.text).toBe(b.text);
   });
 
   test("the counts: three erased and deleted, one handed over, every redacted event in the manifest", async () => {
-    const f = await receipted(sqliteBackend.open());
+    const f = await receipted(sqliteBackend.migrated());
     const p = f.statement.predicate;
     expect(p.results).toEqual({
       items_erased: 3,
@@ -1205,7 +1200,7 @@ describe("content-free and deterministic", () => {
   });
 
   test("a subject keyed under an earlier digest key still verifies after the key is rotated", async () => {
-    const f = await receipted(sqliteBackend.open());
+    const f = await receipted(sqliteBackend.migrated());
     rotateDigestKey(f.db, { newKey: () => seededBytes("rotated")(32) });
     const v = await verifyErasureReceipt(f.db, reparse(f.text), f.options);
     expect(apartFromBytes(v)).toBe("valid");
@@ -1214,7 +1209,7 @@ describe("content-free and deterministic", () => {
   test("rollup files written before the erasure are named as not reached, by the receipt and its verification; a rollup after it changes nothing (GV18's review)", async () => {
     const rolled = (db: Db, when: string) =>
       rollupReads(db, { at: when, signer, verify: ed25519Check, write: () => undefined });
-    const f = await receipted(sqliteBackend.open(), {
+    const f = await receipted(sqliteBackend.migrated(), {
       before: async (plane, deps) => {
         // Alice's read returns her items; its explanation rows go to the file.
         await plane.read(alice, { at: at(5), text: CANARY });
@@ -1240,7 +1235,7 @@ describe("content-free and deterministic", () => {
   });
 
   test("the rollup count rests on the chain: rows deleted from the unchained rollups table drop nothing (GV18's second review)", async () => {
-    const f = await receipted(sqliteBackend.open(), {
+    const f = await receipted(sqliteBackend.migrated(), {
       before: async (plane, deps) => {
         await plane.read(alice, { at: at(5), text: CANARY });
         rollupReads(deps.db, { at: at(5), signer, verify: ed25519Check, write: () => undefined });
@@ -1256,14 +1251,14 @@ describe("content-free and deterministic", () => {
   });
 
   test("a log never rolled up names no rollup file among what the receipt cannot prove (GV18's review)", async () => {
-    const f = await receipted(sqliteBackend.open());
+    const f = await receipted(sqliteBackend.migrated());
     expect(f.statement.predicate.cannot_prove.some((c) => c.what.includes("rollup"))).toBe(false);
   });
 });
 
 describe("refusals", () => {
   test("no receipt over a log that does not verify, or for an event that is no offboarding's report", async () => {
-    const f = await receipted(sqliteBackend.open());
+    const f = await receipted(sqliteBackend.migrated());
     const digest = keepDigestKey(f.db, { newKey: () => new Uint8Array(32) });
     const base = {
       at: ISSUED,
@@ -1281,7 +1276,7 @@ describe("refusals", () => {
   });
 
   test("garbage is not a receipt, and an audit report is not one either", async () => {
-    const f = await receipted(sqliteBackend.open());
+    const f = await receipted(sqliteBackend.migrated());
     const v = await verifyErasureReceipt(f.db, { payload: 1 }, f.options);
     expect([v.verdict, failedAt(v)]).toEqual(["invalid", "envelope"]);
     const s = payload(f.text) as unknown as Record<string, unknown>;

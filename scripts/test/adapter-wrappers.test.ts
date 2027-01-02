@@ -15,7 +15,8 @@
 // say why not in a comment inside it, `no <method>: <reason>`, unless it is a
 // store of its own, listed below: one not on that list is judged as a wrapper,
 // so a new one is never passed over.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,13 +136,23 @@ function adaptersIn(path: string, text: string, optional: readonly string[]): Fo
   return found;
 }
 
+/**
+ * The repository's TypeScript under `dir`, as git lists it: every tracked file
+ * that is there, and every new one git does not ignore. Not as the folder lists
+ * it: pi-import-rule.test.ts writes probes beside the sources, which git
+ * ignores, and takes them away while this reads.
+ */
 function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((f) => {
-    if (["node_modules", "dist", "vendor", ".engram", ".git"].includes(f)) return [];
-    const p = join(dir, f);
-    if (statSync(p).isDirectory()) return sources(p);
-    return /\.(ts|mts|tsx)$/.test(f) && !f.endsWith(".d.ts") ? [p] : [];
-  });
+  const listed = execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", dir],
+    { cwd: ROOT, encoding: "utf8", maxBuffer: 2 ** 26 },
+  );
+  return [...new Set(listed.split("\0"))]
+    .filter((f) => /\.(ts|mts|tsx)$/.test(f) && !f.endsWith(".d.ts"))
+    .filter((f) => !f.split("/").includes("vendor"))
+    .map((f) => join(ROOT, f))
+    .filter((p) => existsSync(p));
 }
 
 const CONTRACT = readFileSync(join(ROOT, "packages", "core", "src", "adapter.ts"), "utf8");
@@ -198,8 +209,11 @@ test("card GV71: every wrapper of a store in the repository has each optional me
   const forgotten: string[] = [];
   const stores: string[] = [];
   let wrappers = 0;
+  // The listing is whole: this file is in it, and a source of each kind it is to read.
+  expect(sources("scripts")).toContain(join(ROOT, "scripts", "test", "adapter-wrappers.test.ts"));
+  expect(sources("packages").length).toBeGreaterThan(1000);
   for (const dir of ["packages", "scripts", "test"])
-    for (const path of sources(join(ROOT, dir))) {
+    for (const path of sources(dir)) {
       const text = readFileSync(path, "utf8");
       if (!/\bdelete\b/.test(text) || !/\blist\b/.test(text)) continue;
       const name = relative(ROOT, path).split(sep).join("/");

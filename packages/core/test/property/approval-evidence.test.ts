@@ -18,7 +18,6 @@ import { expect, test } from "vitest";
 import { strictContentHash } from "../../src/content-hash.ts";
 import { ensureScopeKey } from "../../src/crypto/sealed.ts";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { allEvents, appendEvent, currentItems } from "../../src/events.ts";
 import { itemById, lineage } from "../../src/items.ts";
 import { Evidence } from "../../src/plane/evidence.ts";
@@ -70,8 +69,7 @@ const arbWrites = fc.array(
 );
 
 function open(backend: Backend, shred: boolean): { db: Db; deps: PlaneDeps } {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   const deps: PlaneDeps = {
     db,
     adapter: createFakeAdapter({ search: false }),

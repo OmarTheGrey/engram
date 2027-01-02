@@ -2,10 +2,10 @@
 // command check both surfaces call, the spellings of the Engram CLI's
 // workspace folder review finding P5-20 found getting past it, and the
 // combined shell and tool checks the pi extension and the Claude Code hook use.
-import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   blockedStoreCommand,
   memoryServerToolBypass,
@@ -67,7 +67,7 @@ describe("the Engram CLI's folder under other spellings (review finding P5-20)",
 });
 
 describe("shellBypass and toolBypass", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "engram-nobypass-"));
+  const cwd = tempFolder("engram-nobypass-");
   const root = join(cwd, "memory");
   mkdirSync(root);
   const check = { cwd, roots: [root], rootStore: "files" };
@@ -330,7 +330,7 @@ describe("shellBypass and toolBypass", () => {
 });
 
 describe("card RV3: more spellings of this machine and of Letta Code", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "engram-nobypass-rv3-"));
+  const cwd = tempFolder("engram-nobypass-rv3-");
   const root = join(cwd, "memory");
   mkdirSync(root);
   const check = { cwd, roots: [root], rootStore: "files" };
@@ -373,7 +373,7 @@ describe("card RV3: more spellings of this machine and of Letta Code", () => {
     "blocks a shell command through %s from a cwd that names no root (RV-ADP-7)",
     (prefix) => {
       // Away from the root's parent, so no bare word of the path reaches the root by itself.
-      const away = { ...check, cwd: mkdtempSync(join(tmpdir(), "engram-nobypass-away-")) };
+      const away = { ...check, cwd: tempFolder("engram-nobypass-away-") };
       const target = via(prefix, join(root, "a.md"));
       expect(shellBypass(`type ${target}`, away)?.route).toBe("path");
       expect(shellBypass(`Get-Content "${target}"`, { ...away, shell: "powershell" })?.route).toBe(
@@ -390,7 +390,7 @@ describe("card RV3: more spellings of this machine and of Letta Code", () => {
   it.runIf(process.platform === "win32").each(["\\\\localhost\\", ...PREFIXES])(
     "blocks the escaped posix spelling of %s from a cwd that names no root (RV3-2)",
     (prefix) => {
-      const away = { ...check, cwd: mkdtempSync(join(tmpdir(), "engram-nobypass-away-")) };
+      const away = { ...check, cwd: tempFolder("engram-nobypass-away-") };
       const target = via(prefix, join(root, "bare.md"));
       expect(shellBypass(`echo x > ${escaped(target)}`, away)?.route).toBe("path");
       expect(shellBypass(`cat ${escaped(target).replace("$", "\\$")}`, away)?.route).toBe("path");
@@ -401,7 +401,7 @@ describe("card RV3: more spellings of this machine and of Letta Code", () => {
   it.each(["\\\\fileserver\\C$\\memory\\x.md", "\\\\?\\UNC\\fileserver\\C$\\memory\\x.md"])(
     "leaves another machine's share alone in its escaped posix spelling %s",
     (path) => {
-      const away = { ...check, cwd: mkdtempSync(join(tmpdir(), "engram-nobypass-away-")) };
+      const away = { ...check, cwd: tempFolder("engram-nobypass-away-") };
       expect(shellBypass(`cat ${escaped(path)}`, away)).toBeUndefined();
     },
   );
@@ -419,7 +419,7 @@ describe("card RV3: more spellings of this machine and of Letta Code", () => {
 // Card HOOK2's fix pass: on Windows a Git Bash drive path `/c` names C:,
 // but after one of cmd's programs a `/c` or `/s` is a switch.
 describe("cmd's switches are no drive paths (card HOOK2)", () => {
-  const home = mkdtempSync(join(tmpdir(), "engram-nobypass-cmd-"));
+  const home = tempFolder("engram-nobypass-cmd-");
   const project = join(home, "proj");
   mkdirSync(project);
   const guard = {
@@ -449,7 +449,7 @@ describe("cmd's switches are no drive paths (card HOOK2)", () => {
 // through its real path, whatever command made it.
 describe("an existing link to a folder holding a protected path (card HOOK2)", () => {
   it("refuses a path through it, a walk over it and a glob under it", () => {
-    const home = mkdtempSync(join(tmpdir(), "engram-nobypass-link-"));
+    const home = tempFolder("engram-nobypass-link-");
     const project = join(home, "proj");
     mkdirSync(project);
     mkdirSync(join(home, ".engram-keys"));
@@ -483,7 +483,7 @@ describe("an existing link to a folder holding a protected path (card HOOK2)", (
   it.runIf(process.platform === "win32")(
     "reads ln -s /c/Users up as a link to a folder holding the home",
     () => {
-      const home = mkdtempSync(join(tmpdir(), "engram-nobypass-drive-"));
+      const home = tempFolder("engram-nobypass-drive-");
       const project = join(home, "proj");
       mkdirSync(project);
       const guard = {

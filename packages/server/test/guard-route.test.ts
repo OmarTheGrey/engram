@@ -5,8 +5,7 @@
 // the workspace adopts the store's own memories in the background at a stated
 // interval, which the response states as the age of the last adoption. The
 // interval runs here on an injected clock, so nothing waits on a real timer.
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter, createFilesAdapter } from "@engram/adapters";
@@ -25,6 +24,7 @@ import {
   verifyChain,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { attestations, attested, attestingDb } from "../src/attest.ts";
 import { UNRESOLVED_AUDIENCE } from "../src/auth.ts";
@@ -126,7 +126,7 @@ async function storeWorkspace(
     attest?: boolean;
   } = {},
 ) {
-  const root = await mkdtemp(join(tmpdir(), "engram-gv1-"));
+  const root = tempFolder("engram-gv1-");
   dirs.push(root);
   await copyFile(
     join(MEMORY_DIR, "project_release_freeze.md"),
@@ -555,7 +555,7 @@ describe("the background adoption", () => {
   });
 
   it("follow-up, item 3: two sessions' loops on one log and one store, interleaved, adopt each record once, never throw, and the chain verifies", async () => {
-    const home = await mkdtemp(join(tmpdir(), "engram-gv1-two-"));
+    const home = tempFolder("engram-gv1-two-");
     dirs.push(home);
     const root = join(home, "mem");
     await mkdir(root);
@@ -748,7 +748,7 @@ describe("the background adoption", () => {
 
 describe("the opener", () => {
   it("injects a timer, so a guard on a workspace it opens states real stage timings", async () => {
-    const home = await mkdtemp(join(tmpdir(), "engram-gv1-home-"));
+    const home = tempFolder("engram-gv1-home-");
     dirs.push(home);
     const ws = openWorkspace({
       db: ":memory:",

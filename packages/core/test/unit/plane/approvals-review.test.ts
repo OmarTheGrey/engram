@@ -11,7 +11,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Adapter, StoreRef } from "../../../src/adapter.ts";
 import { strictContentHash } from "../../../src/content-hash.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import {
   REPLAY_SEEDS,
   REPLAY_THRESHOLD,
@@ -93,8 +92,7 @@ function pausable(store: Adapter) {
 }
 
 function twoHandles(policy: Policy) {
-  const [mine, theirs] = sqliteBackend.pair();
-  migrate(mine);
+  const [mine, theirs] = sqliteBackend.migratedPair();
   const store = createFakeAdapter({ history: false });
   const a = pausable(store);
   let n = 0;
@@ -328,8 +326,7 @@ describe("F4: a drift restore in a scope that requires review waits for a routed
   };
 
   async function retired() {
-    const db = sqliteBackend.open();
-    migrate(db);
+    const db = sqliteBackend.migrated();
     let n = 0;
     const p = createPlane({
       db,
@@ -495,8 +492,7 @@ describe("D5's safety-scan hold is released only through the approval route", ()
       procedures: { safety_scan: "hold" },
       ...(routes === undefined ? {} : { approval: { routes } }),
     };
-    const db = sqliteBackend.open();
-    migrate(db);
+    const db = sqliteBackend.migrated();
     let n = 0;
     const plane = createPlane({
       db,

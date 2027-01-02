@@ -3,15 +3,15 @@
 // (its Bash tool checked as POSIX and PowerShell, apply_patch by its file
 // headers), every recorded input valid against Codex's copied input schema
 // and every answer against its output schema.
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { codexHook, codexHookBypass, hookBypass, patchPaths } from "../src/hook.ts";
 import { codexInputs, inputErrors, outputErrors } from "./codex-schema.ts";
 import { testWorkspace } from "./helpers.ts";
 
-const cwd = mkdtempSync(join(tmpdir(), "engram-codex-hook-"));
+const cwd = tempFolder("engram-codex-hook-");
 const root = join(cwd, "memory");
 mkdirSync(root);
 const CODEX = { id: "agent:codex", level: "person" as const, memberships: [] };

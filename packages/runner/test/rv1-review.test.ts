@@ -4,12 +4,12 @@
 // counts every attempt (RV1-3); a transient outage is waited out by an outer
 // session retry outside the cache key (RV1-6); and the run's fingerprint
 // names its data and script (RV1-7). Fakes only; every wait is injected.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { memInvBench } from "@engram/bench";
 import { type CacheEntry, type CacheStore, TransientCallError } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import { forEachJsonl, RunJournal, runFingerprint } from "../src/journal.ts";
 import { readLintConfig, runLintConfig } from "../src/lint-faults.ts";
@@ -42,7 +42,7 @@ const noWait = { sleep: async () => {} };
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-rv1r-"));
+  const dir = tempFolder("engram-rv1r-");
   temp.push(dir);
   return dir;
 };

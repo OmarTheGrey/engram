@@ -6,14 +6,13 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type decided, enough } from "../src/run/enough.ts";
 import { cleaned, locked } from "../src/run/lock.ts";
 import { breakdown, causeOf, type Frame, ofProcesses, type Profile } from "../src/run/profile.ts";
@@ -195,7 +194,7 @@ describe("a breakdown", () => {
   });
 });
 
-const dir = mkdtempSync(join(tmpdir(), "engram-perf-samples-"));
+const dir = tempFolder("engram-perf-samples-");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("a samples file", () => {

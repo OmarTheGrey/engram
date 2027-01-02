@@ -2,8 +2,7 @@
 // served fixture workspace with an API key per viewer, and a page signed in
 // at an address. Locally a missing browser skips with the reason printed;
 // under CI (CI set) it fails.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import {
@@ -13,6 +12,7 @@ import {
   listen,
   openCredentials,
 } from "../../packages/ui/test/workspace.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 export type Fixture = Awaited<ReturnType<typeof governWorkspace>>;
 type HeldActor = Parameters<typeof createKey>[1]["actor"];
@@ -29,7 +29,7 @@ export async function launch(): Promise<{ browser: Browser } | { skip: string }>
 
 /** One suite's servers and pages: closed together, with every page error met on the way. */
 export function consoleSuite(browser: Browser) {
-  const dir = mkdtempSync(join(tmpdir(), "engram-e2e-console-"));
+  const dir = tempFolder("engram-e2e-console-");
   const open: Listening[] = [];
   const failures: string[] = [];
   return {

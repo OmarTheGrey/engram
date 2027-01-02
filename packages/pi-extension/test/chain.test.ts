@@ -6,8 +6,6 @@
 // the log verifies clean. A log with no chain, as every research run's
 // scratch log is, stays without one: the extension begins none.
 import { randomBytes } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import { createFakeAdapter } from "@engram/adapters";
@@ -21,6 +19,7 @@ import {
   verifyChain,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createEngramExtension } from "../src/index.ts";
 import { AT, id, OMAR, startSession } from "./harness.ts";
 
@@ -55,7 +54,7 @@ async function session(db: ReturnType<typeof openSqlite>) {
 
 describe("the pi extension and the chain", () => {
   test("on a chained log, the extension's own handle keeps the chain and the log verifies", async () => {
-    const path = join(mkdtempSync(join(tmpdir(), "engram-pi-chain-")), "engram.db");
+    const path = join(tempFolder("engram-pi-chain-"), "engram.db");
     const cli = openSqlite(path);
     const pi = openSqlite(path);
     try {
@@ -78,7 +77,7 @@ describe("the pi extension and the chain", () => {
 
   test("a chain another handle begins mid-session is followed from the next call", async () => {
     // Review of card E1.9, finding 2.
-    const path = join(mkdtempSync(join(tmpdir(), "engram-pi-chain-")), "engram.db");
+    const path = join(tempFolder("engram-pi-chain-"), "engram.db");
     const cli = openSqlite(path);
     const pi = openSqlite(path);
     try {

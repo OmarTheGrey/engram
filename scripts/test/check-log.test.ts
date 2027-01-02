@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { checkLogEntry, readMilestonePaths } from "../check-log.ts";
+import { tempFolder } from "./temp.ts";
 
 const PATH = "docs/log/2026-10-17-x.md";
 const existing = new Set(["Makefile", "docs/log/2026-10-16-old.md"]);
@@ -85,7 +85,7 @@ describe("checkLogEntry deviation field", () => {
   });
 
   test("reads the paths of every milestone, whichever tag it was taken for", () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-check-log-"));
+    const dir = tempFolder("engram-check-log-");
     try {
       expect(readMilestonePaths(join(dir, "none"))).toEqual(new Set());
       const list = (path: string) => JSON.stringify({ files: [{ path }] });

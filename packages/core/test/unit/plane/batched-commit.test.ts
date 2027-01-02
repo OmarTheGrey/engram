@@ -153,9 +153,9 @@ const explanationRows = (db: Db) =>
 
 forEachBackend((backend: Backend) => {
   test("n concurrent guards append n read events in one transaction, each the single path's answer run serially at the same projection", async () => {
-    const w = watched(backend.open());
+    const w = watched(backend.migrated());
     const a = await log(w.db);
-    const b = await log(backend.open());
+    const b = await log(backend.migrated());
     const before = { ...w.counts };
     const batched = await Promise.all(GUARDS.map(([actor, q]) => a.batched.guard(actor, q)));
     // One snapshot and one transaction for the four.
@@ -178,7 +178,7 @@ forEachBackend((backend: Backend) => {
   });
 
   test("a write that lands between the decision and the commit sends the batch back: no answer reflects the projection before it", async () => {
-    const [raw, other] = backend.pair();
+    const [raw, other] = backend.migratedPair();
     const w = watched(raw);
     const a = await log(w.db);
     let writeSeq = -1;
@@ -238,7 +238,7 @@ forEachBackend((backend: Backend) => {
   });
 
   test("a read between the decision and the commit that moves no access time keeps the batch; one that does sends it back", async () => {
-    const [raw, other] = backend.pair();
+    const [raw, other] = backend.migratedPair();
     const w = watched(raw);
     const a = await log(w.db);
     // A read on the other connection at the batch's own time.
@@ -296,7 +296,7 @@ forEachBackend((backend: Backend) => {
   });
 
   test("a crash after the decision and before the commit answers every guard with it and leaves no event", async () => {
-    const w = watched(backend.open());
+    const w = watched(backend.migrated());
     const a = await log(w.db);
     const events = allEvents(w.db).length;
     w.hooks.afterSnapshot = () => {
@@ -324,7 +324,7 @@ forEachBackend((backend: Backend) => {
   test("one guard's record failing in the commit fails that guard alone: the rest are decided again by the single path", async () => {
     // Review of card GV6: lena's read event cannot be appended (its insert
     // throws inside the transaction, as its own event's check would).
-    const inner = backend.open();
+    const inner = backend.migrated();
     const refused = new Error("lena's read event refused");
     const db: Db = {
       dialect: inner.dialect,
@@ -348,7 +348,7 @@ forEachBackend((backend: Backend) => {
       close: () => inner.close(),
     };
     const a = await log(db);
-    const b = await log(backend.open());
+    const b = await log(backend.migrated());
     const events = allEvents(db).length;
     const settled = await Promise.allSettled(GUARDS.map(([actor, q]) => a.batched.guard(actor, q)));
     expect(settled.map((s) => s.status)).toEqual([
@@ -389,7 +389,7 @@ forEachBackend((backend: Backend) => {
     // Card GV53 (card GV6's review): lena's read event is refused once, inside
     // the batch's transaction; decided again by the single path, it lands, so
     // no guard fails, yet the batch-only failure is not lost.
-    const inner = backend.open();
+    const inner = backend.migrated();
     let refusals = 0;
     const db: Db = {
       dialect: inner.dialect,

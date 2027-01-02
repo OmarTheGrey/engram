@@ -5,13 +5,14 @@
 // fetch, socket connection and DNS lookup (network-guard.ts), and MEM0_DIR
 // points at a temporary folder that must stay absent.
 import dns from "node:dns";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { installNetworkGuard, type NetworkGuard } from "./network-guard.ts";
-import { ADAPTERS, cleanupAdapters, setupAdapters } from "./registry.ts";
+import { ADAPTERS_HERE, cleanupAdapters, ON_LETTA, setupAdapters } from "./registry.ts";
 import { conformance, lexicalSearchRecall } from "./suite.ts";
 
 let guard: NetworkGuard;
@@ -23,7 +24,7 @@ const savedMem0Dir = process.env.MEM0_DIR;
 const SETUP_TIMEOUT_MS = 60_000;
 beforeAll(async () => {
   guard = installNetworkGuard();
-  scratch = mkdtempSync(join(tmpdir(), "engram-conformance-"));
+  scratch = tempFolder("engram-conformance-");
   // Where Mem0 would write its config, telemetry id and notice state.
   mem0Home = join(scratch, "mem0-home");
   process.env.MEM0_DIR = mem0Home;
@@ -31,6 +32,10 @@ beforeAll(async () => {
   await setupAdapters();
 }, SETUP_TIMEOUT_MS);
 afterAll(() => {
+  if (ON_LETTA) {
+    expect(guard.attempts).toEqual([]);
+    expect(existsSync(mem0Home)).toBe(false);
+  }
   guard.restore();
   if (savedMem0Dir === undefined) delete process.env.MEM0_DIR;
   else process.env.MEM0_DIR = savedMem0Dir;
@@ -38,14 +43,18 @@ afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-test("the guard refuses a raw socket connection, not only fetch", () => {
+// On Letta's half (registry.ts) what stands beside the stores is not tested again;
+// the two checks at the end are made when it ends.
+const beside = ON_LETTA ? () => {} : test;
+
+beside("the guard refuses a raw socket connection, not only fetch", () => {
   const before = guard.attempts.length;
   expect(() => net.connect(9, "127.0.0.1")).toThrow("network access refused");
   expect(guard.attempts.slice(before)).toHaveLength(1);
   guard.attempts.splice(before);
 });
 
-test("the guard refuses fetch and both DNS lookups", async () => {
+beside("the guard refuses fetch and both DNS lookups", async () => {
   const before = guard.attempts.length;
   await expect(fetch("https://example.invalid/")).rejects.toThrow("network access refused");
   expect(() => dns.lookup("example.invalid", () => undefined)).toThrow("network access refused");
@@ -54,20 +63,20 @@ test("the guard refuses fetch and both DNS lookups", async () => {
   guard.attempts.splice(before);
 });
 
-test("Mem0's home folder is redirected to a temporary folder for the run", () => {
+beside("Mem0's home folder is redirected to a temporary folder for the run", () => {
   expect(process.env.MEM0_DIR).toBe(mem0Home);
   expect(mem0Home.startsWith(tmpdir())).toBe(true);
 });
 
-for (const { name, factory, lexical } of ADAPTERS) {
+for (const { name, factory, lexical } of ADAPTERS_HERE) {
   conformance(name, factory);
   if (lexical) lexicalSearchRecall(name, factory);
 }
 
-test("no adapter attempted a network call during the suite", () => {
+beside("no adapter attempted a network call during the suite", () => {
   expect(guard.attempts).toEqual([]);
 });
 
-test("no adapter wrote Mem0's home folder during the suite", () => {
+beside("no adapter wrote Mem0's home folder during the suite", () => {
   expect(existsSync(mem0Home)).toBe(false);
 });

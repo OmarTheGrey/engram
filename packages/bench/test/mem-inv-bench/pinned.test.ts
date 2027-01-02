@@ -1,10 +1,10 @@
 // What `make run ... COUNT=1` checks before it counts (plan decision 6): a
 // MEM-INV-Bench case directory holds the full case set, the fixture subset,
 // or neither, by the fixture manifest's line hashes.
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { checkMemInvData } from "../../src/mem-inv-bench/pinned.ts";
 import { FIXTURES } from "./fixture.ts";
 
@@ -17,7 +17,7 @@ describe("MEM-INV-Bench cases against the pin", () => {
   });
 
   test("a dropped case or a missing file is unpinned", () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-mem-inv-pinned-"));
+    const dir = tempFolder("engram-mem-inv-pinned-");
     try {
       cpSync(join(FIXTURES, "full"), dir, { recursive: true });
       const lines = readFileSync(join(dir, "cases.jsonl"), "utf8").split("\n");

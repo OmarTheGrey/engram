@@ -5,12 +5,12 @@
 // core's span check; and the stage plan's filters. Every input is invented.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { checkSpan, dedupKey, parseIngestRef } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   cachedRecord,
   cachedRecords,
@@ -60,7 +60,7 @@ const refusal = (reader: Reader, i: SourceInput) => {
 
 const dirs: string[] = [];
 const tmp = async () => {
-  const d = await mkdtemp(join(tmpdir(), "engram-ingest-"));
+  const d = tempFolder("engram-ingest-");
   dirs.push(d);
   return d;
 };

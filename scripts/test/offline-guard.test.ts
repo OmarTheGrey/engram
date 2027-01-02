@@ -262,9 +262,12 @@ const rel = (path: string) => relative(root, path).split("\\").join("/");
 
 describe("wiring", () => {
   test("the shared settings name the setup file, and it exists", () => {
-    expect(timeouts.setupFiles).toHaveLength(1);
-    expect(existsSync(timeouts.setupFiles[0] as string)).toBe(true);
-    expect(rel(timeouts.setupFiles[0] as string)).toBe("scripts/test/offline-guard.setup.ts");
+    // The guard's, then card GV59t's, which gives each file a temporary folder of its own.
+    expect(timeouts.setupFiles.map(rel)).toEqual([
+      "scripts/test/offline-guard.setup.ts",
+      "scripts/test/each-file.setup.ts",
+    ]);
+    expect(timeouts.setupFiles.every(existsSync)).toBe(true);
   });
 
   test("every test project's config spreads the shared settings and sets no setup files of its own", () => {

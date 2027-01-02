@@ -77,7 +77,7 @@ const guess = (n: number, owner: string): MemoryItem =>
 forEachBackend((backend) => {
   describe(`card TW8 on ${backend.name}: a confirmation goes with its person`, () => {
     test("after Dana confirms a guess and is offboarded, nothing names her: no registered row, no confirmation; Sam's stay", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         let n = 0;

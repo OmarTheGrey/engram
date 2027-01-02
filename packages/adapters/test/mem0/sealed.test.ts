@@ -10,8 +10,7 @@
 // deleted by the next adoption. Open-source Mem0 in process, its file vector
 // store in a temporary folder, the hashing embedder, no model; the key
 // provider is the core tests' fake.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type Actor,
@@ -32,6 +31,7 @@ import {
   useSealing,
 } from "@engram/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { fakeKeyProvider } from "../../../core/test/fakes/key-provider.ts";
 import { createHashingEmbedder } from "../../src/fake/embedder.ts";
 import { createMem0Adapter } from "../../src/mem0/index.ts";
@@ -40,7 +40,7 @@ import { conformance } from "../conformance/suite.ts";
 
 const dirs: string[] = [];
 const tempDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-sealed-mem0-"));
+  const dir = tempFolder("engram-sealed-mem0-");
   dirs.push(dir);
   return dir;
 };

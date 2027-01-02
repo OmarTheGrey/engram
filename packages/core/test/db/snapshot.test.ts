@@ -6,10 +6,10 @@
 // (contract.ts, "the read snapshot"). The durability modes are read back from
 // the connection here too (durability.ts).
 
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Db } from "../../src/db/db.ts";
 import { durabilityReport, SURVIVES } from "../../src/db/durability.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
@@ -88,7 +88,7 @@ test("what each mode survives is the table card GV6's research config states (re
 });
 
 test("SQLite: --durability normal commits under synchronous NORMAL in WAL mode, and an in-memory log is stated as such", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "engram-gv6-")), "plane.sqlite");
+  const path = join(tempFolder("engram-gv6-"), "plane.sqlite");
   const normal = openSqlite(path, { durability: "normal" });
   try {
     expect(durabilityReport(normal)).toEqual({

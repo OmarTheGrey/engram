@@ -56,8 +56,7 @@ test("ensureDataKey reads and inserts under the log's lock: a racer between the 
   // inside the first handle's transaction, so it meets BEGIN IMMEDIATE's lock
   // at once (a short busy timeout). Without the transaction the racer would
   // insert version 1 first and the first handle's insert would fail.
-  const [a, b] = sqliteBackend.pair();
-  migrate(a);
+  const [a, b] = sqliteBackend.migratedPair();
   b.exec("PRAGMA busy_timeout = 50");
   const base = fakeKeyProvider();
   let racer: unknown;
@@ -82,8 +81,7 @@ test("ensureDataKey reads and inserts under the log's lock: a racer between the 
 
 forEachBackend((backend) => {
   const fresh = () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     return db;
   };
 
@@ -161,9 +159,7 @@ forEachBackend((backend) => {
   });
 
   test("two handles of one log that ensure at once agree on one key", () => {
-    const [a, b] = backend.pair();
-    migrate(a);
-    migrate(b);
+    const [a, b] = backend.migratedPair();
     const provider = fakeKeyProvider();
     const ka = ensureDataKey(a, provider, ALICE, T0);
     const kb = ensureDataKey(b, provider, ALICE, T1);

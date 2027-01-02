@@ -17,6 +17,7 @@
 // and text is invented (AGENTS.md rule 12). No network, no model.
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -27,7 +28,8 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { commitStatement, type MemoryEvent, type MemoryItem } from "@engram/core";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { cli, logEvents, REPO, tempDir } from "../../cli/test/helpers.ts";
 
 const GIT = spawnSync("git", ["--version"], { encoding: "utf8" });
@@ -110,11 +112,23 @@ const git = (repo: string, args: string[], env: Record<string, string> = {}) => 
 /**
  * A scratch repository with the commits above, oldest first, and its own
  * user.email the person's; at `at` when given (its parents made), else a
- * fresh `billing-service` folder.
+ * fresh `billing-service` folder. It is a copy of one made once: who commits,
+ * when and what are fixed, so each would hold the same commits under the same
+ * hashes, and making one is eighteen git processes (card GV59t).
  */
 async function scratchRepo(at?: string): Promise<string> {
   const repo = at ?? join(await tempDir(), "billing-service");
-  mkdirSync(repo, { recursive: true });
+  cpSync(made(), repo, { recursive: true });
+  return repo;
+}
+
+let first: string | undefined;
+function made(): string {
+  first ??= makeRepo(tempFolder("engram-ingest-git-"));
+  return first;
+}
+
+function makeRepo(repo: string): string {
   git(repo, ["init", "-q", "-b", "main"]);
   git(repo, ["config", "user.name", "Dana"]);
   git(repo, ["config", "user.email", DANA]);
@@ -163,6 +177,10 @@ const filesUnder = (dir: string): string[] =>
   );
 
 describe.skipIf(NO_GIT !== "")("engram ingest stage --git (card TW23)", () => {
+  beforeAll(() => {
+    made();
+  });
+
   it("stages the person's own commit messages as import, the commit hash as locator, and no one else's", async () => {
     const repo = await scratchRepo();
     const p = await place();

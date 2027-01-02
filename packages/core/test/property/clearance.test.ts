@@ -32,7 +32,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { appendEvent } from "../../src/events.ts";
 import { createPlane, type Plane, type ReadResult } from "../../src/plane.ts";
 import type { Grant, MemoryItem, Policy, SensitivityLevel } from "../../src/schema.ts";
@@ -242,8 +241,7 @@ function itemOf(s: Seed, n: number): MemoryItem {
 
 /** A plane on `backend` under `policy` holding `items`, each planted in the store and the log. */
 async function planeWith(backend: Backend, policy: Policy, items: readonly MemoryItem[]) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   const adapter = createFakeAdapter();
   let n = 0;
   const deps = { db, adapter, policy, newId: () => ID(900_000 + ++n) };

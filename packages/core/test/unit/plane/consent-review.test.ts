@@ -15,11 +15,11 @@
 // - F10: every table a migration creates is in the register of person-keyed
 //   side tables or exempt from it with a reason.
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { isSealed } from "../../../src/crypto/sealed.ts";
 import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
@@ -141,7 +141,7 @@ const bytesOf = (file: string) =>
 
 describe("F4: a declared opt-out's words are erased with the person", () => {
   test("under shred the words are sealed in the table, read back opened, and in no byte of the log after offboarding", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "engram-tw40-"));
+    const dir = tempFolder("engram-tw40-");
     dirs.push(dir);
     const file = join(dir, "engram.db");
     const db = openSqlite(file);

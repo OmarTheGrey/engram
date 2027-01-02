@@ -10,8 +10,7 @@
 //
 // Chromium comes from `pnpm exec playwright install chromium`. Locally a
 // missing browser skips with the reason printed; under CI (CI set) it fails.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,6 +23,7 @@ import {
   openCredentials,
   UI_DIST,
 } from "../../packages/ui/test/workspace.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const id = (n: number) => `01980000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const [EXPIRED, FIRST, SECOND] = [id(1), id(2), id(3)];
@@ -145,7 +145,7 @@ describe.skipIf(skip !== undefined)("the inspector's approval queue", () => {
   });
 
   it("acts as the key its address gave it, which the address loses and no storage keeps", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-e2e-keys-"));
+    const dir = tempFolder("engram-e2e-keys-");
     let authed: Listening | undefined;
     try {
       const keys = join(dir, "keys.json");

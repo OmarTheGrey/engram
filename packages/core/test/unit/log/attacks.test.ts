@@ -8,7 +8,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, appendEvent, ERASURE_ID, type EventInput } from "../../../src/events.ts";
 import {
   CHAIN_SEED,
@@ -149,8 +148,7 @@ describe("the note parser is strict (E1.6-10)", () => {
 
 forEachBackend((backend) => {
   const open = () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     keepChain(db, seededKeeper(42));
     return db;
   };

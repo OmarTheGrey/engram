@@ -5,8 +5,7 @@
 // the file after the compare keeps its file. A tombstone a stopped process
 // left is put back, never over a newer file. Through the sealing wrapper the
 // inner store compares the sealed bytes.
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type Db,
@@ -20,6 +19,7 @@ import {
   useSealing,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { fakeKeyProvider } from "../../../core/test/fakes/key-provider.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 import { sealFilesAdapter } from "../../src/files/sealed.ts";
@@ -27,7 +27,7 @@ import { restoreTombstone } from "../../src/fs-safe.ts";
 
 const dirs: string[] = [];
 const tempDir = async () => {
-  const dir = await mkdtemp(join(tmpdir(), "engram-cdel-files-"));
+  const dir = tempFolder("engram-cdel-files-");
   dirs.push(dir);
   return dir;
 };

@@ -6,20 +6,12 @@
 // opt-in smoke test loads the pinned GGUF when it is present and is skipped,
 // with its reason printed, when it is not. Nothing here reaches the network.
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type Context, createModels } from "@earendil-works/pi-ai";
 import type { ModelRequest } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { cached, cacheKey, memoryCache } from "../src/cached.ts";
 import {
   fetchLocalModel,
@@ -44,7 +36,7 @@ import {
 const REPO = resolve(import.meta.dirname, "../../..");
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw48-"));
+  const dir = tempFolder("engram-tw48-");
   temp.push(dir);
   return dir;
 };

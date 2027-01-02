@@ -11,11 +11,10 @@
 // asked for it. A command is run whole each time, so by default each of its
 // arguments takes one of the three, in turn; ENGRAM_HOSTILE_TEXT=all gives
 // every argument all three (about eleven minutes).
-import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { freshDatabase, postgresTarget } from "../../cli/test/postgres.ts";
 import type { Entry, Json } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
@@ -90,7 +89,7 @@ const tools = entries.filter(
 );
 
 describe.skipIf(url === undefined)("commands and tools given text no database takes", () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-hostile-"));
+  const dir = tempFolder("engram-hostile-");
   const worlds: World[] = [];
   const askers = [asker(), asker()];
   beforeAll(async () => {

@@ -1,7 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { MIGRATIONS, migrate, migrationText } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 
@@ -47,7 +46,7 @@ test("a transaction refuses an async body, which would commit before its awaited
 });
 
 test("a file database waits for a lock instead of failing at once, in WAL mode", () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-db-"));
+  const dir = tempFolder("engram-db-");
   const db = openSqlite(join(dir, "plane.sqlite"));
   expect(db.prepare("PRAGMA busy_timeout").get()).toEqual({ timeout: 5000 });
   expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
@@ -55,7 +54,7 @@ test("a file database waits for a lock instead of failing at once, in WAL mode",
 });
 
 test("two connections to one file share a dense sequence", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "engram-db-")), "plane.sqlite");
+  const path = join(tempFolder("engram-db-"), "plane.sqlite");
   const a = openSqlite(path);
   migrate(a);
   const b = openSqlite(path);

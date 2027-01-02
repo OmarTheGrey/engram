@@ -198,8 +198,7 @@ interface Handle {
 
 /** One log on two connections and one store; `first` is the handle that stops, `next()` the process after it. */
 function world(backend: Backend) {
-  const [one, two] = backend.pair();
-  migrate(one);
+  const [one, two] = backend.migratedPair();
   const store = createFakeAdapter({ history: false });
   const policy = twin();
   let n = 0;

@@ -4,18 +4,11 @@
 // and caps a session's turns (RV-EXP-5). pi-ai's faux provider stands in for
 // a live provider on the seeded API; nothing here reaches the network, and
 // every wait is injected.
-import {
-  appendFileSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type CacheEntry, type CacheStore, memoryCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import {
   forEachJsonl,
@@ -46,7 +39,7 @@ const noWait = { sleep: async () => {} };
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-rv1-"));
+  const dir = tempFolder("engram-rv1-");
   temp.push(dir);
   return dir;
 };

@@ -337,7 +337,7 @@ const retrievalOf = (c: Case, fetch?: number): Pick<PlaneDeps, "retrieval"> =>
       : {};
 
 async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
-  const db = backend.open();
+  const db = backend.migrated();
   try {
     migrate(db);
     const adapter = createFakeAdapter({ search: c.path === "store" });
@@ -507,7 +507,7 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
         readSnapshot ? "on the read snapshot" : "under the lock"
       }`;
       test(`under churn the reach read again is bounded by the deadline (${label})`, async () => {
-        const inner = backend.open();
+        const inner = backend.migrated();
         if (readSnapshot && inner.snapshot === undefined) {
           inner.close();
           return;
@@ -580,7 +580,7 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
     // with a deadline of 20 ms waits for it: the lock's cut, nothing recorded;
     // released, the same guard answers in full.
     test("a lock another connection holds cuts the guard at the lock, and nothing is recorded", async () => {
-      const [holder, db] = backend.pair();
+      const [holder, db] = backend.migratedPair();
       migrate(db);
       let n = 0;
       const plane = createPlane({
@@ -615,8 +615,7 @@ describe("the thirteenth invariant: admission does not depend on the deadline (c
     });
 
     test("a deadline of 0 returns an empty context and records nothing", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const plane = createPlane({
         db,

@@ -11,11 +11,11 @@
 // is not the person's. The count the plan names: third-party identifiers
 // seen, against third-party identifiers reaching an item that can be
 // granted, which is zero. No network, no model, no log.
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type OwnerIdentity, scan } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { REPO } from "../../cli/test/helpers.ts";
 import {
   eml,
@@ -328,7 +328,7 @@ describe("card TW22 review fix pass: a message or event that will not parse is r
   };
 
   it("refuses by name an EML nested more than 256 MIME levels deep", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-tw22-"));
+    const dir = tempFolder("engram-tw22-");
     try {
       writeFileSync(join(dir, "deep.eml"), deep());
       const read = await readSources([join(dir, "deep.eml")], ".");
@@ -340,7 +340,7 @@ describe("card TW22 review fix pass: a message or event that will not parse is r
   });
 
   it("skips and counts such a message in an mbox, and reads the rest", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-tw22-"));
+    const dir = tempFolder("engram-tw22-");
     try {
       const ok =
         "From: dana@example.org\nDate: Tue, 03 Nov 2026 10:00:00 +0000\nContent-Type: text/plain\n\nThe second message is read all the same.\n";
@@ -360,7 +360,7 @@ describe("card TW22 review fix pass: a message or event that will not parse is r
   });
 
   it("skips and counts an event whose DTSTART is not a date, and reads the rest", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-tw22-"));
+    const dir = tempFolder("engram-tw22-");
     try {
       writeFileSync(
         join(dir, "bad.ics"),
@@ -394,7 +394,7 @@ describe("card TW22 review fix pass: a message or event that will not parse is r
 
 describe("card TW22 review fix pass: a reference names no third party", () => {
   it("names a chat file by its short hash, and counts an identifier in a reference", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-tw22-"));
+    const dir = tempFolder("engram-tw22-");
     try {
       const named = join(dir, "WhatsApp Chat with +20 100 999 8888.txt");
       cpSync(join(MAIL, "whatsapp/chat.txt"), named);

@@ -4,16 +4,16 @@
 // it refused, and the SQLite log's side table attests the one event the
 // write appended, with the key's id. No Docker; loopback only.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
-const dir = mkdtempSync(join(tmpdir(), "engram-e2e-auth-"));
+const dir = tempFolder("engram-e2e-auth-");
 let child: ChildProcess | undefined;
 afterAll(() => {
   child?.kill();

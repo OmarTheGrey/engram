@@ -6,7 +6,6 @@
 // is timed.
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { type Io, uuidv7 } from "@engram/cli";
@@ -15,6 +14,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { Entry, Json, Server } from "../src/entry.ts";
 import { asData, type Got } from "../src/judge.ts";
 import { startUpstream, type Upstream } from "../src/upstream.ts";
@@ -25,7 +25,7 @@ export const clock = () => new Date().toISOString();
 /** Every world of this process is under one folder, so one removal takes them all. */
 let parent: string | undefined;
 const folder = () => {
-  parent ??= mkdtempSync(join(tmpdir(), "engram-perf-"));
+  parent ??= tempFolder("engram-perf-");
   return mkdtempSync(join(parent, "w-"));
 };
 // A run that ends without its afterAll (a scratch script, a stopped run) leaves nothing either, or says what.

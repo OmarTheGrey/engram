@@ -4,12 +4,12 @@
 // the digest was taken is kept; an imported record (an observation the
 // server wrote) is refused for good, as delete refuses it; and an item line a
 // client added observations to keeps them, as a delete keeps them.
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isNotDeletable, type MemoryItem, recordDigest, type StoreRef } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createMcpMemoryAdapter } from "../../src/mcp-memory/index.ts";
 import { addObservations, serverWrite } from "./server-format.ts";
 
@@ -23,7 +23,7 @@ afterAll(async () => {
 });
 
 async function workspace(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-cdel-mcp-"));
+  const dir = tempFolder("engram-cdel-mcp-");
   dirs.push(dir);
   const file = join(dir, "memory.jsonl");
   await writeFile(file, await readFile(FIXTURE));

@@ -702,8 +702,8 @@ const RANDOM =
 forEachBackend((backend: Backend) => {
   for (const mode of ["redact", "shred"] as const)
     test(`${SCRIPT} (${mode})`, async () => {
-      const a = world(backend.open(), mode, false);
-      const b = world(backend.open(), mode, true);
+      const a = world(backend.migrated(), mode, false);
+      const b = world(backend.migrated(), mode, true);
       await scripted(a, b, mode);
       // A rebuild gives exactly the incremental projection.
       const before = sideState(a.db);
@@ -800,8 +800,8 @@ forEachBackend((backend: Backend) => {
         fc.array(op, { minLength: 1, maxLength: 24 }),
         fc.constantFrom<Mode>("redact", "shred"),
         async (ops, mode) => {
-          const a = world(backend.open(), mode, false);
-          const b = world(backend.open(), mode, true);
+          const a = world(backend.migrated(), mode, false);
+          const b = world(backend.migrated(), mode, true);
           let at = START;
           try {
             for (const [i, o] of ops.entries()) {
@@ -934,7 +934,10 @@ forEachBackend((backend: Backend) => {
       ],
     ];
     for (const [what, reader, change] of cases) {
-      const pair = [world(backend.open(), "redact", false), world(backend.open(), "redact", true)];
+      const pair = [
+        world(backend.migrated(), "redact", false),
+        world(backend.migrated(), "redact", true),
+      ];
       for (const w of pair) {
         await w.plane.write(DANA, item(1), hours(1));
         await w.plane.write(DANA, item(2), hours(1));
@@ -957,7 +960,7 @@ forEachBackend((backend: Backend) => {
   test("a log of the previous version opens, is filled from its bodies, and decides as before", async () => {
     // The previous version's log: what the plane wrote before migration 14,
     // the events and the item projection's own columns, on a log migrated to 13.
-    const a = world(backend.open(), "redact", false);
+    const a = world(backend.migrated(), "redact", false);
     for (const n of [1, 2, 3, 4]) await a.plane.write(DANA, item(n), hours(n));
     await a.plane.changeGrants(
       DANA,

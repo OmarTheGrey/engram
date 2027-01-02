@@ -5,11 +5,12 @@
 // the lock as the server and the adapter judge each other's crashed holder;
 // two instances writing at once; the sweep of a crashed writer's temp file.
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { hostname, tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import type { MemoryItem } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createMcpMemoryAdapter, ReadOnlyRecordError } from "../../src/mcp-memory/index.ts";
 import { addObservations, serverJudgesOwnerDead, serverWrite } from "./server-format.ts";
 
@@ -19,7 +20,7 @@ afterAll(async () => {
 });
 
 async function fresh(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-mcp-review-"));
+  const dir = tempFolder("engram-mcp-review-");
   dirs.push(dir);
   return join(dir, "memory.jsonl");
 }

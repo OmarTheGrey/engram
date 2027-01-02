@@ -5,11 +5,11 @@
 // once NODE_EXTRA_CA_CERTS names it, and a url that names `sslrootcert`, which
 // the driver would send to the server as a setting, is refused with what works.
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { DbConnectionLostError } from "../../src/db/db.ts";
 import { openPostgres } from "../../src/db/postgres.ts";
 import { postgresUrl } from "./backends.ts";
@@ -24,7 +24,7 @@ describe.skipIf(postgresUrl() === undefined)("Postgres over TLS", () => {
   let folder = "";
   beforeAll(async () => {
     server = await startEmbeddedPostgres({ tls: pem });
-    folder = mkdtempSync(join(tmpdir(), "engram-tls-"));
+    folder = tempFolder("engram-tls-");
     writeFileSync(join(folder, "ca.pem"), pem.cert);
   }, 120_000);
   afterAll(async () => {

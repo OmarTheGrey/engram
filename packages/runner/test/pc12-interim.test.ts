@@ -15,16 +15,15 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { LiveModels } from "../src/answers.ts";
 import { readRunnerConfig } from "../src/config.ts";
 import {
@@ -71,7 +70,7 @@ const INTERIM = join(REPO, "research/configs/interim");
 
 const temps: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-pc12-"));
+  const dir = tempFolder("engram-pc12-");
   temps.push(dir);
   return dir;
 };

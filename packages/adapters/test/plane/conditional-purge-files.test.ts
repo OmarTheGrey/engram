@@ -4,8 +4,7 @@
 // rewrites the file with Claude Code's tools (no lock) after the store's
 // compare keeps the edit, and the next adoption adopts it; with nothing in
 // the way, the record goes.
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -22,6 +21,7 @@ import {
   type StoreRef,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,7 +51,7 @@ afterAll(async () => {
 });
 
 async function setup() {
-  const root = await mkdtemp(join(tmpdir(), "engram-cdel-plane-"));
+  const root = tempFolder("engram-cdel-plane-");
   dirs.push(root);
   let edit: (() => Promise<void>) | undefined;
   const adapter = createFilesAdapter({

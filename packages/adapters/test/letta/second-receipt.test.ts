@@ -23,7 +23,7 @@ import {
   verifyErasureReceipt,
   wrappedKeyDigests,
 } from "@engram/core";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { fakeKeyProvider, seededBytes } from "../../../core/test/fakes/key-provider.ts";
 import { ed25519Check, fixedSigner, seededKeeper } from "../../../core/test/helpers/chain.ts";
 import { createLettaAdapter } from "../../src/letta/index.ts";
@@ -83,8 +83,8 @@ const policy = {
   schema_version: 1,
 } as Policy;
 
-test("a second offboarding's receipt is unchecked while Letta's history holds what the first erased", async () => {
-  const signer = fixedSigner();
+/** The repository the test offboards from, before its own time begins: its first commit and three memories. */
+async function written() {
   const db = openSqlite(":memory:");
   migrate(db);
   keepChain(db, seededKeeper(69));
@@ -104,6 +104,16 @@ test("a second offboarding's receipt is unchecked while Letta's history holds wh
   const plane = createPlane(deps);
   for (const x of [note(1), note(2), note(3, "team:core")])
     expect((await plane.write(alice, x, at(1))).event.decision).toBe("allow");
+  return { db, deps, adapter, digest, keyProvider };
+}
+let world: Awaited<ReturnType<typeof written>>;
+beforeAll(async () => {
+  world = await written();
+});
+
+test("a second offboarding's receipt is unchecked while Letta's history holds what the first erased", async () => {
+  const signer = fixedSigner();
+  const { db, deps, adapter, digest, keyProvider } = world;
   const run = async (h: number) => {
     const wrapped = wrappedKeyDigests(db, ALICE);
     const report = await offboard(deps, alice, { person: ALICE, roles: [] }, at(h));

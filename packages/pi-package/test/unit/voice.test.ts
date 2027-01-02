@@ -5,8 +5,7 @@
 // every decision mirrored. The prompt templates prompts/twin-voice.md and
 // prompts/twin-draft.md carry core's learner and drafting text word for
 // word, so pi and the MCP prompts show a model the same words.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -19,6 +18,7 @@ import {
 } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { packageConfig } from "../../src/config.ts";
 import { registerVoice, runVoice, VOICE_COMMAND } from "../../src/voice.ts";
 
@@ -42,7 +42,7 @@ const SAMPLES = [
 const VOICE = { habits: ["Keeps emails short, two or three sentences at most."] };
 
 function workspace() {
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw19-pi-"));
+  const dir = tempFolder("engram-tw19-pi-");
   dirs.push(dir);
   let n = 0;
   const ws = openWorkspace({

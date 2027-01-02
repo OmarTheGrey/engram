@@ -3,10 +3,10 @@
 // an expiry, compared in constant time; the key file reread when it changes.
 // Randomness is a seeded byte stream, so every key is the same on every run.
 import { readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   createKey,
   generateKey,
@@ -48,7 +48,7 @@ afterAll(async () => {
   for (const d of dirs) await rm(d, { recursive: true, force: true });
 });
 async function keyFile() {
-  const dir = await mkdtemp(join(tmpdir(), "engram-keys-"));
+  const dir = tempFolder("engram-keys-");
   dirs.push(dir);
   return join(dir, "keys.json");
 }

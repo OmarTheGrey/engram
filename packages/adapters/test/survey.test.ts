@@ -8,7 +8,6 @@ import {
   chmodSync,
   linkSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -21,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { Adapter } from "../src/contract.ts";
 import { createFilesAdapter } from "../src/files/index.ts";
 import { createLettaAdapter } from "../src/letta/index.ts";
@@ -30,7 +30,7 @@ import { SETTLED } from "./conformance/registry.ts";
 
 const dirs: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-survey-"));
+  const dir = tempFolder("engram-survey-");
   dirs.push(dir);
   return dir;
 };

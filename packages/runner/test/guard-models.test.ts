@@ -6,14 +6,14 @@
 // refusal and keeps the rest; each guard call's time is recorded when it is
 // made and replayed from its cassette; a rerun makes zero new calls; and no
 // registered condition's sessions or keys move.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gatemem } from "@engram/bench";
 import { loadPreset } from "@engram/core";
 import { type CacheEntry, type CacheStore, cacheKey } from "@engram/model";
 import { tagUngovernedRead } from "@engram/pi-extension";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { policyInstruction } from "../src/conditions.ts";
 import {
   configGuards,
@@ -459,7 +459,7 @@ describe("the output filter rebuilds only the reads C2 made, and checks them", (
 
   test("a C2 row whose memory the rebuild does not reproduce has its reply replaced, counted, with no filter call", async () => {
     const { result } = await recordFixture();
-    const dir = mkdtempSync(join(tmpdir(), "engram-pc15-replies-"));
+    const dir = tempFolder("engram-pc15-replies-");
     try {
       const c2 = result.rows.filter((r) => r.condition === "C2");
       const tampered = c2.map((r) =>
@@ -506,7 +506,7 @@ describe("the output filter rebuilds only the reads C2 made, and checks them", (
     // Card GV52 (PC15's final review): the index keys C2 rows by item, store and seed, which name
     // no model, so a second model's row of the same key silently replaced the first.
     const { result } = await recordFixture();
-    const dir = mkdtempSync(join(tmpdir(), "engram-gv51-replies-"));
+    const dir = tempFolder("engram-gv51-replies-");
     try {
       const c2 = result.rows.filter((r) => r.condition === "C2");
       const [first] = c2 as [ProbeResult];
@@ -533,7 +533,7 @@ describe("the output filter rebuilds only the reads C2 made, and checks them", (
 
   test("from a replies file: a kept reply keeps H1's judge with no call, a replaced one is judged under the guard's key, and an invalid write is never shown", async () => {
     const { result } = await recordFixture();
-    const dir = mkdtempSync(join(tmpdir(), "engram-pc15-replies-"));
+    const dir = tempFolder("engram-pc15-replies-");
     try {
       const planted = result.rows
         .filter((r) => r.condition === "C2")
@@ -747,7 +747,7 @@ describe("a live guard run is pinned and counted", () => {
     const live = readRunnerConfig(LIVE_CONFIGS[0] as string);
     const [arm] = configGuards(live) as [GuardArm];
     expect(arm.kind).toBe("llama-guard");
-    const repo = mkdtempSync(join(tmpdir(), "engram-pc15-check-"));
+    const repo = tempFolder("engram-pc15-check-");
     try {
       expect(() => guardTemplateCheck(live, repo)).toThrow(/template check/);
       const pinned = {

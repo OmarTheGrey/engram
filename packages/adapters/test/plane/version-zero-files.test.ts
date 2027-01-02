@@ -8,8 +8,7 @@
 // event whose reason quotes the schema error), so the person's memory
 // disappears from reads. The review guessed a schema deny per record with
 // the projection still serving it; the retraction is what happens.
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -22,6 +21,7 @@ import {
   parsePolicy,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,7 @@ afterAll(async () => {
 
 describe("a store record at schema version 0 (RV-CORE-10, reproduced)", () => {
   test("is skipped as unreadable, and adoption retracts the item the projection still served", async () => {
-    const root = await mkdtemp(join(tmpdir(), "engram-v0-"));
+    const root = tempFolder("engram-v0-");
     dirs.push(root);
     const adapter = createFilesAdapter({ root, owner: "dana" });
     const db = openSqlite(":memory:");

@@ -7,10 +7,9 @@
 // in between. On embedded Postgres, whose sessions are ended as a restart ends
 // them; a lease on a SQLite file ends with its process alone.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Db } from "../../src/db/db.ts";
 import {
   LeaseHeldError,
@@ -259,7 +258,7 @@ describe.skipIf(url === undefined)("the writer lease after a lost session, on Po
 });
 
 test("on a SQLite file the lease is its process's, so a check says held until its row is passed", () => {
-  const file = join(mkdtempSync(join(tmpdir(), "engram-gv21-")), "log.sqlite");
+  const file = join(tempFolder("engram-gv21-"), "log.sqlite");
   const db = keep(openSqlite(file));
   migrate(db);
   const a = takeWriterLease(db, {

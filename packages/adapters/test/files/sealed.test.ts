@@ -10,8 +10,7 @@
 // that does not open is refused by adoption as erased content. Over a real
 // folder and an in-memory log; the key provider is the core tests' fake,
 // seeded.
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type Actor,
@@ -31,6 +30,7 @@ import {
   useSealing,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { fakeKeyProvider } from "../../../core/test/fakes/key-provider.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 import { sealFilesAdapter } from "../../src/files/sealed.ts";
@@ -38,7 +38,7 @@ import { conformance } from "../conformance/suite.ts";
 
 const dirs: string[] = [];
 const tempDir = async () => {
-  const dir = await mkdtemp(join(tmpdir(), "engram-sealed-files-"));
+  const dir = tempFolder("engram-sealed-files-");
   dirs.push(dir);
   return dir;
 };

@@ -15,12 +15,11 @@
 // c8be3765e87dfd1d69931e37622af048ba67fcb3,
 // tests/test_tamper_evident_concurrent_append.py), ported to migrations.
 import { execFile } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
@@ -111,7 +110,7 @@ describe("two processes migrating one fresh log at once", () => {
     "sqlite: both succeed and every migration is applied once",
     async () => {
       for (let round = 0; round < ROUNDS; round++) {
-        const path = join(mkdtempSync(join(tmpdir(), "engram-race-")), "plane.sqlite");
+        const path = join(tempFolder("engram-race-"), "plane.sqlite");
         const db = openSqlite(path);
         try {
           db.exec("CREATE TABLE ready (racer TEXT)");

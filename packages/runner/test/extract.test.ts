@@ -8,13 +8,13 @@
 // written; a keyed preference that changes proposes card TW7's supersession
 // and does not apply it; a second run makes zero new calls. With the Honcho
 // prompt (packages/twin-agpl) the request carries Honcho's rules and tags.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type MemoryItem, parseIngestRef } from "@engram/core";
 import { memoryCache } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   EXTRACT_AT,
   type ExtractRunnerConfig,
@@ -160,7 +160,7 @@ describe("acceptance (card TW25): typed candidates with verified spans, from cas
 
   test("a candidate repeating a memory the person holds is not written, and a link to no shown memory is set apart (review, findings 3 and 6)", async () => {
     const base = readExtractConfig(CONFIG);
-    const dir = mkdtempSync(join(tmpdir(), "tw25-extract-"));
+    const dir = tempFolder("tw25-extract-");
     try {
       const quote = "I will send the migration plan to the team by 2026-10-09.";
       const script = join(dir, "script.json");
@@ -220,7 +220,7 @@ const withScript = async <T>(
   memory: unknown[],
   body: (config: ExtractRunnerConfig) => Promise<T>,
 ): Promise<T> => {
-  const dir = mkdtempSync(join(tmpdir(), "tw25-fix-"));
+  const dir = tempFolder("tw25-fix-");
   try {
     const script = join(dir, "script.json");
     writeFileSync(script, JSON.stringify({ replies: [{ reply: { memory } }] }));

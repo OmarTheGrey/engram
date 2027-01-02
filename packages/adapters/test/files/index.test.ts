@@ -10,7 +10,6 @@ import {
   link,
   lstat,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -20,12 +19,13 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { hostname, tmpdir } from "node:os";
+import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type MemoryItem, MemoryItem as MemoryItemSchema } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   createFilesAdapter,
   importedItemId,
@@ -47,7 +47,7 @@ const VALID_FROM = "2026-10-01T08:00:00.000Z";
 
 const dirs: string[] = [];
 const tempDir = async () => {
-  const dir = await mkdtemp(join(tmpdir(), "engram-files-"));
+  const dir = tempFolder("engram-files-");
   dirs.push(dir);
   return dir;
 };

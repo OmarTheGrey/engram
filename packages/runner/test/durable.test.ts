@@ -10,13 +10,11 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
@@ -30,6 +28,7 @@ import {
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { type CacheStore, fileCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, type RunnerConfig, readRunnerConfig } from "../src/config.ts";
 import { runDurable, SESSION_TASK, SessionIndex, STORE_FILE } from "../src/durable/run.ts";
 import {
@@ -64,7 +63,7 @@ const FILES = [RESULTS_FILE, EVENTS_FILE, SUMMARY_FILE];
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-rn2-"));
+  const dir = tempFolder("engram-rn2-");
   temp.push(dir);
   return dir;
 };

@@ -259,7 +259,7 @@ forEachBackend((backend: Backend) => {
       for (const back of [true, false])
         for (const erasure of [false, true])
           test(`${name}, ${back ? "put back once its part is made" : "left changed"}${erasure ? ", beside an erasure" : ""}: refused before its part is signed`, async () => {
-            const log = await logOf(backend.open());
+            const log = await logOf(backend.migrated());
             const { db } = log;
             const entries = eventsAt(db);
             const victim = entries.find((e) => e.pos >= 6 && f.of(e)) as Entry;
@@ -299,7 +299,7 @@ forEachBackend((backend: Backend) => {
           });
 
     test("the control: the erasure alone is met, and the later parts hold the redacted rows", async () => {
-      const log = await logOf(backend.open());
+      const log = await logOf(backend.migrated());
       const erased: number[] = [];
       const run = log.seal(4, (n) => {
         if (n === 1) erased.push(...eraseItem(log.db, id(7)));
@@ -316,7 +316,7 @@ forEachBackend((backend: Backend) => {
     test.runIf(backend.name === "sqlite")(
       "in parts wider than a block of digests, the part before the changed row's is made and its own is refused",
       async () => {
-        const log = await logOf(backend.open());
+        const log = await logOf(backend.migrated());
         const reason = formatReadReason({
           returned: 0,
           candidates: 0,

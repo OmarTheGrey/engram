@@ -7,7 +7,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { itemById } from "../../../src/items.ts";
 import { isClose } from "../../../src/oracle.ts";
 import { adoptStoreItems } from "../../../src/plane/adopt.ts";
@@ -67,8 +66,7 @@ const note = (n: number, over: Parameters<typeof item>[1] = {}): MemoryItem =>
   item(n, { scope: DANA.id, owner: DANA.id, ...over });
 
 function open(backend: Backend, p: Policy = policy()) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   const adapter = createFakeAdapter();
   let n = 0;
   const deps = { db, adapter, policy: p, newId: () => id(900_000 + ++n) };

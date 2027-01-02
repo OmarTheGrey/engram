@@ -21,7 +21,6 @@ import { describe, expect, test } from "vitest";
 import { envelopeText } from "../../../src/audit/dsse.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
 import type { Db, Param } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, appendEvent, rebuild } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { keepChain } from "../../../src/log/chain.ts";
@@ -63,8 +62,7 @@ const LATER = "2026-10-26T12:00:00Z";
 
 /** The log an older plane left of `one` and `two`: for each, items 1n to 5n and a mark. */
 async function olderLog(backend: Backend, one: string, two: string, shred: boolean) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   keepChain(db, seededKeeper(72));
   const digest = keepDigestKey(db, { newKey: () => seededBytes("digest gv72")(32) });
   const policy = testPolicy({

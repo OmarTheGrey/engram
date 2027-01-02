@@ -42,8 +42,7 @@
 //
 // The harness is the conformance run's: the network guard, Mem0's home
 // folder redirected to a temporary folder, and each adapter's setup once.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Actor,
@@ -57,9 +56,15 @@ import {
   type ReadResult,
 } from "@engram/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Adapter } from "../../src/contract.ts";
 import { installNetworkGuard, type NetworkGuard } from "../conformance/network-guard.ts";
-import { ADAPTERS, cleanupAdapters, setupAdapters } from "../conformance/registry.ts";
+import {
+  ADAPTERS_HERE,
+  cleanupAdapters,
+  ON_LETTA,
+  setupAdapters,
+} from "../conformance/registry.ts";
 
 const SCOPE = "team:platform";
 /** The revoked version is written. */
@@ -190,12 +195,14 @@ let mem0Home: string;
 const savedMem0Dir = process.env.MEM0_DIR;
 beforeAll(async () => {
   guard = installNetworkGuard();
-  scratch = mkdtempSync(join(tmpdir(), "engram-revocation-"));
+  scratch = tempFolder("engram-revocation-");
   mem0Home = join(scratch, "mem0-home");
   process.env.MEM0_DIR = mem0Home;
   await setupAdapters();
 }, 60_000);
 afterAll(() => {
+  // On Letta's half the last test's checks are made here.
+  if (ON_LETTA) untouched();
   guard.restore();
   if (savedMem0Dir === undefined) delete process.env.MEM0_DIR;
   else process.env.MEM0_DIR = savedMem0Dir;
@@ -332,7 +339,7 @@ function lineagePair(s: number, order: Order): LineagePair {
 // may be loaded; each cell gets two minutes.
 const CELL_MS = 120_000;
 
-for (const { name, factory, lexical } of ADAPTERS) {
+for (const { name, factory, lexical } of ADAPTERS_HERE) {
   describe(`revocation grid on ${name}`, () => {
     for (const mark of MARKS) {
       for (const insertion of INSERTIONS) {
@@ -489,7 +496,8 @@ for (const { name, factory, lexical } of ADAPTERS) {
   });
 }
 
-test("no store attempted a network call or wrote Mem0's home folder", () => {
+const untouched = () => {
   expect(guard.attempts).toEqual([]);
   expect(existsSync(mem0Home)).toBe(false);
-});
+};
+if (!ON_LETTA) test("no store attempted a network call or wrote Mem0's home folder", untouched);

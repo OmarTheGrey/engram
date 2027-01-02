@@ -10,13 +10,13 @@
 // stands in for OpenRouter on the seeded API, answering with error messages
 // in the shapes pi-ai 1.3.0 gives OpenRouter's documented error bodies;
 // nothing here reaches the network, and every wait is injected.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { gatemem } from "@engram/bench";
 import { TransientCallError } from "@engram/model";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import type { ProbeResult } from "../src/gatemem-probe.ts";
 import { forEachJsonl, RunJournal, runFingerprint } from "../src/journal.ts";
@@ -53,7 +53,7 @@ const noWait = { sleep: async () => {} };
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-x20-"));
+  const dir = tempFolder("engram-x20-");
   temp.push(dir);
   return dir;
 };

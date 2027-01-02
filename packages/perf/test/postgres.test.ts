@@ -2,13 +2,12 @@
 // already, as card GV59b's harness will ask of it: each of its logs in a
 // database of its own, seventy items and their reads there first. Then every
 // command that uses nothing up is answered on it as on SQLite.
-import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { uuidv7 } from "@engram/cli";
 import { openWorkspace } from "@engram/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { freshDatabase, postgresTarget } from "../../cli/test/postgres.ts";
 import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
@@ -36,7 +35,7 @@ describe.skipIf(url === undefined)(
   "the world on Postgres, on logs that hold something already",
   () => {
     let w: World;
-    const dir = mkdtempSync(join(tmpdir(), "engram-perf-"));
+    const dir = tempFolder("engram-perf-");
     const a = asker();
     beforeAll(async () => {
       const places = Object.fromEntries(

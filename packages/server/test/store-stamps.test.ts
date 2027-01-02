@@ -3,12 +3,12 @@
 // leaves the rechecks to its background passes, which read a store whole at
 // least every ten minutes; a read asked for a full check makes one; and an
 // edit made outside Engram is in the very next read, on another process too.
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CONTENT_FILES, createFilesAdapter } from "@engram/adapters";
 import { type Actor, missedEdits } from "@engram/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   ADOPTION_INTERVAL_MS,
   createApp,
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function home() {
-  const dir = mkdtempSync(join(tmpdir(), "engram-stamps-"));
+  const dir = tempFolder("engram-stamps-");
   undo.push(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const root = join(dir, "memory");
   mkdirSync(root);

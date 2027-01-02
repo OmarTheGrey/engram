@@ -10,7 +10,6 @@ import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { type Adapter, NotDeletableError } from "../../../src/adapter.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { currentItems, rebuild } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import {
@@ -367,8 +366,7 @@ describe("the store", () => {
 describe("a grant change racing another handle on the same log", () => {
   /** Two handles on one log file and one store; `mine`'s store writes wait for `release`. */
   async function racing() {
-    const [mine, theirs] = sqliteBackend.pair();
-    migrate(mine);
+    const [mine, theirs] = sqliteBackend.migratedPair();
     const store = createFakeAdapter();
     let n = 0;
     const policy = twin();

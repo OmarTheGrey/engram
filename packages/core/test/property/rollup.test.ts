@@ -528,8 +528,8 @@ forEachBackend((backend) => {
       const seed = seedFor(`rollup ${backend.name}`);
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
-          const a = backend.open();
-          const b = backend.open();
+          const a = backend.migrated();
+          const b = backend.migrated();
           try {
             await runPair(a, b, c, seen);
           } finally {

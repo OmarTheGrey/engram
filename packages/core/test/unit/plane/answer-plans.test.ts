@@ -10,7 +10,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
 import type { Db, Param } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { disclosures } from "../../../src/plane/disclosures.ts";
 import { findingNow, listFindings } from "../../../src/plane/findings.ts";
@@ -120,8 +119,7 @@ function walked(db: Db, sql: string, params: readonly Param[]): string[] {
 }
 
 async function seeded(backend: Backend): Promise<Db> {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   let seq = 0;
   const append = (e: Partial<Parameters<typeof appendEvent>[1]>) =>
     appendEvent(db, {

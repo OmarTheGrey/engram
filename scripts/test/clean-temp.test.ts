@@ -3,14 +3,14 @@
 // or LongMemEval's engram-b5-, that hold nothing but pi's empty stores (and, in
 // the harness's engram-s05-* folders, the attack test's marker files by exact
 // name), keeps a folder modified within the last hour (a session may be using
-// it), and refuses, lists and keeps any that hold anything else. It is never
-// run against the real temporary folder here.
+// it), and refuses, lists and keeps any that hold anything else. Card GV59t
+// adds the folders the test suites left (clean-temp-kinds.ts), by exact name and
+// exact content. It is never run against the real temporary folder here.
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   rmSync,
   symlinkSync,
@@ -18,10 +18,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { type CleanReport, cleanTemp, exitCode, MIN_AGE_MS, PREFIXES } from "../clean-temp.ts";
+import { KINDS, kindOf } from "../clean-temp-kinds.ts";
+import { tempFolder } from "./temp.ts";
 
 const NOW = Date.parse("2026-12-01T12:00:00.000Z");
 // A month before NOW, so the command (which reads the real clock) sees it as old too.
@@ -30,7 +31,7 @@ const RECENT = new Date(NOW - MIN_AGE_MS / 2);
 
 let root: string;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "clean-temp-test-"));
+  root = tempFolder("clean-temp-test-");
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
@@ -330,7 +331,7 @@ describe("make clean-temp (card TMPLEAK)", () => {
   // Review finding TMPLEAK-2: a link to a folder of empty stores is refused and
   // its target survives, at the folder's top and at .pi-agent.
   test("a symbolic link or junction is never followed: refused, and its target survives", () => {
-    const outside = mkdtempSync(join(tmpdir(), "clean-temp-target-"));
+    const outside = tempFolder("clean-temp-target-");
     try {
       writeFileSync(join(outside, "keep.txt"), "the target");
       mkdirSync(join(outside, ".pi-agent"));
@@ -354,6 +355,168 @@ describe("make clean-temp (card TMPLEAK)", () => {
       rmSync(join(root, "engram-rn1-link01"), { force: true, recursive: false });
       rmSync(join(root, "engram-rn1-inner1", ".pi-agent"), { force: true, recursive: false });
       rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
+// Card GV59t: what the test suites left before each test file had a temporary
+// folder of its own.
+describe("the folders the test suites left", () => {
+  const ITEM = "01920000-0000-7000-8000-000000000001.md";
+  /** Judged two hours from now, so what the test made just now is old. */
+  const LATER = Date.now() + 2 * MIN_AGE_MS;
+
+  test("a folder of each kind asked for goes: named as its test named it, holding what that test wrote", () => {
+    folder("engram-db-AbC123", {
+      "plane.sqlite": "x",
+      "plane.sqlite-wal": "",
+      "plane.sqlite-shm": "",
+    });
+    folder("engram-e914-AbC123", { "log.sqlite": "x" });
+    folder("engram-nobypass-away-AbC123");
+    folder("engram-okp-keys-AbC123", { "op.key": "k", "next.key": "k" });
+    folder("engram-chain-home-AbC123", { ".engram/engram.db": "x" });
+    folder("engram-letta-conformance-AbC123", {
+      ".git/HEAD": "ref: refs/heads/main",
+      ".git/objects/ab/cdef": "x",
+      [`engram/${ITEM}`]: "x",
+      "MEMORY.md": "x",
+    });
+    folder("engram-cassettes-AbC123", { [`${"ab".repeat(32)}.json`]: "{}" });
+    folder("engram-pg-AbC123", { "data/PG_VERSION": "17", "data/base/1/1259": "x" });
+    const report = cleanTemp({ root, now: NOW });
+    expect(report.refused).toEqual([]);
+    expect(report.failed).toEqual([]);
+    expect(report.removed).toHaveLength(8);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  test("a folder holding one thing more, or named a letter otherwise, is kept", () => {
+    const held = {
+      "engram-db-note01": [{ "plane.sqlite": "x", "notes.txt": "mine" }, "notes.txt"],
+      "engram-db-deep01": [{ "plane.sqlite/x": "x" }, "plane.sqlite"],
+      "engram-e914-other1": [{ "plane.sqlite": "x" }, "plane.sqlite"],
+      "engram-nobypass-away-file01": [{ "a.md": "x" }, "a.md"],
+      "engram-okp-keys-near01": [{ "op.key.bak": "k" }, "op.key.bak"],
+      "engram-chain-home-more01": [{ ".engram/keys.json": "[]" }, ".engram/keys.json"],
+      "engram-cassettes-short1": [{ "abc.json": "{}" }, "abc.json"],
+    } as const;
+    for (const [name, [files]] of Object.entries(held)) folder(name, files);
+    for (const name of [
+      "engram-db-AbC12",
+      "engram-db-AbC1234",
+      "engram-db-AbC_12",
+      "engram-dbs-AbC123",
+      "engram-DB-AbC123",
+      "xengram-db-AbC123",
+      "engram-db",
+    ])
+      folder(name, { "plane.sqlite": "x" });
+    const report = cleanTemp({ root, now: NOW });
+    expect(report.removed).toEqual([]);
+    expect(Object.fromEntries(report.refused.map((r) => [r.name, r.reason]))).toEqual(
+      Object.fromEntries(
+        Object.entries(held).map(([name, [, rel]]) => [
+          name,
+          `${rel} is not what ${name.slice(0, -6)} folders hold`,
+        ]),
+      ),
+    );
+    expect(readdirSync(root)).toHaveLength(14);
+  });
+
+  test("a folder used within the last hour is kept, and a dry run removes nothing", () => {
+    folder("engram-db-recent", { "plane.sqlite": "x" }, RECENT);
+    folder("engram-db-oldold", { "plane.sqlite": "x" });
+    expect(cleanTemp({ root, now: NOW, dryRun: true })).toMatchObject({
+      removed: ["engram-db-oldold"],
+      recent: ["engram-db-recent"],
+    });
+    expect(readdirSync(root)).toHaveLength(2);
+  });
+
+  test("a link its kind holds is removed itself and never followed; any other link refuses the folder", () => {
+    const outside = tempFolder("clean-temp-target-");
+    writeFileSync(join(outside, "keep.txt"), "the target");
+    const kind = process.platform === "win32" ? "junction" : "dir";
+    folder("engram-paths-AbC123", { "memory/a.md": "x", "work/": "" });
+    symlinkSync(outside, join(root, "engram-paths-AbC123", "work", "link"), kind);
+    folder("engram-okp-links-AbC123");
+    symlinkSync(outside, join(root, "engram-okp-links-AbC123", "keys"), kind);
+    folder("engram-db-linked", { "plane.sqlite": "x" });
+    symlinkSync(outside, join(root, "engram-db-linked", "plane.sqlite-wal"), kind);
+    folder("engram-letta-template-linked", { ".git/HEAD": "x" });
+    symlinkSync(outside, join(root, "engram-letta-template-linked", ".git", "objects"), kind);
+    symlinkSync(outside, join(root, "engram-db-itself"), kind);
+    const report = cleanTemp({ root, now: LATER });
+    expect(report.failed).toEqual([]);
+    expect(report.removed).toEqual(["engram-okp-links-AbC123", "engram-paths-AbC123"]);
+    expect(report.refused.map((r) => r.name)).toEqual([
+      "engram-db-itself",
+      "engram-db-linked",
+      "engram-letta-template-linked",
+    ]);
+    expect(readdirSync(outside)).toEqual(["keep.txt"]);
+  });
+
+  test("an embedded server's folder is kept while its process is there, and when it is no cluster", () => {
+    const pid = (n: number) => ({ "data/PG_VERSION": "17", "data/postmaster.pid": `${n}\n/x\n` });
+    folder("engram-pg-alive1", pid(process.pid));
+    folder("engram-pg-ended1", pid(4194307));
+    folder("engram-pg-nodata", { "data/notes.txt": "mine" });
+    const report = cleanTemp({ root, now: NOW });
+    expect(report.removed).toEqual(["engram-pg-ended1"]);
+    expect(report.refused).toEqual([
+      { name: "engram-pg-alive1", reason: `its server, process ${process.pid}, may still run` },
+      { name: "engram-pg-nodata", reason: "data is not a Postgres cluster: no PG_VERSION" },
+    ]);
+  });
+
+  test("pi's stores in one must be empty, as in a session's", () => {
+    folder("engram-x1-test-AbC123", PI_STORES);
+    folder("engram-x1-test-keyed1", {
+      ".pi-agent/auth.json": '{"openrouter":{"key":"sk-planted"}}',
+    });
+    const report = cleanTemp({ root, now: NOW });
+    expect(report.removed).toEqual(["engram-x1-test-AbC123"]);
+    expect(report.refused.map((r) => r.reason)).toEqual([
+      ".pi-agent/auth.json is not an empty store",
+    ]);
+  });
+
+  test("the command counts them by kind", () => {
+    folder("engram-db-AbC123", { "plane.sqlite": "x" });
+    folder("engram-db-AbC124", { "log.sqlite": "x" });
+    const run = spawnSync(
+      process.execPath,
+      ["scripts/clean-temp.ts", "--root", root, "--dry-run"],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain("would remove 2 folders (");
+    expect(run.stdout).toContain("engram-db- 2");
+    expect(readdirSync(root)).toHaveLength(2);
+  });
+
+  test("no kind is a session's prefix, and each is its own name's", () => {
+    for (const kind of Object.keys(KINDS)) {
+      expect(kindOf(`engram-${kind}-AbC123`), kind).toBe(kind);
+      expect(
+        PREFIXES.some((p) => `engram-${kind}-`.startsWith(p)),
+        kind,
+      ).toBe(false);
+    }
+  });
+
+  test("the speed harness's work folder is of no kind and under no prefix: it stays", () => {
+    for (const name of ["engram-speed", "engram-speed-AbC123"]) {
+      expect(kindOf(name), name).toBeUndefined();
+      expect(
+        PREFIXES.some((p) => name.startsWith(p)),
+        name,
+      ).toBe(false);
     }
   });
 });

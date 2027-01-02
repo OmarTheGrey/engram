@@ -5,7 +5,7 @@
 // fix pass: in the next turn of the event loop), and no span written or sent
 // holds the memory's content.
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +14,7 @@ import { createFakeAdapter } from "@engram/adapters";
 import { DecisionSpanShape, decisionSpan, loadPreset, migrate, openSqlite } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import {
   EXPORT_JSONL_ENV,
@@ -34,7 +35,7 @@ afterAll(async () => {
   for (const d of dirs) await rm(d, { recursive: true, force: true });
 });
 async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "engram-export-"));
+  const d = tempFolder("engram-export-");
   dirs.push(d);
   return d;
 }

@@ -5,12 +5,12 @@
 // may not reach is b3-reach.test.ts's.
 import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gatemem } from "@engram/bench";
 import { loadPreset, type Policy } from "@engram/core";
 import { memoryCache } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   IngestionDivergedError,
   probeInputs,
@@ -43,7 +43,7 @@ describe("the leftover check counts only this file's Letta stores", () => {
     // The check must keep catching a real leak: a store this file opened and
     // never closed lands where tmpdir() points.
     const before = lettaFolders();
-    const leaked = mkdtempSync(join(tmpdir(), LETTA_STORE_PREFIX));
+    const leaked = tempFolder(LETTA_STORE_PREFIX);
     try {
       expect(lettaFolders().filter((f) => !before.includes(f))).toHaveLength(1);
     } finally {

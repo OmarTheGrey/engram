@@ -194,7 +194,7 @@ forEachBackend((backend) => {
       );
       return { done, log, items, explanations, secrets: env.f.secrets };
     };
-    const here = await run(backend.open());
+    const here = await run(backend.migrated());
     const reference = await run(openSqlite(":memory:"));
     for (const secret of here.secrets) expect(JSON.stringify(here.log)).not.toContain(secret);
     expect(here.explanations).toBe(0);
@@ -366,7 +366,7 @@ forEachBackend((backend) => {
       rebuild(db);
       return { log, items, replayed, rebuilt: currentItems(db) };
     };
-    const here = await run(backend.open());
+    const here = await run(backend.migrated());
     const reference = await run(openSqlite(":memory:"));
     expect(JSON.stringify(here.log)).not.toContain(strictContentHash(SALARY));
     expect(here.rebuilt).toEqual(here.items);
@@ -415,7 +415,7 @@ describe("a read in flight while offboarding erases", () => {
     // Two connections to one log file, as the CLI and `engram serve` share
     // one. The other process commits an erasure just before this read's
     // transaction begins: after the search, before the lock.
-    const [mine, theirs] = sqliteBackend.pair();
+    const [mine, theirs] = sqliteBackend.migratedPair();
     const env = await seeded(mine);
     const { f } = env;
     const victim = id(1);

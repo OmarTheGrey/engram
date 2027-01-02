@@ -11,8 +11,7 @@
 // are refused (card E9.6's review, E9.6-1 and E9.6-4). A self-asserted actor (--insecure-loopback) is refused a replay
 // with 403 and no event (ADR 0046, decision 7); a credential's actor
 // presents it.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
@@ -31,6 +30,7 @@ import {
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { openCredentials } from "../src/auth.ts";
 import * as C from "../src/contract.ts";
@@ -85,7 +85,7 @@ async function served(auth?: (dir: string) => Auth) {
           });
     if (step.op === "write" && event.decision !== "allow") throw new Error(event.reason);
   }
-  const dir = mkdtempSync(join(tmpdir(), "engram-e96-"));
+  const dir = tempFolder("engram-e96-");
   dirs.push(dir);
   const app = createApp(workspace, {
     port: PORT,

@@ -68,7 +68,7 @@ const guess = (n: number, over: Partial<MemoryItem> = {}): MemoryItem =>
 forEachBackend((backend) => {
   describe(`card TW8's review on ${backend.name}: two confirmations at once`, () => {
     test("land one statement and one link; the other is refused under engram/confirm/already", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         let n = 0;

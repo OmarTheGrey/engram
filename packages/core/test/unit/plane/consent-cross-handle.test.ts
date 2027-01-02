@@ -12,7 +12,6 @@ import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Adapter } from "../../../src/adapter.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { itemById } from "../../../src/items.ts";
 import { PROMOTE_CONFLICT_ID, WRITE_CONFLICT_ID } from "../../../src/plane/commit.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
@@ -65,8 +64,7 @@ function pausable(store: Adapter) {
 }
 
 function setup(backend: Backend) {
-  const [mine, theirs] = backend.pair();
-  migrate(mine);
+  const [mine, theirs] = backend.migratedPair();
   const store = createFakeAdapter({ history: false });
   const a = pausable(store);
   let n = 0;

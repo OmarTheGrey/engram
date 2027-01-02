@@ -240,7 +240,11 @@ describe.skipIf(url === undefined)("openPostgres", () => {
 
   // Card GV21: the next call connects again (the Db closed before the card).
   test("a session ended for idling in a transaction names that cause; the next call connects again", () => {
-    const db = keep(openInSchema(pgUrl, freshSchema(), { timeoutMs: 500 }));
+    // The half second is the server's for an idle transaction. Making the schema and
+    // connecting again are no part of what is tested, and take as long as they take.
+    const schema = freshSchema();
+    keep(openInSchema(pgUrl, schema)).close();
+    const db = keep(openInSchema(pgUrl, schema, { timeoutMs: 500, reconnectMs: 10_000 }));
     expect(() =>
       db.transaction(() => {
         db.exec("SELECT 1");

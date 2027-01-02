@@ -6,18 +6,8 @@
 // its load and save) loses no Engram item; copies, unsafe files and the
 // server's own lock are handled as the files adapter handles its folder.
 import { createHash } from "node:crypto";
-import {
-  chmod,
-  link,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  symlink,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
-import { hostname, tmpdir } from "node:os";
+import { chmod, link, mkdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -31,6 +21,7 @@ import {
   openSqlite,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   createMcpMemoryAdapter,
   importedRecordId,
@@ -57,7 +48,7 @@ afterAll(async () => {
 
 /** A fresh folder holding a copy of the fixture as `memory.jsonl` (or no file). */
 async function workspace(copyFixture = true): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-mcp-memory-"));
+  const dir = tempFolder("engram-mcp-memory-");
   dirs.push(dir);
   const file = join(dir, "memory.jsonl");
   if (copyFixture) await writeFile(file, await readFile(FIXTURE));

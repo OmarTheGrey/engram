@@ -7,7 +7,6 @@
 // with a grant to the id and one to a pattern that ends at such a character.
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { migrate } from "../../../src/db/migrate.ts";
 import { grantHolders } from "../../../src/items.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
 import { grantMatches } from "../../../src/policy/evaluate.ts";
@@ -60,8 +59,7 @@ forEachBackend((backend) => {
     for (const index of [true, false])
       for (const [name, who, prefix, near] of WIDE)
         test(`${name}${index ? ", on the text index" : ""}: read, guarded and granted as any other`, async () => {
-          const db = backend.open();
-          migrate(db);
+          const db = backend.migrated();
           let n = 0;
           const plane = createPlane({
             db,

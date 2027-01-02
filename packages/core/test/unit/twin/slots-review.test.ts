@@ -108,8 +108,7 @@ describe("1. two handles of one log", () => {
           // never met, and a store two ticks slower left two facts open).
           fc.tuple(fc.nat(4), fc.nat(4)),
           async (writes, late) => {
-            const [one, two] = backend.pair();
-            migrate(one);
+            const [one, two] = backend.migratedPair();
             const store = createFakeAdapter();
             let n = 0;
             const deps = (db: Db, base: number, ticks: number): PlaneDeps => ({

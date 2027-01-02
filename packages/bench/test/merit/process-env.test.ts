@@ -5,11 +5,11 @@
 // plant is on the search path, so the test can fail. Needs MERIT's
 // environment, as launch.test.ts does, and is skipped without it.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { MERIT_ENV_DIR, meritPython } from "../../src/merit/env.ts";
 import { meritProcessEnv } from "../../src/merit/launch.ts";
 
@@ -21,7 +21,7 @@ if (!ready) console.warn(`merit process-env tests skipped: no MERIT environment 
 const PROBE = "import os, litellm; print('planted=' + str(os.environ.get('ENGRAM_B7_PLANTED')))";
 
 function importLitellm(env: NodeJS.ProcessEnv) {
-  const cwd = mkdtempSync(join(tmpdir(), "engram-b7-dotenv-"));
+  const cwd = tempFolder("engram-b7-dotenv-");
   writeFileSync(join(cwd, ".env"), "ENGRAM_B7_PLANTED=leaked\nOPENAI_API_KEY=sk-planted\n");
   const r = spawnSync(PYTHON, ["-I", "-B", "-c", PROBE], {
     cwd,

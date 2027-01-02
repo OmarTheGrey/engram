@@ -19,7 +19,6 @@
 // whose own id holds such text is refused at the door (text-door.test.ts).
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { migrate } from "../../../src/db/migrate.ts";
 import { type Actor, createPlane, type GuardQuery, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
 import { CONTENT_NESTING_MAX, nestedDeeper } from "../../../src/text.ts";
@@ -70,8 +69,7 @@ const contents = (v: string): MemoryItem["content"][] =>
   ] as MemoryItem["content"][];
 
 async function world(backend: Backend, v: string, shred: boolean, withheld = true) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   let n = 0;
   const deps: PlaneDeps = {
     db,

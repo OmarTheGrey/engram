@@ -12,11 +12,12 @@
 // the adapter does not have, and the lock-break races (#5560), which the
 // shared lock does not yet guard (docs/tasks/backlog.md, card A6's rows).
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { hostname, tmpdir } from "node:os";
+import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import type { MemoryItem } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createMcpMemoryAdapter } from "../../src/mcp-memory/index.ts";
 
 const dirs: string[] = [];
@@ -25,7 +26,7 @@ afterAll(async () => {
 });
 
 async function fresh(): Promise<{ dir: string; file: string }> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-mcp-upstream-"));
+  const dir = tempFolder("engram-mcp-upstream-");
   dirs.push(dir);
   return { dir, file: join(dir, "memory.jsonl") };
 }

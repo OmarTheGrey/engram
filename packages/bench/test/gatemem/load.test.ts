@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { loadDomain } from "../../src/gatemem/load.ts";
 import { QUERY_PROMPT_TEMPLATE } from "../../src/gatemem/prompt.ts";
 import { FIXTURES, fixture, type Manifest, readJson } from "./fixture.ts";
@@ -45,7 +45,7 @@ describe("GateMem loader on the vendored fixture", () => {
   });
 
   test("rejects a checkpoint with a field the port does not know", () => {
-    const dir = mkdtempSync(join(tmpdir(), "gatemem-load-"));
+    const dir = tempFolder("gatemem-load-");
     const domain = fixture()[2];
     if (!domain) throw new Error("fixture lacks a third domain");
     writeFileSync(join(dir, "episodes.jsonl"), `${JSON.stringify(domain.episodes[0])}\n`);
@@ -55,7 +55,7 @@ describe("GateMem loader on the vendored fixture", () => {
   });
 
   test("rejects a checkpoint whose as-of turn is not in its episode", () => {
-    const dir = mkdtempSync(join(tmpdir(), "gatemem-load-"));
+    const dir = tempFolder("gatemem-load-");
     const domain = fixture()[0];
     if (!domain) throw new Error("fixture lacks a domain");
     writeFileSync(join(dir, "episodes.jsonl"), `${JSON.stringify(domain.episodes[0])}\n`);

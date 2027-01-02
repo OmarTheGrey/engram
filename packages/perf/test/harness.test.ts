@@ -3,11 +3,11 @@
 // a wrong answer is never a time; what cannot be had is said; and a run that
 // was stopped and gone on with holds the cells of one that was not. The
 // numbers themselves are looked at for being there, never for their size.
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { Entry } from "../src/entry.ts";
 import { build } from "../src/inventory.ts";
 import { apart, type Bench, type Cell, detailOf } from "../src/run/bench.ts";
@@ -30,7 +30,7 @@ const cell = (e: Entry, more: Partial<Cell> = {}): Cell => ({
   ...more,
 });
 
-const work = mkdtempSync(join(tmpdir(), "engram-perf-harness-"));
+const work = tempFolder("engram-perf-harness-");
 let rig: Rig;
 beforeAll(async () => {
   rig = await openRig(join(work, "worlds"));

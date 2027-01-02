@@ -13,8 +13,7 @@
 // note and none of the readers' questions is on the page. An item's page
 // answers who was told that item. A screenshot is written to
 // .engram/e2e/told.png. Chromium as for the inspector's other tests.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
@@ -33,6 +32,7 @@ import {
   TWIN_PROFILE,
   workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const SHOT = join(REPO, ".engram", "e2e", "told.png");
@@ -130,7 +130,7 @@ describe.skipIf(skip !== undefined)("the inspector shows the owner who was told 
       expect(w.event.decision, w.event.reason).toBe("allow");
     }
     // The colleagues act on a server with credentials, each with an API key.
-    dir = mkdtempSync(join(tmpdir(), "engram-tw14-e2e-"));
+    dir = tempFolder("engram-tw14-e2e-");
     const keys = join(dir, "keys.json");
     const key = (actor: typeof SAM) =>
       createKey(keys, { actor, expires: "2026-12-29T12:00:00.000Z", now: NOW }).key;

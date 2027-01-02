@@ -4,10 +4,10 @@
 // record per surface with a cold guard, the warm ones and the server's own
 // statistics, and an end record, which research/scripts/guard_surfaces.py
 // reads. Timings are never asserted beyond their being times; shapes are.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   guardError,
   loadSurfaces,
@@ -23,7 +23,7 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 const temp = () => {
-  const d = mkdtempSync(join(tmpdir(), "engram-gv23-surfaces-test-"));
+  const d = tempFolder("engram-gv23-surfaces-test-");
   dirs.push(d);
   return d;
 };

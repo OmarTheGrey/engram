@@ -233,8 +233,7 @@ describe("keyed slots on two handles (card TW7's review fix pass, finding 1)", (
           { minLength: 2, maxLength: 8 },
         ),
         async (ops) => {
-          const [one, two] = sqliteBackend.pair();
-          migrate(one);
+          const [one, two] = sqliteBackend.migratedPair();
           const store = createFakeAdapter();
           let n = 0;
           const deps = (db: typeof one, base: number): PlaneDeps => ({

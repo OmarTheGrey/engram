@@ -4,11 +4,11 @@
 // and the three of the recorded ones (hook-recorded-1.test.ts to -3.test.ts).
 //
 //   ENGRAM_HOOK_CALLS=<n>  more generated calls;  ENGRAM_HOOK_SEED=<n>  others
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import fs, { rmSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { surelyAnswers } from "@engram/core/no-bypass";
 import { afterAll, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { HARNESSES } from "../src/harness-settings.ts";
 import { decideCall } from "../src/hook.ts";
 import { HOOK_FLAGS } from "../src/hook-scope.ts";
@@ -21,7 +21,7 @@ import { decide } from "./oracle/hook-at-1eaaf4626.ts";
 const CALLS = Number(process.env.ENGRAM_HOOK_CALLS ?? 10_000);
 export const SEED = Number(process.env.ENGRAM_HOOK_SEED ?? 20261228);
 
-export const dir = mkdtempSync(join(tmpdir(), "engram-hook-short-"));
+export const dir = tempFolder("engram-hook-short-");
 export const place = makePlace(dir);
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
@@ -52,11 +52,68 @@ const now = (c: Call) => {
   }
 };
 
+/**
+ * Runs `ask` with each answer of the disk kept, by the path asked of: a run
+ * asks it the same few hundred questions some hundred thousand times, which was
+ * half its time, and nothing it asks of changes meanwhile (the place is made
+ * before, and no check writes). The checks ask, and are charged for asking, as
+ * often as before; a failure is kept as the failure it was.
+ */
+function onAStillDisk<T>(ask: () => T): T {
+  const real = {
+    lstat: fs.lstatSync,
+    readlink: fs.readlinkSync,
+    readdir: fs.readdirSync,
+    realpath: fs.realpathSync.native,
+  };
+  const kept = <F extends (...args: never[]) => unknown>(question: F): F => {
+    const answers = new Map<string, { said: unknown } | { failed: unknown }>();
+    return ((...args: Parameters<F>) => {
+      const key = JSON.stringify(args);
+      let answer = answers.get(key);
+      if (answer === undefined) {
+        try {
+          answer = { said: question(...args) };
+        } catch (e) {
+          answer = { failed: e };
+        }
+        answers.set(key, answer);
+      }
+      if ("failed" in answer) throw answer.failed;
+      return answer.said;
+    }) as F;
+  };
+  Object.assign(fs, {
+    lstatSync: kept(real.lstat as never),
+    readlinkSync: kept(real.readlink as never),
+    readdirSync: kept(real.readdir as never),
+  });
+  fs.realpathSync.native = kept(real.realpath as never) as typeof fs.realpathSync.native;
+  syncBuiltinESMExports();
+  try {
+    return ask();
+  } finally {
+    Object.assign(fs, {
+      lstatSync: real.lstat,
+      readlinkSync: real.readlink,
+      readdirSync: real.readdir,
+    });
+    fs.realpathSync.native = real.realpath;
+    syncBuiltinESMExports();
+  }
+}
+
 /** Asks all three of every call, and counts what they say. */
 export function compare(
   calls: Iterable<Call>,
   short = (c: Call) => harmless(c.args, c.text, c, may),
 ) {
+  // Made first: what makes a call may read the place by means of its own.
+  const made = [...calls];
+  return onAStillDisk(() => compareAll(made, short));
+}
+
+function compareAll(calls: readonly Call[], short: (c: Call) => boolean) {
   const n = { calls: 0, harmless: 0, short: 0, blocked: 0, unread: 0, refused: 0, wrong: 0 };
   const wrong: unknown[] = [];
   for (const c of calls) {

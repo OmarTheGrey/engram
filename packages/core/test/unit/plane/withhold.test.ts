@@ -27,7 +27,6 @@
 import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, appendEvent } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { listFindings, resolveFinding } from "../../../src/plane/findings.ts";
@@ -448,8 +447,7 @@ describe("card GV50: a withheld item cannot leave its withhold without a release
   forEachBackend((backend) => {
     /** Dana's items on `backend`: a note and two facts of two facets, as seeded writes them. */
     async function world() {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const deps = {
         db,

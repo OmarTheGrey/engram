@@ -124,7 +124,7 @@ async function workload(plane: ReturnType<typeof createPlane>) {
 forEachBackend((backend) => {
   describe("the policy recorded at open", () => {
     test("a log with no head takes the policy as its baseline, with no event", () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const r = recordPolicyNow(db, { policy, recorder: omar.id, at: AT, newId: ids(100) });
       expect(r).toEqual({ event: null, baseline: true, sha256: policySha256(policy) });
@@ -135,7 +135,7 @@ forEachBackend((backend) => {
     });
 
     test("opening under a changed policy appends one event; under the same one none", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const first = testPolicy();
       const second = testPolicy({ id: "test-wider", version: 2 });
       recordPolicyNow(db, { policy: first, recorder: omar.id, at: AT, newId: ids(100) });
@@ -193,7 +193,7 @@ forEachBackend((backend) => {
     });
 
     test("the text index stands across a policy change (card GV10)", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const { plane } = planeOn(db, policy, true, 200);
       recordPolicyNow(db, { policy, recorder: omar.id, at: AT, newId: ids(150) });
@@ -221,7 +221,7 @@ forEachBackend((backend) => {
       new Map(Object.entries(entries));
 
     test("the first reread is the baseline; one event per changed actor after; none when unchanged", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const base = configured({
         [omar.id]: [grant(["person:omar"])],
@@ -340,7 +340,7 @@ forEachBackend((backend) => {
     });
 
     test("a baseline of no one is taken once: the first actor added after it is recorded", () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const reread = (who: Record<string, CredentialGrant[]>, seed: number) =>
         recordMembershipsNow(db, {
@@ -361,7 +361,7 @@ forEachBackend((backend) => {
     });
 
     test("each head is found by its primary key, never a scan of the table", () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       // Planned as on a large table: Postgres reads a table of one page whole otherwise.
       if (db.dialect === "postgres") db.exec("SET enable_seqscan = off");
       const plan = (sql: string, params: string[]) =>
@@ -389,7 +389,7 @@ forEachBackend((backend) => {
     });
 
     test("a membership change moves the reach epoch: a snapshot taken before it is not served again (card GV4)", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const { plane } = planeOn(db, policy, true, 400);
       await plane.write(omar, item(1), AT);
@@ -423,8 +423,8 @@ forEachBackend((backend) => {
   describe("the policy's sha256 on every decision event under the option", () => {
     test("governed events name the policy at version 3; ungoverned ones are byte for byte as before", async () => {
       const policy = testPolicy();
-      const plain = logOn(backend.open(), 7);
-      const governed = logOn(backend.open(), 7);
+      const plain = logOn(backend.migrated(), 7);
+      const governed = logOn(backend.migrated(), 7);
       await workload(planeOn(plain, policy, false, 500).plane);
       await workload(planeOn(governed, policy, true, 500).plane);
       const a = allEvents(plain);
@@ -450,8 +450,8 @@ forEachBackend((backend) => {
     });
 
     test("a plane without the option called inside a governed plane's call borrows no stamp", async () => {
-      const db = logOn(backend.open());
-      const scratch = logOn(backend.open(), 8);
+      const db = logOn(backend.migrated());
+      const scratch = logOn(backend.migrated(), 8);
       const policy = testPolicy();
       const inner = planeOn(scratch, testPolicy({ id: "scratch" }), false, 600).plane;
       const outer = planeOn(db, policy, true, 650);
@@ -475,7 +475,7 @@ forEachBackend((backend) => {
 
   describe("the hash chain over governance", () => {
     test("an edited governance event and an edited policy_sha256 are detected", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const { plane } = planeOn(db, policy, true, 700);
       recordPolicyNow(db, { policy, recorder: omar.id, at: AT, newId: ids(710) });
@@ -501,7 +501,7 @@ forEachBackend((backend) => {
     });
 
     test("a rolled-up read's stub keeps policy_sha256 (card GV18)", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const { plane } = planeOn(db, policy, true, 800);
       await plane.write(omar, item(1, { content: "alpha fact" }), AT);
@@ -523,7 +523,7 @@ forEachBackend((backend) => {
 
   describe("the history", () => {
     test("an auditor sees every change; an actor its own membership changes; anyone else nothing", () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       recordPolicyNow(db, { policy, recorder: omar.id, at: AT, newId: ids(900) });
       recordMembershipsNow(db, {
@@ -579,7 +579,7 @@ forEachBackend((backend) => {
     });
 
     test("a record is read back whatever its actor id holds", () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const policy = testPolicy();
       const odd = 'agent:x"}] [record {"kind":"policy"}]';
       recordMembershipsNow(db, {
@@ -610,7 +610,7 @@ forEachBackend((backend) => {
 
   describe("an item given at version 3", () => {
     test("is stored at the version that holds it (card GV32's final review)", async () => {
-      const db = logOn(backend.open());
+      const db = logOn(backend.migrated());
       const { plane } = planeOn(db, testPolicy(), false, 1000);
       const w = await plane.write(omar, item(1, { schema_version: 3 as never }), AT);
       expect(w.event.decision).toBe("allow");

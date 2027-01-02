@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { command } from "../../src/registry.ts";
 import { surfaceScreen } from "../../src/tui/screens/surfaces.ts";
 import { cli, fixtureCopy, REPO, tempDir } from "../helpers.ts";
-import { type Harness, startHarness } from "./harness.ts";
+import { type Harness, startHarness, words } from "./harness.ts";
 
 const ESC = "\x1b";
 const ENTER = "\r";
@@ -26,13 +26,17 @@ async function usable(extra: Parameters<typeof startHarness>[0] = {}): Promise<H
   return startHarness({ cwd, home: cwd, given: { owner: "dana", db: "engram.db" }, ...extra });
 }
 
+/** What the dialog over the screen says, the same way: what stands between its sides. */
+const dialog = async (h: Harness) =>
+  words((await h.frame()).map((line) => /│(.*?)│/.exec(line)?.[1] ?? "").join(" "));
+
 /** Waits until the screen shows `text` (a server's start line arrives from its own process). */
 async function waitFor(h: Harness, text: string, ms = 20_000): Promise<string> {
   const until = Date.now() + ms;
   let shown = "";
   while (Date.now() < until) {
     shown = await h.text();
-    if (shown.includes(text)) return shown;
+    if (words(shown).includes(text)) return shown;
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error(`the screen never showed ${JSON.stringify(text)}:\n${shown}`);
@@ -491,9 +495,7 @@ describe("Codex's hook beside Claude Code's (card E8.17)", () => {
     await h.press(ENTER);
     expect(h.overlay()).toBe("confirm");
     const file = join(cwd, ".codex", "hooks.json");
-    expect((await h.text()).replace(/\s+/g, " ")).toContain(
-      "does not exist yet: it will be created.",
-    );
+    expect(await dialog(h)).toContain("does not exist yet: it will be created.");
     await h.press("y");
     await waitFor(h, "installed:");
     const entry = JSON.parse(readFileSync(file, "utf8")).hooks.PreToolUse[0].hooks[0];

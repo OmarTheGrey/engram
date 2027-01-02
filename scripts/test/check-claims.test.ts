@@ -1,8 +1,7 @@
 // Card PC4: the phrasing check over the files research/configs/claims.json
 // scans (ADR 0054, decision 3), and its agreement with the ledger script.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
@@ -16,6 +15,7 @@ import {
   refusedPhrasings,
   scannedFiles,
 } from "../check-claims.ts";
+import { tempFolder } from "./temp.ts";
 
 const SHARED = "fixtures/ci/claims-phrasings.json";
 const TIERS = [
@@ -133,7 +133,7 @@ describe("applyExemptions", () => {
 
 describe("check and the command on a planted repository", () => {
   function plantedRoot(): string {
-    const root = mkdtempSync(join(tmpdir(), "engram-check-claims-"));
+    const root = tempFolder("engram-check-claims-");
     mkdirSync(join(root, "research", "configs"), { recursive: true });
     mkdirSync(join(root, "docs", "log"), { recursive: true });
     const config = { ...planted("not shown"), scan: ["README.md", "docs/log"] };

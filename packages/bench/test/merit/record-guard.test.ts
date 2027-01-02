@@ -4,11 +4,11 @@
 // folder git cannot read, so a guard that let the run through would fail
 // with exit 1 at the checkout instead, and never reach the network.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { fixtureRecordingRefusal } from "../../src/merit/config.ts";
 
 const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -19,7 +19,7 @@ const FIXTURE = JSON.parse(
 
 /** A config whose cassettes are `cassettes` (absolute), a sentinel file inside, and a checkout git cannot read. */
 function setup(cassettes: string) {
-  const dir = mkdtempSync(join(tmpdir(), "engram-b7-guard-"));
+  const dir = tempFolder("engram-b7-guard-");
   mkdirSync(cassettes, { recursive: true });
   const sentinel = join(cassettes, "kept.json");
   writeFileSync(sentinel, "{}\n");
@@ -58,7 +58,7 @@ describe("run-merit.ts --record", () => {
   });
 
   it("exits 2 for a cassette folder outside fixtures/ and leaves it as it was", () => {
-    const s = setup(mkdtempSync(join(tmpdir(), "engram-b7-cassettes-")));
+    const s = setup(tempFolder("engram-b7-cassettes-"));
     const r = record(s, { ENGRAM_UPDATE_FIXTURES: "1" });
     expect(r.status).toBe(2);
     expect(r.stderr).toMatch(/records into .*fixtures only/);

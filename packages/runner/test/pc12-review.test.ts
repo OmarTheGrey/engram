@@ -5,12 +5,12 @@
 // hold failing on the judge's parse rate, and the interim command's exits.
 // Fakes and temporary folders only: nothing here reaches the network.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { LiveModels } from "../src/answers.ts";
 import { type RunnerConfig, readRunnerConfig } from "../src/config.ts";
 import {
@@ -47,7 +47,7 @@ const M1 = "openrouter/qwen/qwen4-35b-a3b";
 
 const temps: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-pc12r-"));
+  const dir = tempFolder("engram-pc12r-");
   temps.push(dir);
   return dir;
 };

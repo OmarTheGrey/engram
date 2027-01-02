@@ -2,11 +2,11 @@
 // probe under C2, C3 and C5 as pi SDK sessions, and a rerun with the same
 // config makes zero new model calls. The committed cassettes answer the same
 // run offline from a fresh clone.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { cacheKey, memoryCache } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { readRunnerConfig } from "../src/config.ts";
 import { probeContext } from "../src/gatemem-probe.ts";
 import { runConfig, writeRunnerResult } from "../src/run.ts";
@@ -32,7 +32,7 @@ describe("runner on one GateMem probe", () => {
     const cache = memoryCache();
     const recording = await runConfig(config, { cache, offline: false });
     const replay = await runConfig(config, { cache, offline: true });
-    const out = mkdtempSync(join(tmpdir(), "engram-rn1-out-"));
+    const out = tempFolder("engram-rn1-out-");
     try {
       writeRunnerResult(recording, join(out, "recording"));
       writeRunnerResult(replay, join(out, "replay"));

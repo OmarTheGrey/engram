@@ -5,8 +5,7 @@
 // and refuses the name; with it, the plan is the supersede route's, an
 // accepted close is a governed write, and memory_simulate replays it.
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
@@ -24,6 +23,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createMcpServer } from "../src/server.ts";
 import { DANA, id, NOW, testWorkspace, textOf } from "./helpers.ts";
 
@@ -182,7 +182,7 @@ describe("engram mcp --supersede", () => {
 
   /** The tool names `engram mcp` lists over stdio, launched with `more`. */
   async function listed(...more: string[]) {
-    const root = await mkdtemp(join(tmpdir(), "engram-mcp-"));
+    const root = tempFolder("engram-mcp-");
     dirs.push(root);
     const transport = new StdioClientTransport({
       command: process.execPath,

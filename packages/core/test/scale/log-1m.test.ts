@@ -24,19 +24,11 @@
 // runs only with ENGRAM_SCALE=1 (`make test-scale`); ENGRAM_LOG_EVENTS
 // names a smaller count for a smoke run (at least 20,000). ENGRAM_SCALE_OUT
 // names a file the figures are also written to.
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { seedItems, seedReads } from "../../bench/seed-loader.ts";
 import {
   GUARD_SEED_EVENT_RANGE,
@@ -88,7 +80,7 @@ describe.runIf(process.env.ENGRAM_SCALE === "1")("card GV22: a log of one millio
       ...loadPreset(workload.policy),
       erasure: { mode: "shred" },
     } as Policy;
-    const dir = mkdtempSync(join(tmpdir(), "engram-gv22-scale-"));
+    const dir = tempFolder("engram-gv22-scale-");
     const cuts = join(dir, "cuts");
     const path = join(dir, "log.sqlite");
     const db = openSqlite(path);

@@ -3,15 +3,15 @@
 // with core's checks, records each block as one bypass_blocked event through
 // the client, and answers Claude Code's deny JSON; any other call gets no
 // answer and goes on.
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createEngramClient } from "@engram/sdk";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { claudeCodeHook, hookBypass } from "../src/hook.ts";
 import { testWorkspace } from "./helpers.ts";
 
-const cwd = mkdtempSync(join(tmpdir(), "engram-hook-"));
+const cwd = tempFolder("engram-hook-");
 const root = join(cwd, "memory");
 mkdirSync(root);
 const CLAUDE = { id: "agent:claude-code", level: "person" as const, memberships: [] };
@@ -109,7 +109,7 @@ if (process.platform === "win32") {
 // for every loopback host (the old `\\localhost` included), from a cwd that
 // names no root, so no bare word of the path reaches the root by itself.
 describe.runIf(process.platform === "win32")("escaped UNC spellings in Bash (RV3-2)", () => {
-  const away = mkdtempSync(join(tmpdir(), "engram-hook-away-"));
+  const away = tempFolder("engram-hook-away-");
   it.each([
     "localhost",
     "127.0.0.1",

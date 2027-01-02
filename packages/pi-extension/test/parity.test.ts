@@ -17,13 +17,12 @@
 // Apache-2.0; idea only); the leak structure after ClickHouse/loom (see the
 // kit's header and docs/absorbed.md).
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
 import type { ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-agent";
 import { createFakeAdapter, createFilesAdapter } from "@engram/adapters";
 import { type Actor, loadPreset, migrate, openSqlite } from "@engram/core";
 import type { ScriptStep } from "@engram/runner";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 
 /** A scripted tool call's arguments, as the scripted model takes them. */
 type ToolArguments = Extract<ScriptStep, { toolCall: unknown }>["toolCall"]["arguments"];
@@ -68,7 +67,7 @@ const runId = (n: number) => `01950000-0000-7000-8000-${String(n).padStart(12, "
 async function seeded(actor: Actor, recall: boolean) {
   const db = openSqlite(":memory:");
   migrate(db);
-  const root = mkdtempSync(join(tmpdir(), "engram-e816-"));
+  const root = tempFolder("engram-e816-");
   roots.push(root);
   const adapter = createFilesAdapter({ root, owner: "dana" });
   let n = 0;

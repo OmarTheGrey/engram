@@ -196,7 +196,7 @@ function appendObserving(db: Db, events: EventInput[]): MemoryItem[][] {
 forEachBackend((backend) => {
   describe("itemsAt", () => {
     test("the fixture workload: rebuilt set equals live set at every seq", () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         const live = appendObserving(db, WORKLOAD);
@@ -214,7 +214,7 @@ forEachBackend((backend) => {
     test("the fixture workload matches a hand-written oracle where the projection rule decides", () => {
       // Replay and the projection share applyEvent, so their equality cannot
       // catch a wrong rule (review finding R2-1). These states are written by hand.
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         appendObserving(db, WORKLOAD);
@@ -244,7 +244,7 @@ forEachBackend((backend) => {
     });
 
     test("rebuilds from the event log alone, without the item projection", () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         const live = appendObserving(db, WORKLOAD);
@@ -258,7 +258,7 @@ forEachBackend((backend) => {
     });
 
     test("a seq past the end of the log is the current set", () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         const live = appendObserving(db, WORKLOAD);
@@ -275,7 +275,7 @@ forEachBackend((backend) => {
         .uniqueArray(arbId, { minLength: 1, maxLength: 4 })
         .chain((ids) => fc.array(arbEventInput(ids), { maxLength: 25 }));
       // One database, migrated once and emptied before each run (card FLAKE).
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         const empty = logEmptier(db);
@@ -332,7 +332,7 @@ forEachBackend((backend) => {
       let shared = 0;
       let lineageDecided = 0;
       // One database, migrated once and emptied before each run (card FLAKE).
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         const empty = logEmptier(db);

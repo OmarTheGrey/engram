@@ -3,8 +3,7 @@
 // medium preset, a member of team:x who does not own the scope's items asks
 // about, and accepts the close of, a candidate held for review and an item
 // past its ttl, next to an active item it may read.
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFilesAdapter } from "@engram/adapters";
@@ -20,6 +19,7 @@ import {
 } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import * as C from "../src/contract.ts";
 import { workspaceOf } from "../src/workspace.ts";
@@ -160,7 +160,7 @@ describe("writing accepted closes (L6-3, L6-9)", () => {
   it("writes a writable close, then stops at the read-only one and reports both", async () => {
     // A plan proposes at most one close (test/property/supersede-one-close.test.ts),
     // so two closes are given to the write loop directly.
-    const root = await mkdtemp(join(tmpdir(), "engram-l6-"));
+    const root = tempFolder("engram-l6-");
     dirs.push(root);
     await copyFile(MEMORY, join(root, "project_release_freeze.md"));
     const db = openSqlite(":memory:");

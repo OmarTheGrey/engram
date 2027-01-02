@@ -5,8 +5,7 @@
 // with the agent profile by default and condition C7's four with --tools c7;
 // and the Claude Code project's PreToolUse hook, run as Claude Code runs it.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
@@ -14,6 +13,7 @@ import { CLI_TOOLS } from "../../packages/cli/src/tools/index.ts";
 import { agentToolList } from "../../packages/mcp/src/agent/profile.ts";
 import { codexInputs, inputErrors, outputErrors } from "../../packages/mcp/test/codex-schema.ts";
 import { handshake } from "../../packages/mcp/test/handshake.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
@@ -28,8 +28,8 @@ afterAll(() => {
  * project directory Claude Code exports to hooks.
  */
 function project(name: string) {
-  const dir = mkdtempSync(join(tmpdir(), `engram-e2e-${name}-`));
-  const home = mkdtempSync(join(tmpdir(), `engram-e2e-${name}-home-`));
+  const dir = tempFolder(`engram-e2e-${name}-`);
+  const home = tempFolder(`engram-e2e-${name}-home-`);
   dirs.push(dir, home);
   cpSync(join(REPO, "fixtures/harness", name), dir, { recursive: true });
   const env: Record<string, string> = {

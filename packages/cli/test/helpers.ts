@@ -2,13 +2,12 @@
 // temp folders cleaned after each file, and `cli`, which runs one command in
 // process with captured output, a fixed clock, a temporary home and ids
 // from a counter.
-import { mkdtempSync } from "node:fs";
-import { cp, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { cp, rm } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { allEvents, type MemoryEvent, openSqlite } from "@engram/core";
 import { afterAll } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Io, run } from "../src/run.ts";
 
 /** The repository checkout the tests run in. */
@@ -29,16 +28,16 @@ export const NOW = "2026-10-25T12:00:00.000Z";
 export const VALID_FROM = "2026-10-01T00:00:00.000Z";
 
 /** The home every in-process command sees unless the test passes one: never the real one. */
-export const HOME = mkdtempSync(join(tmpdir(), "engram-cli-home-"));
+export const HOME = tempFolder("engram-cli-home-");
 /**
  * The folder every in-process command runs in unless the test passes one:
  * an empty folder of this file's own, so doctor's harness memory walk of
  * the current folder (card E9.10) never lists the shared system temp folder.
  */
-export const CWD = mkdtempSync(join(tmpdir(), "engram-cli-cwd-"));
+export const CWD = tempFolder("engram-cli-cwd-");
 const dirs: string[] = [HOME, CWD];
 export async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-cli-"));
+  const dir = tempFolder("engram-cli-");
   dirs.push(dir);
   return dir;
 }

@@ -4,11 +4,12 @@
 // one differs. A tampered withhold flag (which makes reads skip every
 // withhold), a tampered grant row, an item column, a read count, a missing
 // row and a forged digest are each found; an untouched log is OK.
-import { mkdtempSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import type { Actor } from "../../../src/actor.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
 import type { Db } from "../../../src/db/db.ts";
@@ -61,8 +62,7 @@ function item(n: number, over: Partial<MemoryItem> = {}): MemoryItem {
 
 /** A log of a dozen items (one granted to Sam, one withheld) and reads of them. */
 async function populated(backend: Backend): Promise<Db> {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   const digest = keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(3) });
   let n = 0;
   const plane = createPlane({
@@ -372,9 +372,7 @@ async function checkWhileAppending(mine: Db, reader: Db, other: Db) {
 
 forEachBackend((backend: Backend) =>
   test(`${backend.name}: the check reads one snapshot, holds no write lock, and writes no copy to disk`, async () => {
-    const [mine, other] = backend.pair();
-    migrate(mine);
-    migrate(other);
+    const [mine, other] = backend.migratedPair();
     // A writer that waited on a lock would fail at once rather than hang the test.
     other.exec(backend.name === "postgres" ? "SET lock_timeout = '2s'" : "PRAGMA busy_timeout = 0");
     const { r, appended, failed, madeFolders } = await checkWhileAppending(mine, mine, other);
@@ -390,7 +388,7 @@ forEachBackend((backend: Backend) =>
 );
 
 test("sqlite: through a read-only handle, as the CLI opens the log, an append lands while the check reads", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "engram-gv49-")), "plane.sqlite");
+  const path = join(tempFolder("engram-gv49-"), "plane.sqlite");
   const mine = openSqlite(path);
   migrate(mine);
   const other = openSqlite(path);

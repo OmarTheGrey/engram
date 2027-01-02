@@ -9,7 +9,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Adapter } from "../../../src/adapter.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { currentItems } from "../../../src/events.ts";
 import { readCounts, readViewedAs } from "../../../src/plane/read-reason.ts";
 import { viewAsRows } from "../../../src/plane/view-as.ts";
@@ -81,8 +80,7 @@ const HIDDEN = item(4, {
 // guard's fetch takes (1,000), over the one its guard is given.
 forEachBackend((backend) => {
   test(`card GV67: view as shows what the guard is given past any number of matches sam may not read, on ${backend.name}`, async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     let n = 900_000;
     const plane = createPlane({
       db,

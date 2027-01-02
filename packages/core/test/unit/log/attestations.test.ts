@@ -93,8 +93,7 @@ function asVersionOne(db: Db) {
 forEachBackend((backend) => {
   /** A chained log whose appends go through an attesting handle. */
   const open = () => {
-    const raw = backend.open();
-    migrate(raw);
+    const raw = backend.migrated();
     const db = attestingHandle(raw);
     keepChain(db, seededKeeper(11));
     return db;

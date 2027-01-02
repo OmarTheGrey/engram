@@ -8,11 +8,11 @@
 // extension for the one process (`-e`, temporary scope) whose `/probe-tools`
 // command reports `pi.getAllTools()` as a notify event on stdout.
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, "..");
@@ -68,7 +68,7 @@ function send(command: Record<string, unknown>): void {
 }
 
 beforeAll(async () => {
-  base = mkdtempSync(join(tmpdir(), "engram-px3-"));
+  base = tempFolder("engram-px3-");
   project = join(base, "project");
   const home = join(base, "home");
   mkdirSync(project);

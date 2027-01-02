@@ -4,10 +4,10 @@
 // the fence and wrote the one log in turn. Each taking has a random token of its
 // own, fenced with the epoch. On both backends.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { type Db, DbConnectionLostError } from "../../src/db/db.ts";
 import { LeaseLostError, takeWriterLease, type WriterLease } from "../../src/db/lease.ts";
 import { migrate } from "../../src/db/migrate.ts";
@@ -57,7 +57,7 @@ const WORLDS: [string, boolean, () => World][] = [
     "sqlite",
     false,
     () => {
-      const folder = mkdtempSync(join(tmpdir(), "engram-lease-token-"));
+      const folder = tempFolder("engram-lease-token-");
       folders.push(folder);
       const file = join(folder, "log.db");
       return {

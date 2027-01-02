@@ -4,10 +4,10 @@
 // file's Postgres run, which on a loaded machine passes its own limit and goes
 // on working in the same process, so the cells timed out with it. Timings are
 // never asserted beyond a deadline already passed and one of a minute.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   type DeadlineAsk,
   deadlineFigures,
@@ -123,7 +123,7 @@ describe("the deadline cells' figures (card GV53)", () => {
 });
 
 describe("the deadline cells, run tiny", () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv53-test-"));
+  const dir = tempFolder("engram-gv53-test-");
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const { quick } = quickGuardConfig(dir, workload);
   // Card GV57: on a server of its own, as guard-harness.test.ts.

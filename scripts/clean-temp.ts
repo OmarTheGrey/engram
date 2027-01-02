@@ -19,6 +19,13 @@
 // junctions are never followed: each entry is lstat'ed once, and a link refuses
 // its folder.
 //
+// Card GV59t: and the folders the test suites left, some 300,000 on the lead's
+// machine, before each test file had a temporary folder of its own: each kind by
+// its exact name, holding only what clean-temp-kinds.ts says that kind may, by
+// exact path. A link that kind may hold is removed itself, before its folder is;
+// any other link refuses the folder. An embedded Postgres server's folder is kept
+// while the process its postmaster.pid names is there.
+//
 // Each folder is judged on its own (review finding TMPLEAK-1): a folder that
 // vanishes while it is judged (a session removing its own cwd) is counted as
 // gone; any other file-system error keeps the folder and lists it with its
@@ -33,6 +40,7 @@
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { KINDS, kindOf, mayHold } from "./clean-temp-kinds.ts";
 
 /** The leftover folders' prefixes: card X23's finding's four, and LongMemEval's probe's. */
 export const PREFIXES = [
@@ -62,7 +70,11 @@ export interface Io {
   readdir(path: string): string[];
   readFile(path: string): string;
   rm(path: string): void;
+  /** Removes a link itself. */
+  unlink(path: string): void;
   exists(path: string): boolean;
+  /** True while a process of this id is there. */
+  alive(pid: number): boolean;
 }
 
 export const NODE_IO: Io = {
@@ -70,7 +82,17 @@ export const NODE_IO: Io = {
   readdir: (p) => fs.readdirSync(p),
   readFile: (p) => fs.readFileSync(p, "utf8"),
   rm: (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }),
+  // rmSync on a link, not recursive, takes the link alone, a junction too.
+  unlink: (p) => fs.rmSync(p, { force: true }),
   exists: (p) => fs.existsSync(p),
+  alive(pid) {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return codeOf(e) === "EPERM";
+    }
+  },
 };
 
 export interface CleanReport {
@@ -86,7 +108,10 @@ export interface CleanReport {
   failed: { name: string; code: string; during: "judge" | "remove" }[];
 }
 
-type Verdict = { kind: "removable" } | { kind: "recent" } | { kind: "refused"; reason: string };
+type Verdict =
+  | { kind: "removable"; links: string[] }
+  | { kind: "recent" }
+  | { kind: "refused"; reason: string };
 
 /** An empty store: an empty file, or a JSON object with no key. */
 function emptyStore(io: Io, path: string): boolean {
@@ -134,6 +159,8 @@ function judge(io: Io, name: string, dir: string, now: number, minAgeMs: number)
   const entries = walk(io, dir);
   const newest = Math.max(top.mtimeMs, ...entries.map((e) => e.stat.mtimeMs));
   if (now - newest < minAgeMs) return { kind: "recent" };
+  const suite = kindOf(name);
+  if (suite !== undefined) return judgeSuite(io, suite, entries);
   for (const { rel, path, stat: s } of entries) {
     const ok =
       !s.isSymbolicLink() &&
@@ -145,7 +172,35 @@ function judge(io: Io, name: string, dir: string, now: number, minAgeMs: number)
     if (STORES.has(rel) && !emptyStore(io, path))
       return { kind: "refused", reason: `${rel} is not an empty store` };
   }
-  return { kind: "removable" };
+  return { kind: "removable", links: [] };
+}
+
+/** A folder a test suite left: everything in it is what its kind may hold. */
+function judgeSuite(io: Io, kind: string, entries: readonly Entry[]): Verdict {
+  const links: string[] = [];
+  for (const { rel, path, stat: s } of entries) {
+    const what = s.isSymbolicLink()
+      ? "link"
+      : s.isDirectory()
+        ? "folder"
+        : s.isFile()
+          ? "file"
+          : undefined;
+    if (what === undefined || !mayHold(kind, rel, what))
+      return { kind: "refused", reason: `${rel} is not what engram-${kind}- folders hold` };
+    if (STORES.has(rel) && !emptyStore(io, path))
+      return { kind: "refused", reason: `${rel} is not an empty store` };
+    if (what === "link") links.push(path);
+    if (kind === "pg" && rel === "data/postmaster.pid") {
+      const pid = Number.parseInt(io.readFile(path), 10);
+      if (pid > 0 && io.alive(pid))
+        return { kind: "refused", reason: `its server, process ${pid}, may still run` };
+    }
+  }
+  if (kind === "pg" && entries.length > 0 && !entries.some((e) => e.rel === "data/PG_VERSION"))
+    if (entries.some((e) => e.rel.startsWith("data/")))
+      return { kind: "refused", reason: "data is not a Postgres cluster: no PG_VERSION" };
+  return { kind: "removable", links };
 }
 
 const codeOf = (e: unknown): string =>
@@ -166,7 +221,7 @@ export function cleanTemp(options: {
   const report: CleanReport = { removed: [], recent: [], gone: [], refused: [], failed: [] };
   const names = io
     .readdir(root)
-    .filter((n) => PREFIXES.some((p) => n.startsWith(p)))
+    .filter((n) => PREFIXES.some((p) => n.startsWith(p)) || kindOf(n) !== undefined)
     .sort();
   for (const name of names) {
     const dir = join(root, name);
@@ -185,6 +240,7 @@ export function cleanTemp(options: {
     else if (dryRun) report.removed.push(name);
     else {
       try {
+        for (const link of verdict.links) io.unlink(link);
         io.rm(dir);
         report.removed.push(name);
       } catch (e) {
@@ -205,16 +261,24 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The printed report, one line per count and one per folder kept for a reason. */
 export function formatReport(root: string, report: CleanReport, dryRun: boolean): string[] {
-  const byPrefix = PREFIXES.map(
-    (p) => `${p} ${report.removed.filter((n) => n.startsWith(p)).length}`,
-  ).join(", ");
+  const byKind = new Map<string, number>();
+  for (const n of report.removed) {
+    const kind = kindOf(n);
+    if (kind !== undefined) byKind.set(kind, (byKind.get(kind) ?? 0) + 1);
+  }
+  const byPrefix = [
+    ...PREFIXES.map((p) => `${p} ${report.removed.filter((n) => n.startsWith(p)).length}`),
+    ...Object.keys(KINDS)
+      .filter((k) => byKind.has(k))
+      .map((k) => `engram-${k}- ${byKind.get(k)}`),
+  ].join(", ");
   const verb = dryRun ? "would remove" : "removed";
   const lines = [
     `clean-temp: ${root}`,
     `${verb} ${plural(report.removed.length, "folder")} (${byPrefix})`,
     `kept ${plural(report.recent.length, "folder")} modified within the last ${MIN_AGE_MS / 60_000} minutes`,
     `skipped ${plural(report.gone.length, "folder")} removed by something else while it ran`,
-    `refused ${plural(report.refused.length, "folder")} holding more than pi's empty stores${report.refused.length === 0 ? "" : ", kept:"}`,
+    `refused ${plural(report.refused.length, "folder")} holding more than what their kind may${report.refused.length === 0 ? "" : ", kept:"}`,
     ...report.refused.map((r) => `  ${join(root, r.name)}: ${r.reason}`),
     `could not read or remove ${plural(report.failed.length, "folder")}${report.failed.length === 0 ? "" : ", kept:"}`,
     ...report.failed.map(

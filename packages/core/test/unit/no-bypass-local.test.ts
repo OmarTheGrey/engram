@@ -2,10 +2,10 @@
 // check run with that limit asks the disk of nothing else: it is ended by a
 // question it may not ask, by a small budget and by any error, and each of
 // them says no more than that the full hook must be asked.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { mountsOf, onOwnMount } from "../../src/no-bypass/local.ts";
 import {
   type BypassCheck,
@@ -15,7 +15,7 @@ import {
   toolBypass,
 } from "../../src/no-bypass.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "engram-local-"));
+const dir = tempFolder("engram-local-");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const MOUNTS = String.raw`22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw

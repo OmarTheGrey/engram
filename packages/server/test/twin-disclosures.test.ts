@@ -6,8 +6,7 @@
 // malformed item id is refused with 400; under --insecure-loopback the
 // record is answered, as /events is, since there anyone may already claim
 // any id and see that actor's own reads.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
@@ -20,6 +19,7 @@ import {
   parsePolicy,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestingDb } from "../src/attest.ts";
 import { openCredentials } from "../src/auth.ts";
@@ -100,7 +100,7 @@ async function served(mode: "credentials" | "insecure-loopback" | "none") {
     const w = await plane.write(DANA, it, "2026-11-16T00:00:00Z");
     if (w.event.decision !== "allow") throw new Error(w.event.reason);
   }
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw14-"));
+  const dir = tempFolder("engram-tw14-");
   dirs.push(dir);
   const keys = keyed(dir);
   const auth =

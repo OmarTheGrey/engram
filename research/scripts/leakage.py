@@ -23,9 +23,11 @@ no model) and counts:
 - per surface, the parity comparisons and how many agreed;
 - the positive control's finds, without which a zero would mean nothing.
 
-The suite's own verdict is recorded beside the counts (`suite_passed`); a
-leak fails the suite, so a nonzero leak count comes with a false verdict,
-and the counts are written all the same. No model is called. The result is a
+The suites run one after another, in one worker: side by side on a busy
+machine they slow each other past their own time limits. The suite's own
+verdict is recorded beside the counts (`suite_passed`); a leak fails the
+suite, so a nonzero leak count comes with a false verdict, and the counts are
+written all the same, but the script then exits 1. No model is called. The result is a
 proof of concept on a fixture workspace, never a hypothesis result.
 """
 
@@ -50,7 +52,12 @@ SUITES = ("server", "mcp", "cli", "pi")
 
 def run_suites(files: Sequence[str], out: Path) -> bool:
     """Run the suites with vitest, their records into `out`; whether they passed."""
-    env = {**os.environ, "ENGRAM_LEAKAGE_OUT": str(out), "ENGRAM_OFFLINE": "1"}
+    env = {
+        **os.environ,
+        "ENGRAM_LEAKAGE_OUT": str(out),
+        "ENGRAM_OFFLINE": "1",
+        "VITEST_MAX_WORKERS": "1",
+    }
     done = subprocess.run(
         ["node", VITEST, "run", *files],
         cwd=REPO,
@@ -193,6 +200,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         **counted,
     }
     write_result(args.out, result)
+    if not passed:
+        sys.stderr.write(f"leakage: the suites did not pass, so {args.out} says so\n")
+        return 1
     return 0
 
 

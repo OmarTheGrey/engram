@@ -17,7 +17,6 @@ import { describe, expect, test } from "vitest";
 import { countingDb } from "../../bench/count.ts";
 import { type Actor, InvalidCallError } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { postgresWire } from "../../src/db/postgres.ts";
 import { allEvents, appendEvent, currentItems, rebuild } from "../../src/events.ts";
 import { keepChain } from "../../src/log/chain.ts";
@@ -329,8 +328,7 @@ function sliced(all: readonly MemoryEvent[], q: TimelineQuery): MemoryEvent[] {
 forEachBackend((backend) => {
   /** A log that keeps its chain, so it can be rolled up. */
   function fresh(first?: number) {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     keepChain(db, seededKeeper(1));
     return { db, ...planeOn(db, first) };
   }
@@ -866,8 +864,7 @@ forEachBackend((backend) => {
 
   describe("another handle of the log", () => {
     test("shares a fill, and neither handle answers from what the other undid", async () => {
-      const [db, other] = backend.pair();
-      migrate(db);
+      const [db, other] = backend.migratedPair();
       const { deps, plane } = planeOn(db);
       const theirs = { db: other, policy: POLICY };
       await run(deps, plane, [
@@ -916,8 +913,7 @@ forEachBackend((backend) => {
     });
 
     test("one of an older Engram, open since before the migration, leaves no answer short", async () => {
-      const [db, other] = backend.pair();
-      migrate(db);
+      const [db, other] = backend.migratedPair();
       const { deps, plane } = planeOn(db);
       const old = planeOn(olderHandle(other), 900_000);
       const view = () => viewAt(db, POLICY, at(500));
@@ -970,8 +966,7 @@ forEachBackend((backend) => {
     });
 
     test("one whose log lost its last events and has others in their places counts none of them", async () => {
-      const [db, other] = backend.pair();
-      migrate(db);
+      const [db, other] = backend.migratedPair();
       const { deps, plane } = planeOn(db);
       const old = planeOn(olderHandle(other), 900_000);
       const write = (n: number, s: string): Op => ({
@@ -1005,8 +1000,7 @@ forEachBackend((backend) => {
     });
 
     test("a rollup by an older Engram, which tells the totals nothing, is met by a fill", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(1));
       const { deps, plane } = planeOn(db);
       await run(deps, plane, [
@@ -1051,8 +1045,7 @@ forEachBackend((backend) => {
     });
 
     test("a rebuild by another process falls between no answer's mark and what it reads", async () => {
-      const [db, other] = backend.pair();
-      migrate(db);
+      const [db, other] = backend.migratedPair();
       const { deps, plane } = planeOn(db);
       await run(deps, plane, [
         ...[1, 2, 3].map(
@@ -1092,8 +1085,7 @@ forEachBackend((backend) => {
     });
 
     test("one that may not write says the same, and writes nothing", async () => {
-      const [db, other] = backend.pair();
-      migrate(db);
+      const [db, other] = backend.migratedPair();
       const { deps, plane } = planeOn(db);
       const ops: Op[] = [
         { op: "write", n: 1, scope: "team:x", lineage: [], ref: 0, words: 1, facet: false },
@@ -1135,8 +1127,7 @@ forEachBackend((backend) => {
   });
 
   test("a log whose content is sealed says the same, before and after it is cut and erased", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     keepChain(db, seededKeeper(1));
     const policy: Policy = { ...POLICY, erasure: { mode: "shred" } } as Policy;
     let ids = 700_000;
@@ -1191,8 +1182,7 @@ forEachBackend((backend) => {
   });
 
   test("ids and words a database does not keep as they are change no answer", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     const { deps, plane } = planeOn(db);
     const who = (id_: string): Actor => ({
       id: id_,
@@ -1314,9 +1304,8 @@ forEachBackend((backend) => {
   });
 
   test("a write takes no round trip more than one that leaves the tables alone", async () => {
-    const db = backend.open();
+    const db = backend.migrated();
     if (postgresWire(backendDb(db)) === undefined) return;
-    migrate(db);
     const { plane } = planeOn(db);
     const trips = async (n: number, scope: string, reached: boolean) => {
       const head = db.prepare("SELECT event_id FROM projection_head WHERE k = 0").get();

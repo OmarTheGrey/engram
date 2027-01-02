@@ -179,8 +179,8 @@ const refusal = (fn: () => unknown): CutRefused => {
 forEachBackend((backend: Backend) => {
   describe("a rollup longer than one file (card GV68)", () => {
     test("makes several files, and leaves what the same ranges cut by hand leave", async () => {
-      const log = logOf(backend.open());
-      const hand = logOf(backend.open());
+      const log = logOf(backend.migrated());
+      const hand = logOf(backend.migrated());
       await fill(log, 9);
       await fill(hand, 9);
       const made: CutResult[] = [];
@@ -220,7 +220,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("saves the projection once, with its last file, and a rebuild loads it", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 4);
       const run = log.rollup({ limits: { events: 3 } });
       expect(run.cuts.length).toBeGreaterThan(2);
@@ -239,7 +239,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a range one file holds is one cut, as before", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 3);
       const run = log.rollup();
       expect(run.cuts).toHaveLength(1);
@@ -251,7 +251,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("no file passes the characters it may hold", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 8);
       const chars = 12_000;
       const run = log.rollup({ limits: { chars } });
@@ -262,8 +262,8 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a stop inside a part rolls that part back; the next run goes on to the same log", async () => {
-      const log = logOf(backend.open());
-      const whole = logOf(backend.open());
+      const log = logOf(backend.migrated());
+      const whole = logOf(backend.migrated());
       await fill(log, 6);
       await fill(whole, 6);
       let n = 0;
@@ -295,7 +295,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a stop between two parts leaves the parts before it, and the next run goes on", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 6);
       expect(() =>
         log.rollup({
@@ -315,7 +315,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("another handle's reads and an erasure between two parts are met; the run ends where it began", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 5);
       const held = count(log.db, "SELECT max(seq) AS n FROM events");
       // The offboarding is prepared as an event of its own between two parts:
@@ -345,7 +345,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a cut another process makes between two parts is verified and gone on from", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 8);
       let other = 0;
       const run = log.rollup({
@@ -366,7 +366,7 @@ forEachBackend((backend: Backend) => {
 
     test("an event of a later range changed between two parts rolls the part back; one before it is found by the last walk", async () => {
       for (const where of ["ahead", "behind", "unrelated"] as const) {
-        const log = logOf(backend.open());
+        const log = logOf(backend.migrated());
         await fill(log, 6);
         let before = "";
         let at = -1;
@@ -415,7 +415,7 @@ forEachBackend((backend: Backend) => {
     test.runIf(backend.name === "sqlite")(
       "an event further back than a part is read again is found by the last walk, and no later checkpoint signs it",
       async () => {
-        const log = logOf(backend.open());
+        const log = logOf(backend.migrated());
         await fill(log, 1);
         log.db.transaction(() => {
           for (let i = 0; i < 3 * ANCHOR_EVERY; i++) appendRead(log.db, id(710_000 + i), COUNTED);
@@ -439,7 +439,7 @@ forEachBackend((backend: Backend) => {
     );
 
     test("a chain rewritten between two parts is refused, whole though it is by itself", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 4);
       const e = refusal(() =>
         log.rollup({
@@ -455,7 +455,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a read no file can hold is refused before anything is cut, with the range to give instead", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 3);
       const big = count(log.db, "SELECT max(seq) AS n FROM events") + 1;
       appendRead(log.db, id(700_002), `returned 0 of 0 candidates ${"x".repeat(20_000)}`);
@@ -473,7 +473,7 @@ forEachBackend((backend: Backend) => {
 
   describe("a seal longer than one file (card GV68)", () => {
     test("makes several segments, which verify alone, in order and against the log", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const served = attestingHandle(db);
       const log = logOf(served);
       // Half the events a served surface attested, so the parts hold their rows.
@@ -529,7 +529,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a stop inside a part leaves the parts before it, and the next run ends with every entry held once", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 5);
       let n = 0;
       expect(() =>
@@ -556,8 +556,7 @@ forEachBackend((backend: Backend) => {
     test("what may not be sealed is refused before the first part, however far into the range", async () => {
       // A log written before shred was on: its content is not sealed, and only
       // its last note is of a person scope.
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(3));
       let n = 0;
       const plain = createPlane({
@@ -586,7 +585,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a run reaches the head whatever the characters a file may hold: each part holds two entries at least", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 3);
       const run = log.seal({ limits: { chars: 1 } });
       expect(run.cuts.length).toBeGreaterThan(5);
@@ -595,7 +594,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("an entry no file can hold is refused before anything is sealed", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 2);
       appendRead(log.db, id(700_003), `returned 0 of 0 candidates ${"x".repeat(20_000)}`);
       const e = refusal(() => log.seal({ limits: { alone: 10_000 } }));
@@ -604,7 +603,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("each tampering of a part's file is named", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 5);
       log.seal({ limits: { events: 5 } });
       const walk = walkChain(log.db);
@@ -680,13 +679,13 @@ forEachBackend((backend: Backend) => {
       expect(verifyCutFiles([first, third], pinned).first_break?.check).toBe("sequence");
       expect(verifyCutFiles([second, first, third], pinned).first_break?.check).toBe("sequence");
       expect(
-        verifyCutFiles([first], { ...pinned, walk: walkChain(logOf(backend.open(), 2).db) })
+        verifyCutFiles([first], { ...pinned, walk: walkChain(logOf(backend.migrated(), 2).db) })
           .first_break?.check,
       ).toBe("log");
     });
 
     test("files checked alone say so when the last given is a part, since later ones exist", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 5);
       log.seal({ limits: { events: 5 } });
       const notes = (files: readonly CutFile[]) => verifyWithCuts(undefined, files, pinned).notes;
@@ -702,7 +701,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a part's boundary forged on the live log fails at links", async () => {
-      const log = logOf(backend.open());
+      const log = logOf(backend.migrated());
       await fill(log, 3);
       log.seal({ limits: { events: 5 } });
       await fill(log, 2, 4);
@@ -737,7 +736,7 @@ forEachBackend((backend: Backend) => {
   });
 
   test("a limit under its least is refused, and one over CUT_LIMITS is not taken", async () => {
-    const log = logOf(backend.open());
+    const log = logOf(backend.migrated());
     await fill(log, 1);
     expect(() => log.rollup({ limits: { events: 1 } })).toThrow(RangeError);
     expect(() => log.rollup({ limits: { chars: 0 } })).toThrow(RangeError);

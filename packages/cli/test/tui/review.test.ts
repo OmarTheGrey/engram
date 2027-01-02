@@ -228,6 +228,8 @@ describe("I7 and I9: copy and the palette work inside a text field, by keys VS C
       cwd,
       home: cwd,
       given: { db: "engram.db", root, owner: "dana" },
+      // Tall enough for the steps' paths, however long, and what stands below them.
+      rows: 60,
     });
     h.app.replace(new LoopScreen());
     const text = await h.text();
