@@ -1583,13 +1583,19 @@ const EXPLANATIONS = 250;
  * guard's ten were most of what its commit sent.
  */
 function putExplanations(db: PlaneDeps["db"], readId: string, rows: readonly Explanation[]): void {
-  const one = "(?, ?, ?, ?)";
-  const many = db.dialect === "postgres" ? EXPLANATIONS : 1;
-  for (let at = 0; at < rows.length; at += many) {
-    const some = rows.slice(at, at + many);
+  const insert = (n: number) =>
     db.prepare(
-      `INSERT INTO explanations (read_id, rank, item_id, body) VALUES ${some.map(() => one).join(", ")}`,
-    ).run(...some.flatMap((e) => [readId, e.rank, e.item_id, JSON.stringify(e)]));
+      `INSERT INTO explanations (read_id, rank, item_id, body) VALUES ${Array(n).fill("(?, ?, ?, ?)").join(", ")}`,
+    );
+  const row = (e: Explanation) => [readId, e.rank, e.item_id, JSON.stringify(e)];
+  if (db.dialect !== "postgres") {
+    const one = insert(1);
+    for (const e of rows) one.run(...row(e));
+    return;
+  }
+  for (let at = 0; at < rows.length; at += EXPLANATIONS) {
+    const some = rows.slice(at, at + EXPLANATIONS);
+    insert(some.length).run(...some.flatMap(row));
   }
 }
 

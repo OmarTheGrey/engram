@@ -255,7 +255,7 @@ const readOnlySqlite = (raw: DatabaseSync): ReadOnlyDb =>
 
 export function inspection(target: DbTarget): LogInspection {
   type Opened = { state: LogState; db?: ReadOnlyDb; connection?: Db; close(): void };
-  const open = (): Opened => {
+  const look = (): Opened => {
     try {
       if (target.backend === "sqlite") {
         if (target.path === MEMORY_DB || !existsSync(target.path))
@@ -287,7 +287,7 @@ export function inspection(target: DbTarget): LogInspection {
   const opened = (): Opened => {
     if (held === undefined)
       try {
-        held = { opened: open() };
+        held = { opened: look() };
       } catch (e) {
         held = { failed: e };
       }
