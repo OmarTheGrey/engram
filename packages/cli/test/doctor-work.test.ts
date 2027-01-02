@@ -154,6 +154,7 @@ describe("git's probe", () => {
         order.push("delete asked");
         await letta.delete(ref);
       },
+      deleteIf: undefined,
     }));
     expect(ok[0]).toBe("ok");
     expect(order).toEqual(["history asked", "delete asked", "history told"]);
@@ -162,7 +163,7 @@ describe("git's probe", () => {
     }));
     expect(two[1]).toMatch(/left \d versions in git, not 1/);
     await expect(
-      probe(() => ({ delete: () => Promise.reject(new Error("locked")) })),
+      probe(() => ({ delete: () => Promise.reject(new Error("locked")), deleteIf: undefined })),
     ).rejects.toThrow("locked");
   }, 120_000);
 });
