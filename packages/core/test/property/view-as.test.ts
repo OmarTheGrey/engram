@@ -21,7 +21,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { readViewedAs } from "../../src/plane/read-reason.ts";
 import { createPlane } from "../../src/plane.ts";
 import { effectiveCategory, effectiveLevel } from "../../src/policy/clearance.ts";
@@ -142,8 +141,7 @@ forEachBackend((backend: Backend) => {
     test(title, async () => {
       const seen = { rows: 0, cut: 0, keptForGrant: 0, hiddenToDana: 0 };
       const build = async (items: readonly MemoryItem[], { search, index }: Case) => {
-        const db = backend.open();
-        migrate(db);
+        const db = backend.migrated();
         let n = 0;
         const plane = createPlane({
           db,

@@ -4,12 +4,12 @@
 // statement, and gives a receipt's statement that holds no content and no
 // name; POST /audit/export counts only what its caller may see. On a files
 // store and a SQLite log in a temporary folder, through the generated client.
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { allEvents, DELEGATED_PLAN_ID, DELEGATED_STALE_ID, openSqlite } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { openCredentials } from "../src/auth.ts";
 import * as C from "../src/contract.ts";
@@ -27,7 +27,7 @@ const user = { ...dana, source: "user" as const };
 
 /** A served workspace over a files store and a SQLite log, as openWorkspace opens it for every surface. */
 async function opened(seed = true, at?: string) {
-  const dir = at ?? mkdtempSync(join(tmpdir(), "engram-e820-"));
+  const dir = at ?? tempFolder("engram-e820-");
   dirs.push(dir);
   let n = 0;
   const open = () =>

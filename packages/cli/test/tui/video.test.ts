@@ -5,16 +5,16 @@
 // is caught here and the recording is made again with it. It lasts 20 to 45
 // seconds, ends on quit's summary, names no folder of this machine, and holds
 // still for a viewer who asks for reduced motion.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { TEMP_PREFIX } from "../../scripts/tui-screens.ts";
 import { OUT, record, standIns, svgOf } from "../../scripts/tui-video.ts";
 
 describe("make tui-video", () => {
   it("records the session byte for byte as committed, 20 to 45 seconds, ending on the session's commands", async () => {
-    const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+    const temp = tempFolder(TEMP_PREFIX);
     const work = join(temp, "work");
     try {
       const frames = await record(work);

@@ -7,11 +7,11 @@
 // the listing of 2026-12-13; the price check accepts a pinned flex tag; and a
 // run on a flex endpoint that queues (429) or fails transiently is retried
 // and resumable as before. Nothing here reaches the network.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import { RunJournal, runFingerprint } from "../src/journal.ts";
 import { builtinLiveModels, liveConfig, liveOptions } from "../src/live.ts";
@@ -297,7 +297,7 @@ describe("card PC11: the price check accepts a pinned flex tag", () => {
 describe("card PC11: a run on a flex endpoint that queues or fails transiently is retried and resumable", () => {
   const temp: string[] = [];
   const fresh = () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-pc11-flex-"));
+    const dir = tempFolder("engram-pc11-flex-");
     temp.push(dir);
     return dir;
   };

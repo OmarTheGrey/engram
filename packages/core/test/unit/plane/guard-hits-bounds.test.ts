@@ -11,7 +11,6 @@
 //    of its person's scope and for one granted the item alike.
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { GRANTS_EXAMINED_MIN, grantsExamined } from "../../../src/plane/hits.ts";
 import { type Actor, createPlane, type PlaneDeps } from "../../../src/plane.ts";
@@ -36,8 +35,7 @@ const granted = (n: number, content: string): MemoryItem =>
 
 /** A log of `items` and what a plane over it is made of; the timer never moves. */
 function world(backend: Backend, items: readonly MemoryItem[]): PlaneDeps {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   db.transaction(() => {
     for (const it of items)
       appendEvent(db, {

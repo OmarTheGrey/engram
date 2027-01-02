@@ -33,8 +33,7 @@
 // hidden operation before call i runs half a second before it, so the clock
 // both logs see moves forward as a server's does.
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter, createFilesAdapter } from "@engram/adapters";
 import {
@@ -76,6 +75,7 @@ import {
 } from "@engram/core";
 import fc from "fast-check";
 import { z } from "zod";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { fakeKeyProvider } from "../../core/test/fakes/key-provider.ts";
 import { ed25519Check, fixedSigner } from "../../core/test/helpers/chain.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
@@ -616,7 +616,7 @@ export function setupPolicy(policy: Policy, setup: Setup): Policy {
  * (card GV34), which no call bears.
  */
 const KEYS = (() => {
-  const file = join(mkdtempSync(join(tmpdir(), "engram-gv31-keys-")), "keys.json");
+  const file = join(tempFolder("engram-gv31-keys-"), "keys.json");
   let drawn = 0;
   // A seeded byte source: each draw differs, so no two keys collide.
   const random = (n: number) => {
@@ -695,7 +695,7 @@ async function servedLog(
       : undefined;
   // The files store in a temporary folder of its own, shown under one label
   // in both logs; otherwise the fake store.
-  const folder = setup === "files" ? mkdtempSync(join(tmpdir(), "engram-gv31-files-")) : undefined;
+  const folder = setup === "files" ? tempFolder("engram-gv31-files-") : undefined;
   if (folder !== undefined) mkdirSync(join(folder, "store"));
   const adapter =
     folder === undefined

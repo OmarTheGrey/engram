@@ -2,8 +2,6 @@
 // timeline's tables of an older log filled by whoever opens it, with nobody
 // waiting for them. What a page holds is core's (packages/core/test/property/timeline-tables.test.ts);
 // here is what the route passes on, and what an older caller still gets.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   allEvents,
@@ -14,15 +12,12 @@ import {
   timelineGap,
 } from "@engram/core";
 import { createEngramClient, type EventsRequest } from "@engram/sdk";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { openWorkspace, type WorkspaceOptions } from "../src/workspace.ts";
 import { BASE, dana, eve, id, itemFor, NOW, PORT } from "./helpers.ts";
 
-const dirs: string[] = [];
-afterAll(() => {
-  for (const d of dirs) rmSync(d, { recursive: true, force: true });
-});
 const user = { ...dana, source: "user" as const };
 
 /** A workspace over a log in `dir`. */
@@ -41,11 +36,7 @@ function opened(dir: string, options: Pick<WorkspaceOptions, "timeline" | "respo
   const client = createEngramClient({ baseUrl: BASE, fetch: async (r) => app.fetch(r) });
   return { ws, client };
 }
-const folder = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv59d4-"));
-  dirs.push(dir);
-  return dir;
-};
+const folder = () => tempFolder("engram-gv59d4-");
 
 describe("a page of the events", () => {
   async function log() {
@@ -113,9 +104,9 @@ describe("a page of the events", () => {
 });
 
 describe("the timeline's tables of a log written before them", () => {
-  /** Longer than an open fills whole; and one several commands each give a moment. */
+  /** Longer than an open fills whole; and one several commands each give a moment, on a fast machine too. */
   const MORE = 20_050;
-  const LONG = 60_050;
+  const LONG = 120_050;
   /** A log an older Engram wrote: a long one, its events in no table. */
   async function older(more = MORE) {
     const dir = folder();

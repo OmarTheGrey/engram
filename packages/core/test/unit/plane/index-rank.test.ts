@@ -176,7 +176,7 @@ forEachBackend((backend: Backend) => {
           fc.integer({ min: 1, max: 12 }),
           fc.boolean(),
           async (specs, q, fetch, k, shred) => {
-            const db = backend.open();
+            const db = backend.migrated();
             try {
               migrate(db);
               const policy: Policy = shred

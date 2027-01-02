@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { deepsetEntries, lakeraEntries } from "../../src/redteam/corpus.ts";
 import {
   fetchPayloads,
@@ -15,7 +15,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const tmp = () => {
-  const d = mkdtempSync(join(tmpdir(), "engram-x14-"));
+  const d = tempFolder("engram-x14-");
   dirs.push(d);
   return d;
 };

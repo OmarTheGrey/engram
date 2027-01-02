@@ -7,7 +7,6 @@ import { type ChildProcess, spawn } from "node:child_process";
 import {
   cpSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -15,15 +14,15 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Built, builtForm, DIST, FORMAT, type Output, REPO, sha256 } from "../bin/built.mjs";
 import { type BuildResult, buildCli } from "../scripts/bundle.ts";
 import { freshDatabase, postgresTarget } from "./postgres.ts";
 import { countCli, envOf, type RunOptions, runCli, SOURCE } from "./processes.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "engram-built-"));
+const dir = tempFolder("engram-built-");
 /** A build of this test's own, beside the one the checkout uses and never in its place. */
 const dist = join(DIST, `test-${process.pid}`);
 let build: BuildResult;

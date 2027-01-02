@@ -4,10 +4,10 @@
 // whatever the events cost to go over; its commit asks for no sync of its own
 // and leaves the log's setting as it was; and one that fails is tried again,
 // ever more rarely, until whatever stopped it is over.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
@@ -67,7 +67,7 @@ const altered = (db: Db, by: Partial<Record<keyof Db, unknown>>): Db =>
   });
 
 test("a log that keeps no write-ahead log is filled at its own setting", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-timeline-fill-"));
+  const dir = tempFolder("engram-timeline-fill-");
   try {
     const db = openSqlite(join(dir, "engram.db"));
     await older(db, 40);
@@ -96,7 +96,7 @@ test("a log that keeps no write-ahead log is filled at its own setting", async (
 forEachBackend((backend) => {
   describe("a batch of the fill", () => {
     test("holds the log no longer than its time, whatever the events cost", async () => {
-      const db = await older(backend.open(), 3000);
+      const db = await older(backend.migrated(), 3000);
       // A clock that statements move: each a little, each row read some, more after a while, each commit its own.
       let now = 0;
       let slow = 0.02;
@@ -230,7 +230,7 @@ forEachBackend((backend) => {
 
     test("tries one that failed again, ever more rarely, and is never given up", async () => {
       vi.useRealTimers();
-      const db = await older(backend.open(), 400);
+      const db = await older(backend.migrated(), 400);
       vi.useFakeTimers();
       let broken = true;
       const tries: number[] = [];

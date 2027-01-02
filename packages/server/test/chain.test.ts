@@ -8,9 +8,6 @@
 // registered runs and X15's query counts are unchanged. Since card E1.9 a
 // served request's attestation (attest.ts, card E8.12) is chained with its
 // event: an attestation edited afterwards fails the log's verification.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
@@ -24,6 +21,7 @@ import {
   verifyChain,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { attested } from "../src/attest.ts";
 import { defaultDb, openWorkspace, workspaceOf } from "../src/workspace.ts";
 import { id } from "./helpers.ts";
@@ -63,8 +61,8 @@ const note = (n: number, scope: string, content: string): MemoryItem =>
 
 describe("the shared opener keeps the chain", () => {
   test("a pi-package workspace and a CLI workspace on one log, an offboarding between them, verify clean", async () => {
-    const home = mkdtempSync(join(tmpdir(), "engram-chain-home-"));
-    const root = mkdtempSync(join(tmpdir(), "engram-chain-root-"));
+    const home = tempFolder("engram-chain-home-");
+    const root = tempFolder("engram-chain-root-");
     let n = 0;
     const newId = () => id(++n);
     // As packages/pi-package/src/extension.ts opens it.
@@ -133,8 +131,8 @@ describe("the shared opener keeps the chain", () => {
   });
 
   test("a served request's attestation is chained with its event, and an edit to it is caught", async () => {
-    const home = mkdtempSync(join(tmpdir(), "engram-chain-home-"));
-    const root = mkdtempSync(join(tmpdir(), "engram-chain-root-"));
+    const home = tempFolder("engram-chain-home-");
+    const root = tempFolder("engram-chain-root-");
     let n = 0;
     const ws = openWorkspace({
       db: defaultDb(home),

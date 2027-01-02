@@ -2,12 +2,12 @@
 // zero underlying calls, offline mode refuses a miss, and usage is recorded.
 // The code under test lives in @engram/model since ADR 0033; this file stays at
 // its path because immutable log entries cite it as evidence.
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelCall, ModelRequest } from "@engram/core";
 import { cached, cacheKey, fileCache, memoryCache, OfflineMissError } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 
 const request: ModelRequest = {
   model: "scripted/scripted-1",
@@ -119,7 +119,7 @@ describe("cached", () => {
   });
 
   test("a file cache survives a new process: entries are cassettes on disk", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-cassettes-"));
+    const dir = tempFolder("engram-cassettes-");
     await cached(counting(), { cache: fileCache(dir), context, offline: false })(request);
     const inner = counting();
     await cached(inner, { cache: fileCache(dir), context, offline: true })(request);
@@ -135,7 +135,7 @@ describe("cached", () => {
   });
 
   test("a corrupt cassette is an error, not a miss that silently pays again", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-cassettes-"));
+    const dir = tempFolder("engram-cassettes-");
     writeFileSync(join(dir, `${cacheKey(context, request)}.json`), "{ truncated");
     const inner = counting();
     await expect(
@@ -145,7 +145,7 @@ describe("cached", () => {
   });
 
   test("a file cache leaves only complete cassettes behind", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-cassettes-"));
+    const dir = tempFolder("engram-cassettes-");
     await cached(counting(), { cache: fileCache(dir), context, offline: false })(request);
     expect(readdirSync(dir)).toEqual([`${cacheKey(context, request)}.json`]);
   });

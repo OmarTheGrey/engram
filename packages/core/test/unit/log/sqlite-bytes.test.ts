@@ -4,11 +4,11 @@
 // last-written cell freed, so the content area moves past its bytes); and a
 // clean file after reclaimSqlite. Each file is checked to hold the canary
 // where a detector fires, so a detector that stops firing fails its test.
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { reclaimSqlite, sqliteSlack } from "../../../src/log/sqlite-bytes.ts";
@@ -17,7 +17,7 @@ const CANARY = "CANARY-slack-41";
 
 /** A rollback-journal SQLite file (no WAL), 1024-byte pages, built by `build`; its bytes. */
 function crafted(build: (db: DatabaseSync) => void): { bytes: Uint8Array; text: string } {
-  const path = join(mkdtempSync(join(tmpdir(), "engram-slack-")), "c.sqlite");
+  const path = join(tempFolder("engram-slack-"), "c.sqlite");
   const db = new DatabaseSync(path);
   db.exec("PRAGMA page_size = 1024");
   db.exec("PRAGMA journal_mode = DELETE");
@@ -155,7 +155,7 @@ describe("sqliteSlack, one detector at a time", () => {
   // enough views to reuse its pages for the schema: the canary sits in a
   // schema leaf's unallocated space and must be reported dirty.
   test("a dropped table's row in a schema page's unallocated space is dirty, not excused", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "engram-slack-")), "c.sqlite");
+    const path = join(tempFolder("engram-slack-"), "c.sqlite");
     const db = new DatabaseSync(path);
     db.exec("PRAGMA page_size = 1024");
     db.exec("PRAGMA journal_mode = DELETE");
@@ -179,7 +179,7 @@ describe("sqliteSlack, one detector at a time", () => {
   });
 
   test("a log with every migration, reclaimed, scans clean", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "engram-slack-")), "log.sqlite");
+    const path = join(tempFolder("engram-slack-"), "log.sqlite");
     const log = openSqlite(path);
     migrate(log);
     reclaimSqlite(log);

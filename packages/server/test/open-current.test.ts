@@ -1,15 +1,15 @@
 // Card GV59c: opening a log that is current migrates nothing, so it neither
 // waits for the log's lock nor asks a Postgres server what the inspection has
 // answered; a log with anything due is migrated as before.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { MIGRATIONS, migrate, openPostgres, openSqlite, postgresWire } from "@engram/core";
 import { afterAll, describe, expect, inject, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { PostgresTarget } from "../../core/test/db/global-setup.ts";
 import { type DbTarget, dbTarget, openLog } from "../src/index.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "engram-open-current-"));
+const dir = tempFolder("engram-open-current-");
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 const at = (db: string): DbTarget => dbTarget(db, { cwd: dir, home: dir, env: {} });
 

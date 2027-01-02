@@ -14,7 +14,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { itemEvents } from "../../../src/plane/item-events.ts";
 import { type Actor, createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
@@ -65,8 +64,7 @@ const allowed = async (act: Promise<{ event: { decision: string; reason: string 
 
 forEachBackend((backend) => {
   const opened = (shred = false) => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     return { db, ...planeOn(db, 900_000, shred) };
   };
 
@@ -168,8 +166,7 @@ forEachBackend((backend) => {
     };
     for (const [what, act] of Object.entries(acts))
       test(`an approval decided before the other handle ${what} it is refused`, async () => {
-        const [a, b] = backend.pair();
-        migrate(a);
+        const [a, b] = backend.migratedPair();
         const [first, second] = [planeOn(a, 900_000), planeOn(b, 950_000)];
         const store = first.deps.adapter;
         second.deps.adapter = store;

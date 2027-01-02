@@ -28,7 +28,6 @@ import fc from "fast-check";
 import { describe, expect, test, vi } from "vitest";
 import { countingDb } from "../../bench/count.ts";
 import type { Actor } from "../../src/actor.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { createPlane, type Plane } from "../../src/plane.ts";
 import type { MemoryItem } from "../../src/schema.ts";
 import { type Backend, forEachBackend } from "../db/backends.ts";
@@ -142,8 +141,7 @@ const arbCase: fc.Arbitrary<Case> = fc.record({
 });
 
 async function log(backend: Backend, c: Case, differs: boolean) {
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   const counter = countingDb(raw);
   const ids = { n: 900_000 };
   const plane: Plane = createPlane({

@@ -18,14 +18,12 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
@@ -45,6 +43,7 @@ import {
 } from "@engram/core";
 import { Type } from "typebox";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { lastSpent, STEP_BUDGET } from "../../core/src/no-bypass/cost.ts";
 import { fixedSigner, seededKeeper } from "../../core/test/helpers/chain.ts";
 import { createEngramExtension, NO_BYPASS_ID, SUMMARY_NOTICE, WITHHELD } from "../src/index.ts";
@@ -77,7 +76,7 @@ const scratch: string[] = [];
 
 /** A fresh temporary folder under `prefix`, removed after the test (card TMPLEAK). */
 function scratchDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = tempFolder(prefix);
   scratch.push(dir);
   return dir;
 }

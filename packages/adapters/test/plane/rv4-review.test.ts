@@ -13,8 +13,7 @@
 // I-5. Agent content re-filed under a new id, its kind edited, keeps the
 //      lower kind of the item the same adoption retires.
 // I-9. A case-only edit of a re-keyed retired record is still that record.
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -35,6 +34,7 @@ import {
   parsePolicy,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -59,7 +59,7 @@ const MALLORY_GRANT =
 
 const dirs: string[] = [];
 const tempDir = async (prefix = "engram-rv4r-") => {
-  const dir = await mkdtemp(join(tmpdir(), prefix));
+  const dir = tempFolder(prefix);
   dirs.push(dir);
   return dir;
 };

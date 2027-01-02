@@ -17,7 +17,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
 import type { Db, Statement } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { REACH_KEY_SQL, setPrincipalSnapshots } from "../../../src/plane/principal.ts";
 import { createPlane } from "../../../src/plane.ts";
@@ -153,9 +152,7 @@ forEachBackend((backend: Backend) => {
       ["on every look of both tries: the reach is read under the lock", every],
     ] as const) {
       test(`${path}: a second connection commits ${label}`, async () => {
-        const [mine, other] = backend.pair();
-        migrate(mine);
-        migrate(other);
+        const [mine, other] = backend.migratedPair();
         let n = 0;
         const plain = createPlane({
           db: mine,
@@ -194,9 +191,7 @@ forEachBackend((backend: Backend) => {
   // no writer, and the read is the same.
   for (const { path, look, snapshots, every } of PATHS)
     test(`${path}: after both tries the reach is read on the handle's read snapshot`, async () => {
-      const [mine, other] = backend.pair();
-      migrate(mine);
-      migrate(other);
+      const [mine, other] = backend.migratedPair();
       let n = 0;
       const plain = createPlane({
         db: mine,

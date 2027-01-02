@@ -16,8 +16,7 @@
 //
 // Chromium comes from `pnpm exec playwright install chromium`. Locally a
 // missing browser skips with the reason printed; under CI (CI set) it fails.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -31,6 +30,7 @@ import {
   proceduresWorkspace,
   replayFile,
 } from "../../packages/ui/test/workspace.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const PASSING = "edit-a-file-and-check-the-edit";
 const FAILING = "inspect-a-source-file-before-changing-it";
@@ -92,7 +92,7 @@ describe.skipIf(skip !== undefined)("the inspector's Procedures screens", () => 
         `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
       );
     fixture = await proceduresWorkspace();
-    dir = mkdtempSync(join(tmpdir(), "engram-e2e-procedures-"));
+    dir = tempFolder("engram-e2e-procedures-");
     const keys = join(dir, "keys.json");
     const owner = fixture.workload.actors.fixture as Parameters<typeof createKey>[1]["actor"];
     const { key } = createKey(keys, {

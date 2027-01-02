@@ -9,13 +9,13 @@
 // injected; more ended sessions waiting than may live; the client's own
 // DELETE) is told its outcome is not known, by its own id, never that it
 // failed. And nothing of a call is kept once it is answered.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Actor } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { createKey, openCredentials } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { OUTCOME_UNKNOWN, RunningCalls } from "../src/running-calls.ts";
 import { createMcpServer } from "../src/server.ts";
 import {
@@ -44,7 +44,7 @@ afterEach(async () => {
 /** The server over a client whose answers can be held after the plane has decided. */
 async function served(options: HttpSessionOptions = {}) {
   const ws = await testWorkspace();
-  const dir = mkdtempSync(join(tmpdir(), "engram-mcp-drain-"));
+  const dir = tempFolder("engram-mcp-drain-");
   dirs.push(dir);
   const keys = join(dir, "keys.json");
   const actor = { ...DANA, source: "model" as const };

@@ -3,13 +3,13 @@
 // their own facts, source user, through the workspace's plane, each decision
 // mirrored into the session. The command is a command, not a tool: the
 // model has no call that reaches it, so no tool call can supply an answer.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Actor, INTERVIEW, type MemoryEvent } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   INTERVIEW_COMMAND,
   INTERVIEW_WIDGET,
@@ -30,7 +30,7 @@ afterAll(() => {
 const DANA: Actor = { id: "person:dana", level: "person", memberships: ["person:dana"] };
 
 function workspace() {
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw9-pi-"));
+  const dir = tempFolder("engram-tw9-pi-");
   dirs.push(dir);
   let n = 0;
   const ws = openWorkspace({

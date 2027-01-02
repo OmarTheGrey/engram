@@ -10,11 +10,11 @@
 // It writes about half a gigabyte, so it is slow by design and runs only
 // with ENGRAM_SCALE=1: `make test-scale`.
 import { constants } from "node:buffer";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { memoryCache } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import type { LoggedEvent, ProbeResult } from "../src/gatemem-probe.ts";
 import { forEachJsonl, RunJournal } from "../src/journal.ts";
@@ -81,7 +81,7 @@ describe.runIf(process.env.ENGRAM_SCALE === "1")(
       expect(perCycle).toBeGreaterThan(0);
       const pad = "p".repeat(Math.ceil((TOTAL_CHARS - baseTotal) / ROWS));
 
-      const dir = mkdtempSync(join(tmpdir(), "engram-rv1-scale-"));
+      const dir = tempFolder("engram-rv1-scale-");
       try {
         const journal = RunJournal.open(dir, {
           identity: { config: "h1-scale", fingerprint: "synthetic" },

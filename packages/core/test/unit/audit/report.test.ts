@@ -115,13 +115,13 @@ async function exported(db: Db, viewer?: Actor, declared?: Actor[]) {
   return { plane, policy, statement, envelope, text: envelopeText(envelope), declared };
 }
 
-const fresh = () => sqliteBackend.open();
+const fresh = () => sqliteBackend.migrated();
 const reparse = (text: string) => JSON.parse(text) as unknown;
 
 forEachBackend((backend) => {
   describe("the acceptance", () => {
     test("verify passes on a fixture log", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { policy, text } = await exported(db);
       const v = verifyAuditReport(db, reparse(text), { policy, ...pinned });
       expect(v.checks.map((c) => [c.name, c.ok])).toEqual([
@@ -137,7 +137,7 @@ forEachBackend((backend) => {
     });
 
     test("a tampered statement fails: its signature no longer verifies", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { policy, envelope } = await exported(db);
       const s = JSON.parse(payloadBytes(envelope).toString("utf8")) as AuditStatement;
       s.predicate.by_decision.allow = (s.predicate.by_decision.allow ?? 0) + 1;
@@ -148,7 +148,7 @@ forEachBackend((backend) => {
     });
 
     test("an edited log fails: the chain names the break", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { policy, text } = await exported(db);
       const seq = 3; // dana's denied write, in the window
       const body = bodyAt(db, seq);
@@ -817,8 +817,7 @@ forEachBackend((backend) => {
   describe("a viewer's report and withholds changed after it (card GV31's seventh fix pass)", () => {
     /** dana's two items, the first withheld when `held` (by its facet when `facet`), a signed checkpoint, and helper's report. */
     const issued = async (held: boolean, shred = false, facet = false, keyed = false) => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(731));
       let n = 0;
       const base = testPolicy();
@@ -973,8 +972,7 @@ forEachBackend((backend) => {
     // judged by its words like any other and the report verifies.
     for (const keyed of [false, true])
       test(`a note holding the redaction marker under a live facet withhold, no offboarding, leaves a rule 3 report verifying${keyed ? " on a keyed log" : ""}`, async () => {
-        const db = backend.open();
-        migrate(db);
+        const db = backend.migrated();
         keepChain(db, seededKeeper(734));
         if (keyed) keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(51) });
         let n = 0;
@@ -1050,8 +1048,7 @@ forEachBackend((backend) => {
     // one never shared with the viewer.
     test("a viewer's statement is the same whether a facet withhold keeps an item from it or the item was never shared", async () => {
       const world = async (withheld: boolean) => {
-        const db = backend.open();
-        migrate(db);
+        const db = backend.migrated();
         keepChain(db, seededKeeper(733));
         keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(50) });
         let n = 0;
@@ -1148,8 +1145,7 @@ forEachBackend((backend) => {
     // access; rule 2 judged them at the issuing time alone, which differs
     // only when a report is issued at a time before the head's (a test clock).
     test("rule 3 judges the withholds at the head's time when the report is issued at an earlier one", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(732));
       let n = 0;
       const policy = testPolicy();
@@ -1204,8 +1200,7 @@ forEachBackend((backend) => {
         },
       });
       const world = async (hidden: boolean) => {
-        const db = backend.open();
-        migrate(db);
+        const db = backend.migrated();
         keepChain(db, seededKeeper(733));
         let n = 0;
         const plane = createPlane({

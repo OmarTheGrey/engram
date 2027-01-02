@@ -185,7 +185,7 @@ const searchReads = (n: number) => Math.floor(Math.log2(Math.max(1, n))) + 1;
 forEachBackend((backend: Backend) => {
   describe(`card GV51 on ${backend.name}`, () => {
     test("under the lock, a reach served again with no change touches none of its rows, and one change only what finding it touches", async () => {
-      const env = envOn(backend.open());
+      const env = envOn(backend.migrated());
       await seed(env, 120);
       const rows = reachRows(env.db, POLICY, READER);
       const seq = lastSeq(env.db);
@@ -223,7 +223,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a guard on the text index builds no list of the reach under the lock; a plain read builds one", async () => {
-      const env = envOn(backend.open());
+      const env = envOn(backend.migrated());
       await seed(env, 80);
       const work = reachWork(env.db);
       await env.plane.guard(READER, { question: "release freeze", k: 5, at: AT });
@@ -236,7 +236,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("after a write the snapshot is brought forward, reading rows that grow with the change, and equals the reach read whole", async () => {
-      const counted = counting(backend.open());
+      const counted = counting(backend.migrated());
       const env = envOn(counted.db, { carry: true, index: false });
       await seed(env, 300);
       // The first guard reads the reach whole. The question matches nothing,
@@ -276,7 +276,7 @@ forEachBackend((backend: Backend) => {
       // out of the asker's reach costs the same whether one or five were
       // written; on, the carry reads each event, so it would not.
       const rowsAfter = async (hidden: number, carry: boolean) => {
-        const counted = counting(backend.open());
+        const counted = counting(backend.migrated());
         const env = envOn(counted.db, { carry, index: false });
         await seed(env, 50, 2, 2);
         await env.plane.guard(READER, { question: "zebra", k: 5, at: AT });
@@ -306,7 +306,7 @@ forEachBackend((backend: Backend) => {
     }, 180_000);
 
     test("a second asker of a shared scope builds its snapshot without reading that scope again", async () => {
-      const counted = counting(backend.open());
+      const counted = counting(backend.migrated());
       const env = envOn(counted.db, { index: false });
       await seed(env, 200);
       await env.plane.guard(READER, { question: "deploy", k: 5, at: AT });
@@ -328,7 +328,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("a rebuild and a log cut back below a shell's head read the reach whole", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const a = envOn(one, { carry: true, index: false });
       migrate(two);
       await seed(a, 30);
@@ -374,7 +374,7 @@ forEachBackend((backend: Backend) => {
     test.runIf(backend.name === "sqlite")(
       "a carry past its budget reads the reach whole",
       async () => {
-        const env = envOn(backend.open(), { carry: true, index: false });
+        const env = envOn(backend.migrated(), { carry: true, index: false });
         await seed(env, 10);
         await env.plane.guard(READER, { question: "rota", k: 5, at: AT });
         await env.plane.write(WRITER, item(7100, { scope: "team:a", owner: WRITER.id }), AT);
@@ -393,9 +393,9 @@ forEachBackend((backend: Backend) => {
     test("guards and reads answer, explain and record byte for byte alike with snapshots, without, and on the unindexed reads", async () => {
       for (const s of [3, 11, 29]) {
         const logs = [
-          envOn(backend.open(), { carry: true }),
-          envOn(backend.open(), { snapshots: false }),
-          envOn(backend.open(), { oracle: true }),
+          envOn(backend.migrated(), { carry: true }),
+          envOn(backend.migrated(), { snapshots: false }),
+          envOn(backend.migrated(), { oracle: true }),
         ];
         for (const env of logs) await seed(env, 40, 4, 4);
         const rng = seeded(s);

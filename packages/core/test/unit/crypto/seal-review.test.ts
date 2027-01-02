@@ -4,11 +4,11 @@
 // own prefix, and a body that does not open never takes a read down; a later
 // plane on one handle cannot turn sealing off; the defence in depth, the
 // chain over sealed events and the key cache are pinned.
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { dataKeyState, type KeyProvider, shredDataKeys } from "../../../src/crypto/keys.ts";
 import {
   cachedDataKeys,
@@ -85,7 +85,7 @@ const LOOKALIKE = "engram:sealed:v1:1:AAAA";
 describe("E9.13-1: content that looks sealed is content, and a body that does not open takes no read down", () => {
   forEachBackend((backend) => {
     test("under shred, a team item and a person item whose content begins with the sealed prefix are written, read and offboarded as written", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { deps, plane } = planeOn(db, shredPolicy());
       const team = await plane.write(alice, note(1, "team:core", LOOKALIKE), at(1));
       expect(team.event.decision).toBe("allow");
@@ -113,7 +113,7 @@ describe("E9.13-1: content that looks sealed is content, and a body that does no
     });
 
     test("a promotion into a team of a person item whose content looks sealed keeps every reader working", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { plane } = planeOn(db, shredPolicy());
       await plane.write(alice, note(1, ALICE, LOOKALIKE), at(1));
       const p = await plane.promote(reviewer, id(1), "team:core", at(2), { review: true });
@@ -203,7 +203,7 @@ describe("E9.13-2: a later plane on the same handle cannot turn sealing off", ()
 
 describe("E9.13-3: the defence in depth on SQLite", () => {
   test("after a shredding offboarding on a file log, neither the database file nor its WAL holds the wrapped key", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-e913-"));
+    const dir = tempFolder("engram-e913-");
     const path = join(dir, "plane.sqlite");
     const db = openSqlite(path);
     const { deps, plane } = planeOn(db, shredPolicy());
@@ -232,7 +232,7 @@ describe("E9.13-3: the defence in depth on SQLite", () => {
   });
 
   test("a checkpoint another reader blocks is reported in not_reached (E9.13-4)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-e913-"));
+    const dir = tempFolder("engram-e913-");
     const path = join(dir, "plane.sqlite");
     const db = openSqlite(path);
     const { deps, plane } = planeOn(db, shredPolicy());
@@ -252,8 +252,7 @@ describe("E9.13-3: the defence in depth on SQLite", () => {
 describe("E9.13-10: the chain commits to the sealed form", () => {
   forEachBackend((backend) => {
     test("a log with live sealed events verifies before and after another person's offboarding", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(21));
       const { deps, plane } = planeOn(db, shredPolicy());
       await plane.write(alice, note(1, ALICE, "alice's"), at(1));

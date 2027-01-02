@@ -30,14 +30,13 @@
 // backend.runs of it). A failure prints fast-check's seed and path;
 // ENGRAM_GUARD_HITS_SEED and ENGRAM_GUARD_HITS_PATH replay it.
 import { execFile } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { strictContentHash } from "../../src/content-hash.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
@@ -357,8 +356,8 @@ const policyOf = (p: Policy, sealed: boolean): Policy =>
 
 /** Two handles of one fresh log; on SQLite without a sync at each commit, which no answer depends on. */
 function pairOf(backend: Backend): [Db, Db] {
-  if (backend.name !== "sqlite") return backend.pair();
-  const path = join(mkdtempSync(join(tmpdir(), "engram-db-")), "plane.sqlite");
+  if (backend.name !== "sqlite") return backend.migratedPair();
+  const path = join(tempFolder("engram-db-"), "plane.sqlite");
   return [openSqlite(path, { durability: "normal" }), openSqlite(path, { durability: "normal" })];
 }
 
@@ -1009,7 +1008,7 @@ function processLog(backend: Backend): { open: () => Db; other: (act: string) =>
     });
   };
   if (backend.name === "sqlite") {
-    const path = join(mkdtempSync(join(tmpdir(), "engram-db-")), "plane.sqlite");
+    const path = join(tempFolder("engram-db-"), "plane.sqlite");
     return { open: () => openSqlite(path), other: other(["sqlite", path]) };
   }
   const url = postgresUrl() as string;

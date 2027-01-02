@@ -8,7 +8,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { dogfoodReport } from "../../../src/dogfood.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { parseReadReason, readValidAt } from "../../../src/plane/read-reason.ts";
@@ -118,8 +117,7 @@ describe("RV-CORE-3: an access decision is never judged before the log's head", 
 forEachBackend((backend) => {
   describe("RV5-2: the log's head is its highest ts, whatever the order of appends", () => {
     function onBackend() {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const policy = testPolicy();
       const plane = createPlane({
@@ -176,8 +174,7 @@ forEachBackend((backend) => {
     });
 
     it("the head compares instants, not strings, and follows a second handle's appends", async () => {
-      const [a, b] = backend.pair();
-      migrate(a);
+      const [a, b] = backend.migratedPair();
       let n = 0;
       const deps = {
         adapter: createFakeAdapter(),

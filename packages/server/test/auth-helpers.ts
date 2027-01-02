@@ -3,13 +3,13 @@
 // JWKS and subjects files, a key file with one key per actor, and a
 // workspace whose log attests (attestingDb) over the fake store.
 import { writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, migrate, openSqlite } from "@engram/core";
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import { afterAll } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { attestingDb } from "../src/attest.ts";
 import { type Credentials, openCredentials } from "../src/auth.ts";
 import { createKey, type HeldActor } from "../src/keys.ts";
@@ -46,7 +46,7 @@ afterAll(async () => {
 });
 
 export async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-auth-"));
+  const dir = tempFolder("engram-auth-");
   dirs.push(dir);
   return dir;
 }

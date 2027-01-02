@@ -2,17 +2,18 @@
 // of another host, one question a name and folder for a whole tool call, and
 // each charged, so the budget ends what the disk would hold up. Counted, not
 // timed. And which paths are this machine's own, by whatever name.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { hostname, networkInterfaces, tmpdir } from "node:os";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { hostname, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { shellBypass, toolBypass, uncDrivePath, wholeCall } from "../../src/index.ts";
 import { lastSpent, STEP_BUDGET } from "../../src/no-bypass/cost.ts";
 import { hostOf, isThisMachine } from "../../src/no-bypass/hosts.ts";
 import { lastDiskCalls } from "../../src/no-bypass/paths.ts";
 
 const WINDOWS = process.platform === "win32";
-const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "engram-disk-")));
+const dir = realpathSync.native(tempFolder("engram-disk-"));
 mkdirSync(join(dir, "mem"));
 writeFileSync(join(dir, "mem", "a.md"), "a memory");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

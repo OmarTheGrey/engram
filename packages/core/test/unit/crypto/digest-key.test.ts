@@ -54,8 +54,7 @@ test("a concurrent first open converges on one key: a racer between the read and
   // SQLite only, as keys.test.ts does it for data keys: the racer is the
   // other handle of one file, called from inside the first handle's
   // transaction, so it meets BEGIN IMMEDIATE's lock at once.
-  const [a, b] = sqliteBackend.pair();
-  migrate(a);
+  const [a, b] = sqliteBackend.migratedPair();
   b.exec("PRAGMA busy_timeout = 50");
   const bytes = seededBytes("first");
   let racer: unknown;
@@ -79,8 +78,7 @@ test("a concurrent first open converges on one key: a racer between the read and
 forEachBackend((backend) => {
   describe("the log's digest key (card E2.16)", () => {
     test("the first opener inserts a key; every later opener, on another handle, reads the same one", () => {
-      const [a, b] = backend.pair();
-      migrate(a);
+      const [a, b] = backend.migratedPair();
       expect(readDigestKeyring(a)).toBeUndefined();
       const first = keepDigestKey(a, source("one"));
       const second = keepDigestKey(b, source("two"));
@@ -91,8 +89,7 @@ forEachBackend((backend) => {
     });
 
     test("under a key provider the table holds the key wrapped, never the key; without the provider it does not open", () => {
-      const [a, b] = backend.pair();
-      migrate(a);
+      const [a, b] = backend.migratedPair();
       const provider = fakeKeyProvider({ seed: "digest" });
       const ring = keepDigestKey(a, { ...source("one"), provider });
       const row = a.prepare("SELECT key, kek, alg, wrapped FROM digest_keys").get();
@@ -104,7 +101,7 @@ forEachBackend((backend) => {
     });
 
     test("a rotation records new notes under the new key and keeps the earlier one for matching", () => {
-      const [a] = backend.pair();
+      const [a] = backend.migratedPair();
       migrate(a);
       const first = keepDigestKey(a, source("one"));
       const rotated = rotateDigestKey(a, source("two"));
@@ -114,7 +111,7 @@ forEachBackend((backend) => {
     });
 
     test("a key shorter than 32 bytes from the opener is refused", () => {
-      const [a] = backend.pair();
+      const [a] = backend.migratedPair();
       migrate(a);
       expect(() => keepDigestKey(a, { newKey: () => new Uint8Array(8) })).toThrow(DigestKeyError);
     });
@@ -123,7 +120,7 @@ forEachBackend((backend) => {
 
 describe("adoption under the log's key (card E2.16)", () => {
   async function seeded() {
-    const [db] = sqliteBackend.pair();
+    const [db] = sqliteBackend.migratedPair();
     migrate(db);
     const adapter = createFakeAdapter();
     await adapter.write(item(1, { scope: "person:omar" }));

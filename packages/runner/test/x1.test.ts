@@ -8,11 +8,11 @@
 //
 //   ENGRAM_OFFLINE=1 make run CONFIG=research/configs/x1-h1-probe.json
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { CacheEntry, CacheStore } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { CONDITIONS, readRunnerConfig, readSuite } from "../src/config.ts";
 import { readMemInvConfig, runMemInvConfig } from "../src/mem-inv-probe.ts";
 import { runConfig } from "../src/run.ts";
@@ -92,7 +92,7 @@ describe("acceptance (card X1): a re-run makes zero new model calls, every condi
   }, 300_000);
 
   test("offline, the committed cassettes answer every call of the suite", () => {
-    const out = mkdtempSync(join(tmpdir(), "engram-x1-out-"));
+    const out = tempFolder("engram-x1-out-");
     try {
       const run = spawnSync(
         process.execPath,

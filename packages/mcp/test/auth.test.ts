@@ -4,9 +4,8 @@
 // may not use the session; every event its calls append is attested
 // `mcp_http`. Keys only here: the token path is the HTTP API's own
 // (packages/server/test/auth.test.ts), behind the same credentialGuard.
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { type Actor, allEvents, loadPreset, migrate, openSqlite } from "@engram/core";
@@ -23,6 +22,7 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { ISSUER, issuer } from "../../server/test/auth-helpers.ts";
 import { createMcpServer } from "../src/server.ts";
 import { type HttpListening, serveHttp } from "../src/transports.ts";
@@ -44,7 +44,7 @@ const DANA = {
 const EVE = { ...DANA, id: "person:eve", memberships: ["person:eve"] };
 
 async function served() {
-  const dir = await mkdtemp(join(tmpdir(), "engram-mcp-auth-"));
+  const dir = tempFolder("engram-mcp-auth-");
   dirs.push(dir);
   const keys = join(dir, "keys.json");
   const expires = "2026-12-29T12:00:00.000Z";
@@ -110,7 +110,7 @@ const headers = {
 // @engram/server, not of this package.
 describe("card TW34: the act claim on the MCP transport", () => {
   it("a token's act is recorded beside the session's events and read back by memory_events, the actor unchanged; a key's rows hold none", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "engram-mcp-act-"));
+    const dir = tempFolder("engram-mcp-act-");
     dirs.push(dir);
     const iss = await issuer(dir);
     const credentials = openCredentials(

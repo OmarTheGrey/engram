@@ -25,7 +25,7 @@
 // loses a version written while it runs.
 import { readFileSync } from "node:fs";
 import { MemoryItem, recordDigest } from "@engram/core";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 import type { Adapter, Capabilities, StoreRef } from "../../src/contract.ts";
 
 /**
@@ -74,10 +74,16 @@ const stored = (item: MemoryItem, ref: StoreRef): MemoryItem => ({ ...item, stor
 const byId = (a: MemoryItem, b: MemoryItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Writes the whole corpus and returns each item as the adapter must give it back, by id. */
-async function writeCorpus(adapter: Adapter): Promise<Map<string, MemoryItem>> {
-  const written = new Map<string, MemoryItem>();
+async function writeCorpus(adapter: Adapter): Promise<Written> {
+  const written: Written = new Map();
   for (const item of CORPUS) written.set(item.id, stored(item, await adapter.write(item)));
   return written;
+}
+
+/** Writes the whole corpus at once, no write waiting for another, and returns the same. */
+async function writeAtOnce(adapter: Adapter): Promise<Written> {
+  const refs = await Promise.all(CORPUS.map((i) => adapter.write(i)));
+  return new Map(CORPUS.map((item, n) => [item.id, stored(item, refs[n] as StoreRef)]));
 }
 
 /** Every hit must be exactly an item the corpus wrote, store_ref included. */
@@ -107,7 +113,25 @@ async function surveyed(adapter: Adapter) {
   return { ...s, read, items: read.units.flatMap((u) => u.items) };
 }
 
-export type Factory = () => Adapter | Promise<Adapter>;
+/** The corpus as a store holds it: each item as the adapter must give it back, by id. */
+export type Written = Map<string, MemoryItem>;
+
+/**
+ * A fresh, empty store for each case. A store whose every write is slow may
+ * also give one that holds the corpus already (card GV59t): `holding` writes it
+ * once, by `write` through an adapter of its own.
+ */
+export interface Factory {
+  (): Adapter | Promise<Adapter>;
+  holding?: (write: Write) => Promise<Held>;
+}
+type Write = (adapter: Adapter) => Promise<Written>;
+/** A store that holds the corpus: the adapter that wrote it, what it wrote, and a copy with an adapter opened on it. */
+export interface Held {
+  adapter: Adapter;
+  written: Written;
+  copy(): Promise<Adapter>;
+}
 
 /**
  * One conformance case: a group, a name, the optional method it needs, the
@@ -119,7 +143,13 @@ export interface ConformanceCase {
   name: string;
   needs?: "search" | "history" | "deleteIf" | "survey";
   claims?: keyof Capabilities;
-  run(adapter: Adapter): Promise<void> | void;
+  /**
+   * Its store holds the corpus when it runs; `written` is what was written.
+   * "itself": `adapter` is the one that wrote it, item after item. "at once":
+   * the one that wrote every item at once. Both cases only read.
+   */
+  holds?: true | "itself" | "at once";
+  run(adapter: Adapter, written: Written): Promise<void> | void;
 }
 
 /** A validity window closed long before any clock this suite runs on, and one not yet open. */
@@ -177,12 +207,11 @@ export const CASES: ConformanceCase[] = [
   {
     group: "write and read",
     name: "concurrent writes of different ids each keep their own item",
-    async run(adapter) {
-      const refs = await Promise.all(CORPUS.map((i) => adapter.write(i)));
-      for (const [n, item] of CORPUS.entries()) {
-        const ref = refs[n] as StoreRef;
-        expect(await adapter.read(ref)).toEqual(stored(item, ref));
-      }
+    holds: "at once",
+    async run(adapter, written) {
+      expect(written.size).toBe(CORPUS.length);
+      for (const item of written.values())
+        expect(await adapter.read(item.store_ref as StoreRef)).toEqual(item);
     },
   },
   {
@@ -266,8 +295,8 @@ export const CASES: ConformanceCase[] = [
   {
     group: "delete",
     name: "a deleted item is gone from read and list, and its neighbour stays",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       const gone = written.get(BASE.id) as MemoryItem;
       await adapter.delete(gone.store_ref as StoreRef);
       expect(await adapter.read(gone.store_ref as StoreRef)).toBeUndefined();
@@ -296,8 +325,8 @@ export const CASES: ConformanceCase[] = [
     group: "conditional delete (when supported)",
     name: "deletes the record while it is the expected one, and its neighbour stays",
     needs: "deleteIf",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       const gone = written.get(BASE.id) as MemoryItem;
       const ref = gone.store_ref as StoreRef;
       const read = (await adapter.read(ref)) as MemoryItem;
@@ -387,8 +416,8 @@ export const CASES: ConformanceCase[] = [
   {
     group: "list",
     name: "returns exactly the items in one scope",
+    holds: true,
     async run(adapter) {
-      for (const i of CORPUS) await adapter.write(i);
       const ids = (await adapter.list(CASES_DATA.list_scope.scope)).map((i) => i.id).sort();
       expect(ids).toEqual([...CASES_DATA.list_scope.expected_ids].sort());
     },
@@ -396,8 +425,8 @@ export const CASES: ConformanceCase[] = [
   {
     group: "list",
     name: "every scope lists exactly its own items, every field intact",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: "itself",
+    async run(adapter, written) {
       for (const scope of SCOPES) {
         const expected = [...written.values()].filter((i) => i.scope === scope).sort(byId);
         expect((await adapter.list(scope)).sort(byId)).toEqual(expected);
@@ -407,8 +436,8 @@ export const CASES: ConformanceCase[] = [
   {
     group: "list",
     name: "a prefix of a scope name lists nothing",
+    holds: true,
     async run(adapter) {
-      await writeCorpus(adapter);
       expect(await adapter.list("team:plat")).toEqual([]);
       expect(await adapter.list("team:")).toEqual([]);
     },
@@ -424,8 +453,8 @@ export const CASES: ConformanceCase[] = [
     group: "search (when supported)",
     name: "never returns an item outside the scope filter, and every hit is the written item",
     needs: "search",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       const { query, scopes } = CASES_DATA.scope_filter;
       const hits = (await adapter.search?.(query, scopes)) ?? [];
       for (const hit of hits) expect(scopes).toContain(hit.scope);
@@ -436,8 +465,8 @@ export const CASES: ConformanceCase[] = [
     group: "search (when supported)",
     name: "an empty scope filter returns nothing, never everything",
     needs: "search",
+    holds: true,
     async run(adapter) {
-      await writeCorpus(adapter);
       expect(await adapter.search?.(CASES_DATA.scope_filter.query, [])).toEqual([]);
     },
   },
@@ -445,8 +474,8 @@ export const CASES: ConformanceCase[] = [
     group: "search (when supported)",
     name: "finds an item by a unique exact phrase inside the filter, every field intact",
     needs: "search",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       const { query, scopes, expected_id } = CASES_DATA.unique_phrase;
       const hits = (await adapter.search?.(query, scopes)) ?? [];
       expect(hits.map((h) => h.id)).toContain(expected_id);
@@ -459,8 +488,8 @@ export const CASES: ConformanceCase[] = [
     group: "search (when supported)",
     name: "finds a candidate and a retired item, whatever their status",
     needs: "search",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       for (const { query, scopes, expected_id } of CASES_DATA.non_active) {
         expect(written.get(expected_id)?.status).not.toBe("active");
         const hits = (await adapter.search?.(query, scopes)) ?? [];
@@ -630,8 +659,8 @@ export const CASES: ConformanceCase[] = [
     group: "capability honesty",
     name: "a store claiming native validity derives no window field from its own bookkeeping",
     claims: "native_validity",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       for (const item of await adapter.list(BASE.scope)) {
         expect(item.valid_from).toBe(written.get(item.id)?.valid_from);
         const derived = adapter.derivedFields?.(item) ?? [];
@@ -675,8 +704,8 @@ export const LEXICAL_CASES: ConformanceCase[] = [
     group: "lexical search recall",
     name: "finds every matching item inside the filter, every field intact",
     needs: "search",
-    async run(adapter) {
-      const written = await writeCorpus(adapter);
+    holds: true,
+    async run(adapter, written) {
       const { query, scopes, expected_ids } = CASES_DATA.lexical_recall;
       const hits = (await adapter.search?.(query, scopes)) ?? [];
       expect(hits.map((h) => h.id).sort()).toEqual([...expected_ids].sort());
@@ -692,20 +721,38 @@ const lacks = (adapter: Adapter, c: ConformanceCase): string | undefined => {
   return undefined;
 };
 
+/** How the corpus a case begins with is written. */
+const writes = (c: ConformanceCase): Write => (c.holds === "at once" ? writeAtOnce : writeCorpus);
+
+/** The store a case runs on, holding the corpus when the case says so. */
+async function storeFor(c: ConformanceCase, factory: Factory) {
+  if (c.holds && factory.holding !== undefined) {
+    const held = await factory.holding(writes(c));
+    return { adapter: c.holds === true ? await held.copy() : held.adapter, written: held.written };
+  }
+  const adapter = await factory();
+  const skipped = lacks(adapter, c) !== undefined;
+  const written: Written = c.holds && !skipped ? await writes(c)(adapter) : new Map();
+  return { adapter, written };
+}
+
 export function conformance(name: string, factory: Factory): void {
   describe(`adapter conformance: ${name}`, () => {
-    let adapter: Adapter;
-    beforeEach(async () => {
-      adapter = await factory();
-    });
+    // The corpus a store holds for its cases is written before the first of them, and in no case's own time.
+    if (factory.holding !== undefined)
+      for (const write of [writeCorpus, writeAtOnce])
+        beforeAll(async () => {
+          await factory.holding?.(write);
+        });
     const groups = [...new Set(CASES.map((c) => c.group))];
     for (const group of groups) {
       describe(group, () => {
         for (const c of CASES.filter((x) => x.group === group)) {
           test(c.name, async ({ skip }) => {
+            const { adapter, written } = await storeFor(c, factory);
             const why = lacks(adapter, c);
             if (why) return skip(why);
-            await c.run(adapter);
+            await c.run(adapter, written);
           });
         }
       });
@@ -716,10 +763,10 @@ export function conformance(name: string, factory: Factory): void {
 export function lexicalSearchRecall(name: string, factory: Factory): void {
   for (const c of LEXICAL_CASES) {
     test(`lexical search recall: ${name} ${c.name}`, async () => {
-      const adapter = await factory();
+      const { adapter, written } = await storeFor(c, factory);
       const why = lacks(adapter, c);
       if (why) throw new Error(`${name}: ${why}`);
-      await c.run(adapter);
+      await c.run(adapter, written);
     });
   }
 }
@@ -750,7 +797,7 @@ export async function runCases(
       continue;
     }
     try {
-      await c.run(adapter);
+      await c.run(adapter, c.holds ? await writes(c)(adapter) : new Map());
       outcomes.push({ case: label, outcome: "pass" });
     } catch (e) {
       outcomes.push({ case: label, outcome: "fail", error: (e as Error).message.split("\n")[0] });

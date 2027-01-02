@@ -454,7 +454,7 @@ forEachBackend((backend: Backend) => {
   describe(`card GV5 on ${backend.name}`, () => {
     test("a guard's candidates are exactly the reached items holding a word of the question, each explained word by word", async () => {
       const items = corpus(11, 15);
-      const env = envOn(backend.open(), { index: true });
+      const env = envOn(backend.migrated(), { index: true });
       await seed(env, items);
       for (const question of QUESTIONS) {
         const want = expected(
@@ -478,7 +478,7 @@ forEachBackend((backend: Backend) => {
 
     test("both backends offer the same candidates in the same order: the golden of the seeded corpus", async () => {
       const items = corpus(23, 5);
-      const env = envOn(backend.open(), { index: true });
+      const env = envOn(backend.migrated(), { index: true });
       await seed(env, items);
       const answers: Record<string, string[]> = {};
       for (const question of QUESTIONS)
@@ -497,7 +497,7 @@ forEachBackend((backend: Backend) => {
     test("the postings a guard reads are the same with and without items in scopes the asker does not reach", async () => {
       const runs: { seen: unknown[]; postings: string[] }[] = [];
       for (const hidden of [0, 200]) {
-        const raw = backend.open();
+        const raw = backend.migrated();
         const rec = recording(raw);
         const env = envOn(rec.db, { index: true });
         await seed(env, corpus(31, hidden));
@@ -544,8 +544,8 @@ forEachBackend((backend: Backend) => {
 
     test("without the option guards and reads are as before, and with it Plane.read is too", async () => {
       const items = corpus(41, 10);
-      const plain = envOn(backend.open());
-      const indexed = envOn(backend.open(), { index: true });
+      const plain = envOn(backend.migrated());
+      const indexed = envOn(backend.migrated(), { index: true });
       await seed(plain, items);
       await seed(indexed, items);
       for (const question of QUESTIONS) {
@@ -563,7 +563,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("an index rebuilt from the events, or filled by the migration, equals the incremental one", async () => {
-      const env = envOn(backend.open(), { index: true });
+      const env = envOn(backend.migrated(), { index: true });
       await seed(env, corpus(53, 20));
       // Some changes: a new version with other words, a move by promotion's
       // write, a retirement (no word changes).
@@ -589,7 +589,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("card GV67: an index behind the log is made again whole, once, equal to the incremental one; one that is not is left alone", async () => {
-      const env = envOn(backend.open(), { index: true });
+      const env = envOn(backend.migrated(), { index: true });
       expect(catchUpTextIndex(env.db)).toBe(false);
       await seed(env, corpus(67, 12));
       const incremental = snapshot(env.db);
@@ -605,7 +605,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("card GV67's review: a fill of very wordy items, small ones between them, equals the incremental index, no statement past the fill's bytes but an item's own", async () => {
-      const inner = backend.open();
+      const inner = backend.migrated();
       const env = envOn(inner, { index: true });
       const words = (from: number, n: number) =>
         Array.from({ length: n }, (_, i) => `w${(from + i).toString(36)}`).join(" ");
@@ -670,7 +670,7 @@ forEachBackend((backend: Backend) => {
     }, 120_000);
 
     test("an offboarding leaves no row and no word of the erased content in the index or its shadow tables", async () => {
-      const env = envOn(backend.open(), { index: true, policy: TWIN });
+      const env = envOn(backend.migrated(), { index: true, policy: TWIN });
       const dana: Actor = {
         id: "person:dana",
         level: "person",
@@ -709,7 +709,7 @@ forEachBackend((backend: Backend) => {
     test("under erasure.mode shred a person scope's content is never indexed in plaintext, and its owner's guard still finds it", async () => {
       const provider = fakeKeyProvider({ seed: "gv5" });
       const shred: Policy = testPolicy({ id: "test+shred", erasure: { mode: "shred" } });
-      const env = envOn(backend.open(), {
+      const env = envOn(backend.migrated(), {
         index: true,
         policy: shred,
         deps: { keyProvider: provider },
@@ -796,7 +796,7 @@ forEachBackend((backend: Backend) => {
         memberships: ["person:sam", "person:dana"],
         source: "user",
       };
-      const env = envOn(backend.open(), { index: true, fetch: 2, policy: TWIN });
+      const env = envOn(backend.migrated(), { index: true, fetch: 2, policy: TWIN });
       const contents = [
         [1, "budget plan budget review"],
         [2, "budget plan"],
@@ -823,7 +823,7 @@ forEachBackend((backend: Backend) => {
     });
 
     test("the fetch offers active items first, then most words, then the latest valid_from, and the guard's reason states its cut", async () => {
-      const env = envOn(backend.open(), { index: true, fetch: 2 });
+      const env = envOn(backend.migrated(), { index: true, fetch: 2 });
       const at = (day: string) => `2026-10-${day}T00:00:00Z`;
       for (const [n, content, from] of [
         [1, "budget plan review", at("20")],
@@ -865,7 +865,7 @@ forEachBackend((backend: Backend) => {
     // Card GV52 (card GV5's final review, point 1): only retired items beyond
     // the fetch's limit is no cut, since the read filter removes them anyway.
     test("a fetch that leaves out only retired items states no cut", async () => {
-      const env = envOn(backend.open(), { index: true, fetch: 2 });
+      const env = envOn(backend.migrated(), { index: true, fetch: 2 });
       for (const [n, content] of [
         [1, "budget plan"],
         [2, "budget plan"],
@@ -895,7 +895,7 @@ forEachBackend((backend: Backend) => {
     // instant on both backends, so '.500Z' is later than 'Z' of the same
     // second, though it sorts before it as text.
     test("card GV7: the fetch orders valid_from as an instant, within one second too", async () => {
-      const env = envOn(backend.open(), { index: true, fetch: 1 });
+      const env = envOn(backend.migrated(), { index: true, fetch: 1 });
       for (const [n, from] of [
         [1, "2026-10-10T00:00:00Z"],
         [2, "2026-10-10T00:00:00.500Z"],
@@ -929,7 +929,7 @@ forEachBackend((backend: Backend) => {
           { scope: "team", class: "semantic", ttl: 86_400 * 30, budget: null, eviction: "recency" },
         ],
       });
-      const env = envOn(backend.open(), { index: true, fetch: 1, policy });
+      const env = envOn(backend.migrated(), { index: true, fetch: 1, policy });
       const writes: MemoryItem[] = [
         // Every word, each refused by the filter at AT for its own reason.
         item(1, {
@@ -970,7 +970,7 @@ forEachBackend((backend: Backend) => {
     // Card GV52 (card GV5's final review, point 5): a guard over a retriever's
     // candidates on a plane built with the text index reads those ids alone.
     test("a guard over candidates on an indexed plane never asks the index", async () => {
-      const recorded = recording(backend.open());
+      const recorded = recording(backend.migrated());
       const env = envOn(recorded.db, { index: true });
       await seed(env, corpus(71, 5));
       const before = recorded.seen.length;
@@ -990,7 +990,7 @@ forEachBackend((backend: Backend) => {
     // item): since that card a guard is asked whole prompts, and "why?" is one.
     test("a question with no indexed word (common words or symbols alone) offers nothing, whole and recorded, whatever the asker reaches", async () => {
       const items = corpus(61, 5);
-      const env = envOn(backend.open(), { index: true });
+      const env = envOn(backend.migrated(), { index: true });
       await seed(env, items);
       for (const question of ["what is the", "Why?", "do it", "and then?", "???", "\u{1F44D}"]) {
         const before = env.plane.events().length;
@@ -1014,7 +1014,7 @@ forEachBackend((backend: Backend) => {
 
     test("a guard with no indexed word reads the same rows over a small and a large reach, a withhold in force or not", async () => {
       const rowsOver = async (n: number, withheld: boolean) => {
-        const inner = backend.open();
+        const inner = backend.migrated();
         let rows = 0;
         let on = false;
         const db: Db = {
@@ -1088,7 +1088,7 @@ forEachBackend((backend: Backend) => {
     }, 120_000);
 
     test("a fetch limit that is not a whole number is refused", async () => {
-      const bad = envOn(backend.open(), { index: true, fetch: 0 });
+      const bad = envOn(backend.migrated(), { index: true, fetch: 0 });
       await expect(bad.plane.guard(READER, { question: "release", at: AT })).rejects.toBeInstanceOf(
         InvalidCallError,
       );

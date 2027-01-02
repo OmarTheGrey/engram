@@ -28,21 +28,14 @@
 // not counted. What
 // is counted is the plane's: statements, rows and transactions on the log's
 // handle, and the calls the plane makes on the store.
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFilesAdapter } from "@engram/adapters";
-import {
-  type Actor,
-  type Adapter,
-  type Grant,
-  loadPreset,
-  type MemoryItem,
-  migrate,
-} from "@engram/core";
+import { type Actor, type Adapter, type Grant, loadPreset, type MemoryItem } from "@engram/core";
 import fc from "fast-check";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { countingDb } from "../../core/bench/count.ts";
 import { type Backend, forEachBackend } from "../../core/test/db/backends.ts";
 import { seedFor } from "../../core/test/generators.ts";
@@ -186,14 +179,13 @@ const stillClock: AdoptionClock = { now: () => 0, every: () => () => undefined }
 type Retrieval = "index" | "store";
 
 async function served(backend: Backend, retrieval: Retrieval) {
-  const root = await mkdtemp(join(tmpdir(), "engram-gv8-"));
+  const root = tempFolder("engram-gv8-");
   dirs.push(root);
   await copyFile(
     join(MEMORY_DIR, "project_release_freeze.md"),
     join(root, "project_release_freeze.md"),
   );
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   const counter = countingDb(raw);
   const files = createFilesAdapter({
     root,

@@ -19,7 +19,6 @@ import { countingDb } from "../../bench/count.ts";
 import type { Actor } from "../../src/actor.ts";
 import { InvalidCallError } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { allEvents, appendEvent, currentItems } from "../../src/events.ts";
 import { labelledCounts } from "../../src/items.ts";
 import { type LintContext, lintScope } from "../../src/lint/det.ts";
@@ -242,8 +241,7 @@ forEachBackend((backend) => {
         };
         await fc.assert(
           fc.asyncProperty(fc.array(arbOp, { minLength: 12, maxLength: 48 }), async (ops) => {
-            const db = backend.open();
-            migrate(db);
+            const db = backend.migrated();
             const { deps, plane } = planeOn(db);
             const now = await run(deps, plane, ops);
             const events = allEvents(db);
@@ -411,8 +409,7 @@ forEachBackend((backend) => {
 
   /** What every log of a pair holds: items sam may read, linted, one granted to eve. */
   async function shared(backend_: Backend) {
-    const db = backend_.open();
-    migrate(db);
+    const db = backend_.migrated();
     const { deps, plane } = planeOn(db);
     const ops: Op[] = [
       { op: "write", n: 1, scope: "team:x", lineage: [2], ref: 0, words: 1, facet: false },
@@ -429,8 +426,7 @@ forEachBackend((backend) => {
   }
 
   test("a lint names the rule that retired an item last, not one before its rewrite", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     const { deps, plane } = planeOn(db);
     const target = { n: 1, scope: "team:x", lineage: [], ref: 0, facet: false };
     await run(deps, plane, [
@@ -446,8 +442,7 @@ forEachBackend((backend) => {
   });
 
   test("a finding one's own lint made stays told, by id alone, once its item is withheld", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     const { deps, plane } = planeOn(db);
     await run(deps, plane, [
       { op: "write", n: 4, scope: "person:dana", lineage: [7], ref: 0, words: 1, facet: false },
@@ -483,8 +478,7 @@ forEachBackend((backend) => {
   test("an item holding what a database's JSON does not take, and one an older log names so, are answered for", async () => {
     // Half of a surrogate pair, a NUL, and a content nested deeper than SQLite's own reader goes.
     for (const odd of ["\ud83d", "\u0000", "deep"]) {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       const { deps, plane } = planeOn(db);
       const write = (n: number, over: object) =>
         plane.write(DANA, item(n, { owner: DANA.id, ...over } as Partial<MemoryItem>), at(n));
@@ -563,8 +557,7 @@ forEachBackend((backend) => {
       (who): Actor => ({ ...DANA, id: who, memberships: ["team:x", DANA.id] }),
     ) as [Actor, Actor];
     for (const [one, two] of [names, [names[1], names[0]]] as const) {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       const { deps, plane } = planeOn(db);
       const write = async (by: Actor, n: number, over: object) => {
         const w = await plane.write(
@@ -629,8 +622,7 @@ forEachBackend((backend) => {
   test("an owner is told of two readers a database takes for one, each by their own id", async () => {
     const names = ["person:a\ud83d", "person:a\ufffd"] as const;
     const stands = ["person:a-one-in", "person:a-two-in"] as const;
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     const { deps, plane } = planeOn(db);
     const grants = stands.map((to) => ({
       ...{ to, class: "semantic" as const, mode: "read" as const },
@@ -757,8 +749,7 @@ forEachBackend((backend) => {
         for (const scope of ["team:x", "person:dana"]) {
           const works = [];
           for (const holds of [0, 1000]) {
-            const log = backend.open();
-            migrate(log);
+            const log = backend.migrated();
             log.transaction(() => {
               for (let k = 1; k <= ITEMS; k++)
                 appendEvent(log, {

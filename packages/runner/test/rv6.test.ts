@@ -8,16 +8,16 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { type CacheStore, fileCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, configItems, readRunnerConfig } from "../src/config.ts";
 import {
   JournalLocked,
@@ -57,7 +57,7 @@ const three = {
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-rv6-"));
+  const dir = tempFolder("engram-rv6-");
   temp.push(dir);
   return dir;
 };

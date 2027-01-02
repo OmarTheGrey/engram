@@ -5,14 +5,14 @@
 // no-bypass-hook2-precision.test.ts. Each is asked of both of a hook's checks,
 // under three shells, over real folders. The last six were refused before the
 // card too, for what they reach or may: they are held so a change is seen.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { type BypassCheck, shellBypass } from "../../src/index.ts";
 
 const D = "$";
-const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "engram-ordinary-")));
+const dir = realpathSync.native(tempFolder("engram-ordinary-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const home = join(dir, "home");
 const project = join(home, "work", "proj");

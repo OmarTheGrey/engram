@@ -32,7 +32,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { countingDb, type QueryCounts } from "../../../bench/count.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { reachWork } from "../../../src/items.ts";
 import { audienceAdmits } from "../../../src/oracle.ts";
@@ -164,8 +163,7 @@ function openLog(
   items: readonly MemoryItem[],
   policy: Policy = testPolicy(),
 ): Log {
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   plant(raw, items);
   const counter = countingDb(raw);
   let n = 0;
@@ -569,8 +567,7 @@ function caseOf(seed: number): Case {
 
 /** The case's log, its planes one per retrieval path; `oracle` on card GV3's unindexed reads. */
 async function caseLog(backend: Backend, c: Case, oracle: boolean, batched: boolean) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   plant(db, c.items);
   const adapter = createFakeAdapter();
   for (const it of c.items) await adapter.write(it);

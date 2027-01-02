@@ -22,14 +22,13 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { strictContentHash } from "../../../src/content-hash.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
 import type { Db, Param } from "../../../src/db/db.ts";
@@ -56,6 +55,7 @@ import { requestsIn } from "../../../src/plane/request-events.ts";
 import { createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
 import {
+  analyse,
   type Backend,
   forEachBackend,
   freshSchema,
@@ -452,7 +452,7 @@ forEachBackend((backend) => {
       );
       await fc.assert(
         fc.asyncProperty(arbTurns, fc.boolean(), async (turns, keyed) => {
-          const [a, b] = backend.pair();
+          const [a, b] = backend.migratedPair();
           const first = open(backend, shred, keyed, MIGRATIONS, a);
           const keys = first.deps.keyProvider as ReturnType<typeof fakeKeyProvider> | undefined;
           const worlds = [
@@ -589,7 +589,7 @@ forEachBackend((backend) => {
   test.runIf(backend.name === "sqlite")(
     "a backup taken before, restored and written to by either Engram, answers as its events do",
     async () => {
-      const dir = mkdtempSync(join(tmpdir(), "engram-restored-"));
+      const dir = tempFolder("engram-restored-");
       const [path, backup] = [join(dir, "log.sqlite"), join(dir, "backup.sqlite")];
       const on = (at: string, from: number) =>
         open(backend, false, true, MIGRATIONS, openSqlite(at), from);
@@ -662,7 +662,7 @@ forEachBackend((backend) => {
   });
 
   test("a list or a decision another process empties the tables under is read again from the log", async () => {
-    const [a, b] = backend.pair();
+    const [a, b] = backend.migratedPair();
     const w = open(backend, false, true, MIGRATIONS, a);
     const other = open(backend, false, false, MIGRATIONS, b, 950_000);
     const dana = actor("dana");
@@ -705,8 +705,7 @@ forEachBackend((backend) => {
   });
 
   test("nor is one lost that a rebuild from a snapshot empties and a fill completes between two statements of it", async () => {
-    const [a, b] = backend.pair();
-    migrate(a);
+    const [a, b] = backend.migratedPair();
     keepChain(a, seededKeeper(3));
     const w = open(backend, false, false, MIGRATIONS, a);
     const other = open(backend, false, false, MIGRATIONS, b, 950_000);
@@ -833,7 +832,7 @@ forEachBackend((backend) => {
   }, 300_000);
 
   test("two processes fill one log at once, while thousands of rows are imported into it", async () => {
-    const [a, b] = backend.pair();
+    const [a, b] = backend.migratedPair();
     const w = open(backend, false, true, MIGRATIONS, a);
     open(backend, false, false, MIGRATIONS, b, 950_000);
     const dana = actor("dana");
@@ -938,8 +937,7 @@ forEachBackend((backend) => {
   });
 
   test("requests whose events a cut rolled up or sealed are found as before", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     keepChain(db, seededKeeper(3));
     const provider = fakeKeyProvider({ seed: "gv59d2-cuts" });
     const policy: Policy = { ...POLICY, erasure: { mode: "shred" } };
@@ -1204,7 +1202,7 @@ forEachBackend((backend) => {
       expect(stdout.trim()).toMatch(/^allow /);
     };
     const schema = freshSchema();
-    const path = join(mkdtempSync(join(tmpdir(), "engram-former-")), "log.sqlite");
+    const path = join(tempFolder("engram-former-"), "log.sqlite");
     const where =
       backend.name === "sqlite" ? ["sqlite", path] : ["postgres", postgresUrl() as string, schema];
     const db =
@@ -1377,7 +1375,7 @@ forEachBackend((backend) => {
         .all(...params)
         .map((r) => String(r.detail ?? r["QUERY PLAN"]));
     for (const when of ["before", "after"]) {
-      if (when === "after") w.db.exec("ANALYZE");
+      if (when === "after") analyse(w.db);
       const plans = asked
         .filter((a) => /\bFROM\b/.test(a.sql) && !/pg_tables|sqlite_master/.test(a.sql))
         .map((a) => ({ sql: a.sql, plan: plan(a) }));

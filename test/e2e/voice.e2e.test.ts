@@ -9,12 +9,12 @@
 // tools; the draft comes back with the AI label first and its stamp; and the
 // person's own terminal shows the lock and the notice.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { stdioSession } from "../../packages/mcp/test/stdio-session.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
@@ -43,8 +43,8 @@ type Called = { text: string; isError: boolean; structured: Record<string, unkno
 
 describe("the voice profile end to end (card TW19)", () => {
   it("learns, refuses a fabricated exemplar, locks, refuses a relearn, drafts and labels, over MCP; the person sees the lock", async () => {
-    const work = mkdtempSync(join(tmpdir(), "engram-e2e-voice-"));
-    const home = mkdtempSync(join(tmpdir(), "engram-e2e-voice-home-"));
+    const work = tempFolder("engram-e2e-voice-");
+    const home = tempFolder("engram-e2e-voice-home-");
     dirs.push(work, home);
     const env: Record<string, string> = {
       ...(process.env as Record<string, string>),

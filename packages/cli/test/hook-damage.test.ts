@@ -15,16 +15,16 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Built, builtForm, REPO, sha256 } from "../bin/built.mjs";
 import { type Made, makeCli, placeCli } from "../scripts/bundle.ts";
 import { type Farm, farm, shareOut, verdict } from "./farm.ts";
 import { runCli } from "./processes.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "engram-damage-"));
+const dir = tempFolder("engram-damage-");
 const farms: Farm[] = [];
 let made: Made;
 /** The same build with one byte more, so another content and another folder. */

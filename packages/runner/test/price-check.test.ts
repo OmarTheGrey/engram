@@ -6,10 +6,10 @@
 // built in the tests and read through an injected fetcher or the
 // ENGRAM_PRICE_LISTINGS folder.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { LiveRunRefused } from "../src/live.ts";
 import {
   checkPrices,
@@ -46,7 +46,7 @@ const WAFER = { order: ["wafer/us"], allow_fallbacks: false, require_parameters:
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-pc10-price-"));
+  const dir = tempFolder("engram-pc10-price-");
   temp.push(dir);
   return dir;
 };

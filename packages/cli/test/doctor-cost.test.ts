@@ -1,14 +1,14 @@
 // What engram doctor asks of git (card GV59c's review): its Letta probe is a
 // process a call, and most must follow one another, so their number is most of
 // the time doctor takes.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { runCli, SOURCE } from "./processes.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "engram-doctor-cost-"));
+const dir = tempFolder("engram-doctor-cost-");
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 it("starts git eight times, and every probe still proves what it did, its line in its place", async () => {

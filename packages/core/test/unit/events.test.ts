@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import {
   appendEvent,
   currentItems,
@@ -56,8 +55,7 @@ const write = (n: number, actor = "agent:pi") => ({
 forEachBackend((backend) => {
   let db: Db;
   beforeEach(() => {
-    db = backend.open();
-    migrate(db);
+    db = backend.migrated();
   });
   afterEach(() => db.close());
 

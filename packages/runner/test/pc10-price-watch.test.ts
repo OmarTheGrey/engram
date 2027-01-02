@@ -5,10 +5,10 @@
 // `stopped` naming it, and a resume refused by its start check until the
 // record is updated. A fake clock and a fake listing reader; pi-ai's faux
 // provider answers. Nothing here reaches the network.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import { RunJournal, runFingerprint } from "../src/journal.ts";
 import { liveConfig, liveOptions } from "../src/live.ts";
@@ -40,7 +40,7 @@ const one = { ...b3, items: [b3.items[1] as string], store: "fake" as const };
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-pc10-watch-"));
+  const dir = tempFolder("engram-pc10-watch-");
   temp.push(dir);
   return dir;
 };

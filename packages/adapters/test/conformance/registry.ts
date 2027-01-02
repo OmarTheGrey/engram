@@ -4,9 +4,10 @@
 // store (AGENTS.md, "What not to do"). `lexical` opts an adapter whose search
 // is exact term matching into full recall on the corpus; a semantic store may
 // rank or miss items, so it runs the main suite only.
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { currentTestFile } from "../../../../scripts/test/fresh.ts";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Adapter } from "../../src/contract.ts";
 import { createHashingEmbedder } from "../../src/fake/embedder.ts";
 import { createFakeAdapter } from "../../src/fake/index.ts";
@@ -15,12 +16,13 @@ import { createLettaAdapter } from "../../src/letta/index.ts";
 import { createMcpMemoryAdapter } from "../../src/mcp-memory/index.ts";
 import { createMem0Adapter } from "../../src/mem0/index.ts";
 import type { StampSeams } from "../../src/stamps.ts";
+import type { Factory, Held } from "./suite.ts";
 import { createValidityAdapter } from "./validity.ts";
 
 export interface RegisteredAdapter {
   name: string;
   /** A fresh, empty store for each test. */
-  factory: () => Adapter | Promise<Adapter>;
+  factory: Factory;
   lexical: boolean;
   /**
    * One-time work before the suite runs on this adapter, such as loading a
@@ -38,7 +40,7 @@ export async function setupAdapters(): Promise<void> {
 const tempDirs: string[] = [];
 /** A fresh temporary folder, removed by `cleanupAdapters`. */
 function freshDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = tempFolder(prefix);
   tempDirs.push(dir);
   return dir;
 }
@@ -64,6 +66,35 @@ export async function freshLettaRepo(): Promise<string> {
   const dir = freshDir("engram-letta-conformance-");
   cpSync(template, dir, { recursive: true });
   return dir;
+}
+
+/**
+ * A factory over MemFS repositories, `open` opening the adapter on one. The
+ * corpus is seventeen writes, each about three git processes, and a dozen
+ * cases begin with it: it is written once each way a case asks for and its
+ * repository copied (suite.ts, Factory.holding).
+ */
+export function overLetta(open: (root: string) => Promise<Adapter>): Factory {
+  const held = new Map<unknown, Promise<Held>>();
+  const fresh = async () => open(await freshLettaRepo());
+  const hold = async (write: (adapter: Adapter) => Promise<Held["written"]>): Promise<Held> => {
+    const root = await freshLettaRepo();
+    const adapter = await open(root);
+    const written = await write(adapter);
+    const copy = async () => {
+      const dir = freshDir("engram-letta-conformance-");
+      cpSync(root, dir, { recursive: true });
+      return open(dir);
+    };
+    return { adapter, written, copy };
+  };
+  return Object.assign(fresh, {
+    holding: (write: (adapter: Adapter) => Promise<Held["written"]>) => {
+      const known = held.get(write) ?? hold(write);
+      held.set(write, known);
+      return known;
+    },
+  });
 }
 
 /** Stamps by what the system says of a file whatever the store's size, on a clock an hour on, so what a case just wrote has settled. */
@@ -154,12 +185,12 @@ export const ADAPTERS: RegisteredAdapter[] = [
     // write; its search is exact term matching over engram/, so it opts
     // into full recall.
     name: "letta",
-    factory: async () => createLettaAdapter({ root: await freshLettaRepo() }),
+    factory: overLetta((root) => createLettaAdapter({ root })),
     lexical: true,
   },
   {
     name: "letta that says what changed",
-    factory: async () => createLettaAdapter({ root: await freshLettaRepo(), check: "stamps" }),
+    factory: overLetta((root) => createLettaAdapter({ root, check: "stamps" })),
     lexical: true,
   },
   {
@@ -186,3 +217,13 @@ export const ADAPTERS: RegisteredAdapter[] = [
     lexical: true,
   },
 ];
+
+/**
+ * A suite over every store takes most of its time on Letta's, whose every write
+ * starts git, so it is shared out over two workers (card GV59t): a file named
+ * `<name>.letta.test.ts`, which only imports `<name>.test.ts`, runs it on the
+ * Letta stores, and `<name>.test.ts` runs it on the others, with what it tests
+ * beside them.
+ */
+export const ON_LETTA = currentTestFile().endsWith(".letta.test.ts");
+export const ADAPTERS_HERE = ADAPTERS.filter((a) => a.name.startsWith("letta") === ON_LETTA);

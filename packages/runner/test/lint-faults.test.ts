@@ -6,8 +6,7 @@
 // counted without a call. The live lint call is checked on a fake model
 // collection that records what it is asked to send: no provider is reached.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import {
@@ -22,6 +21,7 @@ import {
 } from "@engram/core";
 import { memoryCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { LiveModels } from "../src/answers.ts";
 import { liveJudgeCall } from "../src/judge.ts";
 import {
@@ -42,7 +42,7 @@ const GROUNDING = join(REPO, "research/configs/l9-grounding-fixture.json");
 
 const temp: string[] = [];
 const scratch = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-l3-"));
+  const dir = tempFolder("engram-l3-");
   temp.push(dir);
   return dir;
 };

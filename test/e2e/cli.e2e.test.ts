@@ -11,8 +11,7 @@
 // other client's line must stay as it was. The MCP handshakes are in
 // mcp.e2e.test.ts (card E8.4).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
@@ -22,12 +21,13 @@ import {
   PG_PASSWORD,
   postgresTarget,
 } from "../../packages/cli/test/postgres.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
 const dirs: string[] = [];
 const temp = (prefix: string) => {
-  const dir = mkdtempSync(join(tmpdir(), `engram-e2e-${prefix}-`));
+  const dir = tempFolder(`engram-e2e-${prefix}-`);
   dirs.push(dir);
   return dir;
 };

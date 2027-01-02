@@ -12,13 +12,13 @@
 // be had.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { killAll, type PtySession, probePty, startPty } from "../../packages/cli/test/tui/pty.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
@@ -57,7 +57,7 @@ function tuiProcesses(dir: string): number {
 
 /** A scratch workspace: its folder, the home inside it, and the flags that name it. */
 function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), "engram-e2e-tui-"));
+  const dir = tempFolder("engram-e2e-tui-");
   dirs.push(dir);
   const home = join(dir, "home");
   mkdirSync(home);

@@ -16,7 +16,6 @@
 // ENGRAM_REQUEST_EVENTS_RUNS sets the run count (Postgres: backend.runs of it).
 import fc from "fast-check";
 import { expect, test } from "vitest";
-import { migrate } from "../../src/db/migrate.ts";
 import { allEvents, appendEvent } from "../../src/events.ts";
 import { approvalQueue } from "../../src/plane/approvals.ts";
 import { requestsIn, requestsOn } from "../../src/plane/request-events.ts";
@@ -143,8 +142,7 @@ forEachBackend((backend) => {
     const seen = { requests: 0, closed: 0, elsewhere: 0 };
     fc.assert(
       fc.property(fc.array(arbStep, { minLength: 3, maxLength: 14 }), (steps) => {
-        const db = backend.open();
-        migrate(db);
+        const db = backend.migrated();
         try {
           const at = new Date(play(db, steps) + 500_000).toISOString();
           const log = allEvents(db);

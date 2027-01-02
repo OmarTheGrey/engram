@@ -13,8 +13,7 @@
 // of the folder, as import. Adoption now keeps the provenance the plane holds
 // for a record the store holds as written, so it appends nothing; see
 // twinFolder.
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -29,6 +28,7 @@ import {
   STORE_FAILURE_ID,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -58,7 +58,7 @@ afterAll(async () => {
 
 /** Dana's Claude Code memory folder, adopted, and one item the plane wrote into it, under the twin profile. */
 async function twinFolder() {
-  const root = await mkdtemp(join(tmpdir(), "engram-grants-"));
+  const root = tempFolder("engram-grants-");
   dirs.push(root);
   await cp(FIXTURE, root, { recursive: true });
   const adapter = createFilesAdapter({

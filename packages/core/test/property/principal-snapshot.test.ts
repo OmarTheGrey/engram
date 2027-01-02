@@ -472,8 +472,8 @@ function plan(op: Op, c: Case, at: string, pick: Db): (s: Sys) => Promise<string
 const rows = (db: Db, sql: string) => JSON.stringify(db.prepare(sql).all());
 
 async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
-  const cached = system(backend.open(), true, c.search, undefined, c.carry);
-  const plain = system(backend.open(), false, c.search);
+  const cached = system(backend.migrated(), true, c.search, undefined, c.carry);
+  const plain = system(backend.migrated(), false, c.search);
   try {
     let at = START;
     // The epoch each reader's snapshot was built at, as the cached log stands.
@@ -678,7 +678,7 @@ describe("the principal snapshot (card GV4)", () => {
     }, 600_000);
 
     test("two handles of one log never serve each other's stale snapshot", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const a = system(one, true, false);
       const b = system(two, true, false, "019a0000");
       await a.plane.write(DANA, item(1, PERSON, PERSON), START);
@@ -703,7 +703,7 @@ describe("the principal snapshot (card GV4)", () => {
     });
 
     test("a rebuild on another handle moves the epoch's generation, so this handle's snapshot is not served (card GV19, GV52 row 9)", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const a = system(one, true, false);
       await a.plane.write(DANA, item(5, PERSON, PERSON), START);
       expect(ids(await a.plane.read(SAM, { at: START }))).toEqual([]);
@@ -724,7 +724,7 @@ describe("the principal snapshot (card GV4)", () => {
     });
 
     test("with the carry on, a rebuild on another handle is not carried over: the shell read before the repair is dropped (cards GV19 and GV51)", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const a = system(one, true, false, "01990000", true);
       await a.plane.write(DANA, item(5, PERSON, PERSON), START);
       // A projection edited by hand on the other handle, before this handle's
@@ -742,7 +742,7 @@ describe("the principal snapshot (card GV4)", () => {
     });
 
     test("under the lock: an event after the key is read again, and an epoch behind the snapshot is never served", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const tap = intercepting(one);
       const a = system(tap.db, true, false);
       const b = system(two, false, false, "019a0000");
@@ -794,7 +794,7 @@ describe("the principal snapshot (card GV4)", () => {
     });
 
     test("the map is bounded: the least recently used snapshot goes past its stated size", async () => {
-      const s = system(backend.open(), true, false);
+      const s = system(backend.migrated(), true, false);
       await s.plane.write(DANA, item(4, ROLE, PERSON), START);
       const reader = (n: number): Actor => ({
         id: `person:r${n}`,
@@ -816,7 +816,7 @@ describe("the principal snapshot (card GV4)", () => {
     }, 120_000);
 
     test("the row bound: a reach larger than it is never kept, and rows past it evict the least recently used", async () => {
-      const s = system(backend.open(), true, false);
+      const s = system(backend.migrated(), true, false);
       setPrincipalBounds(s.db, { rows: 3 });
       for (const n of [5, 6, 7, 8]) await s.plane.write(DANA, item(n, PERSON, PERSON), START);
       await s.plane.write(LEE, item(9, LEES, LEES), START);
@@ -849,7 +849,7 @@ describe("the principal snapshot (card GV4)", () => {
     };
 
     test("an offboarding drops every snapshot of its handle: no erased item stays held", async () => {
-      const s = system(backend.open(), true, false);
+      const s = system(backend.migrated(), true, false);
       await s.plane.write(DANA, secretItem(), START);
       expect(JSON.stringify(await s.plane.read(SAM, { at: START }))).toContain(SECRET);
       expect(principalStats(s.db)).toMatchObject({ cached: 1, rows: 1 });
@@ -869,7 +869,7 @@ describe("the principal snapshot (card GV4)", () => {
 
     // Card GV52 (card GV4's final review, point 3): settle's untrusted branch.
     test("an untrusted key (the epoch row deleted, or ahead of the head) drops every snapshot and keeps none until it is trusted again", async () => {
-      const s = system(backend.open(), true, false);
+      const s = system(backend.migrated(), true, false);
       await s.plane.write(DANA, item(12, PERSON, PERSON, [SAM_GRANT]), START);
       const want = ids(await s.plane.read(SAM, { at: START }));
       expect(want).toEqual([itemId(112)]);
@@ -904,7 +904,7 @@ describe("the principal snapshot (card GV4)", () => {
     // Card GV52 (card GV4's final review, point 4): a second listener on a
     // handle runs beside the first, never in its place.
     test("every listener a handle registers runs when its reach epoch moves", async () => {
-      const s = system(backend.open(), true, false);
+      const s = system(backend.migrated(), true, false);
       await s.plane.write(DANA, item(14, PERSON, PERSON, [SAM_GRANT]), START);
       await s.plane.read(SAM, { at: START });
       expect(principalStats(s.db)).toMatchObject({ cached: 1 });
@@ -920,7 +920,7 @@ describe("the principal snapshot (card GV4)", () => {
     });
 
     test("an offboarding on another handle: the next resolve on this one drops every snapshot of an older epoch", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const a = system(one, true, false);
       const b = system(two, true, false, "019a0000");
       await a.plane.write(DANA, secretItem(), START);
@@ -943,7 +943,7 @@ describe("the principal snapshot (card GV4)", () => {
     // under other events is another epoch: no hit, and the reach read afresh.
     for (const chained of [false, true])
       test(`a log cut back and regrown to the same epoch seq under other events is never served (${chained ? "chained" : "unchained"})`, async () => {
-        const [one, two] = backend.pair();
+        const [one, two] = backend.migratedPair();
         const a = system(one, true, false);
         const b = system(two, true, false, "019b0000");
         if (chained) {
@@ -986,7 +986,7 @@ describe("the principal snapshot (card GV4)", () => {
       });
 
     test("the same cut between the key's read and the lock: refused under the lock, read afresh", async () => {
-      const [one, two] = backend.pair();
+      const [one, two] = backend.migratedPair();
       const tap = intercepting(one);
       const a = system(tap.db, true, false);
       system(two, true, false, "019d0000");
@@ -1037,7 +1037,7 @@ describe("the principal snapshot (card GV4)", () => {
     // nothing is kept until the key can be trusted again.
     for (const how of ["missing", "ahead"] as const)
       test(`an untrusted reach key (its row ${how}) drops every snapshot and keeps none`, async () => {
-        const s = system(backend.open(), true, false);
+        const s = system(backend.migrated(), true, false);
         await s.plane.write(DANA, item(25, PERSON, PERSON), START);
         await s.plane.read(DANA, { at: START });
         await s.plane.read(LEE, { at: START });

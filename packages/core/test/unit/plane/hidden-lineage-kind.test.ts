@@ -6,7 +6,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { itemById } from "../../../src/items.ts";
 import { createPlane } from "../../../src/plane.ts";
 import { forEachBackend } from "../../db/backends.ts";
@@ -34,8 +33,7 @@ forEachBackend((backend) => {
   test("the same words under a hidden lineage id tell nothing of the hidden item; under a readable one they keep its kind", async () => {
     const answers: string[] = [];
     for (const held of [true, false]) {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const plane = createPlane({
         db,

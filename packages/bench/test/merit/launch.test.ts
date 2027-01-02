@@ -3,12 +3,12 @@
 // `make bench BENCH=merit` (or run-merit.ts --prepare) fetches and installs
 // once; without them these tests are skipped and say why, since no test may
 // reach the network (testing.md). The acceptance command runs the same path.
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileCache, memoryCache } from "@engram/model";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { readMeritConfig } from "../../src/merit/config.ts";
 import {
   ensureMeritCheckout,
@@ -51,7 +51,7 @@ describe.runIf(ready)("MERIT through the proxy and the plane", () => {
     const config = readMeritConfig(CONFIG);
     const result = await runMerit({
       config,
-      out: mkdtempSync(join(tmpdir(), "engram-b7-")),
+      out: tempFolder("engram-b7-"),
       checkout: CHECKOUT,
       python: PYTHON,
       shim: SHIM,
@@ -82,7 +82,7 @@ describe.runIf(ready)("MERIT through the proxy and the plane", () => {
     const config = { ...readMeritConfig(CONFIG), conditions: ["C1" as const] };
     const run = runMerit({
       config,
-      out: mkdtempSync(join(tmpdir(), "engram-b7-")),
+      out: tempFolder("engram-b7-"),
       checkout: CHECKOUT,
       python: PYTHON,
       shim: SHIM,

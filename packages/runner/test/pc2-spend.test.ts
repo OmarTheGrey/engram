@@ -1,10 +1,10 @@
 // Card PC2 after X22: every model on the pilot roster, at the endpoint its
 // routing pins, has a ratio in research/configs/spend-ratios.json, so a live
 // pilot run under the programme-wide cap is not refused for an unpriced model.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { OpenRouterRouting } from "../src/model/upstream.ts";
 import { endpointFor, RATIOS_FILE, readRatios, SpendCap } from "../src/spend-cap.ts";
 
@@ -49,7 +49,7 @@ describe("the pilot roster is priced under the cap (card PC2)", () => {
   });
 
   test("a capped run calling every roster model opens without a refusal, and has spent 0", () => {
-    const root = mkdtempSync(join(tmpdir(), "engram-pc2-spend-"));
+    const root = tempFolder("engram-pc2-spend-");
     dirs.push(root);
     const cap = SpendCap.open({
       cap: { usd: 250, source: "ENGRAM_SPEND_CAP_USD" },

@@ -51,8 +51,7 @@ const record = (n: number, at = T2) => ({ actor: OPERATOR, at, id: id(n) });
 
 forEachBackend((backend) => {
   const fresh = () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     return db;
   };
   const rows = (db: ReturnType<typeof fresh>, table: "data_keys" | "digest_keys") =>

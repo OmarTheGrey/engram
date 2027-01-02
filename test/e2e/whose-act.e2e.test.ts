@@ -10,8 +10,7 @@
 // badges' own words and filter by them, and the "Whose act" panel explains
 // the delegated grant. A screenshot of the timeline is written to
 // .engram/e2e/whose-act.png. Chromium as for the inspector's other tests.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
@@ -33,6 +32,7 @@ import {
   UI_DIST,
   workspaceOf,
 } from "../../packages/ui/test/workspace.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const SHOT = join(REPO, ".engram", "e2e", "whose-act.png");
@@ -81,7 +81,7 @@ describe.skipIf(skip !== undefined)("the inspector shows whose act each event wa
   let server: Listening;
   let page: Page;
   const failures: string[] = [];
-  const keyDir = mkdtempSync(join(tmpdir(), "engram-e2e-whose-"));
+  const keyDir = tempFolder("engram-e2e-whose-");
 
   beforeAll(async () => {
     if (builtUi() === null)

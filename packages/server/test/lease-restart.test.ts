@@ -3,11 +3,11 @@
 // the server ended), or a cut of the lease's idle connection alone, a healthy
 // server holds its writer lease again and a second server is still refused, as
 // `engram doctor` then says; a server another one deposed says so once.
-import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type Db, DbConnectionLostError, LeaseLostError } from "@engram/core";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { freshSchema, openInSchema, postgresUrl } from "../../core/test/db/backends.ts";
 import {
   type DbTarget,
@@ -60,7 +60,7 @@ function deployment() {
   const schema = freshSchema();
   const admin = openInSchema(url as string, schema);
   handles.push(admin);
-  const home = mkdtempSync(join(tmpdir(), "engram-gv21-"));
+  const home = tempFolder("engram-gv21-");
   mkdirSync(join(home, "store"), { recursive: true });
   const at = `${url}?search_path=${schema}`;
   let ids = 0;

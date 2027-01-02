@@ -51,7 +51,7 @@ const signer = fixedSigner();
 forEachBackend((backend) => {
   describe("a content segment seals an item's label", () => {
     test("the label of a person scope's item is sealed in the file, verifies, and is unopenable after the shred", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       try {
         migrate(db);
         keepChain(db, seededKeeper(18));
@@ -164,8 +164,7 @@ forEachBackend((backend) => {
       labels: { sensitivity?: string; category?: string }[],
       roleItem = false,
     ) {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(51));
       let n = 0;
       const deps: PlaneDeps = {

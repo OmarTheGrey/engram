@@ -2,8 +2,7 @@
 // PR 4, part A, deliverable 1): token estimates of each cassette call, the
 // calls grouped into sessions, the GateMem prompt sizes, and the candidate
 // models as pi-ai's catalogue and the runner's seeded-API rule see them.
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { estimateTokens } from "@earendil-works/pi-coding-agent";
 import { createFakeAdapter } from "@engram/adapters";
@@ -11,6 +10,7 @@ import { longMemEval } from "@engram/bench";
 import { canonicalJson, createPlane, loadPreset, migrate, openSqlite } from "@engram/core";
 import type { CacheEntry } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { sequentialIds } from "../../src/gatemem-probe.ts";
 import { builtinLiveModels } from "../../src/live.ts";
 import {
@@ -293,7 +293,7 @@ describe("LongMemEval's prompt and read sizes", () => {
       haystack_sessions: [turns(true), turns(), turns()],
       answer_session_ids: ["answer_q_1"],
     };
-    const file = join(mkdtempSync(join(tmpdir(), "engram-lme-sizes-")), "q.jsonl");
+    const file = join(tempFolder("engram-lme-sizes-"), "q.jsonl");
     writeFileSync(
       file,
       `${JSON.stringify(question)}

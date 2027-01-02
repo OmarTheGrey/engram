@@ -7,10 +7,9 @@
 // spans with the children's parent set, so a collector draws one tree.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Adapter, createFakeAdapter } from "@engram/adapters";
 import {
@@ -26,6 +25,7 @@ import {
   withGuardStages,
 } from "@engram/core";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { exportConfig, jsonlSink, otlpSink, startExport } from "../src/export.ts";
 import { workspaceOf } from "../src/workspace.ts";
@@ -47,7 +47,7 @@ afterAll(async () => {
   for (const d of dirs) await rm(d, { recursive: true, force: true });
 });
 async function temp() {
-  const d = await mkdtemp(join(tmpdir(), "engram-gv23-spans-"));
+  const d = tempFolder("engram-gv23-spans-");
   dirs.push(d);
   return d;
 }

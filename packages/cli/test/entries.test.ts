@@ -4,12 +4,12 @@
 // one with no route in core's no-bypass fails here; since card GV70 by its
 // bare file name from the CLI's own folder too, where a word that is only read
 // is not refused, nor another project's file of the same name.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { blockedStoreCommand, STORE_COMMANDS } from "@engram/core/no-bypass";
 import { harnessBypass } from "@engram/mcp/hook-check";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { builtForm, REPO } from "../bin/built.mjs";
 import { buildCli } from "../scripts/bundle.ts";
 
@@ -188,7 +188,7 @@ describe("the programs of packages/cli", () => {
   });
 
   it("another project's file of the same name is its own affair, and a copy of the CLI is not", () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-entries-"));
+    const dir = tempFolder("engram-entries-");
     try {
       for (const [folder, name] of [
         ["theirs", "@acme/cli"],

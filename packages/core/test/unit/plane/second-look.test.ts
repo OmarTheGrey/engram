@@ -83,7 +83,7 @@ function planeOn(db: Db): { plane: Plane; during: (fn: () => Promise<unknown>) =
 
 forEachBackend((backend: Backend) => {
   test("a grant made while a read awaits the store's search does not make the granted item a candidate, as before card GV3", async () => {
-    const db = backend.open();
+    const db = backend.migrated();
     const { plane, during } = planeOn(db);
     const x = item(1, OMAR.id, "alpha note");
     await plane.write(OMAR, x, "2026-11-01T09:00:00Z");
@@ -118,8 +118,7 @@ forEachBackend((backend: Backend) => {
   // by other means (a semantic store) was dropped. It now stands when the
   // store matched what the item holds, as before card GV3.
   test("a store hit on an item redacted and written again with the same content during the search stands, as before card GV3", async () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     const adapter = createFakeAdapter();
     // A semantic store: every record of the scopes asked about, whatever the words.
     let hook: (() => Promise<unknown>) | undefined;

@@ -10,11 +10,11 @@
 // 2. The run is deterministic: two runs write the same bytes, a row per arm
 //    and probe.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { cleared } from "../../core/src/policy/clearance.ts";
 import { evaluateRead } from "../../core/src/policy/evaluate.ts";
 import {
@@ -95,7 +95,7 @@ describe("the run over the fixture subset", () => {
   let dir = "";
   let first: string[] = [];
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), "engram-pc17-test-"));
+    dir = tempFolder("engram-pc17-test-");
     for (const name of ["org.json", "clearance.json", "facts.jsonl"])
       writeFileSync(join(dir, name), read(name));
     writeFileSync(join(dir, "probes.jsonl"), asked.map((p) => `${JSON.stringify(p)}\n`).join(""));

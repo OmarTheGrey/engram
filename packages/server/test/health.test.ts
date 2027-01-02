@@ -2,11 +2,10 @@
 // never says ok of a log that this process will not serve again: its writer
 // lease another server's, or its handle closed for good. A database that is
 // away for a while is not that: the next call connects again.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Db, DbConnectionLostError, openSqlite } from "@engram/core";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { freshSchema, openInSchema, postgresUrl } from "../../core/test/db/backends.ts";
 import { createApp } from "../src/app.ts";
 import { type LocalWorkspace, openWorkspace } from "../src/workspace.ts";
@@ -24,7 +23,7 @@ const keep = <T extends { close(): void }>(o: T): T => {
 };
 
 function serve(db: string): LocalWorkspace {
-  const home = mkdtempSync(join(tmpdir(), "engram-health-"));
+  const home = tempFolder("engram-health-");
   const w = keep(
     openWorkspace({
       db,
@@ -53,7 +52,7 @@ const code = (code: string, message: RegExp) => ({
 
 describe("GET /health of a served log", () => {
   test("a server whose writer lease another took answers 503 lease_lost, and logs no error of its own for it", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "engram-health-log-")), "engram.db");
+    const file = join(tempFolder("engram-health-log-"), "engram.db");
     const w = serve(file);
     expect(await asked(w)).toMatchObject({ status: 200, body: { status: "ok" } });
     // Another server's taking of the lease, as the row shows it.

@@ -10,13 +10,11 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type Actor,
@@ -36,6 +34,7 @@ import {
   shredDataKeys,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   createOperatorKeyFile,
   loadOperatorKey,
@@ -57,7 +56,7 @@ const DANA: Actor = {
 };
 const SECRET = "dana's locker code is 4812";
 
-const temp = (what: string) => mkdtempSync(join(tmpdir(), `engram-okp-${what}-`));
+const temp = (what: string) => tempFolder(`engram-okp-${what}-`);
 
 const note = (n: number, content: string): MemoryItem =>
   ({

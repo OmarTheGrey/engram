@@ -4,8 +4,7 @@
 // (src/live.ts). pi-ai's faux provider stands in for a live provider on the
 // seeded API; nothing reaches the network.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   createModels,
@@ -19,6 +18,7 @@ import { memInvBench } from "@engram/bench";
 import { loadPreset } from "@engram/core";
 import type { CacheEntry, CacheStore, UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { memInvLines } from "../scripts/run-mem-inv.ts";
 import { answersFor } from "../src/answers.ts";
 import type { Condition } from "../src/config.ts";
@@ -47,7 +47,7 @@ const cases = memInvBench.loadCases(config.data);
 const theCase = (id: string) => memInvBench.findCase(cases, id);
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-x1-live-"));
+  const dir = tempFolder("engram-x1-live-");
   temp.push(dir);
   return dir;
 };

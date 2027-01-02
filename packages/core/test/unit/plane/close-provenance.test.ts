@@ -4,7 +4,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { expect, test } from "vitest";
 import type { Actor } from "../../../src/actor.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { itemById } from "../../../src/items.ts";
 import { isClose } from "../../../src/oracle.ts";
 import { createPlane } from "../../../src/plane.ts";
@@ -28,8 +27,7 @@ forEachBackend((backend) => {
       [HIGH, HIGH],
       [{}, { sensitivity: "private", schema_version: 2 }],
     ] as const) {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let n = 0;
       const plane = createPlane({
         db,

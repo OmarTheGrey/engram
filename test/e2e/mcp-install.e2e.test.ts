@@ -6,13 +6,13 @@
 // that read; then memory_context (delegated authority, both sources), the
 // skill resource and its prompts. No real home is touched.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { handshake } from "../../packages/mcp/test/handshake.ts";
 import { stdioSession } from "../../packages/mcp/test/stdio-session.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const MAIN = join(REPO, "packages/cli/src/main.ts");
@@ -23,8 +23,8 @@ afterAll(() => {
 
 describe("engram mcp install claude-code, then the installed command", () => {
   it("installs into a fresh project, and the entry it wrote serves the MCP handshake", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "engram-e2e-install-"));
-    const home = mkdtempSync(join(tmpdir(), "engram-e2e-install-home-"));
+    const dir = tempFolder("engram-e2e-install-");
+    const home = tempFolder("engram-e2e-install-home-");
     dirs.push(dir, home);
     mkdirSync(join(dir, "memory"));
     const env: Record<string, string> = {

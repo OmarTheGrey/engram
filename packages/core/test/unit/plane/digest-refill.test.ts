@@ -58,8 +58,7 @@ const nulls = (db: Db) =>
  */
 async function migratedUnopened(backend: Backend) {
   const provider = fakeKeyProvider({ seed: "gv3-refill" });
-  const source = backend.open();
-  migrate(source);
+  const source = backend.migrated();
   const ring = keepDigestKey(source, { newKey: () => new Uint8Array(32).fill(9), provider });
   let n = 0;
   const plane = createPlane({

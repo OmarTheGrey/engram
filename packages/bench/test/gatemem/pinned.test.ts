@@ -2,10 +2,10 @@
 // GateMem data directory is the pinned full set, the vendored fixture subset,
 // or neither, by the fixture manifest's hashes.
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   checkGateMemData,
   GATEMEM_DOMAINS,
@@ -16,7 +16,7 @@ import { FIXTURES } from "./fixture.ts";
 
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gatemem-pinned-"));
+  const dir = tempFolder("engram-gatemem-pinned-");
   temp.push(dir);
   return dir;
 };

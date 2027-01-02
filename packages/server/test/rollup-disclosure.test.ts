@@ -15,7 +15,6 @@ import {
   keepChain,
   loadPreset,
   type MemoryItem,
-  migrate,
   rollupReads,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
@@ -65,8 +64,7 @@ function note(k: number, scope: string, owner: string, content: string): MemoryI
 
 /** One log served: lee's seven writes, `held` of them landing; dana's write and read; a rollup. */
 async function served(backend: Backend, held: number, option: boolean) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   keepChain(db, seededKeeper(18));
   let n = 0;
   const deps = {
@@ -170,8 +168,7 @@ describe("GV31: a rolled-up read over the served app (GV18's third review)", () 
 // rolled_up.file, neither declared. Now the timeline answers alike in every
 // mode, and explain's number and file are declared, removed under the option.
 async function servedEarlier(backend: Backend, leeRead: boolean, option: boolean) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   keepChain(db, seededKeeper(18));
   let n = 0;
   const deps = {

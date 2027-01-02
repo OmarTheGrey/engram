@@ -7,12 +7,12 @@
 // The test points TMPDIR, TEMP and TMP at a fresh folder of its own (Node's
 // tmpdir() reads them on every call), so what other test processes make in the
 // shared temporary folder is never counted.
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { loadPreset } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createEngramExtension } from "../src/index.ts";
 import {
   AT,
@@ -35,7 +35,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 
 describe("acceptance (card TMPLEAK): the harness leaves no folder in the temporary folder", () => {
   test("a session run, resumed and removed leaves the temporary folder as it found it", async () => {
-    const root = mkdtempSync(join(tmpdir(), "engram-tmpleak-test-"));
+    const root = tempFolder("engram-tmpleak-test-");
     const saved = Object.fromEntries(TMP_VARS.map((k) => [k, process.env[k]]));
     for (const k of TMP_VARS) process.env[k] = root;
     try {

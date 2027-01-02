@@ -21,7 +21,6 @@ import type { Actor } from "../../src/actor.ts";
 import type { Adapter } from "../../src/adapter.ts";
 import { type DigestKeyring, keepDigestKey } from "../../src/crypto/digest-key.ts";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { allEvents } from "../../src/events.ts";
 import { adoptStoreItems } from "../../src/plane/adopt.ts";
 import { changeGrants } from "../../src/plane/grants.ts";
@@ -74,8 +73,7 @@ interface Side {
   ring: DigestKeyring;
 }
 function open(backend: Backend, marked: boolean): Side {
-  const base = backend.open();
-  migrate(base);
+  const base = backend.migrated();
   const survey: FakeSurvey | undefined = marked ? { stamps: new Map(), reads: [] } : undefined;
   const store = createFakeAdapter(survey === undefined ? {} : { survey });
   const ring = keepDigestKey(base, { newKey: () => new Uint8Array(32).fill(7) });

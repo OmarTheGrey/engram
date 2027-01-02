@@ -60,7 +60,7 @@ function rekeying() {
   return { inner, adapter, control };
 }
 
-function setup(db: Db = sqliteBackend.open()) {
+function setup(db: Db = sqliteBackend.migrated()) {
   migrate(db);
   const store = rekeying();
   let n = 0;
@@ -129,7 +129,7 @@ describe("I-2: the guards of a re-keyed record's retirement", () => {
   });
 
   test("a holder changed on a second handle after the listing is deferred", async () => {
-    const [mine, theirs] = sqliteBackend.pair();
+    const [mine, theirs] = sqliteBackend.migratedPair();
     const { db, deps, store, plane } = setup(mine);
     expect((await plane.write(omar, item(1, { scope: "person:omar" }), AT)).event.decision).toBe(
       "allow",
@@ -217,7 +217,7 @@ describe("I-8: what adoption keeps", () => {
 
 describe("I-7: the erased-content check is computed once per adoption", () => {
   test("each erase event is read once, however many records the adoption gates", async () => {
-    const backing = sqliteBackend.open();
+    const backing = sqliteBackend.migrated();
     let scanned = 0;
     const counted: Db = {
       dialect: backing.dialect,

@@ -325,8 +325,7 @@ const leave = (deps: PlaneDeps) =>
 forEachBackend((backend) => {
   describe("a replay's rows", () => {
     test("are those of the replay before the card over any log, edited ones among them", () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       const empty = logEmptier(db);
       const edits = Object.keys(EDITS) as (keyof typeof EDITS)[];
       const seen = new Map<string, number>();
@@ -366,8 +365,7 @@ forEachBackend((backend) => {
     }, 300_000);
 
     test("are those of the replay before the card where SQL holds two texts as one", () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       for (let n = 0; n < 8; n++) {
         const it = item(n + 1, { scope: "team:core", content: `note ${n}` } as Partial<MemoryItem>);
         appendEvent(db, {
@@ -395,7 +393,7 @@ forEachBackend((backend) => {
     ] as [string, "redact" | "shred", Parameters<typeof workspace>[2]][])(
       "are those of the replay before the card on a workspace's log: %s",
       async (what, mode, then) => {
-        const [db, other] = backend.pair();
+        const [db, other] = backend.migratedPair();
         await workspace(db, mode, then);
         const kept = rowsOf(db);
         const bounds = [undefined, TINY, SMALL, FEW_CHARS];

@@ -5,9 +5,6 @@
 // is not gated again by the other; the key never reaches an event; and
 // `workspaceOf`, which the bench seams use, keeps none, so research runs stay
 // keyless. Postgres is covered by core's digest-key tests and by doctor's.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
@@ -20,6 +17,7 @@ import {
   readDigestKeyring,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { defaultDb, openWorkspace, workspaceOf } from "../src/workspace.ts";
 import { id } from "./helpers.ts";
 
@@ -54,7 +52,7 @@ const record = (n: number): MemoryItem =>
 
 describe("the shared opener keeps the log's digest key (card E2.16)", () => {
   test("two workspaces over one log share one key, and the second adopts nothing the first denied", async () => {
-    const home = mkdtempSync(join(tmpdir(), "engram-digest-home-"));
+    const home = tempFolder("engram-digest-home-");
     let n = 0;
     const newId = () => id(++n);
     const open = () => openWorkspace({ db: defaultDb(home), cwd: home, home, env: {}, newId });

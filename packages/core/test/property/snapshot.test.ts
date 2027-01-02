@@ -561,7 +561,7 @@ forEachBackend((backend) => {
       const seed = seedFor(`snapshot ${backend.name}`);
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
-          const db = backend.open();
+          const db = backend.migrated();
           try {
             await run(db, c, seen);
           } finally {

@@ -18,7 +18,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Adapter, StoreRef } from "../../../src/adapter.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, appendEvent, ERASURE_ID, eventsByItem, rebuild } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import {
@@ -174,8 +173,7 @@ function hooked(db: Db) {
 }
 
 function setup(backend: Backend) {
-  const [mine, theirs] = backend.pair();
-  migrate(mine);
+  const [mine, theirs] = backend.migratedPair();
   const store = createFakeAdapter({ history: false });
   const a = pausable(store);
   const b = pausable(store);

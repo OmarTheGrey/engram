@@ -1,8 +1,7 @@
 // The kit on its own (card E8.14): the namespace mapper, and each call through
 // the generated client bound in process to a workspace over the fake store,
 // the medium preset and a fixed clock (no socket, no network).
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, migrate, openSqlite } from "@engram/core";
@@ -16,6 +15,7 @@ import {
   workspaceOf,
 } from "@engram/server";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   createKit,
   EngramCallError,
@@ -577,7 +577,7 @@ function served(auth: AppAuth | undefined) {
 
 /** A server with credentials and a key file: dana's keys of source user and model, eve's of model. */
 function credentialed() {
-  const dir = mkdtempSync(join(tmpdir(), "engram-kitsrc-"));
+  const dir = tempFolder("engram-kitsrc-");
   dirs.push(dir);
   const path = join(dir, "keys.json");
   const key = (actor: typeof dana, source: "user" | "model") =>

@@ -1,17 +1,17 @@
 // A call refused for want of time is recorded at the server the hook names,
 // with the store roots it guards among its flags (card GV59c): the roots are
 // what it guards, not a workspace's, and a named server used to refuse them.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { listen, openWorkspace } from "@engram/server";
 import { afterAll, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { unrecordedText } from "../src/hook-notes.ts";
 import { uuidv7 } from "../src/uuid.ts";
 import { cli, logEvents } from "./helpers.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "engram-hook-late-"));
+const dir = tempFolder("engram-hook-late-");
 afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 it.each(["claude-code", "codex"])(

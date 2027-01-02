@@ -185,7 +185,7 @@ const expected = (source: Kind, first: Kind | undefined): Kind =>
   first === undefined ? source : leastTrusted([source, first]);
 
 async function run(backend: Backend, ops: Op[], seen: Seen) {
-  const db = backend.open();
+  const db = backend.migrated();
   try {
     migrate(db);
     let n = 0;

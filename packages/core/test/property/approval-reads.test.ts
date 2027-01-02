@@ -24,7 +24,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { expect, test } from "vitest";
-import { migrate } from "../../src/db/migrate.ts";
 import { currentItems } from "../../src/events.ts";
 import { ingestRef } from "../../src/ingest.ts";
 import {
@@ -359,8 +358,7 @@ interface Side {
 }
 
 function side(backend: Backend, policy: Policy, shred: boolean, old: boolean): Side {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   let ids = 0;
   const deps: PlaneDeps = {
     db,

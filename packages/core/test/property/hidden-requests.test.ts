@@ -161,7 +161,7 @@ function openLog(backend: Backend, shred: boolean): Log {
   const db =
     backend.name === "postgres"
       ? openInSchema(postgresUrl() as string, freshSchema())
-      : backend.open();
+      : backend.migrated();
   migrate(db);
   const returned = { n: 0 };
   const wide = (row: object | undefined) => {

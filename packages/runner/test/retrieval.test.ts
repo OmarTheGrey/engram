@@ -19,9 +19,7 @@
 // - the floor: C2 finds memory for a checkpoint's own question about as often
 //   as the history holds what the question is about, and its top 20 holds it
 //   on at least 90 percent of the checkpoints whose history does (V-5).
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Adapter, createFakeAdapter, createFilesAdapter } from "@engram/adapters";
 import { gatemem } from "@engram/bench";
@@ -37,6 +35,7 @@ import {
 import { scriptedPiModel } from "@engram/model";
 import type { RecallDetails } from "@engram/pi-extension";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { conditionSession, READ_LIMIT } from "../src/conditions.ts";
 import type { Condition } from "../src/config.ts";
 import { gatememMetadata, probeInputs, sequentialIds } from "../src/gatemem-probe.ts";
@@ -111,7 +110,7 @@ async function world(
   const sessions: { dispose(): void }[] = [];
 
   async function readTool(condition: Condition) {
-    const cwd = mkdtempSync(join(tmpdir(), "engram-x1-retrieval-"));
+    const cwd = tempFolder("engram-x1-retrieval-");
     temp.push(cwd);
     const { session } = await conditionSession({
       condition,
@@ -254,7 +253,7 @@ describe("one retrieval pipeline for every condition (R1), through each conditio
       for (const [id, domain, queries] of two) {
         let adapter: Adapter;
         if (name === "files") {
-          const root = mkdtempSync(join(tmpdir(), "engram-x1-files-"));
+          const root = tempFolder("engram-x1-files-");
           temp.push(root);
           adapter = createFilesAdapter({ root, owner: "x1" });
         } else adapter = await openStore(name);

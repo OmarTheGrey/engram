@@ -23,7 +23,7 @@ forEachBackend((backend) => {
     const sequences = fc
       .uniqueArray(arbId, { minLength: 1, maxLength: 4 })
       .chain((ids) => fc.array(arbEventInput(ids), { maxLength: 30 }));
-    const db = backend.open();
+    const db = backend.migrated();
     try {
       migrate(db);
       const empty = logEmptier(db);

@@ -3,8 +3,7 @@
 // them each time it opens the log, a server a page at a time between its
 // requests, and stops when it is done or closed. Until they are whole, and
 // after, the queue answers the same.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   type Actor,
@@ -17,9 +16,10 @@ import {
   openSqlite,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { openWorkspace } from "../src/workspace.ts";
 
-const root = mkdtempSync(join(tmpdir(), "engram-approval-fill-"));
+const root = tempFolder("engram-approval-fill-");
 afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
 const MIGRATION = MIGRATIONS.find((m) => m.name.includes("former contents")) as Migration;
 const id = (n: number) => `01920000-0000-7000-8000-${String(n).padStart(12, "0")}`;

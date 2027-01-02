@@ -269,11 +269,11 @@ forEachBackend((backend) => {
             fc.integer({ min: 1, max: 6 }),
             fc.array(fc.nat(2), { minLength: 40, maxLength: 40 }),
             async (ops, keyed, cut, size, pages) => {
-              const live = world(backend.open(), shred, keyed);
-              const step1 = world(older(backend.open()), shred, keyed);
+              const live = world(backend.migrated(), shred, keyed);
+              const step1 = world(older(backend.migrated()), shred, keyed);
               let old = true;
               const half = world(
-                older(backend.open(), () => old),
+                older(backend.migrated(), () => old),
                 shred,
                 keyed,
               );

@@ -4,8 +4,7 @@
 // is without shredding. The store is a real files store; the edit is made
 // through its own seams: once the delete holds the folder lock, which every
 // delete passes, and between its compare and its removal.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFilesAdapter, sealFilesAdapter } from "@engram/adapters";
 import {
@@ -20,6 +19,7 @@ import {
   type StoreRef,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createOperatorKeyFile, OPERATOR_KEY_ENV } from "../src/operator-key.ts";
 import {
   type LocalWorkspace,
@@ -46,7 +46,7 @@ const ID = id(971);
 const dirs: string[] = [];
 const open: LocalWorkspace[] = [];
 const temp = (what: string) => {
-  const dir = mkdtempSync(join(tmpdir(), `engram-gv71-${what}-`));
+  const dir = tempFolder(`engram-gv71-${what}-`);
   dirs.push(dir);
   return dir;
 };

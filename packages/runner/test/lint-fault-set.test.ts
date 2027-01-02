@@ -7,12 +7,12 @@
 // on the full set) runs only on a named model and on the set card L2's result
 // pins, or is counted without a call.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { faults } from "@engram/bench";
 import { memoryCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   checkSetHashes,
   countFaultSetConfig,
@@ -33,7 +33,7 @@ const L2_RESULT = join(REPO, "research/results/h3-fault-set.json");
 
 const temp: string[] = [];
 const scratch = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-l4-"));
+  const dir = tempFolder("engram-l4-");
   temp.push(dir);
   return dir;
 };

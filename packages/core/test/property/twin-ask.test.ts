@@ -34,7 +34,6 @@ import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import { appendEvent, currentItems } from "../../src/events.ts";
 import { accessTime } from "../../src/plane/read.ts";
 import { shownReadReason } from "../../src/plane/read-reason.ts";
@@ -147,8 +146,7 @@ function itemOf(s: Seed, n: number): MemoryItem {
 
 /** A twin plane on `backend` holding every seed, its record in the store and its write in the log. */
 async function planeWith(backend: Backend, seeds: Seed[]): Promise<{ plane: Plane; db: Db }> {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   const adapter = createFakeAdapter();
   let n = 0;
   const plane = createPlane({ db, adapter, policy: POLICY, newId: () => ID(900_000 + ++n) });

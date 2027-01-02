@@ -4,15 +4,15 @@
 // directory is ever served, however the path is spelled. Every page carries
 // a Content-Security-Policy that keeps it to its own origin, so it fetches
 // nothing but the API and its own files.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { builtUi, isApiPath, UI_CSP, uiFile } from "../src/static.ts";
 import { BASE, NOW, PORT, testWorkspace } from "./helpers.ts";
 
-const base = mkdtempSync(join(tmpdir(), "engram-ui-"));
+const base = tempFolder("engram-ui-");
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 const dist = join(base, "dist");
 mkdirSync(join(dist, "assets"), { recursive: true });

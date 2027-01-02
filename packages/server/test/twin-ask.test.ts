@@ -4,8 +4,7 @@
 // --insecure-loopback, where every actor is taken as it asserts itself, the
 // ask is refused before the plane is called with 403 `unverified_actor` and
 // no event, since a twin read as a self-asserted asker would read as anyone.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
@@ -18,6 +17,7 @@ import {
   parsePolicy,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { openCredentials } from "../src/auth.ts";
 import * as C from "../src/contract.ts";
@@ -88,7 +88,7 @@ async function served(auth?: (dir: string) => AppAuth) {
     if (w.event.decision !== "allow") throw new Error(w.event.reason);
   }
   const workspace = workspaceOf(deps);
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw13-"));
+  const dir = tempFolder("engram-tw13-");
   dirs.push(dir);
   const app = createApp(workspace, {
     port: 7313,

@@ -13,11 +13,11 @@
 // ends it.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { seedItems, seedReads } from "../../../bench/seed-loader.ts";
 import {
   GUARD_SEED_EVENT_RANGE,
@@ -54,7 +54,7 @@ const ITEMS = 1200;
 const WORKLOAD = new URL("../../../../../research/configs/guard-workload.json", import.meta.url);
 const HELPER = fileURLToPath(new URL("../../helpers/cut-heap.ts", import.meta.url));
 
-const dir = mkdtempSync(join(tmpdir(), "engram-gv68-"));
+const dir = tempFolder("engram-gv68-");
 const built = join(dir, "log.sqlite");
 
 beforeAll(async () => {

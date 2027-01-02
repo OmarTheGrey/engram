@@ -3,14 +3,13 @@
 // only for C3, and every condition offers the same two memory tools, with the
 // same descriptions, parameters and result wording (decision D13).
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync, rmSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { allEvents, loadPreset, migrate, openSqlite, parsePolicy, presetUrl } from "@engram/core";
 import { scriptedPiModel } from "@engram/model";
 import { NO_BYPASS_ID } from "@engram/pi-extension";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { userBash } from "../src/bash.ts";
 import {
   conditionSession,
@@ -34,7 +33,7 @@ async function build(
   steps: Parameters<typeof scriptedPiModel>[0] = [],
   metadata?: ReadMetadata,
 ) {
-  const cwd = mkdtempSync(join(tmpdir(), "engram-rn1-test-"));
+  const cwd = tempFolder("engram-rn1-test-");
   dirs.push(cwd);
   const db = openSqlite(":memory:");
   migrate(db);
@@ -408,7 +407,7 @@ describe("C1 and C4 (card X1, ADR 0031)", () => {
     const adapter = createFakeAdapter();
     const empty = { ...adapter, search: async () => [] };
     const store = { adapter: empty, scopes: new Set<string>() };
-    const cwd = mkdtempSync(join(tmpdir(), "engram-x1-test-"));
+    const cwd = tempFolder("engram-x1-test-");
     dirs.push(cwd);
     const db = openSqlite(":memory:");
     migrate(db);

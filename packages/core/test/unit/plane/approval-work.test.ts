@@ -20,7 +20,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test, vi } from "vitest";
 import { countingDb } from "../../../bench/count.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import { ingestRef } from "../../../src/ingest.ts";
 import { acceptBatch, planBatch } from "../../../src/plane/approvals.ts";
@@ -125,8 +124,7 @@ interface Shape {
 
 /** The requests, then the bulk: a log whose size is the only difference between two of them. */
 async function world(backend: Backend, s: Shape) {
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   const counter = countingDb(raw);
   let ids = 0;
   const deps: PlaneDeps = {

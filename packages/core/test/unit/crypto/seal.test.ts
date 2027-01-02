@@ -148,8 +148,7 @@ const storedText = (db: Db) =>
 describe("sealed content (sealed.ts)", () => {
   forEachBackend((backend) => {
     test("an item's content of each shape seals into its own shape and opens again; the id and scope are bound", () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       const provider = fakeKeyProvider();
       useSealing(db, provider, true);
       const key = ensureDataKey(db, provider, ALICE, at(1));
@@ -240,7 +239,7 @@ describe("the policy option erasure.mode", () => {
 describe("the plane under erasure.mode shred", () => {
   forEachBackend((backend) => {
     test("a person scope's content is sealed in every stored body, and every reader gets the plaintext", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { plane } = planeOn(db, shredPolicy());
       const w = await plane.write(
         alice,
@@ -278,8 +277,7 @@ describe("the plane under erasure.mode shred", () => {
     });
 
     test("offboarding shreds the key in the report's transaction and records it; a copy taken before no longer opens", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       keepChain(db, seededKeeper(13));
       const { deps, plane } = planeOn(db, shredPolicy());
       await plane.write(alice, note(1, "Alice's door code is 4417."), at(1));
@@ -312,7 +310,7 @@ describe("the plane under erasure.mode shred", () => {
     });
 
     test("a write into a shredded scope is refused with a reason, under shred only", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const { deps, plane } = planeOn(db, shredPolicy());
       await plane.write(alice, note(1, "first"), at(1));
       await offboard(deps, alice, { person: ALICE, roles: [] }, at(2));
@@ -324,7 +322,7 @@ describe("the plane under erasure.mode shred", () => {
     });
 
     test("a promotion out of the person scope writes plaintext into the target; the history in the person scope stays sealed", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const policy = shredPolicy();
       const { plane } = planeOn(db, policy);
       await plane.write(alice, note(1, "Deploys freeze on Fridays."), at(1));
@@ -344,7 +342,7 @@ describe("the plane under erasure.mode shred", () => {
     });
 
     test("the evidence of a lint about a person scope is sealed in the log and opened for readers", async () => {
-      const db = backend.open();
+      const db = backend.migrated();
       const policy = shredPolicy({ lints: { enabled: ["duplicate"], thresholds: {} } });
       const { plane } = planeOn(db, policy);
       await plane.write(alice, note(1, "Alice runs on Sundays."), at(1));

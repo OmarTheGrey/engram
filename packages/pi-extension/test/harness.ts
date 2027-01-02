@@ -3,9 +3,7 @@
 // agent directory is a fresh temporary directory, which pi only reads, since
 // its credentials and model catalogue are kept in memory (card TMPLEAK). Every
 // session folder the harness makes is removed when the test file ends.
-import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type AgentSession,
@@ -19,6 +17,7 @@ import { createFakeAdapter } from "@engram/adapters";
 import { type Actor, type MemoryItem, migrate, openSqlite } from "@engram/core";
 import { type ScriptStep, scriptedPiModel, sessionModelRuntime } from "@engram/runner";
 import { afterAll } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 
 export interface HarnessRun {
   session: AgentSession;
@@ -63,7 +62,7 @@ export async function startSession(
   tools: string[],
   options: SessionOptions = {},
 ): Promise<HarnessRun> {
-  const cwd = options.resume?.cwd ?? mkdtempSync(join(tmpdir(), "engram-s05-"));
+  const cwd = options.resume?.cwd ?? tempFolder("engram-s05-");
   if (!options.resume) made.add(cwd);
   const agentDir = join(cwd, ".pi-agent");
   const scripted = scriptedPiModel(steps);

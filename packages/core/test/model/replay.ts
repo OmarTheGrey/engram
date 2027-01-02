@@ -39,10 +39,10 @@
 // diverging step, and only for the kinds of difference the finding can
 // cause (KINDS); with no such mark it is "unexplained".
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Adapter, StoreRef } from "../../src/adapter.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
@@ -404,7 +404,7 @@ export function outcome(r: Replayed) {
 /** Replays one trace; returns at the first mismatch. */
 export async function replay(trace: Trace): Promise<Replayed> {
   const states = trace.states.map(modelState);
-  const dir = mkdtempSync(join(tmpdir(), "engram-e18-"));
+  const dir = tempFolder("engram-e18-");
   const file = join(dir, "plane.sqlite");
   const store = createFakeAdapter({ history: false });
   const policy = replayPolicy();
@@ -420,7 +420,8 @@ export async function replay(trace: Trace): Promise<Replayed> {
   let read = 0;
 
   const open = (name: string): Handle => {
-    const raw = openSqlite(file);
+    // No sync at each commit: a handle dies here by refusing its next call, never by a power loss.
+    const raw = openSqlite(file, { durability: "normal" });
     opened.push(raw);
     if (opened.length === 1) migrate(raw);
     const h: Handle = {

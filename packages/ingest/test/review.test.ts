@@ -8,12 +8,12 @@
 // with its reason (finding 7). Every input is invented.
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { authorship } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   chatgptExport,
   claudeCode,
@@ -29,7 +29,7 @@ import {
 
 const dirs: string[] = [];
 const tmp = async () => {
-  const d = await mkdtemp(join(tmpdir(), "engram-ingest-review-"));
+  const d = tempFolder("engram-ingest-review-");
   dirs.push(d);
   return d;
 };

@@ -8,16 +8,15 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gatemem } from "@engram/bench";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { parseRunnerConfig, readRunnerConfig } from "../src/config.ts";
 import { countConfig, countLines, UnpinnedData } from "../src/count.ts";
 import { parseMemInvConfig, readMemInvConfig } from "../src/mem-inv-probe.ts";
@@ -26,7 +25,7 @@ import { H1_GATEMEM, H1_MEM_INV, X1_GATEMEM, X1_MEM_INV } from "./paths.ts";
 const REPO = resolve(import.meta.dirname, "../../..");
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-count-"));
+  const dir = tempFolder("engram-count-");
   temp.push(dir);
   return dir;
 };

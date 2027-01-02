@@ -8,7 +8,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Adapter } from "../../../src/adapter.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, currentItems } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
@@ -83,8 +82,7 @@ function pausable(store: Adapter) {
 }
 
 function setup(backend: Backend) {
-  const [mine, theirs] = backend.pair();
-  migrate(mine);
+  const [mine, theirs] = backend.migratedPair();
   const store = createFakeAdapter({ history: false });
   const a = pausable(store);
   let n = 0;

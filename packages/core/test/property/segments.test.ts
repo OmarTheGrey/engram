@@ -441,8 +441,8 @@ forEachBackend((backend) => {
       const seen: Seen = { runs: 0, multi: 0, parts: 0, sealedParts: 0, detected: {} };
       await fc.assert(
         fc.asyncProperty(arbCase, async (c) => {
-          const db = backend.open();
-          const twin = backend.open();
+          const db = backend.migrated();
+          const twin = backend.migrated();
           try {
             await run(db, twin, c, seen);
           } finally {

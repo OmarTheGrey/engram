@@ -5,8 +5,7 @@
 // faux provider stands in for a live reader and a live judge; nothing here
 // reaches the network.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   createModels,
@@ -18,6 +17,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { longMemEval } from "@engram/bench";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { countConfig, countLines, UnpinnedData } from "../src/count.ts";
 import { liveConfig, liveOptions, replayConfig, replayOptions } from "../src/live.ts";
 import { readLongMemEvalConfig, runLongMemEvalConfig } from "../src/longmemeval-probe.ts";
@@ -27,7 +27,7 @@ const REPO = resolve(import.meta.dirname, "../../..");
 const FIXTURE_DATA = join(REPO, "fixtures/bench/longmemeval");
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-b6-"));
+  const dir = tempFolder("engram-b6-");
   temp.push(dir);
   return dir;
 };

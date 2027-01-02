@@ -8,7 +8,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent, ERASURE_ID } from "../../../src/events.ts";
 import { parseReadReason } from "../../../src/plane/read-reason.ts";
 import { type Actor, createPlane, type PlaneDeps } from "../../../src/plane.ts";
@@ -25,8 +24,7 @@ const omar: Actor = {
 
 /** A log file opened twice; `theirs` is the other process. Items written through the plane on `mine`. */
 async function shared(items: MemoryItem[], retrieval?: PlaneDeps["retrieval"]) {
-  const [mine, theirs] = sqliteBackend.pair();
-  migrate(mine);
+  const [mine, theirs] = sqliteBackend.migratedPair();
   let n = 0;
   const deps: PlaneDeps = {
     db: mine,

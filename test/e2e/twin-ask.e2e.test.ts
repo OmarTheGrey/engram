@@ -14,8 +14,7 @@
 // waiver the page says plainly that asking needs a server with credentials.
 // The page fetches nothing but its own server. A screenshot is written to
 // .engram/e2e/twin-ask.png. Chromium as for the inspector's other tests.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
@@ -28,6 +27,7 @@ import {
   openCredentials,
   twinAskWorkspace,
 } from "../../packages/ui/test/workspace.ts";
+import { tempFolder } from "../../scripts/test/temp.ts";
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const SHOT = join(REPO, ".engram", "e2e", "twin-ask.png");
@@ -101,7 +101,7 @@ describe.skipIf(skip !== undefined)("a colleague asks a twin from the inspector"
         `the inspector is not built in ${UI_DIST}; run make ui-frozen (make test-e2e does)`,
       );
     fixture = await twinAskWorkspace();
-    dir = mkdtempSync(join(tmpdir(), "engram-tw43-e2e-"));
+    dir = tempFolder("engram-tw43-e2e-");
     const file = join(dir, "keys.json");
     const make = (name: "sam" | "dana") =>
       createKey(file, {

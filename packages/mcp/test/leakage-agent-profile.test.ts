@@ -620,15 +620,13 @@ describe("E8.18: no agent-profile tool leaks a canary", () => {
     for (const probe of PROBE_ACTORS) {
       const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label));
       for (const [tool, args] of pairs) {
-        const missing = blind(
-          await (await (await served()).agent(probe.actor))(tool, args(MISSING_ID)),
-          MISSING_ID,
-        );
+        // The hidden ids in turn on one workspace, and the never-held id as often
+        // on another, so the two answers compared stand at one place in two logs.
+        const ask = await (await served()).agent(probe.actor);
+        const askMissing = await (await served()).agent(probe.actor);
         for (const c of hidden) {
-          const denied = blind(
-            await (await (await served()).agent(probe.actor))(tool, args(c.id)),
-            c.id,
-          );
+          const denied = blind(await ask(tool, args(c.id)), c.id);
+          const missing = blind(await askMissing(tool, args(MISSING_ID)), MISSING_ID);
           if (denied !== missing)
             differs.push(`${tool} ${probe.name} ${c.label}: ${denied} | ${missing}`);
         }

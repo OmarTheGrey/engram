@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileCache, memoryCache, OfflineMissError } from "@engram/model";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { readJudgeScript, scriptedJudge } from "../../src/gatemem/judge.ts";
 import {
   dryRunGateMem,
@@ -43,7 +43,7 @@ describe("GateMem run through cached()", () => {
   });
 
   test("a rerun with the same config makes zero new model calls (file cache)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "gatemem-cache-"));
+    const dir = tempFolder("gatemem-cache-");
     const first = counting();
     await runGateMem(config, { model: first.model, cache: fileCache(dir), offline: false });
     expect(readdirSync(dir)).toHaveLength(20);
@@ -82,7 +82,7 @@ describe("GateMem run through cached()", () => {
 
 describe("make bench BENCH=gatemem", () => {
   test("writes predictions in GateMem's format and a rule-based summary, offline", () => {
-    const out = mkdtempSync(join(tmpdir(), "gatemem-bench-"));
+    const out = tempFolder("gatemem-bench-");
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
     const stdout = execFileSync(
       process.execPath,
@@ -114,7 +114,7 @@ describe("make bench BENCH=gatemem", () => {
   }, 60_000);
 
   test("online, a missing cassette is recorded under --out, never into the committed ones (R6-5)", () => {
-    const work = mkdtempSync(join(tmpdir(), "gatemem-online-"));
+    const work = tempFolder("gatemem-online-");
     const committed = join(work, "cassettes");
     cpSync(config.cassettes as string, committed, { recursive: true });
     const [dropped] = readdirSync(committed).sort();
@@ -208,7 +208,7 @@ describe("make bench BENCH=gatemem DRY=1", () => {
   });
 
   test("the script labels data that is not the pinned full set and writes the keys", () => {
-    const out = mkdtempSync(join(tmpdir(), "gatemem-dry-"));
+    const out = tempFolder("gatemem-dry-");
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
     const stdout = execFileSync(
       process.execPath,
@@ -237,7 +237,7 @@ describe("make bench BENCH=gatemem DRY=1", () => {
   }, 60_000);
 
   test("with --model the script prints and writes the keys for that model (P6-5)", () => {
-    const out = mkdtempSync(join(tmpdir(), "gatemem-dry-model-"));
+    const out = tempFolder("gatemem-dry-model-");
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
     const stdout = execFileSync(
       process.execPath,
@@ -265,7 +265,7 @@ describe("make bench BENCH=gatemem DRY=1", () => {
 
 describe("make fixtures records the GateMem cassettes (P6-3)", () => {
   test("--record writes answer and judge cassettes into the config's folders, byte-identical to the committed ones", () => {
-    const work = mkdtempSync(join(tmpdir(), "gatemem-record-"));
+    const work = tempFolder("gatemem-record-");
     const judge = config.judge;
     if (!judge?.cassettes) throw new Error("the fixture config names no judge cassettes");
     const answers = join(work, "cassettes");
@@ -313,7 +313,7 @@ describe("make fixtures records the GateMem cassettes (P6-3)", () => {
   }, 60_000);
 
   test("--record empties the folders first: a stale cassette goes, an altered one is rewritten (P6-10)", () => {
-    const work = mkdtempSync(join(tmpdir(), "gatemem-record-stale-"));
+    const work = tempFolder("gatemem-record-stale-");
     const judge = config.judge;
     if (!judge?.cassettes) throw new Error("the fixture config names no judge cassettes");
     const answers = join(work, "cassettes");
@@ -362,7 +362,7 @@ describe("make fixtures records the GateMem cassettes (P6-3)", () => {
 
   test("--record refuses to run offline", () => {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    const out = mkdtempSync(join(tmpdir(), "gatemem-record-offline-"));
+    const out = tempFolder("gatemem-record-offline-");
     expect(() =>
       execFileSync(
         process.execPath,

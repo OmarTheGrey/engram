@@ -239,7 +239,7 @@ function openLog(backend: Backend, shred: boolean): Log {
   const db =
     backend.name === "postgres"
       ? openInSchema(postgresUrl() as string, freshSchema())
-      : backend.open();
+      : backend.migrated();
   migrate(db);
   const bytes = { of: 0 };
   const counter = countingDb(weighed(db, bytes));

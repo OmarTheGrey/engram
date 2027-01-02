@@ -93,7 +93,7 @@ function open(
   items: readonly MemoryItem[],
   over: { timer?: () => number; deadline_ms?: number; log?: Db } = {},
 ): Opened {
-  const raw = over.log ?? backend.open();
+  const raw = over.log ?? backend.migrated();
   if (over.log === undefined) plant(raw, items);
   const counts = countingDb(raw);
   const forwarded = forwardSnapshot(raw);
@@ -240,8 +240,7 @@ forEachBackend((backend) => {
       // which Postgres pays a round trip per statement for. No Plane is built
       // on this handle, only on the wrapper open() makes for each arm of each
       // case, so no per-handle state outlives a case (logEmptier's condition).
-      const log = backend.open();
-      migrate(log);
+      const log = backend.migrated();
       const empty = logEmptier(log);
       await fc.assert(
         fc.asyncProperty(arb, async (c) => {

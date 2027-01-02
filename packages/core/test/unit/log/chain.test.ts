@@ -147,8 +147,7 @@ const event = (over: Partial<EventInput> = {}): EventInput => ({
 
 forEachBackend((backend) => {
   const open = () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     return db;
   };
 
@@ -170,8 +169,7 @@ forEachBackend((backend) => {
   });
 
   test("a handle that does not keep the chain writes no link, and its event is reported unchained", () => {
-    const [a, b] = backend.pair();
-    migrate(a);
+    const [a, b] = backend.migratedPair();
     keepChain(a, seededKeeper(1));
     appendEvent(a, event());
     expect(keepsChain(b)).toBe(false);

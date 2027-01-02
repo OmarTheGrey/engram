@@ -145,7 +145,7 @@ interface Seen {
 }
 
 async function run(backend: Backend, c: Case, seen: Seen): Promise<void> {
-  const db = backend.open();
+  const db = backend.migrated();
   try {
     migrate(db);
     const adapter = createFakeAdapter({ search: c.search });

@@ -8,12 +8,11 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
 import { afterEach, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Actor } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
 import {
@@ -70,7 +69,7 @@ interface Log {
 
 function freshLog(backend: Backend): Log {
   if (backend.name === "sqlite") {
-    const file = join(mkdtempSync(join(tmpdir(), "engram-gv21-")), "log.sqlite");
+    const file = join(tempFolder("engram-gv21-"), "log.sqlite");
     const first = keep(openSqlite(file));
     migrate(first);
     return {

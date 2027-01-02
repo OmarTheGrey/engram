@@ -2,12 +2,11 @@
 // on SQLite: person 1 holds the record a read-only store keeps, person 2 the
 // record that moved. The full run (20 persons, both backends, four stores) is
 // research/scripts/h3_erasure_residue.py's, through `make test-repro`.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { scanBytes } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { drawCanaries } from "../../src/residue/canaries.ts";
 import {
   type CanaryRow,
@@ -29,7 +28,7 @@ const SEED = 20261128;
 const works: string[] = [];
 const work = (store: StoreName) => {
   if (store !== "mem0") return {};
-  const dir = mkdtempSync(join(tmpdir(), "engram-x19-test-"));
+  const dir = tempFolder("engram-x19-test-");
   works.push(dir);
   return { work: dir };
 };

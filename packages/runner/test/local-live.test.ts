@@ -4,11 +4,11 @@
 // refused there as before; its cassettes sit in a folder of its build; it is
 // metered at zero; and a replay of its cassettes makes zero new calls. The
 // engine is the scripted stand-in, so no weights and no network are needed.
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { LOCAL_API, localModelId, readLocalModels, standInEngine } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { readRunnerConfig } from "../src/config.ts";
 import { liveJudgeCall } from "../src/judge.ts";
 import {
@@ -32,7 +32,7 @@ const CPU = localModelId(QWEN, "cpu");
 const OFFLINE = { ENGRAM_OFFLINE: "1" };
 const temp: string[] = [];
 const fresh = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw48-run-"));
+  const dir = tempFolder("engram-tw48-run-");
   temp.push(dir);
   return dir;
 };

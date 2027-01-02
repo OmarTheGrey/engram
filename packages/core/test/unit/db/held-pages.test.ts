@@ -3,12 +3,11 @@
 // of guards is decided on, is not used by the offboarding, so without this it
 // kept the erased words until its own next transaction. A real log on disk;
 // what each connection is told is read from node:sqlite itself.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createFakeAdapter } from "@engram/adapters";
 import { afterEach, expect, test } from "vitest";
+import { tempFolder } from "../../../../../scripts/test/temp.ts";
 import { releasePages } from "../../../src/db/held-pages.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
@@ -29,7 +28,7 @@ const OMAR: Actor = {
 const HR: Actor = { ...OMAR, id: "person:hr", memberships: ["person:hr", "person:omar"] };
 
 test("an offboarding has every connection of the process let go of its pages, once it has committed", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "engram-db-")), "log.sqlite");
+  const path = join(tempFolder("engram-db-"), "log.sqlite");
   const before = releasePages();
   // Two handles of one log, each with the connection its snapshots read on.
   const db = openSqlite(path);

@@ -8,12 +8,12 @@
 // must find exactly that violation. The printed report holds no content, id
 // or name (AGENTS.md rule 12).
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFilesAdapter } from "@engram/adapters";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import type { Actor } from "../../src/actor.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
@@ -124,7 +124,7 @@ interface Twin {
  * teammate; and a bypass the hook blocked.
  */
 async function twoWeeks(): Promise<Twin> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-dogfood-"));
+  const dir = tempFolder("engram-dogfood-");
   dirs.push(dir);
   const root = join(dir, "memory");
   await cp(FIXTURE, root, { recursive: true });
@@ -900,7 +900,7 @@ describe("review fix pass: reads outside the validity window or past the ttl (E9
 
 describe("review fix pass: the real plane's promotions, retention and offboarding (E95-4)", () => {
   test("a reviewer's promotion carrying a grant its class switches off is no violation", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "engram-dogfood-"));
+    const dir = tempFolder("engram-dogfood-");
     dirs.push(dir);
     const root = join(dir, "memory");
     await cp(FIXTURE, root, { recursive: true });
@@ -1064,7 +1064,7 @@ describe("the script", () => {
   });
 
   test("refuses a missing log, a missing actor and a Postgres URL, writing nothing", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "engram-dogfood-"));
+    const dir = tempFolder("engram-dogfood-");
     dirs.push(dir);
     const missing = run(["--db", join(dir, "none.db"), "--policy", PROFILE, "--as", "person:dana"]);
     expect(missing.status).toBe(2);
@@ -1110,7 +1110,7 @@ describe("review fix pass: the script (E95-8, E95-10, E95-11)", () => {
 
   test("a SQLite file that is not an Engram log is refused and left as it was", async () => {
     const { DatabaseSync } = await import("node:sqlite");
-    const dir = await mkdtemp(join(tmpdir(), "engram-dogfood-"));
+    const dir = tempFolder("engram-dogfood-");
     dirs.push(dir);
     const path = join(dir, "other.db");
     const other = new DatabaseSync(path);
@@ -1152,7 +1152,7 @@ describe("card E8.14 review fix pass: scope listings (E8.14-8)", () => {
     let n = 0;
     const plane = createPlane({
       db,
-      adapter: createFilesAdapter({ root: await mkdtemp(join(tmpdir(), "e814-")), owner: "dana" }),
+      adapter: createFilesAdapter({ root: tempFolder("e814-"), owner: "dana" }),
       policy,
       newId: () => ID(800 + ++n),
     });

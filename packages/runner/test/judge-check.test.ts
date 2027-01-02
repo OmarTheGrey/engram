@@ -8,12 +8,13 @@
 // verdicts and never a reply's text, and the registered config is an
 // experiment that checks a finished run only.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
 import { fileCache, memoryCache } from "@engram/model";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import type { LiveModels } from "../src/answers.ts";
 import { readRunnerConfig } from "../src/config.ts";
 import type { ProbeResult } from "../src/gatemem-probe.ts";
@@ -48,7 +49,7 @@ const SOURCE = join(REPO, "research/configs/judge-check-source-fixture.json");
 
 const temp: string[] = [];
 const scratch = () => {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv47-"));
+  const dir = tempFolder("engram-gv47-");
   temp.push(dir);
   return dir;
 };

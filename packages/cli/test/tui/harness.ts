@@ -4,6 +4,7 @@
 // Keys go in through the terminal's input, as a person types them; the clock
 // is fixed and ids come from a counter, as in every CLI test.
 import xterm from "@xterm/headless";
+import { onTestFinished } from "vitest";
 import type { Values } from "../../src/registry.ts";
 import type { Io } from "../../src/run.ts";
 import {
@@ -65,6 +66,9 @@ export interface Cell {
   dim: boolean;
 }
 
+/** What a screen says, its lines one: where a line wraps depends on how long the temporary folder's path is. */
+export const words = (screen: string) => screen.replace(/\s+/g, " ");
+
 export async function startHarness(o: HarnessOptions = {}) {
   const columns = o.columns ?? 80;
   const rows = o.rows ?? 24;
@@ -100,6 +104,17 @@ export async function startHarness(o: HarnessOptions = {}) {
     ...(o.timers ? { timers: o.timers } : {}),
   });
   const flush = () => new Promise<void>((r) => xt.write("", r));
+  // Vitest does not stop a test that has passed its limit: it goes on beside the
+  // next one. Its keys are refused from then on, so it acts no further (card
+  // GV54, item 14).
+  let over = false;
+  onTestFinished(() => {
+    over = true;
+  });
+  const send = (key: string) => {
+    if (over) throw new Error("the test this terminal was opened in has ended");
+    term.send(key);
+  };
   const h = {
     app: app as App,
     term,
@@ -111,14 +126,14 @@ export async function startHarness(o: HarnessOptions = {}) {
     /** Sends keys, each handled before the next. */
     async press(...keys: string[]) {
       for (const k of keys) {
-        term.send(k);
+        send(k);
         await app.settled();
       }
     },
     /** Types text one character at a time. */
     async type(text: string) {
       for (const ch of [...text]) {
-        term.send(ch);
+        send(ch);
         await app.settled();
       }
     },

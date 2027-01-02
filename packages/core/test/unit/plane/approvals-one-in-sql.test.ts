@@ -12,7 +12,6 @@
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { InvalidCallError } from "../../../src/actor.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { currentItems } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { verifyProjection } from "../../../src/log/projection-verify.ts";
@@ -62,8 +61,7 @@ const POLICY: Policy = (() => {
 })();
 
 function open(backend: Backend, shred: boolean, old: boolean) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   let n = 0;
   const deps: PlaneDeps = {
     db,

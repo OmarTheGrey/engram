@@ -77,8 +77,7 @@ function retire(db: Db, itemId: string) {
 forEachBackend((backend) => {
   let db: Db;
   beforeEach(() => {
-    db = backend.open();
-    migrate(db);
+    db = backend.migrated();
   });
   afterEach(() => db.close());
 

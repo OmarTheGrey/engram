@@ -6,8 +6,6 @@
 // policy still fails closed with a reason. The provider here is a test's: AES-256-GCM under a seeded key with
 // seeded nonces, never a real key file.
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import { createFakeAdapter } from "@engram/adapters";
@@ -23,6 +21,7 @@ import {
   type Policy,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createEngramExtension } from "../src/index.ts";
 import { AT, id, OMAR, startSession } from "./harness.ts";
 
@@ -149,7 +148,7 @@ describe("the pi extension and the operator key (card OKP)", () => {
   });
 
   test("under redaction, a log sealed by an earlier shred session opens only with the provider", async () => {
-    const file = join(mkdtempSync(join(tmpdir(), "engram-okp-pi-")), "engram.db");
+    const file = join(tempFolder("engram-okp-pi-"), "engram.db");
     const provider = testProvider("redact");
     const store = createFakeAdapter();
     const first = openSqlite(file);

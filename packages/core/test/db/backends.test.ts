@@ -10,7 +10,7 @@ import { appendEvent, currentItems } from "../../src/events.ts";
 import { keepChain } from "../../src/log/chain.ts";
 import { fakeKeyProvider } from "../fakes/key-provider.ts";
 import { seededKeeper } from "../helpers/chain.ts";
-import { BACKENDS, forEachBackend, logEmptier } from "./backends.ts";
+import { BACKENDS, forEachBackend, logEmptier, USES, withNoneKept } from "./backends.ts";
 
 const postgres = BACKENDS.find((b) => b.name === "postgres");
 
@@ -33,6 +33,52 @@ describe.skipIf(postgres?.skip !== undefined)("the pooled Postgres backend", () 
   });
 });
 
+describe.skipIf(postgres?.skip !== undefined)("the worker's migrated Postgres schemas", () => {
+  const schemaOf = (db: Db) => String(db.prepare("SELECT current_schema() AS s").get()?.s);
+  const there = (db: Db, schema: string) =>
+    db.prepare("SELECT 1 AS one FROM pg_namespace WHERE nspname = ?").get(schema) !== undefined;
+
+  /** The schema of one migrated log, used by `change` and closed. */
+  const used = (change?: string) => {
+    if (!postgres) throw new Error("no postgres backend");
+    const db = postgres.migrated();
+    const schema = schemaOf(db);
+    if (change !== undefined) db.exec(change);
+    db.close();
+    return schema;
+  };
+
+  test("one is emptied and used again, and one whose tables a test changed is dropped", () => {
+    withNoneKept(() => {
+      const schema = used();
+      expect(used()).toBe(schema);
+      for (const change of [
+        "CREATE INDEX probe ON events (actor)",
+        "ALTER TABLE items ALTER COLUMN body DROP NOT NULL",
+        "DELETE FROM schema_migrations WHERE id = 1",
+        "TRUNCATE items",
+      ]) {
+        const changed = used(change);
+        const next = postgres?.migrated() as Db;
+        expect(schemaOf(next), change).not.toBe(changed);
+        expect(there(next, changed), change).toBe(false);
+        next.close();
+      }
+    });
+  });
+
+  test("one is dropped after its last use, since its tables keep the space of what was deleted", () => {
+    withNoneKept(() => {
+      const schema = used();
+      for (let n = 2; n <= USES; n++) expect(used(), `use ${n}`).toBe(schema);
+      const next = postgres?.migrated() as Db;
+      expect(schemaOf(next)).not.toBe(schema);
+      expect(there(next, schema)).toBe(false);
+      next.close();
+    });
+  });
+});
+
 const ITEM = "01920000-0000-7000-8000-000000000001";
 const READ = "01920000-0000-7000-8000-000000000102";
 
@@ -50,7 +96,84 @@ function counts(db: Db): Record<string, number> {
   return out;
 }
 
+/** What a log's catalogue and every one of its rows say, its schema's own name aside. */
+function wholeOf(db: Db): unknown {
+  const rows = Object.fromEntries(
+    Object.keys(counts(db)).map((t) => [t, db.prepare(`SELECT * FROM ${t}`).all()]),
+  );
+  if (db.dialect === "sqlite")
+    return { rows, made: db.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all() };
+  const schema = String(db.prepare("SELECT current_schema() AS s").get()?.s);
+  const made = [
+    `SELECT table_name, column_name, data_type, collation_name, is_nullable, column_default
+       FROM information_schema.columns WHERE table_schema = current_schema()
+       ORDER BY table_name, ordinal_position`,
+    "SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() ORDER BY indexname",
+    `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+       WHERE connamespace = current_schema()::regnamespace ORDER BY conname`,
+  ].map((sql) => db.prepare(sql).all());
+  return JSON.parse(JSON.stringify({ rows, made }).replaceAll(schema, "the schema"));
+}
+
+/** An event with an item: rows in the log, the projection and the tables beside them. */
+function write(db: Db, content: string): void {
+  appendEvent(db, {
+    id: "01920000-0000-7000-8000-000000000103",
+    ts: "2026-12-03T09:00:00Z",
+    actor: "person:omar",
+    reason: "fixture",
+    schema_version: 1,
+    op: "write",
+    item_id: ITEM,
+    scope_from: null,
+    scope_to: "person:omar",
+    decision: "allow",
+    policy_id: "p/write",
+    item: {
+      id: ITEM,
+      class: "semantic",
+      scope: "person:omar",
+      owner: "person:omar",
+      content,
+      provenance: {
+        kind: "user",
+        ref: "test",
+        hash: `sha256:${"0".repeat(64)}`,
+        actor: "person:omar",
+      },
+      confidence: 1,
+      valid_from: "2026-12-03T09:00:00Z",
+      valid_to: null,
+      ttl: null,
+      grants: [],
+      version: 1,
+      lineage: [],
+      status: "active",
+      store_ref: null,
+      schema_version: 1,
+    },
+  } as Parameters<typeof appendEvent>[1]);
+}
+
 forEachBackend((backend) => {
+  test("migrated() is what migrate() makes of an empty database, after a log that was used too", () => {
+    const made = backend.open();
+    migrate(made);
+    const expected = wholeOf(made);
+    for (let i = 0; i < 2; i++) {
+      const db = backend.migrated();
+      expect(wholeOf(db)).toEqual(expected);
+      expect(migrate(db)).toEqual([]);
+      write(db, "a log that was used");
+      expect(currentItems(db)).toHaveLength(1);
+      db.close();
+    }
+    const [one, two] = backend.migratedPair();
+    expect(wholeOf(one)).toEqual(expected);
+    write(one, "seen by the other");
+    expect(currentItems(two)).toHaveLength(1);
+  });
+
   test("logEmptier leaves a used log as a freshly migrated one, the tables that reference others first", () => {
     const fresh = backend.open();
     const used = backend.open();

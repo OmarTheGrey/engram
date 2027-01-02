@@ -3,12 +3,12 @@
 // recall before each prompt is a guard with a deadline, whatever the model
 // asks for, and never an unguarded read. The home, the agent folder and the
 // store are temporary and the log is in memory; no network.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { MemoryEvent } from "@engram/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { sentToModel, sessionEvents, startSession } from "../../../pi-extension/test/harness.ts";
 import engram from "../../src/extension.ts";
 
@@ -37,7 +37,7 @@ async function session(
   question = "dana deploys fridays",
   more: readonly string[] = [],
 ) {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv35-pi-"));
+  const dir = tempFolder("engram-gv35-pi-");
   dirs.push(dir);
   const all: Record<string, string | undefined> = {
     HOME: dir,

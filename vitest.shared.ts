@@ -12,8 +12,26 @@ import { fileURLToPath } from "node:url";
 // under ENGRAM_OFFLINE=1, which CI sets, any fetch, socket or DNS call from a
 // test to a host other than the loopback fails at once with a clear message.
 // The path is absolute, so it resolves from every project's root.
+//
+// Temporary folders (card GV59t, scripts/test/temp.ts). globalSetup gives a run
+// one folder and each-file.setup.ts each test file a folder in it, named in TMPDIR,
+// TEMP and TMP, removed when the file ends; a file that leaves anything there
+// fails. A project with a globalSetup of its own lists `globalSetup` first.
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+export const globalSetup = [here("./scripts/test/each-run.global.ts")];
+
+// Isolation (card GV59t, scripts/test/fresh.ts). A worker runs many files and
+// keeps the source it has loaded; each-file.setup.ts gives every file fresh
+// test helpers, a fresh environment and, where it replaces a module, every
+// module fresh. A file that cannot share a worker says so by being run alone.
 export const timeouts = {
+  isolate: false,
   testTimeout: 30_000,
   hookTimeout: 60_000,
-  setupFiles: [fileURLToPath(new URL("./scripts/test/offline-guard.setup.ts", import.meta.url))],
+  setupFiles: [
+    here("./scripts/test/offline-guard.setup.ts"),
+    here("./scripts/test/each-file.setup.ts"),
+  ],
+  globalSetup,
 };

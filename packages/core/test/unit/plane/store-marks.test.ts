@@ -49,7 +49,7 @@ const another = (db: Db): Db => ({
 });
 
 /** A log over a store of `n` records found in it, each adopted, with nothing left to remember. */
-async function world(backend: Backend, n: number, db: Db = backend.open()) {
+async function world(backend: Backend, n: number, db: Db = backend.migrated()) {
   migrate(db);
   const digest = keepDigestKey(db, { newKey: () => new Uint8Array(32).fill(7) });
   const survey: FakeSurvey = { stamps: new Map(), reads: [] };
@@ -825,8 +825,7 @@ forEachBackend((backend) => {
     });
     it("reads no item, and the same few rows at two sizes", async () => {
       const cost = async (n: number) => {
-        const db = backend.open();
-        migrate(db);
+        const db = backend.migrated();
         const c = countingDb(db);
         let k = 0;
         const deps = { adapter: createFakeAdapter(), policy, newId: () => id(900_000 + ++k) };
@@ -844,8 +843,7 @@ forEachBackend((backend) => {
     });
 
     it("still retires an item in the very second its ttl ends, and none before", async () => {
-      const db = backend.open();
-      migrate(db);
+      const db = backend.migrated();
       let k = 0;
       const plane = createPlane({
         db,

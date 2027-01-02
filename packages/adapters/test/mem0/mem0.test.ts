@@ -1,15 +1,16 @@
+// @fresh-source (scripts/test/fresh.ts): what the adapter sets as it is loaded is looked at here.
 // Mem0-specific behaviour beyond the shared contract (card A1): the adapter
 // runs offline and writes nothing outside its own vector store, its file store
 // survives a new adapter instance, and its namespace keeps two adapters on one
 // file apart. The contract itself is in ../conformance/.
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { MemoryItem } from "@engram/core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createHashingEmbedder } from "../../src/fake/embedder.ts";
 import {
   createMem0Adapter,
@@ -56,7 +57,7 @@ const realFetch = globalThis.fetch;
 const MODULE_LOAD_TIMEOUT_MS = 60_000;
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "engram-mem0-"));
+  dir = tempFolder("engram-mem0-");
   mem0Dir = join(dir, "mem0-home");
   // Where Mem0 would write its config and telemetry id; it must stay empty.
   process.env.MEM0_DIR = mem0Dir;
@@ -70,10 +71,6 @@ beforeAll(async () => {
 afterAll(() => {
   globalThis.fetch = realFetch;
   delete process.env.MEM0_DIR;
-  // SQLite may still hold the file on Windows; the OS temp dir is cleaned eventually.
-  try {
-    rmSync(dir, { recursive: true, force: true });
-  } catch {}
 });
 
 describe("mem0 adapter", () => {

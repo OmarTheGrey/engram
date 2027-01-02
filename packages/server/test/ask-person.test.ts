@@ -11,8 +11,7 @@
 // event attested delegated and its reason ending with the clause that names
 // the act as the agent's; Dana's own key answers with no plan, and a model
 // key is refused by its source (engram/ask/source).
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
@@ -30,6 +29,7 @@ import {
   plans,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestations, attestingDb, DELEGATION_HEADER } from "../src/attest.ts";
 import { openCredentials } from "../src/auth.ts";
@@ -75,7 +75,7 @@ async function served(auth?: (dir: string) => AppAuth) {
   const deps = { db, adapter: createFakeAdapter(), policy: ROUTED, newId: () => ID(900_000 + ++n) };
   const plane = createPlane(deps);
   const workspace = workspaceOf(deps);
-  const dir = mkdtempSync(join(tmpdir(), "engram-tw16-"));
+  const dir = tempFolder("engram-tw16-");
   dirs.push(dir);
   const app = createApp(workspace, {
     port: 7313,

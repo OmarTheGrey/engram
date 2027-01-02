@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   keyPreset,
   keyStore,
@@ -56,7 +56,7 @@ describe("tau2's run config", () => {
   });
 
   test("a relative path in a config elsewhere resolves against that config", () => {
-    const dir = mkdtempSync(join(tmpdir(), "tau2-config-"));
+    const dir = tempFolder("tau2-config-");
     writeFileSync(join(dir, "c.json"), JSON.stringify({ ...raw(), cassettes: "cas" }));
     expect(readTau2Config(join(dir, "c.json")).cassettes).toBe(join(dir, "cas"));
   });

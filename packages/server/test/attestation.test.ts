@@ -14,12 +14,12 @@
 // The requests are drawn from a seed (the test name's), sent four at a time
 // so their events interleave in the log; a failure prints the seed.
 import { createHash } from "node:crypto";
-import { cp, mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { allEvents, type MemoryEvent, openSqlite } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { attestations } from "../src/attest.ts";
 import { type Listening, listen, type ServeAuth } from "../src/listen.ts";
 import { type LocalWorkspace, openWorkspace } from "../src/workspace.ts";
@@ -42,7 +42,7 @@ afterAll(async () => {
 /** A served workspace over a SQLite file and a copy of the memory fixture, owned by dana. */
 async function served(auth: (dir: string) => Promise<ServeAuth>) {
   const dir = await tempDir();
-  const root = await mkdtemp(join(tmpdir(), "engram-attest-root-"));
+  const root = tempFolder("engram-attest-root-");
   await cp(FIXTURE, root, { recursive: true });
   let n = 0;
   const workspace = openWorkspace({

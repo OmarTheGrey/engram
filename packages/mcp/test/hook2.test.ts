@@ -7,13 +7,13 @@
 // every one of them. The decisions are core's
 // (packages/core/test/unit/no-bypass-hook2.test.ts holds the rules); this file
 // shows the hooks reach them unchanged.
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { codexHookBypass, codexReadings, hookBypass } from "../src/hook.ts";
 
-const home = mkdtempSync(join(tmpdir(), "engram-hook2-"));
+const home = tempFolder("engram-hook2-");
 afterAll(() => rmSync(home, { recursive: true, force: true }));
 const project = join(home, "proj");
 mkdirSync(project);

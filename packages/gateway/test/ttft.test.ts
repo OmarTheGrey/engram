@@ -3,15 +3,15 @@
 // record per mode with a direct and a gateway time for each pair, and an end
 // record, which research/scripts/gateway_ttft.py reads. Timings are never
 // asserted beyond their being times; shapes are.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { REPO } from "../../core/bench/guard-surfaces.ts";
 import { gatewayFirst, loadTtft, measureTtft, type Timed } from "../bench/ttft.ts";
 
 const CONFIG = join(REPO, "research/configs/gateway-ttft.json");
-const dir = mkdtempSync(join(tmpdir(), "engram-gv36-ttft-test-"));
+const dir = tempFolder("engram-gv36-ttft-test-");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("the gateway's time to the first token, as a harness", () => {

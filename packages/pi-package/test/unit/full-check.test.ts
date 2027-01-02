@@ -1,12 +1,12 @@
 // Card GV59d3 in pi: `/engram-full-check` reads every file of the store and
 // adopts what it finds, as the store's owner and through the gate, and each
 // decision is mirrored into the session. A command, not a tool.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, type MemoryEvent } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { FULL_CHECK_COMMAND, registerFullCheck, runFullCheck } from "../../src/full-check.ts";
 
 const dirs: string[] = [];
@@ -20,7 +20,7 @@ const person = (name: string): Actor => ({
 });
 
 function session(actor: Actor) {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv59d3-pi-"));
+  const dir = tempFolder("engram-gv59d3-pi-");
   dirs.push(dir);
   const root = join(dir, "memory");
   mkdirSync(root);

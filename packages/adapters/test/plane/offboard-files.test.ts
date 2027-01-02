@@ -17,8 +17,7 @@
 // erased content (the merging hash). A read racing the offboarding and a
 // re-adoption under the same id never serves the erased version (second
 // recheck of PR #41).
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -36,6 +35,7 @@ import {
   STORE_FAILURE_ID,
 } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { createFilesAdapter } from "../../src/files/index.ts";
 
 const FIXTURE = resolve(
@@ -80,7 +80,7 @@ afterAll(async () => {
 
 /** The fixture folder copied to a temporary root and adopted as Dana's. */
 async function adopted() {
-  const root = await mkdtemp(join(tmpdir(), "engram-offboard-"));
+  const root = tempFolder("engram-offboard-");
   dirs.push(root);
   await cp(FIXTURE, root, { recursive: true });
   const adapter = createFilesAdapter({
@@ -167,7 +167,7 @@ describe("offboarding a person whose memory is an adopted Claude Code folder", (
   test("another person's own folder with the same file names adopts fully after the offboarding", async () => {
     const { db, deps } = await adopted();
     await offboard(deps, dana, LEAVE, LATER);
-    const other = await mkdtemp(join(tmpdir(), "engram-offboard-erin-"));
+    const other = tempFolder("engram-offboard-erin-");
     dirs.push(other);
     await cp(FIXTURE, other, { recursive: true });
     for (const name of MEMORY_FILES) await rewrite(other, name, `Erin wrote this in ${name}.`);
@@ -234,7 +234,7 @@ describe("offboarding a person whose memory is an adopted Claude Code folder", (
   test("another person's file whose text equals an erased file's, under another name, adopts", async () => {
     const { root, db, deps } = await adopted();
     await offboard(deps, dana, LEAVE, LATER);
-    const other = await mkdtemp(join(tmpdir(), "engram-offboard-erin-"));
+    const other = tempFolder("engram-offboard-erin-");
     dirs.push(other);
     await cp(join(root, "project_release_freeze.md"), join(other, "lantern_freeze.md"));
     const hers = { ...deps, adapter: createFilesAdapter({ root: other, owner: "erin" }) };

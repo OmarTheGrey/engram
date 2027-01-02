@@ -18,7 +18,7 @@ import {
 import { offered } from "../../src/tui/overlays.ts";
 import { LETTERS, RESERVED_LETTERS } from "../../src/tui/screens/home.ts";
 import { fixtureCopy, tempDir } from "../helpers.ts";
-import { type Harness, startHarness } from "./harness.ts";
+import { type Harness, startHarness, words } from "./harness.ts";
 
 const ALL: Where[] = [...EVERYWHERE, "too-small", "help", "palette", "confirm"];
 const _UP = "\x1b[A";
@@ -437,18 +437,19 @@ describe("confirmation (9.5)", () => {
 
   it("never runs mcp over stdio or the hook on its own terminal: their screens are setup, and Try it a child (card E8.15d)", async () => {
     const cwd = await tempDir();
-    const h = await usable({ cwd });
+    // Tall enough for what Try it says below a path of any length.
+    const h = await usable({ cwd, rows: 60 });
     const missing = { command: join(cwd, "missing-engram.exe"), prefix: [], note: undefined };
     await h.press("b");
     expect(await h.text()).toContain(".claude/settings.json, hooks.PreToolUse:");
     (h.app.top() as unknown as { setLaunch(l: typeof missing): void }).setLaunch(missing);
     await h.press("\x13"); // Try it
-    expect(await h.text()).toContain("the hook did not run");
+    expect(words(await h.text())).toContain("the hook did not run");
     await h.press(ESC, "m");
     expect(await h.text()).toContain("For Claude Code, .mcp.json:");
     (h.app.top() as unknown as { setLaunch(l: typeof missing): void }).setLaunch(missing);
     await h.press("\x13"); // Try it
-    expect(await h.text()).toContain("the harness would get no Engram tools");
+    expect(words(await h.text())).toContain("the harness would get no Engram tools");
     expect(h.ran()).toEqual([]);
     // The router itself never runs them: a pasted or rerun line is refused, with the reason.
     expect(await h.app.act(command("mcp") as never, ["mcp"], {})).toBeUndefined();

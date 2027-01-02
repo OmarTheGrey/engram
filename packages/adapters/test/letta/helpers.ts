@@ -1,17 +1,16 @@
 // Shared fixtures for the Letta adapter's own tests (card A2): temporary
 // folders, a fresh MemFS repository copied from the conformance template,
 // an item builder and git queries run through the adapter's own runner.
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import type { MemoryItem } from "@engram/core";
 import { afterAll } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import { runGit } from "../../src/letta/git.ts";
 import { cleanupAdapters, freshLettaRepo } from "../conformance/registry.ts";
 
 const dirs: string[] = [];
 export async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "engram-letta-"));
+  const dir = tempFolder("engram-letta-");
   dirs.push(dir);
   return dir;
 }

@@ -17,12 +17,12 @@
 //   step the code leaves the model; each finding cards E1.7 and ERASE-RES
 //   closed (FIXED) replays its scenario to the end.
 // - A trace edited to claim another state is refused at that step.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   decode,
   type Event,
@@ -89,7 +89,7 @@ describe("the ITF reader", () => {
       vars: ["replay::commit::nextContent", "replay::commit::nextContent"],
       states: [{ "#meta": { index: 0 }, "replay::commit::nextContent": { "#bigint": "2" } }],
     };
-    const dir = mkdtempSync(join(tmpdir(), "engram-itf-"));
+    const dir = tempFolder("engram-itf-");
     try {
       writeFileSync(join(dir, "t.itf.json"), JSON.stringify(doc));
       writeFileSync(join(dir, "t.itf.json.gz"), gzipSync(JSON.stringify(doc)));

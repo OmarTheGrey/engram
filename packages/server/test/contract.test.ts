@@ -6,8 +6,6 @@
 // /items/import and /keys/record), hit as Dana and as her agent through the
 // MCP authority client's header.
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   appendEvent,
@@ -29,6 +27,7 @@ import {
   recordPolicyNow,
 } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { DELEGATION_HEADER } from "../src/attest.ts";
 import * as C from "../src/contract.ts";
 import { createKey } from "../src/keys.ts";
@@ -1226,7 +1225,7 @@ describe("the routes, through the generated client, on the fake store", () => {
     // In process the key file is named (card TW62's review, finding 7): an id in no key file
     // is refused, and an agent's record needs the key the file marks as made on its plan.
     const keyPlan = plans.key("person:dana", "user", "2026-12-29T12:00:00.000Z");
-    const keysFile = join(mkdtempSync(join(tmpdir(), "engram-contract-keys-")), "keys.json");
+    const keysFile = join(tempFolder("engram-contract-keys-"), "keys.json");
     const made = createKey(keysFile, {
       actor: { ...owner, level: "person", memberships: ["person:dana"] },
       expires: "2026-12-29T12:00:00.000Z",

@@ -20,7 +20,6 @@ import {
   type StoreRef,
 } from "../../../src/adapter.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, appendEvent, eventsByItem } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { PURGE_CLAUSE } from "../../../src/plane/adopt.ts";
@@ -122,8 +121,7 @@ function moved(store: Adapter): Adapter {
 }
 
 function setup(backend: Backend, conditional: boolean) {
-  const [mine, theirs] = backend.pair();
-  migrate(mine);
+  const [mine, theirs] = backend.migratedPair();
   const store = createFakeAdapter({ history: false, deleteIf: conditional });
   const a = pausable(store);
   const b = pausable(store);

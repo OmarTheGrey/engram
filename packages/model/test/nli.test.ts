@@ -2,11 +2,11 @@
 // the scripted scorer, and the fetch of the pinned model by sha256. No test
 // loads the runtime or reaches the network: the fetch is given a fake fetch.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonicalJson, type NliRequest, sha256 } from "@engram/core";
 import { afterEach, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import {
   cachedNli,
   fetchNliModel,
@@ -53,7 +53,7 @@ async function withOffline<T>(value: string | undefined, fn: () => Promise<T>): 
 
 const dirs: string[] = [];
 const temp = () => {
-  const d = mkdtempSync(join(tmpdir(), "engram-nli-"));
+  const d = tempFolder("engram-nli-");
   dirs.push(d);
   return d;
 };

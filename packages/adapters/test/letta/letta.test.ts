@@ -11,6 +11,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { setVariable } from "../../../../scripts/test/temp.ts";
 import {
   createLettaAdapter,
   NotMemfsRepositoryError,
@@ -333,11 +334,14 @@ describe("identity", () => {
     const root = await freshLettaRepo();
     const empty = join(await tempDir(), "gitconfig");
     await writeFile(empty, "");
-    const saved = { ...process.env };
+    // Put back name by name: a plain object in process.env's place is not the process's environment.
+    const names = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"];
+    for (const v of ["NAME", "EMAIL"])
+      for (const who of ["AUTHOR", "COMMITTER"]) names.push(`GIT_${who}_${v}`);
+    const saved = names.map((name) => [name, process.env[name]] as const);
+    for (const name of names) delete process.env[name];
     process.env.GIT_CONFIG_GLOBAL = empty;
     process.env.GIT_CONFIG_NOSYSTEM = "1";
-    for (const v of ["NAME", "EMAIL"])
-      for (const who of ["AUTHOR", "COMMITTER"]) delete process.env[`GIT_${who}_${v}`];
     try {
       const adapter = await createLettaAdapter({ root });
       await adapter.write(item(31));
@@ -345,7 +349,7 @@ describe("identity", () => {
         "Engram <engram@localhost>|Engram <engram@localhost>",
       );
     } finally {
-      process.env = saved;
+      for (const [name, value] of saved) setVariable(name, value);
     }
   });
 });

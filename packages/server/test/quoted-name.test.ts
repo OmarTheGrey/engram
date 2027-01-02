@@ -5,14 +5,7 @@
 // it was given, recorded, and the log failed verification from then on. On
 // SQLite and embedded Postgres, under the waiver and in process.
 import { createFakeAdapter } from "@engram/adapters";
-import {
-  allEvents,
-  keepChain,
-  loadPreset,
-  migrate,
-  type PlaneDeps,
-  verifyChain,
-} from "@engram/core";
+import { allEvents, keepChain, loadPreset, type PlaneDeps, verifyChain } from "@engram/core";
 import { describe, expect, test } from "vitest";
 import { type Backend, forEachBackend } from "../../core/test/db/backends.ts";
 import { seededKeeper } from "../../core/test/helpers/chain.ts";
@@ -29,8 +22,7 @@ const MAL = { id: "person:mal", level: "person", memberships: ["person:mal"], so
 const ghost = { id: GHOST, level: "person", memberships: [GHOST], source: "user" };
 
 function served(backend: Backend, waiver: boolean) {
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   const db = attestingDb(raw);
   keepChain(db, seededKeeper(7));
   let n = 0;

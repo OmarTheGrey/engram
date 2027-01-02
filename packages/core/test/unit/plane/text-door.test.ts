@@ -16,7 +16,6 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { recordDigest } from "../../../src/adapter.ts";
 import { keepDigestKey } from "../../../src/crypto/digest-key.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { offboard } from "../../../src/plane/offboard.ts";
@@ -55,8 +54,7 @@ const DANA = person("dana", "team:x", "team:y");
 const SAM = person("sam", "team:x");
 
 function world(backend: Backend, over: Partial<Policy> = {}) {
-  const db = backend.open();
-  migrate(db);
+  const db = backend.migrated();
   let n = 0;
   const adapter = createFakeAdapter({ search: false });
   const plain = testPolicy();

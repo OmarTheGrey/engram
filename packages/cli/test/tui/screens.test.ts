@@ -7,10 +7,11 @@
 // twin (twin-ask) to the four, and holds its two refusals, what sam kept and
 // a person no one holds, to one frame but for the name.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   keyIdStandIns,
   OUT,
@@ -42,7 +43,7 @@ const gitStatus = () =>
 
 describe("make tui-screens", () => {
   it("captures home, read, write deny and Ask a twin byte for byte as committed, writing only inside its workspace", async () => {
-    const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+    const temp = tempFolder(TEMP_PREFIX);
     const work = join(temp, "work");
     const before = { engram: realEngram(), git: gitStatus() };
     for (const name of CHECKED) {
@@ -66,7 +67,7 @@ describe("make tui-screens", () => {
     if (spec === undefined) throw new Error("no screen doctor");
     const shots: string[] = [];
     for (const n of [1, 2]) {
-      const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+      const temp = tempFolder(TEMP_PREFIX);
       const work = join(temp, "work");
       const shot = await shoot(spec, "dark", work);
       shots.push(shot.ansi);
@@ -86,7 +87,7 @@ describe("make tui-screens", () => {
   it("draws the frame its text was checked on, also when the session takes a moment to close", async () => {
     const spec = SCREENS.find((s) => s.name === "serve");
     if (spec === undefined) throw new Error("no screen serve");
-    const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+    const temp = tempFolder(TEMP_PREFIX);
     const shot = await shoot(
       {
         ...spec,
@@ -145,7 +146,7 @@ describe("make tui-screens", () => {
   });
 
   it("draws the refusal alike for what sam kept and a person no one holds, but for the name (card TW43)", async () => {
-    const temp = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
+    const temp = tempFolder(TEMP_PREFIX);
     const work = join(temp, "work");
     const frame = async (name: string, person: string) => {
       const spec = SCREENS.find((s) => s.name === name);

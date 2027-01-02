@@ -11,12 +11,13 @@
 // from the same state give the same exit codes. A grantee's screen shows only
 // what was granted to it, with no act offered.
 
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Actor, Grant, MemoryItem } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
+import { ownTemp } from "../../../../scripts/test/own-temp.ts";
 import { command } from "../../src/registry.ts";
 import { type Io, run } from "../../src/run.ts";
 import { HOME, NOW, REPO, tempDir, testId } from "../helpers.ts";
@@ -111,8 +112,14 @@ async function seed(dir: string, extra: MemoryItem[] = []) {
   workspace.close();
 }
 
-/** The retire folders in the OS temp folder now: the screen leaves none behind (fix pass, 2). */
-const retireFolders = () => readdirSync(tmpdir()).filter((f) => f.startsWith("engram-tui-retire-"));
+/**
+ * The retire folders in the test's own temporary folder now: the screen leaves
+ * none behind (fix pass, 2). The folder is the test's alone (ownTemp), so what
+ * another process or another test makes meanwhile is not counted (card GV54,
+ * item 14).
+ */
+const retireFolders = (temp: string) =>
+  readdirSync(temp).filter((f) => f.startsWith("engram-tui-retire-"));
 
 /** A write of a new version of a seeded item by dana, through the plane, as another surface would. */
 async function moveOn(dir: string, n: number, value: string) {
@@ -172,7 +179,7 @@ async function select(h: Harness, itemId: string) {
 
 describe("the twin profile screen (card TW10)", () => {
   it("reads dana's twin with each line's source and readers; she corrects, retires, confirms and withholds, each its plain command", async () => {
-    const folders = retireFolders();
+    const temp = ownTemp();
     const dir = await tempDir();
     await seed(dir);
     const ids = { n: 100 };
@@ -221,7 +228,7 @@ describe("the twin profile screen (card TW10)", () => {
     await h.press("x");
     expect(h.overlay()).toBe("confirm");
     await h.press("n");
-    expect(retireFolders()).toEqual(folders);
+    expect(retireFolders(temp)).toEqual([]);
     await h.press("x");
     expect(h.overlay()).toBe("confirm");
     expect(await h.text()).toContain("cannot be undone");
@@ -277,8 +284,9 @@ describe("the twin profile screen (card TW10)", () => {
     // The file the write named is gone with its folder once the write ran (fix pass, 2).
     const file = ran[4]?.[2] as string;
     expect(existsSync(file)).toBe(false);
+    expect(dirname(dirname(file))).toBe(temp);
     expect(existsSync(dirname(file))).toBe(false);
-    expect(retireFolders()).toEqual(folders);
+    expect(retireFolders(temp)).toEqual([]);
     // What it held is what the write sent: the item's next version, retired.
     const sent = h.app.results
       .find((r) => r.argv[1] === "--file")
@@ -359,7 +367,10 @@ describe("the twin profile screen (card TW10)", () => {
   });
 
   it("refuses a stale retire: the item changed since the screen read it, and nothing is written (fix pass, 3)", async () => {
-    const folders = retireFolders();
+    const shared = tmpdir();
+    const temp = ownTemp();
+    // Another process that retires meanwhile, in the temporary folder both would share.
+    const made = mkdtempSync(join(shared, "engram-tui-retire-"));
     const dir = await tempDir();
     await seed(dir);
     const h = await startHarness({
@@ -381,7 +392,8 @@ describe("the twin profile screen (card TW10)", () => {
     const text = await h.text();
     expect(text).toContain("changed since you read it (version 2 now, 1 shown)");
     expect(h.ran().map((a) => a.slice(0, 2).join(" "))).toEqual(["twin profile", "read --item"]);
-    expect(retireFolders()).toEqual(folders);
+    expect(retireFolders(temp)).toEqual([]);
+    rmSync(made, { recursive: true });
     await h.quit();
   });
 

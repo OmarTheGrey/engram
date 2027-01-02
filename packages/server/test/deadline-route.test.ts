@@ -9,8 +9,7 @@
 // deadline, the cut ones, and those answered past the deadline plus the
 // stated tolerance on the same timer. The wall-clock check of "answers within
 // 20 ms plus 5 ms" is a measurement, in Backlog.
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import {
@@ -25,6 +24,7 @@ import {
   type TransactionOptions,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
+import { tempFolder } from "../../../scripts/test/temp.ts";
 import { createApp } from "../src/app.ts";
 import { GuardResponse, GuardStatsResponse } from "../src/contract.ts";
 import { DEADLINE_TOLERANCE_MS } from "../src/guard-stats.ts";
@@ -52,7 +52,7 @@ const dana: Actor = {
  * it by `lockCost`, the time a wait for the lock took.
  */
 function served(options: { index?: boolean } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "engram-gv7-"));
+  const dir = tempFolder("engram-gv7-");
   dirs.push(dir);
   const path = join(dir, "log.sqlite");
   const raw = openSqlite(path);

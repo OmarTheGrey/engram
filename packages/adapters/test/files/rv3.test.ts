@@ -11,7 +11,6 @@ import {
   cp,
   link,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   realpath,
@@ -20,11 +19,11 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isNotDeletable, type MemoryItem } from "@engram/core";
 import { afterAll, describe, expect, test } from "vitest";
+import { tempFolder } from "../../../../scripts/test/temp.ts";
 import {
   createFilesAdapter,
   importedItemId,
@@ -41,7 +40,7 @@ const VALID_FROM = "2026-10-01T08:00:00.000Z";
 
 const dirs: string[] = [];
 const tempDir = async () => {
-  const dir = await mkdtemp(join(tmpdir(), "engram-rv3-"));
+  const dir = tempFolder("engram-rv3-");
   dirs.push(dir);
   return dir;
 };

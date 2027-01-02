@@ -50,9 +50,10 @@
 // pause are read whatever they cover, so rows read move with their number (at
 // most WITHHOLD_LIMIT; the stated arm below bounds it to exactly that), and
 // whether that person holds any row in force adds, on a read by id or a guard
-// over candidates, a count over that person's items in the asker's reach.
+// over candidates, a count over that person's items in the asker's reach (a
+// second stated arm, card GV54's, holds the first such row to exactly that).
 // Neither holds of a guard on the text index, which reads no withhold (card
-// GV59d1): the stated arm holds it to no row more. So
+// GV59d1): the stated arms hold it to no row more. So
 // the hidden part's withholds are item withholds of items out of reach and a
 // pause by a person out of reach (card GV8's review). The twin's narrowed
 // read (within.owner) reads its person's pause row whether or not the asker
@@ -92,7 +93,6 @@ import { describe, expect, test, vi } from "vitest";
 import { countingDb, type QueryCounts } from "../../bench/count.ts";
 import type { Actor } from "../../src/actor.ts";
 import { forwardPrefetch } from "../../src/db/db.ts";
-import { migrate } from "../../src/db/migrate.ts";
 import type { GuardResult } from "../../src/plane/guard.ts";
 import { createPlane, type Plane, type ReadResult } from "../../src/plane.ts";
 import type { Grant, MemoryItem, Policy } from "../../src/schema.ts";
@@ -294,8 +294,7 @@ interface Log {
 }
 
 function openLog(backend: Backend, c: Case, policy: Policy = POLICY): Log {
-  const raw = backend.open();
-  migrate(raw);
+  const raw = backend.migrated();
   const counter = countingDb(raw);
   const ids = { next: (): string => "" };
   const plane = createPlane({
@@ -546,10 +545,8 @@ const FACETS = ["employment", "tone", "boundaries", "identity", "preferences"] a
  * asker is shown, the statements, prepares, transactions, bodies parsed and
  * hashes are equal, and rows read differ by exactly that number on every
  * call but a guard's on the text index, which reads none of them (card
- * GV59d1). (Whether the person holds any row in force at all is the other half
- * of the channel, stated and not bounded here: it adds, on a read by id and
- * a guard over candidates, a count over that person's items in the asker's
- * reach, items.ts reachedUnwithheld.)
+ * GV59d1). Whether the person holds any row in force at all is the other half
+ * of the channel: firstFacet, below.
  */
 async function channel(backend: Backend, c: Case, facets: readonly string[]): Promise<number> {
   const marked: Case = c.mark === "none" ? { ...c, mark: "released" } : c;
@@ -581,6 +578,62 @@ async function channel(backend: Backend, c: Case, facets: readonly string[]): Pr
     });
   }
   return facets.length - 1;
+}
+
+/**
+ * The other half of the stated channel (card GV54, item 3): whether that person
+ * holds a facet withhold at all. Log A holds none and log B holds `facets`, by
+ * the same person. What the asker is shown is equal. A guard on the text index
+ * does the same work. Any other call does this much more in B, asserted
+ * exactly:
+ *
+ * - when the log held no withhold before (the mark of the log as a whole, stated
+ *   in the head of this file), the one statement that seeks the withholds;
+ * - when the asker reaches anything of the person's, through a grant, a row for
+ *   each facet withhold;
+ * - and then, on a read by id, when the person had no withhold in force, the
+ *   count of what the asker reaches of theirs (items.ts reachedUnwithheld): one
+ *   statement, and a row read and parsed for each item the person granted it.
+ *
+ * So the asker may learn from the work of its own call that a person who granted
+ * it something withholds some facet, and how many items that person granted it,
+ * which it knows; never anything of an item it does not reach. Returns which of
+ * the three were met.
+ */
+async function firstFacet(backend: Backend, c: Case, facets: readonly string[]) {
+  const a = openLog(backend, c);
+  const b = openLog(backend, c);
+  const granted = (await shared(a, c)).length + (c.mark === "none" ? 0 : 1);
+  await shared(b, c);
+  b.ids.next = source(hiddenId, 1000);
+  for (const facet of facets)
+    expect((await b.plane.withhold(person(DANA), { facet }, T_HIDDEN)).decision).toBe("allow");
+  const sam = person(SAM, c.teams);
+  const visible = sharedId(c.shared.length + 1);
+  const left = await asked(a, c, sam, visible);
+  const right = await asked(b, c, sam, visible);
+  const first = c.mark === "none" ? 1 : 0;
+  const rows = granted > 0 ? facets.length : 0;
+  for (const [i, l] of left.entries()) {
+    const r = right[i];
+    if (r === undefined) throw new Error("the logs ran different calls");
+    expect(r.shown, `${l.name}: what the asker is shown`).toEqual(l.shown);
+    const onIndex = c.retrieval === "index" && l.name.startsWith("guard");
+    const counted = l.name === "read by id" && granted > 0 && c.mark !== "live";
+    const statements = onIndex ? 0 : first + (counted ? 1 : 0);
+    const items = counted ? granted : 0;
+    expect(r.m, `${l.name}: the work done, but for the person's first facet rows`).toEqual({
+      parsed: l.m.parsed + items,
+      hashed: l.m.hashed,
+      counts: {
+        ...l.m.counts,
+        prepares: l.m.counts.prepares + statements,
+        statements: l.m.counts.statements + statements,
+        rows: l.m.counts.rows + (onIndex ? 0 : rows + items),
+      },
+    });
+  }
+  return { unmarked: first === 1, reached: granted > 0, counted: granted > 0 && c.mark !== "live" };
 }
 
 /**
@@ -820,6 +873,27 @@ forEachBackend((backend: Backend) => {
         },
       );
       expect(more, "runs where log B holds more facet rows than log A").toBeGreaterThan(0);
+    }, 600_000);
+
+    test("stated: a person's first facet withhold costs an asker who reaches them only through grants what is named, and a guard on the text index nothing", async () => {
+      const met = { unmarked: 0, reached: 0, counted: 0, index: 0 };
+      await fc.assert(
+        fc.asyncProperty(
+          arbCase,
+          fc.uniqueArray(fc.constantFrom(...FACETS), { minLength: 1, maxLength: FACETS.length }),
+          async (c, facets) => {
+            const r = await firstFacet(backend, c, facets);
+            for (const k of ["unmarked", "reached", "counted"] as const) if (r[k]) met[k]++;
+            if (c.retrieval === "index" && r.reached) met.index++;
+          },
+        ),
+        {
+          numRuns: Math.max(6, Math.floor(backend.runs(RUNS) / 4)),
+          seed: seedFor(`gv54-timing-parity-first-facet-${backend.name}`),
+        },
+      );
+      for (const [what, n] of Object.entries(met))
+        expect(n, `runs that met it: ${what}`).toBeGreaterThan(0);
     }, 600_000);
 
     test("a guard's statements, rows, bodies parsed and hashes do not depend on items out of its asker's reach", async () => {

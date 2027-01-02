@@ -11,7 +11,6 @@
 import { describe, expect, test } from "vitest";
 import { useSealing } from "../../../src/crypto/sealed.ts";
 import type { Db } from "../../../src/db/db.ts";
-import { migrate } from "../../../src/db/migrate.ts";
 import { appendEvent } from "../../../src/events.ts";
 import {
   ATTESTATION_KEY,
@@ -50,8 +49,7 @@ const broken = (db: Db) => verifyChain(db, { verify: ed25519Check }).first_break
 forEachBackend((backend) => {
   /** A served log of three reads, the middle one by `actor`, its row digested as given or as it reads back. */
   const served = (actor: string, as: "given" | "kept") => {
-    const raw = backend.open();
-    migrate(raw);
+    const raw = backend.migrated();
     const db = attestingHandle(raw);
     keepChain(db, seededKeeper(72));
     for (const [n, who] of ["person:dana", actor, "person:dana"].entries()) {
@@ -185,8 +183,7 @@ forEachBackend((backend) => {
   });
 
   test(`a name quoted in someone's words is no one's, on ${backend.name}`, () => {
-    const db = backend.open();
-    migrate(db);
+    const db = backend.migrated();
     let n = 0;
     const newId = () => id(900_000 + ++n);
     const put = (k: number, over: Record<string, unknown>) =>
