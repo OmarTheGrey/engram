@@ -3,10 +3,12 @@
 // CLI's parity suite (which has no MCP SDK of its own and imports this file).
 // Every call is the launch actor's, with source model, as `engram mcp --as`
 // makes it; under the agent profile, governance acts are its with source user.
+
 import type { Actor } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { answerFields } from "../src/agent/kit.ts";
 import { createMcpServer } from "../src/server.ts";
 
 /**
@@ -39,8 +41,8 @@ export async function mcpAgent(options: {
     // Every content block, and any structured content, so a scan reads all of it.
     const blocks = result.content.map((c) => c.text ?? JSON.stringify(c));
     const structured =
-      result.structuredContent === undefined ? [] : [JSON.stringify(result.structuredContent)];
-    return { text: [...blocks, ...structured].join("\n"), structured: result.structuredContent };
+      answerFields(result) === undefined ? [] : [JSON.stringify(answerFields(result))];
+    return { text: [...blocks, ...structured].join("\n"), structured: answerFields(result) };
   };
   return async (name: string, args: Record<string, unknown>) => {
     const first = await once(name, args);

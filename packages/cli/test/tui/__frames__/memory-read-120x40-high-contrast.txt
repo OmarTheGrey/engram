@@ -1,6 +1,7 @@
  engram  Read and explain                                             in process  log ~/engram.db  person:dana (person)
   Query [ deploy                                   ]   Judge validity windows at [ now (the server' ]
- read 01940000-0000-7000-8000-000000000900  ✓ allow   2 items returned, 0 filtered at 2026-10-25T12:00:00.000Z under ...
+ read 01940000-0000-7000-8000-000000000900  ✓ allow
+ 2 items returned, 0 filtered at 2026-10-25T12:00:00.000Z under fixture.policy v1
  store files at mem
    retention: 0 expired, 0 evicted
    imported 1 of 1: 1 allowed, 0 denied, 0 already in the log
@@ -12,7 +13,6 @@
 │    2  semantic  import  Fixture memory 2: reviews are short.                                                         │
 │ Role scopes    The work memory of each role the viewer holds, handed to a successor at offboarding.                  │
 │   none held                                                                                                          │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -41,4 +41,4 @@ $ engram read deploy --owner dana --db engram.db --root mem   exit 0
 --- styles
 r0 c0-119 inverse
 r2 c44-44 bold
-r10 c1-118 inverse
+r11 c1-118 inverse

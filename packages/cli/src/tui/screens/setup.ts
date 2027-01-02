@@ -238,7 +238,7 @@ export class HookScreen extends SurfaceScreen {
     if (result === undefined) return;
     this.used = true;
     this.installed = { argv, code: result.code, out: `${result.out}${result.err}` };
-    this.toEnd = true;
+    this.toEnd = !ctx.moved();
   }
 
   copyEntry(ctx: Ctx): void {

@@ -6,9 +6,11 @@
 // actor id or a scope. `--slo` compares the observed p50 and p99 with card
 // GV2's proposed level, read from research/configs/perf-budget.json or a file
 // `--budget` names, and says plainly that it is not the registered measurement.
+
 import { writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
+import { answerFields } from "@engram/mcp";
 import { createKey, type Listening, listen, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { statsAt } from "../src/commands.ts";
@@ -362,7 +364,7 @@ describe("engram guard stats", () => {
       const opsSession = await session(url, ops);
       const shown = await call(opsSession, "memory_guard_stats", {}, 22);
       expect(shown.message.result?.isError, JSON.stringify(shown.message)).not.toBe(true);
-      const stats = shown.message.result?.structuredContent as {
+      const stats = answerFields(shown.message.result ?? {}) as {
         guards: number;
         surfaces: Record<string, number>;
       };

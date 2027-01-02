@@ -9,8 +9,9 @@
 //   - a module that asks where it is (import.meta.url, import.meta.dirname) is
 //     told where its source is, so every file it reads beside itself (a
 //     preset, a prompt, the skill, the console's pages) is the checkout's own;
-//   - the Postgres worker, which a thread starts by its file, is built as an
-//     entry of its own and started from beside the bundle;
+//   - what a thread starts by its file (the Postgres worker, the terminal
+//     interface's commands) is built as an entry of its own and started from
+//     beside the bundle;
 //   - Mem0 is left where it is installed and imported from there when a
 //     command opens it: it reaches a native module by its place on the disk.
 //
@@ -53,9 +54,13 @@ const installed = (id: string) => /[\\/]node_modules[\\/]/.test(id);
 
 /** The package imported from where it is installed, never bundled. */
 const LEFT_OUT = "mem0ai/oss";
-const WORKER = 'new URL("./postgres-worker.ts", import.meta.url)';
+/** The files a thread is started from, each an entry of the build under its own name. */
+const WORKERS = {
+  "postgres-worker": "packages/core/src/db/postgres-worker.ts",
+  "run-worker": "packages/cli/src/tui/run-worker.ts",
+} as const;
 const ASKS_WHERE =
-  /new URL\("\.\/postgres-worker\.ts", import\.meta\.url\)|import\.meta\.(?:dirname|url)|(?<!typeof )import\("mem0ai\/oss"\)/g;
+  /new URL\("\.\/(?:postgres|run)-worker\.ts", import\.meta\.url\)|import\.meta\.(?:dirname|url)|(?<!typeof )import\("mem0ai\/oss"\)/g;
 
 /** One file the bundle is made from: [path from the checkout, size, time, sha256]. */
 type Input = [path: string, size: number, mtimeMs: number, sha256: string];
@@ -132,7 +137,12 @@ export async function makeCli(dist = DIST): Promise<Made> {
       const left = await this.resolve(LEFT_OUT, id);
       const folder = `process.getBuiltinModule("node:path").dirname(process.getBuiltinModule("node:url").fileURLToPath(${url}))`;
       const told: Record<string, string> = {
-        [WORKER]: 'new URL("./postgres-worker.mjs", import.meta.url)',
+        ...Object.fromEntries(
+          Object.keys(WORKERS).map((w) => [
+            `new URL("./${w}.ts", import.meta.url)`,
+            `new URL("./${w}.mjs", import.meta.url)`,
+          ]),
+        ),
         "import.meta.dirname": folder,
         "import.meta.url": `${url}.href`,
         ...(left === null ? {} : { [`import("${LEFT_OUT}")`]: `import(${at(left.id)}.href)` }),
@@ -145,7 +155,7 @@ export async function makeCli(dist = DIST): Promise<Made> {
   const bundle = await rolldown({
     input: {
       start: join(src, "start.ts"),
-      "postgres-worker": join(REPO, "packages/core/src/db/postgres-worker.ts"),
+      ...Object.fromEntries(Object.entries(WORKERS).map(([w, file]) => [w, join(REPO, file)])),
     },
     // Its names and places are the checkout's, whatever folder this is run from.
     cwd: REPO,

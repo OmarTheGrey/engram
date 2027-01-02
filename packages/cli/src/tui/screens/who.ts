@@ -196,6 +196,7 @@ export class SupersedeScreen extends RichScreen {
 
   /** The plan: engram supersede <itemId> with no --accept, which writes nothing. */
   private async propose(ctx: Ctx, argv?: readonly string[]): Promise<void> {
+    if (ctx.working()) return;
     this.form.setValue("accept", []);
     const r = await this.run(ctx, argv);
     if (r === undefined) return;
@@ -205,6 +206,7 @@ export class SupersedeScreen extends RichScreen {
   }
 
   private async apply(ctx: Ctx): Promise<void> {
+    if (ctx.working()) return;
     if (this.chosen.size === 0) {
       ctx.say("choose a close first: space on a close row");
       return;

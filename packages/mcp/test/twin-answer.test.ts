@@ -79,6 +79,12 @@ describe("twin_answer_evidence and twin_answer over MCP (card TW17)", () => {
       "An AI twin of dana wrote this from what dana shared with you. dana has not reviewed it.",
     );
     expect(r.text).not.toContain("salary");
+    // The rule is in the plane's line, and the text to give ends the answer: what follows it
+    // would be given to the colleague with it.
+    expect(r.text.split("\n")[0]).toContain(`(${r.structured.policy_id})`);
+    expect(r.text.split("The text to give, exactly:\n")[1]).toMatch(
+      new RegExp(`^An AI twin of dana [^]*\\[${TEAM_ITEM}\\] dana's own words$`),
+    );
     expect(r.structured).toMatchObject({
       outcome: "answered",
       released: true,

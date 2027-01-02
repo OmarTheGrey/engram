@@ -12,7 +12,7 @@ import { writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { type Actor, itemById, loadPreset, type MemoryItem } from "@engram/core";
-import { AGENT_TOOLS } from "@engram/mcp";
+import { AGENT_TOOLS, answerFields } from "@engram/mcp";
 import { attestations, listen, openCredentials, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { registerMcpTools } from "../src/mcp-tools.ts";
@@ -220,11 +220,11 @@ describe("engram mcp --server starts only with a model-sourced credential", () =
       // Card E8.18: the agent profile asks a confirm token first; with it, the
       // plane's deny (no ENGRAM_AUTHORITY_TOKEN, so governance is the model's).
       const plan = await call(3, "memory_approve", { item_id: HELD, to: "team:platform" });
-      expect(plan.message.result?.structuredContent?.outcome).toBe("plan");
+      expect(answerFields(plan.message.result ?? {})?.outcome).toBe("plan");
       const approve = await call(4, "memory_approve", {
         item_id: HELD,
         to: "team:platform",
-        confirm: plan.message.result?.structuredContent?.confirm,
+        confirm: answerFields(plan.message.result ?? {})?.confirm,
       });
       expect(approve.message.result?.isError).toBe(true);
       expect(JSON.stringify(approve.message.result)).toContain("engram/promote/reviewer");
@@ -520,18 +520,18 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
           session,
         );
       const context = await call(2, "memory_context", {});
-      expect(context.message.result?.structuredContent).toMatchObject({
+      expect(answerFields(context.message.result ?? {})).toMatchObject({
         authority: "delegated",
         sources: { content: "model", governance: "user" },
         credential: true,
       });
       // An approval takes a confirm token: the plan first, then the act.
       const plan = await call(3, "memory_approve", { item_id: HELD, to: "team:platform" });
-      expect(plan.message.result?.structuredContent?.outcome).toBe("plan");
+      expect(answerFields(plan.message.result ?? {})?.outcome).toBe("plan");
       const approve = await call(5, "memory_approve", {
         item_id: HELD,
         to: "team:platform",
-        confirm: plan.message.result?.structuredContent?.confirm,
+        confirm: answerFields(plan.message.result ?? {})?.confirm,
       });
       expect(approve.message.result?.isError).toBeUndefined();
       expect(itemById(s.workspace.deps.db, HELD)?.status).toBe("active");

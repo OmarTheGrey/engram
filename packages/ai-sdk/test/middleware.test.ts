@@ -296,6 +296,79 @@ describe("the guard before every model call (card GV35)", () => {
     }
   });
 
+  // Card GV59e2: what a model call waits for. Counted by the order of things, never by a clock.
+  test("the guard is asked before the prompt is defused, and the model only once both are done", async () => {
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { client } = await setup();
+    const memory = engramMemory({
+      client: {
+        ...client,
+        POST: (async (path: never, init: never) => {
+          order.push(`asked ${String(path)}`);
+          await gate;
+          order.push("answered");
+          return client.POST(path, init);
+        }) as unknown as typeof client.POST,
+      },
+      actor: dana,
+      namespace: "person:dana",
+      now: () => NOW,
+      newId: () => "01990000-0000-7000-8000-000000000777",
+      guard: { deadline_ms: 200 },
+    });
+    await memory.kit.ready();
+    // The middleware reads a system message only to defuse it.
+    const system = Object.defineProperty({ role: "system" }, "content", {
+      enumerable: true,
+      get: () => {
+        order.push("defused");
+        return "Be brief.";
+      },
+    }) as unknown as LanguageModelV4Prompt[number];
+    const { transformParams } = memory.middleware;
+    const transformed = transformParams?.({
+      params: { prompt: [system, user("deploys")] },
+    } as never) as Promise<{ prompt: LanguageModelV4Prompt }>;
+    let called = false;
+    void transformed.then(() => {
+      called = true;
+    });
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    expect([...new Set(order)]).toEqual(["asked /api/v1/guard", "defused"]);
+    expect(called).toBe(false);
+    release();
+    expect(JSON.stringify((await transformed).prompt)).toContain(DANA_FACT);
+  });
+
+  test("a guard that fails ends the call, though the prompt was ready", async () => {
+    const { client } = await setup();
+    const memory = engramMemory({
+      client: {
+        ...client,
+        POST: (async () => {
+          throw new Error("the server is gone");
+        }) as unknown as typeof client.POST,
+      },
+      actor: dana,
+      namespace: "person:dana",
+      now: () => NOW,
+      newId: () => "01990000-0000-7000-8000-000000000778",
+      guard: { deadline_ms: 200 },
+    });
+    const model = scriptedModel([[{ type: "text", text: "never said" }]]);
+    await expect(
+      generateText({
+        model: wrapLanguageModel({ model, middleware: memory.middleware }),
+        prompt: "when does dana deploy?",
+      }),
+    ).rejects.toThrow("the server is gone");
+    expect(model.calls).toEqual([]);
+  });
+
   test("a guard that returns empty inserts no system message", async () => {
     const { ws, memory } = await setup({ guard: { deadline_ms: 50 } });
     const model = scriptedModel([[{ type: "text", text: "ok" }]]);

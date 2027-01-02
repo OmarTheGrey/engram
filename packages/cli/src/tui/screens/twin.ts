@@ -156,8 +156,12 @@ export class TwinScreen extends ProfileScreen {
   protected override async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
     const keep = this.chosen()?.itemId;
     await super.ask(ctx, argv);
+    this.settle(keep);
     await this.look(ctx);
-    // The selection follows its line when it is still there.
+  }
+
+  /** The selection follows its line when it is still there; before the looks, as the person goes on during them. */
+  private settle(keep: string | undefined): void {
     const at = this.lines().findIndex((l) => l.itemId === keep);
     if (at >= 0) this.selected = at;
     if (this.lines().length > 0) this.focusOn("lines");
@@ -167,19 +171,22 @@ export class TwinScreen extends ProfileScreen {
   private async look(ctx: Ctx): Promise<void> {
     this.readers = new Map();
     this.heldList = null;
-    const a = answerOf<TwinProfileResponse>(this.result, PROFILE_ROUTE);
+    const of = this.result;
+    const a = answerOf<TwinProfileResponse>(of, PROFILE_ROUTE);
     if (a === undefined) return;
     for (const line of askedLines(twinScreen(a))) {
       const plan = this.plan(ctx, "who-can-read", [line.itemId]);
       if (typeof plan === "string") continue;
       const answer = answerOf<WhoCanReadAnswer>(await ctx.peek(plan.argv), WHO_ROUTE);
+      // The profile was read again meanwhile, and looks for itself.
+      if (this.result !== of) return;
       if (answer !== undefined) this.readers.set(line.itemId, answer);
     }
     if (a.profile.reader === a.profile.person) {
       const plan = this.plan(ctx, "withhold list", []);
-      if (typeof plan !== "string")
-        this.heldList =
-          answerOf<WithholdListResponse>(await ctx.peek(plan.argv), HELD_ROUTE) ?? null;
+      if (typeof plan === "string") return;
+      const held = answerOf<WithholdListResponse>(await ctx.peek(plan.argv), HELD_ROUTE);
+      if (this.result === of) this.heldList = held ?? null;
     }
   }
 
@@ -258,13 +265,16 @@ export class TwinScreen extends ProfileScreen {
       this.problem = plan;
       return;
     }
+    const sent = this.extras.get("value")?.value;
     const result = await ctx.act(plan.spec, plan.argv, plan.values, [
       question,
       `${TWIN_ACT_WORDS[act].route}: the plane decides it and records the decision with its rule. The profile is then read again, as you, with the same command.`,
     ]);
     if (result === undefined) return;
     this.done = { act, itemId: line.itemId, spec: plan.spec, result };
-    if (act === "correct") {
+    // A correction typed on, or begun on another line, while this one ran stays.
+    const same = this.correcting === line && this.extras.get("value")?.value === sent;
+    if (act === "correct" && same) {
       this.correcting = undefined;
       this.extras.get("value")?.set("");
     }
@@ -278,16 +288,15 @@ export class TwinScreen extends ProfileScreen {
    * store folder would otherwise ask each time).
    */
   private async reread(ctx: Ctx): Promise<void> {
-    const keep = this.chosen()?.itemId;
-    const result = await ctx.runNow(this.rerunLine(ctx));
-    this.result = result;
-    this.edited = false;
-    this.views.mode = "rich";
+    let keep: string | undefined;
+    await this.taking(ctx, async () => {
+      const result = await ctx.runNow(this.rerunLine(ctx));
+      keep = this.chosen()?.itemId;
+      return result;
+    });
     this.top = 0;
+    this.settle(keep);
     await this.look(ctx);
-    const at = this.lines().findIndex((l) => l.itemId === keep);
-    if (at >= 0) this.selected = at;
-    if (this.lines().length > 0) this.focusOn("lines");
   }
 
   /**
@@ -302,6 +311,7 @@ export class TwinScreen extends ProfileScreen {
     line: TwinLine,
     question: string,
   ): Promise<Done | string | undefined> {
+    if (ctx.working()) return undefined;
     const read = this.plan(ctx, "read --item", [line.itemId]);
     if (typeof read === "string") return read;
     const yes = await ctx.confirm({

@@ -10,7 +10,8 @@
 // gateway's own port on this machine. An agent that could name any loopback
 // port could listen on one and read the credential there. Whatever answers
 // may repeat it, so it is taken out of all the tool says.
-import { GATEWAY_PORT, MODES, type Mode, probeGateway, redactorOf } from "@engram/gateway";
+import type { Mode, probeGateway as Probe } from "@engram/gateway";
+import { GATEWAY_MODES, GATEWAY_PORT } from "../choices.ts";
 import { TOKEN_ENV } from "../connect.ts";
 import { type CliTool, ToolRefusal } from "./context.ts";
 
@@ -50,7 +51,7 @@ export const GATEWAY_PROBE: CliTool = {
       mode: {
         type: "string",
         description: "strict: only sentences citing released memory pass (default the gateway's)",
-        enum: [...MODES],
+        enum: [...GATEWAY_MODES],
       },
     },
     required: ["question", "model"],
@@ -72,9 +73,10 @@ export const GATEWAY_PROBE: CliTool = {
   async run(args, ctx) {
     const url = gatewayUrl(ctx.io.env[GATEWAY_URL_ENV]);
     const token = ctx.io.env[TOKEN_ENV]?.trim() || undefined;
+    const { probeGateway, redactorOf } = await import("@engram/gateway");
     const secret = redactorOf(token);
     const send = ctx.io.fetch;
-    let result: Awaited<ReturnType<typeof probeGateway>>;
+    let result: Awaited<ReturnType<typeof Probe>>;
     try {
       result = await probeGateway({
         url,

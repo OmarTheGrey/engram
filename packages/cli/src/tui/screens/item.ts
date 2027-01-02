@@ -130,11 +130,11 @@ export class ItemScreen extends RichScreen {
     const spec = command("events") as CommandSpec;
     const events = new Form(spec, ctx.ws);
     if (events.validate(ctx.ws, ctx.io).length > 0) return;
-    const r = await ctx.act(spec, eventsLine ?? events.argv(ctx.ws), events.flagValues());
+    const r = await this.taking(ctx, () =>
+      ctx.act(spec, eventsLine ?? events.argv(ctx.ws), events.flagValues()),
+    );
     if (r === undefined) return;
     this.events = r;
-    this.result = r;
-    this.edited = false;
     this.focusOn("provenance");
   }
 
@@ -261,7 +261,7 @@ export class ItemScreen extends RichScreen {
     };
     const focus = [...nodes.values()].find((n) => n.focus);
     if (focus !== undefined) walk(focus.id, " ", "");
-    return out.map((l) => cut(safe(l), 200));
+    return out.map(safe);
   }
 
   protected body(ctx: Ctx, width: number, height: number): string[] {

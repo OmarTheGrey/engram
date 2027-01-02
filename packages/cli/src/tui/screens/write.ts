@@ -226,7 +226,7 @@ export class WriteScreen extends RichScreen {
             `The gate would (preview): ${p.decision}: ${oneLine(p.reason)} (${oneLine(p.policy_id)}).`,
           ];
     const r = await this.run(ctx, this.argvNow(ctx), extra);
-    if (r !== undefined) {
+    if (r !== undefined && !ctx.moved()) {
       this.preview = undefined;
       this.checked = undefined;
       this.focus = 0;

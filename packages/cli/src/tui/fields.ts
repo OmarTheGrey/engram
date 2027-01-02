@@ -4,6 +4,7 @@
 // stray reverse-video cell marks a field the person is not in.
 import { Input } from "@earendil-works/pi-tui";
 import { redactSecrets } from "../setup.ts";
+import { middleCut } from "./argv.ts";
 import { fit } from "./layout.ts";
 
 /** The end key, which moves the cursor after the last character. */
@@ -41,7 +42,8 @@ export class TextField {
   /** One line of `width`: the editor with its cursor when focused, else the value. */
   render(width: number, focused: boolean): string {
     if (width <= 0) return "";
-    if (!focused) return fit(this.shown(), width);
+    // A long path is told apart by its end, so what does not fit is cut in the middle.
+    if (!focused) return fit(middleCut(this.shown(), width), width);
     // A given secret is not drawn until retyped (ctrl+u clears it).
     if (this.secret && !this.edited && this.shown() !== this.value) return fit(this.shown(), width);
     this.input.focused = true;

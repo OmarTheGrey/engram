@@ -1252,7 +1252,7 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
     counts: ["explanations", 1],
   },
   "mcp/agent/memory_why_not": {
-    says: '"stage": "match"',
+    says: '"stage": ?"match"',
   },
   "mcp/agent/memory_guard": {
     counts: ["items", 1],
@@ -1334,7 +1334,7 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
     },
   },
   "mcp/agent/memory_retain": {
-    says: '"decision": "allow"',
+    says: '"decision": ?"allow"',
   },
   "mcp/agent/memory_lint": {
     counts: ["findings", 1],
@@ -1598,13 +1598,13 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
     says: "rebuilt",
   },
   "mcp/agent/engram_audit_verify": {
-    says: "audit_verify: OK",
+    says: 'audit_verify: OK|"verdict":"OK"',
   },
   "mcp/agent/engram_audit_ropa": {
     says: "printed",
   },
   "mcp/agent/engram_verify_receipt": {
-    says: "receipt: valid",
+    says: 'receipt: valid|"verdict":"valid"',
   },
   "mcp/agent/engram_hook_install": {
     says: "installed: .* created",
@@ -1898,6 +1898,9 @@ export const ANSWERS: Readonly<Record<string, Answer>> = {
     appends: {
       write: 1,
     },
+  },
+  "kit/ready": {
+    empty: "it answers nothing when the credential is the kit's, and rejects when it is not",
   },
   "kit/check": {
     says: '"decision":"allow"',

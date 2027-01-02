@@ -19,7 +19,6 @@ import {
   OPERATOR_KEY_ENV,
   revokeKey,
 } from "@engram/server";
-import { durabilityWords } from "../doctor.ts";
 import { CUTS_FOLDER, canonical, within } from "../secret-places.ts";
 import { publicKeyText } from "../signing.ts";
 import {
@@ -100,9 +99,7 @@ const keysFile = (ctx: ToolContext, args: Record<string, unknown>) =>
 const KEYS_ARG = str(
   "the key file engram serve --keys reads (default keys.json in the workspace's .engram folder)",
 );
-const DB_ARG = str(
-  "the event log file (default the log this server opened; over --server a log file on this machine)",
-);
+const DB_ARG = str("a log file on this machine (default the log this server opened)");
 const CHECKPOINT_ARG = strs(
   "checkpoint files kept outside the log (engram_log_checkpoint's out); the log must extend each",
 );
@@ -117,7 +114,7 @@ export const DOCTOR: CliTool = {
   inputSchema: schema({
     // The listing's description budget is spent (4500 characters), so the declared list is said here.
     disclosure: bool(
-      "also return the declared list (card GV31, engram doctor --disclosure): per route, each answer field that may still depend on what you may not read, why, and what --noninterference does with it",
+      "also return the declared list: per route, each answer field that may still depend on what you may not read, why, and what --noninterference does with it",
     ),
   }),
   annotations: notes("Check the installation", { readOnly: true, idempotent: true }),
@@ -191,11 +188,11 @@ export type ServedMode =
  * check failed when the one that failed here was the durability check this
  * replaced.
  */
-export function serversDurability(
+export async function serversDurability(
   answer: ToolAnswer,
   server: string,
   viewer: ServedMode,
-): ToolAnswer {
+): Promise<ToolAnswer> {
   const s = answer.structured as {
     checks?: { name: string; status: string; detail: string }[];
     exit?: number;
@@ -211,6 +208,7 @@ export function serversDurability(
         c.status = "skip";
         c.detail = `the log is the server's (${server}): its durability mode is the server's to state, and ${silent}`;
       } else {
+        const { durabilityWords } = await import("../doctor.ts");
         const { status, survives } = durabilityWords(viewer.mode);
         c.status = status;
         c.detail = `the log is the server's (${server}), which states on GET /viewer that it commits under durability ${viewer.mode}: ${survives}`;
@@ -609,7 +607,7 @@ export const OPERATOR_KEY_CREATE: CliTool = {
   example: {},
   command: "operator-key create",
   description:
-    "Create a new operator key file (ADR 0051), which wraps the log's data keys under erasure.mode shred; never over a file, never in the log's folder or a repository. Answers its id and path, never the key.",
+    "Create a new operator key file, which wraps the log's data keys under erasure.mode shred; never over a file, never in the log's folder or a repository. Answers its id and path, never the key.",
   inputSchema: schema({
     out: str(`the new key file (default ${KEY_FOLDER}/operator-<time>.key in the home folder)`),
   }),
@@ -964,7 +962,7 @@ const CUT_ENTRIES_ARG = str(
 );
 
 const CUT_OUT_ARG = str(
-  "a new folder inside cuts/ of the workspace's .engram folder, the only place this tool writes a cut, which the hook keeps your shell and file tools out of (default cuts/<time>)",
+  "a new folder inside cuts/ of the workspace's .engram folder, the only place a cut is written (default cuts/<time>)",
 );
 
 /** Runs `engram log rollup` or `engram log seal` with the tool's arguments (card GV18). */

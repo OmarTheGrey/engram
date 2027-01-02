@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tempFolder } from "../../../scripts/test/temp.ts";
 import { type Built, builtForm, DIST, FORMAT, type Output, REPO, sha256 } from "../bin/built.mjs";
@@ -495,6 +496,13 @@ describe("what a start loads, counted", () => {
   const p = () => place("count");
   const counted = join(dir, "counted.jsonl");
   const over = (files: string[], most: number) => (files.length > most ? files : []);
+  /** A start that loads `path` first, outside the checkout, whose state another test compares. */
+  const startAfter = (path: string): string => {
+    const planted = join(dir, "planted.ts");
+    const at = (file: string) => JSON.stringify(pathToFileURL(file).href);
+    writeFileSync(planted, `import ${at(join(REPO, path))};\nawait import(${at(SOURCE)});\n`);
+    return planted;
+  };
 
   it.each(BUDGETS)(
     "%s",
@@ -539,6 +547,79 @@ describe("what a start loads, counted", () => {
     expect(b.processes[0]?.files.length).toBeLessThan(30);
   }, 60_000);
 
+  // Card GV59e2: what an agent waits for when its harness opens a session.
+  it("a session of engram mcp, to its first guard, loads none of what a tool loads on use", async () => {
+    const at = p();
+    const input = [
+      {
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "count", version: "0" },
+        },
+      },
+      { method: "notifications/initialized" },
+      { id: 2, method: "tools/list" },
+      {
+        id: 3,
+        method: "tools/call",
+        params: { name: "memory_guard", arguments: { question: "the release freeze" } },
+      },
+    ]
+      .map((m) => `${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`)
+      .join("");
+    const args = ["mcp", "--as", "person:dana", "--db", at.db];
+    const onUse = (files: string[]) =>
+      files.filter((f) =>
+        /packages\/(ingest|gateway)\/|cli\/src\/(doctor|discover|mcp-install|hook-install|ingest|gateway)\.ts|postal-mime|ical|noble|age-encryption|@opentelemetry|pi-tui|mem0ai/.test(
+          f,
+        ),
+      );
+    const r = await countCli(SOURCE, args, { ...at, input }, counted);
+    expect(r).toMatchObject({ code: 0, err: "" });
+    expect(r.out).toContain("engram:memory");
+    expect(r.processes).toHaveLength(1);
+    expect(onUse(r.processes[0]?.files ?? [])).toEqual([]);
+    expect(r.processes[0]?.files.length).toBeLessThan(1_375);
+    const b = await countCli(BUILT, args, { ...at, input }, counted);
+    expect(b.out).toContain("engram:memory");
+    expect(b.processes[0]?.files.length).toBeLessThan(34);
+    // Planted: one tool's readers loaded at the start again.
+    const bad = await countCli(
+      startAfter("packages/cli/src/ingest.ts"),
+      args,
+      { ...at, input },
+      counted,
+    );
+    expect(onUse(bad.processes[0]?.files ?? [])).not.toEqual([]);
+  }, 120_000);
+
+  // Every module of the terminal interface is loaded before it looks at its terminal, and
+  // here it has none: what it loads is what a person waits for before the first screen.
+  it("the terminal interface's first screen loads none of what a command loads on use", async () => {
+    const at = p();
+    const onUse = (files: string[]) =>
+      files.filter((f) =>
+        /packages\/(ingest|mcp\/src\/server|ui)\/?|modelcontextprotocol|postal-mime|ical|age-encryption|@opentelemetry|mem0ai/.test(
+          f,
+        ),
+      );
+    const r = await countCli(SOURCE, ["tui"], at, counted);
+    expect(r).toMatchObject({ code: 2, out: "" });
+    expect(r.err).toContain("is not a terminal");
+    const files = r.processes[0]?.files ?? [];
+    expect(files.some((f) => f.endsWith("src/tui/app.ts"))).toBe(true);
+    expect(onUse(files)).toEqual([]);
+    expect(files.length).toBeLessThan(1_030);
+    const b = await countCli(BUILT, ["tui"], at, counted);
+    expect(b.processes[0]?.files.length).toBeLessThan(34);
+    // Planted: a tool's server loaded with the interface.
+    const bad = await countCli(startAfter("packages/cli/src/ingest.ts"), ["tui"], at, counted);
+    expect(onUse(bad.processes[0]?.files ?? [])).not.toEqual([]);
+  }, 120_000);
+
   it("the hook: one process and a few files for a call that goes on, two processes for a block", async () => {
     const at = p();
     const args = ["hook", "claude-code", "--root", at.mem, "--db", at.db];
@@ -571,14 +652,13 @@ describe("what a start loads, counted", () => {
 
   it("is caught when the start loads the plane, or a call that goes on starts a second process", async () => {
     const at = p();
-    const planted = join(REPO, "packages/cli/src", `planted-${process.pid}.ts`);
-    writeFileSync(planted, 'import "@engram/core";\nawait import("./start.ts");\n');
-    try {
-      const r = await countCli(planted, ["--help"], at, counted);
-      expect(over(r.processes[0]?.files ?? [], 14)).not.toEqual([]);
-    } finally {
-      rmSync(planted);
-    }
+    const planted = await countCli(
+      startAfter("packages/core/src/index.ts"),
+      ["--help"],
+      at,
+      counted,
+    );
+    expect(over(planted.processes[0]?.files ?? [], 14)).not.toEqual([]);
     // A hook that may ask the disk of nothing sends every call to the full hook.
     const r = await countCli(
       SOURCE,

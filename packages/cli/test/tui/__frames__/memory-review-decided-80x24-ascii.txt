@@ -1,5 +1,5 @@
  engram  Approval queue                        in process  person:dana (person)
- The queue as person:dana: 3 requests, 1 pending
+ The queue as person:dana: 3 requests, 1 pending; 2 to 3 shown
 
    state      item                                 v   into
    + approved 01940000-0000-7000-8000-000000000008  v1  team:lantern

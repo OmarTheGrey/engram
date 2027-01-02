@@ -13,7 +13,7 @@
 │ │   ctrl+o  workspace                  esc  back                           │ │
 │ │   c (alt+c in a field)  copy the command line                            │ │
 │ │   ctrl+l  redraw the screen                                              │ │
-│ │   ctrl+c  quit now                                                       │ │
+│ │   ctrl+c  quit now                   ctrl+y  the answer that came late   │ │
 │ │   The mouse is off (--no-mouse): the terminal's own selection works.     │ │
 │ │   In a text field every printable key types; ctrl+g opens this help.     │ │
 │ │ engram read [query]                                                      │ │

@@ -199,9 +199,11 @@ describe("the agent profile's listing", () => {
     const { mcp } = await agentClient(await agentWorkspace());
     const { tools } = await mcp.listTools();
     expect(tools.map((t) => t.name)).toEqual(AGENT);
+    const titles = new Map(agentTools().map((t) => [t.name, t.title]));
+    expect(new Set(titles.values()).size).toBe(titles.size);
     for (const t of tools) {
       expect(t.annotations, t.name).toMatchObject({
-        title: t.title,
+        title: titles.get(t.name),
         readOnlyHint: expect.any(Boolean),
         destructiveHint: expect.any(Boolean),
         idempotentHint: expect.any(Boolean),
@@ -739,7 +741,9 @@ describe("the agent profile's tools, each through an MCP client", () => {
       ref: "https://tickets.example/42",
       source: "user",
     });
-    expect(r.text).toMatch(/^stored \S+ in person:dana as active$/);
+    expect(r.text).toMatch(
+      /^stored \S+ in person:dana as active\nrule: preset\.medium\/write\/person$/,
+    );
     expect(r.structured).toMatchObject({
       scope: "person:dana",
       status: "active",
@@ -835,7 +839,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
       id(101),
     ]);
     for (const r of [events, rest, one]) for (const f of FIXTURE) expect(r.text).not.toContain(f);
-    expect(one.text).toContain('"content_withheld": true');
+    expect(one.text).toContain('"content_withheld":true');
     const who = await call("memory_who_can_read", { scope: "person:dana" });
     expect(who.structured).toMatchObject({ answered: true });
     const neither = await call("memory_who_can_read", {});

@@ -8,11 +8,13 @@
 // to her; a relearn is refused while locked; the drafting prompt asks for no
 // tools; the draft comes back with the AI label first and its stamp; and the
 // person's own terminal shows the lock and the notice.
+
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { answerFields } from "../../packages/mcp/src/agent/kit.ts";
 import { stdioSession } from "../../packages/mcp/test/stdio-session.ts";
 import { tempFolder } from "../../scripts/test/temp.ts";
 
@@ -68,7 +70,7 @@ describe("the voice profile end to end (card TW19)", () => {
         return {
           text: r.content.map((c) => c.text ?? "").join("\n"),
           isError: r.isError === true,
-          structured: r.structuredContent ?? {},
+          structured: answerFields(r) ?? {},
         };
       };
       const act = async (name: string, args: Record<string, unknown>) => {

@@ -7,6 +7,7 @@
 import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
+  type Db,
   type KeyProvider,
   loadPreset,
   type MemoryItem,
@@ -25,6 +26,8 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { expect } from "vitest";
+import { answerFields } from "../src/agent/kit.ts";
 import { createMcpServer, type McpOptions } from "../src/server.ts";
 import { FIXTURE, id, NOW } from "./helpers.ts";
 
@@ -85,11 +88,13 @@ export async function agentWorkspace(
     timer?: () => number;
     /** Card GV34: where memory_guard's audience ids resolve, as --audience-keys gives one. */
     audience?: AudienceDirectory;
+    /** Card GV59e2: the log's database as the plane is given it, one that counts for a test. */
+    wrap?: (raw: Db) => Db;
   } = {},
 ) {
   const raw = openSqlite(":memory:");
   migrate(raw);
-  const db = attestingDb(raw);
+  const db = attestingDb(options.wrap?.(raw) ?? raw);
   let n = 0;
   const newId = () => id(++n);
   const workspace = workspaceOf(
@@ -171,8 +176,23 @@ export async function storeAgentWorkspace(): Promise<{
 export interface Called {
   text: string;
   isError: boolean;
-  /** The structured content, or an empty object when the result carries none. */
+  /** The answer's fields, wherever the result carries them (kit.ts, answerFields). */
   structured: Record<string, unknown>;
+}
+
+/**
+ * A result's fields, or an empty object when it has none. Every call of a
+ * test passes here, so every tool is held to saying its answer once (card
+ * GV59e2): structured content is there only as the text's own JSON.
+ */
+export function fieldsOf(r: {
+  content: { text?: string }[];
+  structuredContent?: unknown;
+  _meta?: unknown;
+}): Record<string, unknown> {
+  if (r.structuredContent !== undefined)
+    expect(r.content.map((c) => c.text ?? "").join("\n")).toBe(JSON.stringify(r.structuredContent));
+  return answerFields(r) ?? {};
 }
 
 /** An MCP client on the agent profile as `actor`, with `options` added. */
@@ -199,11 +219,12 @@ export async function agentClient(
       content: { type: string; text?: string }[];
       isError?: boolean;
       structuredContent?: Record<string, unknown>;
+      _meta?: Record<string, unknown>;
     };
     return {
       text: r.content.map((c) => c.text ?? "").join("\n"),
       isError: r.isError === true,
-      structured: r.structuredContent ?? {},
+      structured: fieldsOf(r),
     };
   };
   /** A call that, when answered with a plan, is made again with its confirm token: the two calls of an irreversible act. */
@@ -259,11 +280,12 @@ export async function askingAgentClient(
       content: { type: string; text?: string }[];
       isError?: boolean;
       structuredContent?: Record<string, unknown>;
+      _meta?: Record<string, unknown>;
     };
     return {
       text: r.content.map((c) => c.text ?? "").join("\n"),
       isError: r.isError === true,
-      structured: r.structuredContent ?? {},
+      structured: fieldsOf(r),
     };
   };
   return { mcp, call, asked };

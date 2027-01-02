@@ -30,6 +30,7 @@
 // result from them (AGENTS.md rule 9), committing a result only from a run
 // that was quiet throughout. No model is called; nothing touches the network
 // beyond loopback; every file is in a temporary folder this run deletes.
+
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -45,6 +46,7 @@ import { mkdtemp } from "node:fs/promises";
 import { cpus, platform, release, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { answerFields } from "../../mcp/src/agent/kit.ts";
 import { createKey } from "../../server/src/keys.ts";
 import { loadFigures, quietBy } from "./guard.ts";
 import { generator, type LoadSecond, OpenLoopClient } from "./open-loop.ts";
@@ -380,14 +382,14 @@ async function runMcp(db: string, work: string, config: SurfacesConfig): Promise
       calls_ms.push(now() - c0);
       if (r.error !== undefined || r.result?.isError === true) errors.push(`guard ${i}: an error`);
       else {
-        const error = guardError(i, 200, r.result?.structuredContent);
+        const error = guardError(i, 200, answerFields(r.result ?? {}));
         if (error !== null) errors.push(error);
       }
     }
     const s = (await ask("tools/call", { name: "memory_guard_stats", arguments: {} })) as {
       result?: { structuredContent?: Record<string, unknown>; isError?: boolean };
     };
-    const server = s.result?.isError === true ? null : (s.result?.structuredContent ?? null);
+    const server = s.result?.isError === true ? null : (answerFields(s.result ?? {}) ?? null);
     if (server === null) errors.push("memory_guard_stats: no structured answer");
     return { ready_ms, calls_ms, server, errors };
   } finally {

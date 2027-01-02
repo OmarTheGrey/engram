@@ -11,7 +11,8 @@ import type {
   ProvenanceKind as CoreKind,
   ScopeLevel as CoreLevel,
 } from "@engram/core";
-import type { ReaderName } from "@engram/ingest";
+import type { Mode as GatewayMode, GATEWAY_PORT as GatewayPort } from "@engram/gateway";
+import type { MIN_CHARS as IngestMinChars, ReaderName } from "@engram/ingest";
 
 /** `list` when it names every word of T and no other; otherwise a type error naming the words left out. */
 const all =
@@ -75,5 +76,25 @@ export const INTERVIEW_QUESTIONS = [
 ] as const;
 export const GUARD_CANDIDATES_MAX: typeof CoreCandidates = 200;
 export const GUARD_AUDIENCE_MAX: typeof CoreAudience = 1000;
+/** The shortest prompt an ingest stages unless told (@engram/ingest's). */
+export const MIN_CHARS: typeof IngestMinChars = 12;
+/** What engram gateway does with a reply, and its port unless told (@engram/gateway's). */
+export const GATEWAY_MODES = all<GatewayMode>()(["annotate", "strict"]);
+export const GATEWAY_PORT: typeof GatewayPort = 7315;
+/** The harnesses `engram mcp install` knows, in the order help lists them. */
+export const MCP_HARNESSES = [
+  "claude-code",
+  "codex",
+  "cursor",
+  "vscode",
+  "gemini",
+  "devin",
+  "opencode",
+  "claude-desktop",
+  "generic",
+] as const;
+export type McpHarness = (typeof MCP_HARNESSES)[number];
+/** Other names a harness is known by: Windsurf is Devin Desktop now (docs.devin.ai/desktop). */
+export const HARNESS_ALIASES: Readonly<Record<string, McpHarness>> = { windsurf: "devin" };
 /** The variable that names a server when --server is not given. */
 export const SERVER_URL_ENV = "ENGRAM_SERVER_URL";

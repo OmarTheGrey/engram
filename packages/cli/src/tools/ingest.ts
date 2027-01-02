@@ -30,18 +30,9 @@ import {
   type Policy,
   plans,
 } from "@engram/core";
-import { READER_NAMES, type ReaderName } from "@engram/ingest";
+import type { ReaderName } from "@engram/ingest";
+import { MIN_CHARS, READER_NAMES } from "../choices.ts";
 import { result } from "../connect.ts";
-import {
-  CONFIDENCE,
-  gitSource,
-  identityOf,
-  MIN_CHARS,
-  reviewsSource,
-  scanLines,
-  scanSources,
-  stageSources,
-} from "../ingest.ts";
 import {
   askPersonFirst,
   authorityOf,
@@ -53,6 +44,9 @@ import {
   ToolRefusal,
   type ToolSchema,
 } from "./context.ts";
+
+/** The readers, loaded by the first call that reads a source and not by each session's start (card GV59e2). */
+const readers = () => import("../ingest.ts");
 
 const schema = (properties: ToolSchema["properties"], required: string[] = []): ToolSchema => ({
   type: "object",
@@ -84,8 +78,8 @@ const ME = {
     "the ids a mail, calendar or chat source names the person by: an address, a Slack member id, a display name",
   items: { type: "string" as const },
 };
-const meArg = (args: Record<string, unknown>) =>
-  identityOf(
+const meArg = async (args: Record<string, unknown>) =>
+  (await readers()).identityOf(
     Array.isArray(args.me) ? args.me.filter((m): m is string => typeof m === "string") : [],
   );
 
@@ -107,15 +101,21 @@ export const INGEST_SCAN: CliTool = {
   async run(args, ctx) {
     const paths = pathsArg(ctx, args, "paths", "content");
     if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
+    const { scanLines, scanSources } = await readers();
     const report = await scanSources(
       paths,
       ctx.io.cwd,
       { home: ctx.io.home, env: ctx.io.env },
       ctx.io.now(),
       args.format as ReaderName | undefined,
-      meArg(args),
+      await meArg(args),
     );
-    return { ok: true, text: scanLines(report).join("\n"), structured: { ...report } };
+    return {
+      ok: true,
+      text: scanLines(report).join("\n"),
+      structured: { ...report },
+      words: true,
+    };
   },
 };
 
@@ -131,6 +131,7 @@ async function stageInput(args: Record<string, unknown>, ctx: ToolContext) {
     throw new ToolRefusal("emails names whose commits are the person's; give git");
   if ((args.logins !== undefined || args.include_others === true) && file === undefined)
     throw new ToolRefusal("logins and include_others go with reviews; give reviews");
+  const { CONFIDENCE, gitSource, reviewsSource } = await readers();
   const git =
     repo === undefined
       ? undefined
@@ -165,7 +166,7 @@ async function stageInput(args: Record<string, unknown>, ctx: ToolContext) {
     confidence: CONFIDENCE,
     allowOutside: args.allow_outside === true,
     dryRun: args.dry_run === true,
-    identity: meArg(args),
+    identity: await meArg(args),
     includeReceived: args.include_received === true,
     // An agent's rows are its own: never cached as the person's.
     cache: undefined,
@@ -185,6 +186,7 @@ async function stageInput(args: Record<string, unknown>, ctx: ToolContext) {
 async function ingestPlan(args: Record<string, unknown>, ctx: ToolContext): Promise<string> {
   const person = authorityOf(ctx, "staging as your person's own");
   const input = await stageInput(args, ctx);
+  const { stageSources } = await readers();
   const dry = await stageSources(
     ctx.client,
     { ...person, source: "user" },
@@ -282,7 +284,7 @@ export const INGEST_STAGE: CliTool = {
       steps,
       resolved: {
         paths,
-        me: meArg(args).ids,
+        me: (await meArg(args)).ids,
         ...(args.include_received === true ? { include_received: true } : {}),
         ...(args.as_person === true ? { as_person: true } : {}),
       },
@@ -312,7 +314,7 @@ export const INGEST_STAGE: CliTool = {
             }),
           ),
         );
-      const report = await stageSources(
+      const report = await (await readers()).stageSources(
         ctx.client,
         { ...person, source: "user" },
         {
@@ -334,7 +336,7 @@ export const INGEST_STAGE: CliTool = {
     const importer = { ...ctx.content, source: ctx.content.source ?? "model" };
     const input = await stageInput(args, ctx);
     const { policy } = input;
-    const report = await stageSources(ctx.client, importer, input);
+    const report = await (await readers()).stageSources(ctx.client, importer, input);
     const own = importKind("import", importer.source);
     const note =
       own === "import"

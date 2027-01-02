@@ -215,6 +215,8 @@ export interface ToolAnswer {
   outcome?: AnswerOutcome;
   /** For an error: the tool's own `next:` line, in place of the outcome's (card TW38). */
   next?: string;
+  /** `text` is the whole answer, and `structured` its fields for a program (card GV59e2). */
+  words?: true;
 }
 
 /** The plan an irreversible act binds its confirm token to (card E8.18's tokens). */

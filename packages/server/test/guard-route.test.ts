@@ -682,6 +682,41 @@ describe("the background adoption", () => {
     expect(adoption.stats()).toMatchObject({ passes: 0, failures: 0, stopped_hung: true });
   });
 
+  it.each([
+    ["the closed log", new Error("database is not open"), false],
+    ["a statement of it", new Error("statement has been finalized"), false],
+    ["the closed Postgres log", new Error("postgres Db is closed: close() was called"), false],
+    ["a failing store", new Error("the disk is gone"), true],
+    ["a Postgres log that broke", new Error("postgres Db is closed: no answer in 5 s"), true],
+  ])("card GV59e2: a pass the stop gave up on that meets %s", async (_what, error, told) => {
+    const failed: unknown[] = [];
+    let closed: (e: Error) => void = () => undefined;
+    const { workspace } = await storeWorkspace({
+      loop: false,
+      adapter: (inner) => ({
+        ...inner,
+        list: () =>
+          new Promise((_done, fail) => {
+            closed = fail;
+          }),
+      }),
+    });
+    const adoption = backgroundAdoption(workspace, {
+      clock: manualClock().clock,
+      now: () => NOW,
+      stop_timeout_ms: 25,
+      onError: (e) => failed.push(e),
+    });
+    if (adoption === undefined) throw new Error("no background adoption");
+    const pass = adoption.start();
+    await adoption.stop();
+    closed(error);
+    await pass;
+    expect(adoption.stats()).toMatchObject({ failures: 1, stopped_hung: true });
+    // Only the stop's own doing is not told.
+    expect(failed).toEqual(told ? [error] : []);
+  });
+
   it("fix pass, finding 7: a failed pass is counted, its error kept and handed to onError, and the age is the last good pass's", async () => {
     const failed: unknown[] = [];
     const { workspace } = await storeWorkspace({

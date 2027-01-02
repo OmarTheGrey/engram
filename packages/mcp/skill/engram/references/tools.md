@@ -74,7 +74,7 @@ Call before answering or acting from memory: what you may be told for a question
 
 ### `memory_guard_stats`
 
-The operator's view of this server's guards since it started: per stage, counts and the buckets holding p50 and p99, the first guard apart, the guards that released nothing. Times and counts only. slo: against card GV2's proposed level, not its measurement.
+The operator's view of this server's guards since it started: per stage, counts and the buckets holding p50 and p99, the first guard apart, the guards that released nothing. Times and counts only. slo: beside the proposed service level, which this does not measure.
 
 - Arguments: `slo` (optional): boolean.
 - Read-only, idempotent. Acts as: nothing is recorded.
@@ -126,7 +126,7 @@ The audit timeline you may see, oldest first or order newest: op, decision, rule
 
 ### `memory_who_can_read`
 
-Who can read one item (item_id) or a scope's items (scope): each reader with the rule or grant admitting it. Answered only if you may read it; otherwise as for an unknown id.
+Who can read one item (item_id) or a scope's items (scope): each reader with the rule or grant admitting it. Answered only if you may read it; else as for an unknown id.
 
 - Arguments: `item_id` (optional): string; `scope` (optional): string.
 - Read-only, idempotent. Acts as: you, source model.
@@ -134,7 +134,7 @@ Who can read one item (item_id) or a scope's items (scope): each reader with the
 
 ### `memory_diff`
 
-How a scope you are a member of changed between two points (an event seq or an ISO time; default the last day): items added, removed, changed, content withheld.
+How a scope you are a member of changed between two points (a seq or an ISO time; default the last day): items added, removed, changed, content withheld.
 
 - Arguments: `scope`: string; `from` (optional): integer or string; `to` (optional): integer or string.
 - Read-only, idempotent. Acts as: you, source model.
@@ -142,7 +142,7 @@ How a scope you are a member of changed between two points (an event seq or an I
 
 ### `memory_policy_history`
 
-Recorded policy and membership changes: old and new policy sha256, or scopes added and removed, and who started the recording process. An audit-scope member sees all, others their own. sha256: look one up.
+Recorded policy and membership changes: old and new sha256, or scopes added and removed, and who started the recording process. An audit-scope member sees all, others their own. sha256: look one up.
 
 - Arguments: `sha256` (optional): string.
 - Read-only, idempotent. Acts as: you, source model.
@@ -150,9 +150,9 @@ Recorded policy and membership changes: old and new policy sha256, or scopes add
 
 ### `memory_export`
 
-Your memory bundle: each item you own or hold in your person scope, every status, with its events and portability class; content withheld (memory_get shows an item). portable: provided and observed only. Records one read event.
+Your memory bundle: each item you own or hold in your person scope, every status, with events and portability class; content withheld (see memory_get). portable: provided and observed only. Page: after (next_after), limit (50). One read event.
 
-- Arguments: `portable` (optional): boolean; `explain` (optional): boolean.
+- Arguments: `portable` (optional): boolean; `explain` (optional): boolean; `after` (optional): string; `limit` (optional): integer.
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{}`
 

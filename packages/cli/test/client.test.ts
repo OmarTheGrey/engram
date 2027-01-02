@@ -3,9 +3,11 @@
 // is named; --server and ENGRAM_SERVER_URL send the same call to `engram
 // serve`; `engram serve` listens on loopback only; `engram retain` sweeps a
 // shared scope as a user-sourced member (closing the backlog's retain item).
+
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadPreset } from "@engram/core";
+import { answerFields } from "@engram/mcp";
 import { type Listening, listen, openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Fetch } from "../src/connect.ts";
@@ -548,7 +550,7 @@ describe("engram serve", () => {
             },
         );
       const read = answer.find((m) => m.id === 2)?.result;
-      const events = answer.find((m) => m.id === 3)?.result?.structuredContent?.events as
+      const events = answerFields(answer.find((m) => m.id === 3)?.result ?? {})?.events as
         | Record<string, unknown>[]
         | undefined;
       const verify = answer.find((m) => m.id === 5)?.result;
@@ -560,7 +562,7 @@ describe("engram serve", () => {
         doctor: called(6),
         discover: called(7),
         signing: called(8),
-        read: read?.structuredContent,
+        read: answerFields(read ?? {}),
         tag: read?.content?.[0]?.text ?? "",
         events,
         listed: (answer.find((m) => m.id === 4)?.result?.tools ?? []).map((t) => t.name),

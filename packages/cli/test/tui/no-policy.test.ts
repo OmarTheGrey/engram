@@ -245,6 +245,7 @@ const HELPERS: { file: string; names: readonly string[]; member?: string; args?:
     names: [
       "fit",
       "cut",
+      "cell",
       "wrap",
       "para",
       "box",
@@ -269,6 +270,7 @@ const HELPER_NAMES = new Set([
   "oneLine",
   "safe",
   "cut",
+  "cell",
   "fit",
   "para",
   "wrap",

@@ -20,7 +20,7 @@ import {
   type MemoryItem,
   strictContentHash,
 } from "@engram/core";
-import { createMcpServer } from "@engram/mcp";
+import { answerFields, createMcpServer } from "@engram/mcp";
 import { createEngramClient } from "@engram/sdk";
 import { createApp, openWorkspace } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -313,12 +313,12 @@ export async function session(client: ReturnType<typeof served>["client"], now: 
       };
     const first = await call(args);
     const answer =
-      first.structuredContent?.outcome === "plan"
-        ? await call({ ...args, confirm: first.structuredContent.confirm })
+      answerFields(first)?.outcome === "plan"
+        ? await call({ ...args, confirm: answerFields(first)?.confirm })
         : first;
     const text = answer.content.map((c) => c.text ?? "").join("\n");
     if (answer.isError === true) throw new Error(`${name}: ${text}`);
-    return { text, structured: answer.structuredContent ?? {} };
+    return { text, structured: answerFields(answer) ?? {} };
   };
   return { mcp, act, close: () => mcp.close() };
 }

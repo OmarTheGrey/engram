@@ -78,10 +78,12 @@ export class LoopScreen implements Screen {
         return true;
       }
       // The step's text is its confirmation (8.2): one press of enter runs it.
+      const [wrote, query] = [this.content.value, this.query.value];
       this.results.set(s, await ctx.runNow(this.argv(ctx, s)));
-      this.step++;
-      this.offset = undefined;
-      if (s === "write") this.query.set(queryOf(this.content.value));
+      // Skipped while it ran: the step was left then, and is not left twice.
+      if (this.current() === s) this.step++;
+      if (!ctx.moved()) this.offset = undefined;
+      if (s === "write" && this.query.value === query) this.query.set(queryOf(wrote));
       return true;
     }
     const page = Math.max(1, ctx.rows - 6);

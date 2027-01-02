@@ -13,9 +13,11 @@
 //   at a time is up.
 // - The world is as it was made before an entry that uses something up, and
 //   after one: put back in the same place between its samples.
+
 import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { answerFields } from "@engram/mcp";
 import { BUDGETS } from "../budgets.ts";
 import type { Entry, Json, Log, Server } from "../entry.ts";
 import { asData, type Got, wrong } from "../judge.ts";
@@ -360,15 +362,15 @@ async function hostOf(
       let a = await call(args);
       let { ms, bytes } = a;
       let r = a.result as Said;
-      if (r.structuredContent?.outcome === "plan") {
-        const confirm = r.structuredContent.confirm as Json;
+      if (answerFields(r)?.outcome === "plan") {
+        const confirm = answerFields(r)?.confirm as Json;
         a = await call({ ...(args as Record<string, Json>), confirm });
         ms += a.ms;
         bytes += a.bytes;
         r = a.result as Said;
       }
       const text = (r.content ?? []).map((c) => c.text ?? "").join("\n");
-      const data = r.structuredContent;
+      const data = answerFields(r);
       return { ms, bytes, got: { text, data }, refused: r.isError === true || denied(data) };
     };
     for (const f of first) await tool(f.name, f.arguments);
@@ -1160,7 +1162,7 @@ function asking(session: Session | undefined, origin: string, own: Values) {
       structuredContent?: Json;
     };
     const text = (r.content ?? []).map((c) => c.text ?? "").join("\n");
-    const data = r.structuredContent;
+    const data = answerFields(r);
     return [
       {
         ...{ ms: a.ms, bytes: a.bytes },

@@ -22,7 +22,10 @@ import { builtinRegistry, mergeRegistry, type Registry } from "../resources.ts";
 import { skillRegistry } from "../skill.ts";
 import {
   type AgentTool,
+  ANSWER_META,
+  answered,
   ConfirmTokens,
+  compactSchema,
   DELEGATION_HEADER,
   errorResult,
   json,
@@ -89,28 +92,70 @@ export function agentTools(options: AgentProfileOptions = {}): AgentTool[] {
   return [...AGENT_TOOLS, ...extra].filter(on);
 }
 
-/** The agent profile's listing as MCP sends it: name, title, description, schema, annotations. */
+const compacted = new WeakMap<object, AgentTool["parameters"]>();
+/** A tool's parameters as they are listed and as a call is checked by, one schema for both. */
+export function parametersOf(t: AgentTool): AgentTool["parameters"] {
+  const held = compacted.get(t.parameters);
+  if (held !== undefined) return held;
+  const made = compactSchema(t.parameters) as AgentTool["parameters"];
+  compacted.set(t.parameters, made);
+  return made;
+}
+
+/**
+ * The agent profile's listing as MCP sends it: name, description, schema and
+ * annotations. The title is said once, in the annotations, where every
+ * version of the protocol that knows one looks (card GV59e2): the newer top
+ * level field only comes before it.
+ */
 export function agentToolList(options: AgentProfileOptions = {}) {
   return agentTools(options).map((t) => ({
     name: t.name,
-    title: t.title,
     description: t.description,
     // TypeBox schemas are JSON Schema; the round trip drops TypeBox's symbol keys.
-    inputSchema: JSON.parse(JSON.stringify(t.parameters)) as { type: "object" },
+    inputSchema: JSON.parse(JSON.stringify(parametersOf(t))) as { type: "object" },
     annotations: { title: t.title, ...t.annotations },
   }));
 }
 
+/**
+ * An answer's words, with the rules it was decided under and does not name on
+ * a line of their own: a model is given the words alone (ToolResult), and a
+ * decision is never without its rule. The line is the second, under what was
+ * decided: what ends an answer is its `next:` line, or a text the model is to
+ * pass on exactly, and neither is added to.
+ */
+function withRules(r: ToolResult): string {
+  if (r.data === true || r.structured === undefined) return r.text;
+  const { policy_id, rule, entries } = r.structured;
+  const each = Array.isArray(entries)
+    ? entries.map((e) => (e as Record<string, unknown> | null)?.policy_id)
+    : [];
+  const unsaid = [policy_id, rule, ...each].filter(
+    (x): x is string => typeof x === "string" && !r.text.includes(x),
+  );
+  if (unsaid.length === 0) return r.text;
+  const [first, ...rest] = r.text.split("\n");
+  return [first, `rule: ${[...new Set(unsaid)].join(", ")}`, ...rest].join("\n");
+}
+
 /** A tool result as MCP sends it, its `next:` line rendered for the session's listing. */
 const asCall = (r: ToolResult, listed: ReadonlySet<string>, delegated: boolean): CallToolResult => {
+  const said = withRules(r);
   const text =
     r.next === undefined
-      ? r.text
-      : `${r.text}
+      ? said
+      : `${said}
 ${r.next.line === undefined ? nextLine(r.next.outcome, r.next, listed, delegated) : `next: ${r.next.line}`}`;
+  // Said once (ToolResult): the structured content only where it is all of the
+  // answer, since a harness that is given one shows its model nothing else.
   return {
     content: [{ type: "text", text }],
-    ...(r.structured === undefined ? {} : { structuredContent: r.structured }),
+    ...(r.structured === undefined
+      ? {}
+      : r.data === true
+        ? { structuredContent: r.structured }
+        : { _meta: { [ANSWER_META]: r.structured } }),
     ...(r.isError === true ? { isError: true } : {}),
   };
 };
@@ -251,7 +296,7 @@ export function installAgentProfile(
               why: "a session does not hold what an audience's members may read, so a guard that named one is not replayed",
             },
           };
-    return { text: json(report), structured: report };
+    return answered(report);
   };
 
   const call = async (
@@ -263,8 +308,9 @@ export function installAgentProfile(
     const tool = tools.find((t) => t.name === name);
     if (tool === undefined)
       return errorResult("invalid", `engram: no tool named ${name}; memory_context lists them`);
-    if (!Value.Check(tool.parameters, args)) {
-      const problems = [...Value.Errors(tool.parameters, args)]
+    const parameters = parametersOf(tool);
+    if (!Value.Check(parameters, args)) {
+      const problems = [...Value.Errors(parameters, args)]
         .map((e) => `${e.instancePath || "arguments"}: ${e.message}`)
         .join("; ");
       return errorResult("invalid", `${name}: invalid arguments: ${problems}`, {
@@ -347,9 +393,11 @@ export function installAgentProfile(
     options.extraRegistry,
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: agentToolList(options),
-  }));
+  let list: ReturnType<typeof agentToolList> | undefined;
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    list ??= agentToolList(options);
+    return { tools: list };
+  });
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const { name, _meta } = request.params;
     // Card GV59d6: a client that gave a progress token is told at once what

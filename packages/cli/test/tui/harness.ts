@@ -5,7 +5,7 @@
 // is fixed and ids come from a counter, as in every CLI test.
 import xterm from "@xterm/headless";
 import { onTestFinished } from "vitest";
-import type { Values } from "../../src/registry.ts";
+import { type CommandSpec, REGISTRY, type Values } from "../../src/registry.ts";
 import type { Io } from "../../src/run.ts";
 import {
   type App,
@@ -14,6 +14,7 @@ import {
   startTui,
   type TuiOptions,
 } from "../../src/tui/app.ts";
+import type { Runner, RunResult } from "../../src/tui/runner.ts";
 import { FakeTerminal } from "../../src/tui/term.ts";
 import { HOME, NOW, REPO, testId } from "../helpers.ts";
 
@@ -35,6 +36,8 @@ export interface HarnessOptions {
   newId?: Io["newId"];
   /** The busy line's timers (card E8.15e): a test's hand. */
   timers?: StartOptions["timers"];
+  /** What runs a command (card GV59e2), in place of this thread. */
+  run?: StartOptions["run"];
 }
 
 export const DEFAULT_OPTIONS: TuiOptions = {
@@ -102,6 +105,7 @@ export async function startHarness(o: HarnessOptions = {}) {
     native: () => undefined,
     ...(o.logCheck ? { logCheck: o.logCheck } : {}),
     ...(o.timers ? { timers: o.timers } : {}),
+    ...(o.run ? { run: o.run } : {}),
   });
   const flush = () => new Promise<void>((r) => xt.write("", r));
   // Vitest does not stop a test that has passed its limit: it goes on beside the
@@ -118,6 +122,21 @@ export async function startHarness(o: HarnessOptions = {}) {
   const h = {
     app: app as App,
     term,
+    /** A command's registry entry, by its name. */
+    commandNamed: (name: string): CommandSpec => {
+      const spec = REGISTRY.find((s) => s.name === name);
+      if (spec === undefined) throw new Error(`no command ${name}`);
+      return spec;
+    },
+    /** The rows as the terminal shows them now, nothing drawn first. */
+    async seen(): Promise<string[]> {
+      await flush();
+      const buf = xt.buffer.active;
+      return Array.from(
+        { length: xt.rows },
+        (_, i) => buf.getLine(buf.viewportY + i)?.translateToString(true) ?? "",
+      );
+    },
     xt,
     io,
     screen: () => app.top().kind,
@@ -213,3 +232,26 @@ export async function startHarness(o: HarnessOptions = {}) {
 }
 
 export type Harness = Awaited<ReturnType<typeof startHarness>>;
+
+/** A runner whose commands answer when the test says. */
+export function byHand() {
+  const asked: {
+    argv: readonly string[];
+    answer: (r?: Partial<RunResult>) => void;
+    say: (line: string) => void;
+  }[] = [];
+  const run: Runner = (argv, _io, say) =>
+    new Promise((done) => {
+      asked.push({
+        argv,
+        answer: (r) => done({ argv: [...argv], code: 0, out: "", err: "", calls: [], ...r }),
+        say: (line) => say?.(line),
+      });
+    });
+  return { asked, run };
+}
+
+/** Lets what was resolved be taken up, without waiting for a command that is held. */
+export const turn = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+};

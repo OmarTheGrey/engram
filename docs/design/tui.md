@@ -1966,6 +1966,7 @@ Keys are defined once in `app.ts` as a table (action, keys, description, screens
 | `ctrl+o` | workspace panel | everywhere |
 | `esc` | back, close an overlay, cancel a form (asks if the form has input) | everywhere |
 | `q` | quit | Home; on other screens `q` is `esc` unless typed in a field |
+| `ctrl+y` | open the answer that came late, of a command left with `esc` (10.2) | everywhere |
 | `ctrl+c` | quit now; stops a running serve first; never asks | everywhere |
 | `L` | switch to line mode, keeping the workspace | Home, first run |
 | `up`, `down`, `k`, `j` | move | lists |
@@ -1986,7 +1987,7 @@ Keys are defined once in `app.ts` as a table (action, keys, description, screens
 | `1` to `6`, letters | jump to a group or an action; never `j`, `k`, `c`, `q`, `v`, `J`, `L`, `/`, `;` or `?` | Home |
 | `ctrl+l` | redraw the screen | everywhere |
 
-In a text field every printable key types, `:` included, so a scope can be typed whole; only `esc`, `tab`, `enter`, `ctrl+s`, `ctrl+c`, `ctrl+g`, `ctrl+x ctrl+e` in Write, and the pi-tui editing keys (`ctrl+a`, `ctrl+e`, `ctrl+w`, `ctrl+u`, `ctrl+k`, arrows) act. A picker is a text field with a list under it: typing filters, `up` and `down` choose. The workspace panel's "Reset to the flags given" is a button, not a key, since the panel holds scope pickers that use `ctrl+r`.
+In a text field every printable key types, `:` included, so a scope can be typed whole; only `esc`, `tab`, `enter`, `ctrl+s`, `ctrl+c`, `ctrl+g`, `ctrl+y`, `ctrl+x ctrl+e` in Write, and the pi-tui editing keys (`ctrl+a`, `ctrl+e`, `ctrl+w`, `ctrl+u`, `ctrl+k`, arrows) act. A picker is a text field with a list under it: typing filters, `up` and `down` choose. The workspace panel's "Reset to the flags given" is a button, not a key, since the panel holds scope pickers that use `ctrl+r`.
 
 ### 9.2 Help overlay
 
@@ -2044,7 +2045,11 @@ A deny or an ask is not an error state: the screen is the result screen with the
 
 ### 10.2 Loading
 
-A call shows "working" in the command line row at once, with the command. After 300 ms the pane shows a busy line naming what is happening ("reading through the plane", "adopting ~/demo/mem", "running doctor: adapter letta"); under `--reduced-motion` it is a static `…` (ASCII `...`), otherwise a pi-tui `Loader` with a four-frame indicator at 120 ms. Doctor and import fill row by row. `esc` during a call cancels the wait but not the call (a plane call is not abortable halfway); the screen says "the call is still finishing; its result will be in the log".
+A call shows "working" in the command line row at once, with the command. After 200 ms the pane shows a busy line naming the command and, for a long one, how far it says it is ("running engram log verify: 40,000 of 100,000 entries"); under `--reduced-motion` its marker is a static `…` (ASCII `...`), otherwise a four-frame indicator at 120 ms, and the hints row says that keys act and what esc does. `esc` during a call cancels the wait but not the call (a plane call is not abortable halfway): the screen says "the call is still finishing; a line here says when it has", and when it ends the hints row names the command and its exit code, and `ctrl+y` (or the palette) opens its answer, whether or not the log records such a command. Nothing the person is looking at by then is replaced.
+
+While a call runs every key acts at once (card GV59e2, `packages/cli/test/tui/meanwhile.test.ts`): typing, tab, the arrows, the help, the palette. Over the help or the palette `esc` closes that first. A key that would start a second command starts nothing and says "engram read still runs, nothing else was started". Going to another screen leaves the call, as `esc` does. When the answer comes to a screen the person went on with, it takes the result's place and says so; the focus stays where they put it, a field they typed in is not emptied, the command row is the form as it stands, and a result that would open as a screen of its own waits for `ctrl+y`.
+
+A command runs on a thread of its own (card GV59e2, `tui/run-worker.ts`), loaded once the first screen is drawn, since a SQLite call holds the thread it is made on: keys are read, typed and drawn while a read, a check or a verify works. It is the same `run` over the same argument vector, opens and closes the log each time, and keeps nothing between two commands. Until the thread is loaded, or if it dies, a command runs on the interface's own thread. The command it died under says that it stopped before it answered: that it changes nothing, that its file may be there or not, or that each change it was to make is in the log or was not made at all. Quitting during a command says it is still finishing and lets it finish.
 
 ### 10.3 Errors
 

@@ -8,12 +8,14 @@
 // audience was refused there (the review's second finding). And
 // `--audience-keys` is refused where it would do nothing: beside credentials,
 // and under --tools c7, which has no memory_guard.
+
 import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { createPlane, loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
+import { answerFields } from "@engram/mcp";
 import { createKey, revokeKey } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { cli, logEvents, NOW, tempDir, testId, VALID_FROM } from "./helpers.ts";
@@ -178,7 +180,7 @@ async function withSession(
       if (r === undefined) throw new Error(JSON.stringify(message));
       return r.isError === true
         ? (r.content?.[0]?.text ?? "")
-        : (r.structuredContent?.items ?? []).map((i) => i.item_id).sort();
+        : ((answerFields(r)?.items ?? []) as { item_id: string }[]).map((i) => i.item_id).sort();
     });
   } finally {
     stop.abort();

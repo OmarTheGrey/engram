@@ -660,6 +660,12 @@ describe("a kit on a server that answers for a credential (card KITSRC)", () => 
     expect(recall.details.items.map((i) => i.content)).toEqual(["dana prefers tea"]);
     expect(recall.event).toMatchObject({ op: "read", actor: dana.id });
     expect(asked).toEqual(["GET /api/v1/viewer", "POST /api/v1/items", "POST /api/v1/read"]);
+    // Card GV59e2: a check that passed is asked no more, and a recall is sent in the turn it is asked.
+    await kit.ready();
+    const before = asked.length;
+    const recalled = kit.recall("freeze").catch(() => undefined);
+    expect(asked.slice(before)).toEqual(["POST /api/v1/read"]);
+    await recalled;
   });
 
   test("a key of another actor is refused before any call, naming both actors", async () => {

@@ -5,7 +5,7 @@
 // D4), simulate replays only the server's own calls, the HTTP transport refuses a
 // foreign Origin, and loading the server loads no pi package.
 import { spawnSync } from "node:child_process";
-import { cp, rm } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -21,6 +21,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { tempFolder } from "../../../scripts/test/temp.ts";
+import { answerFields } from "../src/agent/kit.ts";
 import { toolList } from "../src/server.ts";
 import { type HttpListening, MCP_PATH, serveHttp } from "../src/transports.ts";
 import { DANA, FIXTURE, readIdOf, testWorkspace, textOf } from "./helpers.ts";
@@ -260,6 +261,65 @@ describe("over streamable HTTP", () => {
 });
 
 describe("over stdio, launched as engram mcp", () => {
+  it("pages an export over a files store to its end, a file added and an item erased between two pages", async () => {
+    const root = tempFolder("engram-mcp-");
+    const mem = join(root, "mem");
+    await mkdir(mem);
+    const store = ["--root", mem, "--owner", "dana", "--db", join(root, "engram.db")];
+    const env = { ...(process.env as Record<string, string>), HOME: root, USERPROFILE: root };
+    const engram = (...args: string[]) => {
+      const r = spawnSync(process.execPath, [MAIN, ...args], { cwd: root, env, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+    };
+    // sam works with dana in sam's own scope, where one of dana's memories is.
+    const dana = ["--as", "person:dana", "--member", "person:dana", "--member", "person:sam"];
+    for (const [scope, content] of [
+      ["person:dana", "The queue drains at noon."],
+      ["person:sam", "Sam asked for the freeze date."],
+      ["person:dana", "The freeze starts on 20 December."],
+    ] as const)
+      engram("write", "--scope", scope, "--content", content, ...dana, ...store);
+    const transport = new StdioClientTransport({
+      ...{ command: process.execPath, args: [MAIN, "mcp", ...dana, ...store] },
+      ...{ cwd: root, env, stderr: "pipe" as const },
+    });
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(transport);
+    interface Page {
+      rows: { item: { id: string; scope: string } }[];
+      next_after: string | null;
+    }
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const r = await client.callTool({ name, arguments: args });
+      expect(r.isError, JSON.stringify(r.content)).not.toBe(true);
+      return answerFields(r) as unknown as Page;
+    };
+    const given: Page["rows"] = [];
+    let after: string | null = null;
+    for (let page = 0; page < 9; page++) {
+      const e = await call("memory_export", { limit: 1, ...(after === null ? {} : { after }) });
+      given.push(...e.rows);
+      after = e.next_after;
+      if (after === null) break;
+      if (page !== 1) continue;
+      // The row just given is sam's: erased now, it is the place the next page goes on from.
+      expect(e.rows[0]?.item.scope).toBe("person:sam");
+      const hr = ["--as", "person:hr", "--member", "person:sam"];
+      engram("erase", "--person", "person:sam", ...hr, ...store);
+      await writeFile(join(mem, "added.md"), "Dana's note, added beside the plane.\n");
+      await call("memory_read", { query: "note" });
+    }
+    expect(after).toBeNull();
+    const whole = await call("memory_export", { limit: 500 });
+    await client.close();
+    const ids = (rows: Page["rows"]) => rows.map((r) => r.item.id);
+    const [first, erased, ...rest] = ids(given);
+    expect([first, ...rest]).toEqual(ids(whole.rows));
+    expect(ids(whole.rows)).not.toContain(erased);
+    // The two written memories of dana's own, and the file added between the pages.
+    expect(whole.rows).toHaveLength(3);
+  }, 90_000);
+
   it("explains a read of the Claude Code memory fixture adopted by the server", async () => {
     const root = tempFolder("engram-mcp-");
     dirs.push(root);

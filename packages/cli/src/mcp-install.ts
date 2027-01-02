@@ -49,6 +49,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HookHarness } from "@engram/mcp";
+import { HARNESS_ALIASES, MCP_HARNESSES, type McpHarness } from "./choices.ts";
 import {
   audienceKeysOf,
   auditScopeOf,
@@ -65,24 +66,7 @@ import type { Io } from "./run.ts";
 import { UsageError } from "./setup.ts";
 import { absolutePaths, type Launch, resolveLaunch, thisHost } from "./tui/snippets.ts";
 
-export { InstallRefusal };
-
-/** The harnesses `engram mcp install` knows, in the order help lists them. */
-export const MCP_HARNESSES = [
-  "claude-code",
-  "codex",
-  "cursor",
-  "vscode",
-  "gemini",
-  "devin",
-  "opencode",
-  "claude-desktop",
-  "generic",
-] as const;
-export type McpHarness = (typeof MCP_HARNESSES)[number];
-
-/** Other names a harness is known by: Windsurf is Devin Desktop now (docs.devin.ai/desktop). */
-export const HARNESS_ALIASES: Readonly<Record<string, McpHarness>> = { windsurf: "devin" };
+export { HARNESS_ALIASES, InstallRefusal, MCP_HARNESSES, type McpHarness };
 
 /** The server's name in every config, and the skill's folder name. */
 export const SERVER_NAME = "engram";

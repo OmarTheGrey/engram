@@ -147,6 +147,14 @@ export const KEYS: readonly KeyAction[] = [
     description: "quit now",
     where: [...EVERYWHERE, "too-small", "help", "palette", "confirm"],
   },
+  {
+    // Card GV59e2: a command left with esc answers in its own time; this opens its answer.
+    action: "late",
+    keys: ["ctrl+y"],
+    label: "ctrl+y",
+    description: "the answer that came late",
+    where: EVERYWHERE,
+  },
   // Quitting and line mode.
   {
     action: "quit",

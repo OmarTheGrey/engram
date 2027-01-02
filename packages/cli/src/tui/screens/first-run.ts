@@ -22,7 +22,7 @@ async function runDoctor(ctx: Ctx): Promise<void> {
   const spec = command("doctor");
   if (spec === undefined) return;
   const result = await ctx.act(spec, ["doctor", ...ctx.ws.argsFor(spec)], {});
-  if (result !== undefined) ctx.push(new ResultScreen(spec, result, {}));
+  if (result !== undefined && !ctx.moved()) ctx.push(new ResultScreen(spec, result, {}));
 }
 
 /** The log choices of question 1, each the --db it amounts to. */

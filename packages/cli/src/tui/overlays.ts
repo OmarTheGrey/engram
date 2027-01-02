@@ -50,6 +50,7 @@ const GLOBAL_ACTIONS = new Set([
   "copy",
   "redraw",
   "quit-now",
+  "late",
 ]);
 
 export class HelpOverlay implements Overlay {
@@ -191,6 +192,12 @@ export class PaletteOverlay implements Overlay {
         })(),
         search: "rerun run the last command again repeat",
         run: (c) => void rerunLast(c),
+      },
+      {
+        label: "Open the answer that came late",
+        command: "ctrl+y",
+        search: "late answer result finished command left esc",
+        run: (c) => c.openLate(),
       },
       {
         label: "Copy the command line",
@@ -374,7 +381,8 @@ async function rerunLast(ctx: Ctx): Promise<void> {
     return;
   }
   const result = await ctx.act(again.spec, again.argv, {});
-  if (result !== undefined) ctx.push(new ResultScreen(again.spec, result, {}));
+  // Not over a screen the person went on with: the answer is said there, and ctrl+y opens it.
+  if (result !== undefined && !ctx.moved()) ctx.push(new ResultScreen(again.spec, result, {}));
 }
 
 /** Forget saved workspace: asks, then deletes tui.json; off under --no-saved, which never writes it (F-5). */
