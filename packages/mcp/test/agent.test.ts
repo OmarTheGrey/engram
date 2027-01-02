@@ -8,6 +8,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  clearTimeline,
+  fillTimeline,
   keepChain,
   loadPreset,
   recordMembershipsNow,
@@ -777,6 +779,30 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(closed).toMatchObject({ op: "write", decision: "allow", item_id: id(100) });
   });
 
+  it("memory_events says that an older log's totals are still being made, with a whole page and right counts", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const { db } = ws.workspace.deps;
+    // More events than one asking goes over, as an Engram before the totals wrote them.
+    db.prepare(
+      `WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < 20050)
+       INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body)
+       SELECT e.seq + n, e.id || '-' || n, 'lint', NULL, e.actor, NULL, e.scope_to, 'allow',
+         json_set(json_remove(e.body, '$.item'), '$.seq', e.seq + n, '$.id', e.id || '-' || n,
+           '$.op', 'lint', '$.item_id', NULL, '$.scope_from', NULL, '$.decision', 'allow')
+       FROM events e, k WHERE e.seq = (SELECT max(seq) FROM events)`,
+    ).run();
+    clearTimeline(db);
+    const ask = async () =>
+      (await call("memory_events", { order: "newest", limit: 2, counts: true })).structured;
+    const before = await ask();
+    expect(before).toMatchObject({ preparing: true, counts: { total: 20_054 } });
+    expect(before.events as unknown[]).toHaveLength(2);
+    expect(fillTimeline(db)).toBe(true);
+    const { preparing: _, ...same } = before;
+    expect(await ask()).toEqual(same);
+  });
+
   it("memory_why_not, memory_events, memory_who_can_read, memory_diff and memory_export answer, content withheld", async () => {
     const ws = await agentWorkspace();
     const { call } = await agentClient(ws);
@@ -789,6 +815,21 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const rest = await call("memory_events", { after: events.structured.next_after as number });
     expect((rest.structured.events as unknown[]).length).toBe(2);
     expect(rest.structured.next_after).toBeNull();
+    // Card GV59d4: the newest first, by a filter, with the counts of all.
+    const newest = await call("memory_events", { order: "newest", limit: 1, counts: true });
+    expect((newest.structured.events as { seq: number }[])[0]?.seq).toBe(
+      (rest.structured.events as { seq: number }[]).at(-1)?.seq,
+    );
+    expect(newest.structured.next_before).toEqual(expect.any(Number));
+    expect(newest.structured.counts).toMatchObject({ total: 4 });
+    const older = await call("memory_events", {
+      order: "newest",
+      before: newest.structured.next_before as number,
+    });
+    expect((older.structured.events as unknown[]).length).toBe(3);
+    expect(older.structured.next_before).toBeNull();
+    const none = await call("memory_events", { decisions: ["deny"], by: "person:dana" });
+    expect(none.structured.events).toEqual([]);
     const one = await call("memory_events", { item_id: id(101) });
     expect((one.structured.events as { item_id: string }[]).map((e) => e.item_id)).toEqual([
       id(101),

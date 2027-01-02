@@ -144,6 +144,14 @@ export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
     "the projection saved at each cut (card GV19), compressed: what the projection held, as stored; an offboarding that erases deletes every one, and the residue check reads them decompressed",
   store_marks:
     "what the plane remembers of each store between two adoptions (card GV59d3): keyed digests of the store and of its files' names, stamps, and record ids; an offboarding deletes every row of every store",
+  timeline_lanes:
+    "the timeline's lanes (card GV59d4): event seqs under a scope or an actor's id, which stay in the events; no item's id and no word of one",
+  timeline_apart:
+    "the items a scope's events name that are not in it (card GV59d4): scopes and item ids, which stay in the events; no word of an item",
+  timeline_totals:
+    "the timeline's totals (card GV59d4): how many events by scope, operation, decision, rule, actor and day, all of which stay in the events",
+  timeline_marks:
+    "how far the counts an actor's own asking makes reach (card GV59d4): an actor's id and numbers",
   writer_lease:
     "the writer lease of a served log (card GV21): one row, its fencing epoch, the surface and process that hold it and when it was taken and let go, never a person",
 };

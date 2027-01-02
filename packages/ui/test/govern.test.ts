@@ -5,11 +5,14 @@
 // per purpose, and what each dashboard's view logic makes of the lead's own
 // timeline. Nothing the lead may not read reaches any answer.
 
+import { readGuard } from "@engram/core";
 import { SLO_WHAT, STATS_NOTES, STATS_REFUSAL, UNVERIFIED, WITHHELD_NOTES } from "@engram/server";
 import {
   byActor,
   byOp,
+  byOperation,
   decisionTotals,
+  heldAmong,
   openedRequests,
   plainText,
   viewAsLines,
@@ -19,13 +22,15 @@ import { describe, expect, test } from "vitest";
 import type { Actor } from "../src/api/index.ts";
 import { fetchApprovals } from "../src/data.ts";
 import {
+  fetchCounts,
   fetchEvents,
+  fetchEventsById,
   fetchGuardStats,
   fetchPolicy,
   fetchViewAs,
   fetchWithheld,
 } from "../src/govern-data.ts";
-import { byRule } from "../src/rules.ts";
+import { actsOf, byRule } from "../src/rules.ts";
 import { governWorkspace } from "./workspace.ts";
 
 const id = (n: number) => `01940000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -48,24 +53,32 @@ describe("card GV24: the Govern console on its fixture workspace", () => {
     expect(JSON.stringify(events)).not.toContain("canary");
     // The org write is allowed as a candidate: the queue says it opened a request, so it is held.
     const opened = openedRequests((await fetchApprovals(f.client, lead)).requests);
-    const totals = decisionTotals(events, opened);
+    const held = heldAmong(await fetchEventsById(f.client, lead, opened), opened);
+    const counts = await fetchCounts(f.client, lead);
+    expect(counts.total).toBe(events.length);
+    const acts = actsOf(counts, held);
+    const totals = decisionTotals(acts);
     expect(totals.deny).toBeGreaterThanOrEqual(1);
     expect(totals.held).toBe(1);
-    const rules = byRule(events, opened);
+    const rules = byRule(acts);
     const rule = (key: string) => rules.find((r) => r.key === key);
     expect(rule("fixture.govern/write/org")).toMatchObject({ allow: 0, held: 1, deny: 0 });
     expect(rule("fixture.govern/write/team")).toMatchObject({ held: 0, deny: 1 });
     // Most first, and every breakdown adds up to the one tally, held and allowed apart.
     expect(rules[0]?.key).toBe("fixture.govern/read/person");
     expect(rules.length).toBeGreaterThan(1);
-    for (const rows of [rules, byOp(events, opened), byActor(events, opened)])
+    for (const rows of [rules, byOp(acts), byActor(acts)])
       for (const k of ["allow", "held", "ask", "deny", "total"] as const)
         expect(
           rows.reduce((n, r) => n + r[k], 0),
           k,
         ).toBe(totals[k]);
     // Without the queue's answer nothing is held, and nothing claims to be.
-    expect(decisionTotals(events, null).held).toBe(0);
+    expect(decisionTotals(actsOf(counts, null)).held).toBe(0);
+    // The guards told apart are the reads whose reason the plane marked as one.
+    expect(byOperation(acts).find((r) => r.key === "guard")?.total ?? 0).toBe(
+      events.filter((e) => readGuard(e) !== null).length,
+    );
     expect((await fetchPolicy(f.client)).policy.purposes?.list).toEqual(["support", "payroll"]);
   });
 

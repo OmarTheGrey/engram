@@ -299,11 +299,13 @@ export interface TimelineFilter {
 
 export const NO_FILTER: TimelineFilter = { scope: null, op: null, decision: null, actor: null };
 
-const scopesOf = (e: MemoryEvent) =>
-  [e.scope_from, e.scope_to].filter((s): s is string => s !== null);
+/** What a filter reads of an event, or of events alike in it (EventsCounts' rows). */
+type Filtered = Pick<MemoryEvent, "scope_from" | "scope_to" | "op" | "decision" | "actor">;
+
+const scopesOf = (e: Filtered) => [e.scope_from, e.scope_to].filter((s): s is string => s !== null);
 
 /** The values each filter offers: those the visible events carry, sorted. */
-export function filterOptions(events: readonly MemoryEvent[]) {
+export function filterOptions(events: readonly Filtered[]) {
   const sorted = (values: Iterable<string>) => [...new Set(values)].sort();
   return {
     scopes: sorted(events.flatMap(scopesOf)),
@@ -314,10 +316,10 @@ export function filterOptions(events: readonly MemoryEvent[]) {
 }
 
 /** The visible events a filter keeps, in log order; a scope matches the source or the target. */
-export function filterEvents(
-  events: readonly MemoryEvent[],
+export function filterEvents<E extends Filtered>(
+  events: readonly E[],
   filter: TimelineFilter,
-): MemoryEvent[] {
+): E[] {
   return events.filter(
     (e) =>
       (filter.scope === null || scopesOf(e).includes(filter.scope)) &&

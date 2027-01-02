@@ -26835,6 +26835,71 @@
           "item_id": {
             "description": "Only the events naming this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike.",
             "type": "string"
+          },
+          "before": {
+            "description": "Only events with a seq below this one.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "before_id": {
+            "description": "Only the events before the one with this id among the events the actor may see, refused as after_id is; the next page of the newest first.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "The most events of the page; every one when absent.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1000
+          },
+          "order": {
+            "description": "The log's own order, oldest first (the default), or the newest first.",
+            "type": "string",
+            "enum": [
+              "oldest",
+              "newest"
+            ]
+          },
+          "filter": {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "description": "Its source or its target scope.",
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "actor": {
+                "type": "string"
+              },
+              "decisions": {
+                "description": "One of these: deny and ask are the refusals and the questions.",
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "allow",
+                    "deny",
+                    "ask"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "event_ids": {
+            "description": "Only the events with these ids; an id the actor may not see, or the log never held, gives nothing.",
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counts": {
+            "description": "Also how many events the actor may see, by kind and by day: of all of them, whatever the page and its filter.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -26850,6 +26915,195 @@
             "items": {
               "$ref": "#/components/schemas/MemoryEvent"
             }
+          },
+          "more": {
+            "description": "With a limit: whether the page ends before what was asked for does.",
+            "type": "boolean"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "scope_from": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "scope_to": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "write",
+                        "read",
+                        "update",
+                        "evict",
+                        "promote",
+                        "retire",
+                        "lint",
+                        "gate",
+                        "bypass_blocked"
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny",
+                        "ask"
+                      ]
+                    },
+                    "policy_id": {
+                      "type": "string"
+                    },
+                    "actor": {
+                      "type": "string"
+                    },
+                    "guard": {
+                      "description": "Set on the actor's own guards: whether they were given an item.",
+                      "type": "string",
+                      "enum": [
+                        "given",
+                        "nothing"
+                      ]
+                    },
+                    "n": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "scope_from",
+                    "scope_to",
+                    "op",
+                    "decision",
+                    "policy_id",
+                    "actor",
+                    "n"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "day": {
+                      "type": "string",
+                      "description": "The day they were recorded on, as 2026-12-29, UTC."
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "write",
+                        "read",
+                        "update",
+                        "evict",
+                        "promote",
+                        "retire",
+                        "lint",
+                        "gate",
+                        "bypass_blocked"
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny",
+                        "ask"
+                      ]
+                    },
+                    "n": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "day",
+                    "op",
+                    "decision",
+                    "n"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "hours": {
+                "description": "The same by the hour, when all of them lie on two days or fewer.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "hour": {
+                      "type": "string",
+                      "description": "As 2026-12-29T09, UTC."
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "write",
+                        "read",
+                        "update",
+                        "evict",
+                        "promote",
+                        "retire",
+                        "lint",
+                        "gate",
+                        "bypass_blocked"
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny",
+                        "ask"
+                      ]
+                    },
+                    "n": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "hour",
+                    "op",
+                    "decision",
+                    "n"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "total",
+              "rows",
+              "days"
+            ],
+            "additionalProperties": false
+          },
+          "preparing": {
+            "description": "With a limit or counts, on a log an earlier Engram wrote: the totals pages and counts are read by are still being made, so this answer was made from the log itself. It is as right, and slower; absent once they are made.",
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -32876,6 +33130,202 @@
             "items": {
               "$ref": "#/components/schemas/EventView"
             }
+          },
+          "more": {
+            "description": "With a limit: whether the page ends before what was asked for does.",
+            "type": "boolean"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "scope_from": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "scope_to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "write",
+                            "read",
+                            "update",
+                            "evict",
+                            "promote",
+                            "retire",
+                            "lint",
+                            "gate",
+                            "bypass_blocked"
+                          ]
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "deny",
+                            "ask"
+                          ]
+                        },
+                        "policy_id": {
+                          "type": "string"
+                        },
+                        "actor": {
+                          "type": "string"
+                        },
+                        "guard": {
+                          "description": "Set on the actor's own guards: whether they were given an item.",
+                          "type": "string",
+                          "enum": [
+                            "given",
+                            "nothing"
+                          ]
+                        },
+                        "n": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "scope_from",
+                        "scope_to",
+                        "op",
+                        "decision",
+                        "policy_id",
+                        "actor",
+                        "n"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "days": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "day": {
+                          "type": "string",
+                          "description": "The day they were recorded on, as 2026-12-29, UTC."
+                        },
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "write",
+                            "read",
+                            "update",
+                            "evict",
+                            "promote",
+                            "retire",
+                            "lint",
+                            "gate",
+                            "bypass_blocked"
+                          ]
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "deny",
+                            "ask"
+                          ]
+                        },
+                        "n": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "day",
+                        "op",
+                        "decision",
+                        "n"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "hours": {
+                    "description": "The same by the hour, when all of them lie on two days or fewer.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "hour": {
+                          "type": "string",
+                          "description": "As 2026-12-29T09, UTC."
+                        },
+                        "op": {
+                          "type": "string",
+                          "enum": [
+                            "write",
+                            "read",
+                            "update",
+                            "evict",
+                            "promote",
+                            "retire",
+                            "lint",
+                            "gate",
+                            "bypass_blocked"
+                          ]
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "allow",
+                            "deny",
+                            "ask"
+                          ]
+                        },
+                        "n": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "hour",
+                        "op",
+                        "decision",
+                        "n"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "total",
+                  "rows",
+                  "days"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "preparing": {
+            "description": "With a limit or counts, on a log an earlier Engram wrote: the totals pages and counts are read by are still being made, so this answer was made from the log itself. It is as right, and slower; absent once they are made.",
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [

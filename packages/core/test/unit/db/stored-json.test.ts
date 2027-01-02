@@ -93,13 +93,21 @@ test("what JavaScript reads of a text is the fields statements take, and null of
   );
   expect(shallow('{"confidence":1,"content":"text"}')).toBe('{"confidence":1,"content":{}}');
   expect(shallow('{"content":{"facet":3}}')).toBe('{"content":{}}');
-  // An event's: its reason and rule, and of its item what is taken of one, whose it is and what it names as its source.
+  // An item's own words of a fixed form, whatever stands between them.
   expect(
     shallow(
-      '{"op":"write","reason":"r","policy_id":"p","item":{"id":"i","scope":"team:x","owner":"person:ada","version":2,"content":{"facet":"tone","x":[[1]]},"provenance":{"ref":"doc","hash":"h"},"grants":[{"to":"person:eve"}]}}',
+      '{"id":"i","class":"semantic","scope":"team:x","owner":"person:dana","sensitivity":"normal","category":"pay","version":2}',
     ),
   ).toBe(
-    '{"content":{},"reason":"r","policy_id":"p","item":{"content":{"facet":"tone"},"grants":[{"to":"person:eve"}],"version":2,"scope":"team:x","owner":"person:ada","provenance":{"ref":"doc"}}}',
+    '{"content":{},"version":2,"id":"i","scope":"team:x","owner":"person:dana","class":"semantic","sensitivity":"normal","category":"pay"}',
+  );
+  // An event's: its reason, rule and time, and of its item what is taken of one, whose it is and what it names as its source.
+  expect(
+    shallow(
+      '{"op":"write","reason":"r","policy_id":"p","ts":"t","item":{"id":"i","scope":"team:x","owner":"person:ada","version":2,"content":{"facet":"tone","x":[[1]]},"provenance":{"ref":"doc","hash":"h"},"grants":[{"to":"person:eve"}]}}',
+    ),
+  ).toBe(
+    '{"content":{},"reason":"r","policy_id":"p","ts":"t","item":{"content":{"facet":"tone"},"grants":[{"to":"person:eve"}],"version":2,"id":"i","scope":"team:x","owner":"person:ada","provenance":{"ref":"doc"}}}',
   );
   for (const t of ["", "{", "null", "3"]) expect(shallow(t)).toBeNull();
 });

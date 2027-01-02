@@ -1727,6 +1727,16 @@ export const REQUESTS: Record<string, (ctx: Ctx) => Req[]> = {
     { body: { actor: ctx.asker, after: 20 } },
     { body: { actor: ctx.asker, after_id: "{read}" } },
     ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id } })),
+    // Card GV59d4: a page of them, newest first and by a filter, and their counts.
+    { body: { actor: ctx.asker, before: 20, limit: 5 } },
+    { body: { actor: ctx.asker, before_id: "{read}", order: "newest", limit: 7 } },
+    { body: { actor: ctx.asker, limit: 1, counts: true } },
+    { body: { actor: ctx.asker, event_ids: ["{read}", MISSING_ID], order: "newest" } },
+    ...SCOPES.map((scope) => ({ body: { actor: ctx.asker, filter: { scope }, limit: 50 } })),
+    { body: { actor: ctx.asker, filter: { decisions: ["deny", "ask"], op: "write" }, limit: 50 } },
+    { body: { actor: ctx.asker, filter: { actor: "person:bob" }, limit: 50 } },
+    // Every id either log holds, and one neither does, by the page's own way.
+    ...byId(ctx, (id) => ({ body: { actor: ctx.asker, item_id: id, limit: 50 } })),
   ],
   eventAttestations: ({ asker }) => [
     { body: { actor: asker } },

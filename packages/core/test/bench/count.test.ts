@@ -342,6 +342,9 @@ describe("the suite", () => {
 // the rows the same.
 // Card GV59d2: a refusal changes no item, so a denied write no longer looks
 // its item's row up, one statement less (6).
+// Card GV59d4: a write adds to the timeline's totals, one statement more (21),
+// and a denied write to its lanes and to the items apart from the scope too,
+// three more (9); none reads a row.
 const q = (prepares: number, statements: number, rows: number, transactions: number) => ({
   prepares,
   statements,
@@ -349,8 +352,8 @@ const q = (prepares: number, statements: number, rows: number, transactions: num
   execs: 0,
   transactions,
 });
-const write = q(21, 20, 6, 3);
-const deny = q(6, 6, 3, 1);
+const write = q(22, 21, 6, 3);
+const deny = q(9, 9, 3, 1);
 const read = q(15, 24, 116, 2);
 const byId = q(11, 11, 6, 2);
 const EXPECTED_100 = Object.fromEntries(

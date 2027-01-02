@@ -141,6 +141,8 @@ forEachBackend((backend) => {
         INSERT INTO approval_events (kind, key, seq, item_id) VALUES ('open', 'person:omar', 0, '${ITEM}');
         INSERT INTO former_contents (seq, own, item_id, scope, digest, sealed) VALUES (0, 0, '${ITEM}', 'person:omar', 'd', 0);
         INSERT INTO approval_fill (k, item_id, seq, upto) VALUES (0, '', -1, 1);
+        INSERT INTO timeline_lanes (lane, seq) VALUES ('out:team:x', 0);
+        INSERT INTO timeline_apart (scope, item_id, carried) VALUES ('team:x', '${ITEM}', 1);
         INSERT INTO writer_lease (k, epoch, token, holder, taken_at) VALUES (0, 1, 't', 'engram serve', '2026-12-03T09:00:00Z');
       `);
       expect(

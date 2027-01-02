@@ -2039,13 +2039,25 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_events",
     title: "Memory events",
     description:
-      "The audit timeline you may see, oldest first: each event's op, decision, rule, reason, ids, no content. Page: after (next_after), limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source, act: a token's agent).",
+      "The audit timeline you may see, oldest first or order newest: op, decision, rule, reason, ids, no content. Page: after (next_after), before with newest; limit (50). Filters: item_id, scope, op, by, decisions. counts: how many, by kind and day; attested: whose act (method, delegated, source, act).",
     parameters: Type.Object({
       after: Type.Optional(Type.Integer({ minimum: 0 })),
       // Card GV31's fix pass: the page cursor a server under --noninterference takes (next_after_id).
       after_id: Type.Optional(Type.String()),
+      before: Type.Optional(Type.Integer({ minimum: 0 })),
+      before_id: Type.Optional(Type.String()),
+      order: Type.Optional(Type.Union([Type.Literal("oldest"), Type.Literal("newest")])),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
       item_id: Type.Optional(Type.String()),
+      scope: Type.Optional(Type.String()),
+      op: Type.Optional(Type.String()),
+      by: Type.Optional(Type.String()),
+      decisions: Type.Optional(
+        Type.Array(Type.Union([Type.Literal("allow"), Type.Literal("deny"), Type.Literal("ask")]), {
+          maxItems: 3,
+        }),
+      ),
+      counts: Type.Optional(Type.Boolean()),
       attested: Type.Optional(Type.Boolean()),
     }),
     annotations: RO,
@@ -2053,30 +2065,53 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     acts: actsOf("events"),
     example: { limit: 20 },
     async run(args, ctx) {
+      // Card GV59d4: the server cuts the page and filters it, so a page of a
+      // long log is read alone.
+      const filter = {
+        ...(args.scope === undefined ? {} : { scope: String(args.scope) }),
+        ...(args.op === undefined ? {} : { op: String(args.op) }),
+        ...(args.by === undefined ? {} : { actor: String(args.by) }),
+        ...(args.decisions === undefined ? {} : { decisions: args.decisions }),
+      };
+      const newest = args.order === "newest";
       const answer = await post(ctx.client)("/api/v1/events", {
         body: {
           actor: ctx.content,
           ...(args.after === undefined ? {} : { after: Number(args.after) }),
           ...(args.after_id === undefined ? {} : { after_id: String(args.after_id) }),
+          ...(args.before === undefined ? {} : { before: Number(args.before) }),
+          ...(args.before_id === undefined ? {} : { before_id: String(args.before_id) }),
+          ...(newest ? { order: "newest" } : {}),
+          ...(args.item_id === undefined ? {} : { item_id: String(args.item_id) }),
+          ...(Object.keys(filter).length === 0 ? {} : { filter }),
+          ...(args.counts === true ? { counts: true } : {}),
+          limit: args.limit === undefined ? 50 : Number(args.limit),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
-      const all = (answer.data as { events: MemoryEvent[] }).events.filter(
-        (e) => args.item_id === undefined || e.item_id === args.item_id,
-      );
-      const limit = args.limit === undefined ? 50 : Number(args.limit);
-      const page = all.slice(0, limit);
+      const told = answer.data as {
+        events: MemoryEvent[];
+        more?: boolean;
+        counts?: unknown;
+        preparing?: true;
+      };
+      const page = told.events;
+      const counts = {
+        ...(told.counts === undefined ? {} : { counts: told.counts }),
+        ...(told.preparing === true ? { preparing: true } : {}),
+      };
       const last = page.at(-1);
       // Card GV31: a server under --noninterference answers events without
       // their seq and refuses a request naming one; the page then answers
       // next_after_id, the last event's id, which after_id takes, and its
       // attestations are asked for by event id.
       const positioned = page.every((e) => typeof e.seq === "number");
-      const more = all.length > limit && last !== undefined;
+      const more = told.more === true && last !== undefined;
+      const way = newest ? "next_before" : "next_after";
       const next = positioned
-        ? { next_after: more ? last.seq : null }
-        : { next_after: null, next_after_id: more ? last.id : null };
-      if (args.attested !== true) return answered({ events: withheld(page), ...next });
+        ? { [way]: more ? last.seq : null }
+        : { [way]: null, [`${way}_id`]: more ? last.id : null };
+      if (args.attested !== true) return answered({ events: withheld(page), ...next, ...counts });
       // Card TW4: whose act each was, for exactly the events of this page.
       const attested = await post(ctx.client)("/api/v1/events/attestations", {
         body: {
@@ -2097,6 +2132,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           attestation: byId.get(e.id) ?? null,
         })),
         ...next,
+        ...counts,
       });
     },
   }),

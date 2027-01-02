@@ -18,6 +18,13 @@
 // sentence in its title; a row of chips above the table, each with the
 // badge's own word and count, filters by it (review of card TW4, finding 4).
 //
+// A page at a time (card GV59d4): given `paged`, `events` are the first of what
+// the filter keeps, in the log's order or the newest first, both of which the
+// server cuts. The next page is asked for as its rows come into view; the
+// filters' values and the counts are of all the viewer may see, by the
+// server's own count. Any other column's sort, a chip of whose act, and the
+// End key are over every event, so each asks for the rest first.
+//
 // The policy that decided it (card GV32b): beside the policy id, an event
 // that names its policy's sha256 shows it shortened (in full in its title
 // and the detail), and a policy or membership change is marked as one.
@@ -25,6 +32,7 @@
 import {
   attestationBadge,
   attestationChips,
+  type EventsCounts,
   filterEvents,
   filterOptions,
   policyShaText,
@@ -111,6 +119,23 @@ const optionsOf = {
   actor: "actors",
 } as const satisfies Record<keyof TimelineFilter, keyof ReturnType<typeof filterOptions>>;
 
+/** What a table that holds the first of the viewer's events is told of the rest. */
+export interface Paged {
+  /** Of every event the viewer may see. */
+  counts: EventsCounts;
+  /** Whether more of what the filter keeps follows the last row. */
+  more: boolean;
+  newest: boolean;
+  onOrder: (newest: boolean) => void;
+  /** Asks for the next page; nothing while one is on its way. */
+  onMore: () => void;
+  /** Asks for every event, after which the table is given no `paged`. */
+  onWhole: () => void;
+}
+
+/** The columns whose order is the log's own. */
+const LOG_ORDER = new Set(["seq", "time"]);
+
 export function EventTable({
   events,
   filter,
@@ -120,6 +145,8 @@ export function EventTable({
   prefix = "",
   attestations,
   viewer,
+  paged,
+  onShown,
 }: {
   events: readonly MemoryEvent[];
   filter: TimelineFilter;
@@ -132,8 +159,16 @@ export function EventTable({
   attestations?: ReadonlyMap<string, EventAttestation>;
   /** The viewer's id, so an unverified act of its own reads as its own. */
   viewer?: string;
+  /** Given when `events` are the first of more (see the module comment). */
+  paged?: Paged | undefined;
+  /** Told how the table shows its events, whether it orders them itself or the server does. */
+  onShown?: ((shown: { newest: boolean; rest: boolean }) => void) | undefined;
 }) {
-  const options = useMemo(() => filterOptions(events), [events]);
+  const options = useMemo(
+    () => filterOptions(paged?.counts.rows ?? events),
+    [events, paged?.counts],
+  );
+  const total = paged?.counts.total ?? events.length;
   // The legend's chip chosen, by the badge's own word.
   const [whose, setWhose] = useState<string | null>(null);
   const badgeOf = (e: MemoryEvent) => attestationBadge(attestations?.get(e.id), e.actor === viewer);
@@ -152,16 +187,39 @@ export function EventTable({
   );
   const columns = useMemo(() => columnsFor(attestations, viewer), [attestations, viewer]);
   const [sorting, setSorting] = useState<SortingState>([]);
+  const scroll = useRef<HTMLDivElement>(null);
+  // The rows of a page are in the order asked of the server already.
+  const byServer = paged !== undefined && sorting.every((s) => LOG_ORDER.has(s.id));
   const table = useTable({
     features,
     columns,
     data: shown,
     getRowId: (e) => e.id,
     state: { sorting },
-    onSortingChange: setSorting,
+    manualSorting: byServer,
+    onSortingChange: (change) => {
+      const next = typeof change === "function" ? change(sorting) : change;
+      setSorting(next);
+      if (paged === undefined) return;
+      const [by] = next;
+      // Another order begins at its first row, wherever the last was read to.
+      scroll.current?.scrollTo({ top: 0 });
+      if (by === undefined || LOG_ORDER.has(by.id)) paged.onOrder(by?.desc === true);
+      else paged.onWhole();
+    },
   });
+  const [by] = sorting;
+  const newest = by !== undefined && LOG_ORDER.has(by.id) && by.desc;
+  const rest = (by !== undefined && !LOG_ORDER.has(by.id)) || whose !== null;
+  useEffect(() => onShown?.({ newest, rest }), [onShown, newest, rest]);
   const rows = table.getRowModel().rows;
-  const scroll = useRef<HTMLDivElement>(null);
+  /** The events the filter keeps, here or not yet; undefined while the rest is on its way to be told apart by whose act each was, which no count of the server's says. */
+  const kept =
+    paged === undefined
+      ? shown.length
+      : whose !== null
+        ? undefined
+        : filterEvents(paged.counts.rows, filter).reduce((n, r) => n + r.n, 0);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroll.current,
@@ -170,6 +228,19 @@ export function EventTable({
     getItemKey: (i) => rows[i]?.id ?? i,
   });
   const visible = virtualizer.getVirtualItems();
+  const nearEnd = (visible.at(-1)?.index ?? 0) >= rows.length - 1;
+  // And so does another filter of the server's.
+  const pages = paged !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new filter is what it answers
+  useEffect(() => {
+    if (pages) scroll.current?.scrollTo({ top: 0 });
+  }, [filter]);
+  const more = paged?.more === true ? paged.onMore : undefined;
+  // Runs again with each page, so a view the last one did not fill asks for another.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows.length is what a page changes
+  useEffect(() => {
+    if (nearEnd) more?.();
+  }, [nearEnd, more, rows.length]);
   const body = useRef<HTMLTableSectionElement>(null);
   const [active, setActive] = useState(0);
   // The row a key asked for, focused once it is in the page.
@@ -193,6 +264,14 @@ export function EventTable({
     wanted.current = null;
     row.focus();
   });
+  // The End key on a page: the last row is gone to once every event is here.
+  const toEnd = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the rest arrives
+  useEffect(() => {
+    if (paged !== undefined || !toEnd.current) return;
+    toEnd.current = false;
+    focusRow(rows.length - 1);
+  }, [paged, rows.length]);
   const padTop = visible[0]?.start ?? 0;
   const padBottom = Math.max(0, virtualizer.getTotalSize() - (visible.at(-1)?.end ?? 0));
   const width = columns.length;
@@ -218,12 +297,21 @@ export function EventTable({
           </label>
         ))}
         <span className="muted" data-testid={`${prefix}timeline-count`}>
-          {shown.length} of {events.length} events
+          {kept === undefined
+            ? `loading the rest of ${total} events to count them`
+            : `${kept} of ${total} events`}
         </span>
       </div>
       {attestations !== undefined && (
         <fieldset className="whose-legend" data-testid={`${prefix}whose-legend`}>
-          <legend>Whose act</legend>
+          <legend>
+            Whose act
+            {paged === undefined
+              ? ""
+              : whose === null
+                ? `, of the ${events.length} loaded so far`
+                : `, of the ${events.length} loaded so far; the rest is loading`}
+          </legend>
           {chips.map((chip) => (
             <button
               key={chip.label}
@@ -233,7 +321,10 @@ export function EventTable({
               data-testid={`${prefix}whose-chip`}
               data-kind={chip.kind}
               data-label={chip.label}
-              onClick={() => setWhose(whose === chip.label ? null : chip.label)}
+              onClick={() => {
+                paged?.onWhole();
+                setWhose(whose === chip.label ? null : chip.label);
+              }}
             >
               {chip.label} <span className="whose-count">{chip.count}</span>
             </button>
@@ -241,7 +332,10 @@ export function EventTable({
         </fieldset>
       )}
       <div className="table-scroll" ref={scroll} data-testid={`${prefix}timeline-scroll`}>
-        <table className="event-table" aria-rowcount={rows.length + 1}>
+        <table
+          className="event-table"
+          aria-rowcount={kept === undefined ? -1 : Math.max(kept, rows.length) + 1}
+        >
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
@@ -314,7 +408,10 @@ export function EventTable({
                               : null;
                     if (to !== null) {
                       k.preventDefault();
-                      focusRow(to);
+                      if (k.key === "End" && paged !== undefined) {
+                        toEnd.current = true;
+                        paged.onWhole();
+                      } else focusRow(to);
                     } else if (k.key === "Enter" || k.key === " ") {
                       k.preventDefault();
                       choose();

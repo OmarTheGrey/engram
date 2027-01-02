@@ -242,7 +242,11 @@ const GUARD_PATH: readonly string[] = [
   "SELECT coalesce(max(seq) + 1, 0) AS seq FROM events",
   "INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body) VALUES (?)",
   "SELECT * FROM projection_head WHERE k = 0",
-  "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed, approvals) VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id, max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items, digest_key = excluded.digest_key, unkeyed = excluded.unkeyed, approvals = excluded.approvals",
+  "INSERT INTO projection_head (k, seq, event_id, max_ts, withheld, items, digest_key, unkeyed, approvals, timeline) VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, event_id = excluded.event_id, max_ts = excluded.max_ts, withheld = excluded.withheld, items = excluded.items, digest_key = excluded.digest_key, unkeyed = excluded.unkeyed, approvals = excluded.approvals, timeline = excluded.timeline",
+  // Card GV59d4: an event that names a scope, added to the timeline's tables by an append that writes the head row above.
+  "INSERT INTO timeline_totals (scope, day, side, other, op, decision, policy_id, actor, kind, n) VALUES (?) ON CONFLICT (scope, day, side, other, op, decision, policy_id, actor, kind) DO UPDATE SET n = timeline_totals.n + excluded.n",
+  "INSERT INTO timeline_apart (scope, item_id, carried) VALUES (?) ON CONFLICT (scope, item_id) DO UPDATE SET carried = excluded.carried WHERE timeline_apart.carried < excluded.carried",
+  "INSERT INTO timeline_lanes (lane, seq) VALUES (?) ON CONFLICT (lane, seq) DO NOTHING",
   "sqlite: SELECT id, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
   "sqlite: SELECT id, seq, body FROM items WHERE id IN (SELECT value FROM json_each(?))",
   "sqlite: INSERT INTO read_counts (item_id, n) SELECT v.value, count(*) FROM (SELECT value FROM json_each(?)) AS v WHERE true GROUP BY v.value ON CONFLICT (item_id) DO UPDATE SET n = read_counts.n + excluded.n",

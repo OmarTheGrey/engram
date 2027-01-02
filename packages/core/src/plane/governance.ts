@@ -66,6 +66,7 @@ import { outsideReasonContext } from "../reason-context.ts";
 import type { Policy, Provenance, ScopeLevel } from "../schema.ts";
 import { type MemoryEvent, POLICY_HASH_VERSION } from "../schema.ts";
 import { inWriteQueue } from "./queue.ts";
+import { GOVERNANCE_LANE, ofLane, oneView, timelineGap } from "./timeline-table.ts";
 
 /** The rule a recorded policy change is appended under. */
 export const POLICY_CHANGE_ID = "engram/policy/change";
@@ -435,8 +436,9 @@ const RULE_MARKS = [POLICY_CHANGE_ID, MEMBERSHIP_CHANGE_ID].map((id) => `%"polic
 /**
  * The recorded policy and membership changes `viewer` may see (see the
  * header), oldest first: every one to an auditor, its own membership changes
- * to anyone else. Reads the gate events whose body names one of the two
- * rules (an audit route, off the guard path); appends nothing.
+ * to anyone else. Read by the timeline's lanes (card GV59d4) or, until those may
+ * answer, from the gate events whose body names one of the two rules; appends
+ * nothing.
  */
 export function policyHistory(
   db: Db,
@@ -445,11 +447,20 @@ export function policyHistory(
 ): PolicyHistory {
   const auditScope = options.auditScope ?? DEFAULT_AUDIT_SCOPE;
   const auditor = viewer.memberships.includes(auditScope);
-  const rows = db
-    .prepare(
-      "SELECT body FROM events WHERE op = 'gate' AND (body LIKE ? OR body LIKE ?) ORDER BY seq",
-    )
-    .all(...RULE_MARKS);
+  const lane = auditor ? GOVERNANCE_LANE : ofLane(viewer.id);
+  const read = () =>
+    timelineGap(db).ready && !lane.includes("\u0000")
+      ? db
+          .prepare(
+            "SELECT e.body FROM timeline_lanes l JOIN events e ON e.seq = l.seq WHERE l.lane = ? ORDER BY l.seq",
+          )
+          .all(lane)
+      : db
+          .prepare(
+            "SELECT body FROM events WHERE op = 'gate' AND (body LIKE ? OR body LIKE ?) ORDER BY seq",
+          )
+          .all(...RULE_MARKS);
+  const rows = oneView(db, read);
   const changes: GovernanceChange[] = [];
   for (const row of rows) {
     const event = parseEvent(db, row.body);

@@ -36,6 +36,8 @@ import {
   type DeletionReport,
   erasureReceipt,
   failureWords,
+  fillApprovals,
+  fillTimeline,
   InvalidCallError,
   idProblem,
   ingestLogKey,
@@ -268,6 +270,15 @@ export async function eraseWorkspace(
     await rememberStore(deps, storeOwner(store.owner), store.scope, options.now()).catch(
       () => false,
     );
+  // Cards GV59d2 and GV59d4: nor does what an older log's tables still lack wait
+  // for the next to open it, whose filling would do the same.
+  if (options.reclaim)
+    for (const fill of [() => fillApprovals(db), () => fillTimeline(db, { alone: true })])
+      try {
+        fill();
+      } catch {
+        // As above: whoever opens it next fills them, and answers are right meanwhile.
+      }
   const { reclaimed, reclaimError } = afterErasure(
     options.reclaim ? { reclaim: () => reclaimSqlite(db) } : {},
   );

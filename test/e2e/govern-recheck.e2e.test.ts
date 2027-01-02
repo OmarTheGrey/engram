@@ -83,7 +83,13 @@ describe.skipIf(skip !== undefined)("the Govern console's recheck", () => {
       item_ids: [],
       schema_version: 1,
     };
-    await page.route(`${API}/events`, (r) => r.fulfill(json({ events: [event] })));
+    const { op, decision, policy_id, actor, scope_from, scope_to } = event;
+    const counts = {
+      total: 1,
+      rows: [{ op, decision, policy_id, actor, scope_from, scope_to, n: 1 }],
+      days: [{ day: "2026-11-02", op, decision, n: 1 }],
+    };
+    await page.route(`${API}/events`, (r) => r.fulfill(json({ events: [event], counts })));
     await page.route(`${API}/events/attestations`, (r) => r.fulfill(json({ attestations: [] })));
     await go(page, "#/govern/log", "log-timeline-row");
     expect(await page.getByTestId("log-timeline-row").locator(".reason").textContent()).toBe(words);

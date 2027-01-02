@@ -235,6 +235,10 @@ export const CONTROLS: Readonly<Record<string, ControlSpec>> = {
   "ViewAs.tsx/view-as-question": { text: ROTATES },
   "ViewAs.tsx/view-as-k": { text: "5" },
   "console/DataTable.tsx/*-filter*": { text: "retire" },
+  "console/DataTable.tsx/*-rest*": {
+    cannot:
+      "it is under the first 200 of a longer table, and no table of the world has as many; test/e2e/log-pages.e2e.test.ts presses it",
+  },
   "console/Shell.tsx/keys onKey": { text: "Control+k" },
   "console/Shell.tsx/keys keys": { steps: [click("palette-open")], text: "Escape" },
   "console/Shell.tsx/a.click(skip)": {

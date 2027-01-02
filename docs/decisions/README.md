@@ -85,6 +85,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0077 | A store is asked what changed before a read: by its files' bytes up to 1,000 files, by what the system says of them beyond, with every file read again within ten minutes by a server and within a day by commands | accepted under the lead's instruction of 2026-12-03 (card GV59d3, after one review); supersedes nothing; adds two optional methods to ADR 0013's contract |
 | 0078 | The approval queue is read by index, and stays a projection of the events | accepted 2026-12-29 (card GV59d2); supersedes nothing; ADR 0053 stands |
 | 0079 | An id is whole characters, and content is nested no deeper than its readers go | accepted (card GV72, on three conditions met in it); supersedes nothing; adds a rule to the write gate (ADR 0021), the actor every call names (ADR 0042) and adoption (ADR 0013), and closes what ADR 0076's decision 7 left open |
+| 0080 | A page of the events, and their counts, are read by lanes and totals kept beside the log | accepted (card GV59d4); supersedes nothing; migration 25 |
 
 ---
 

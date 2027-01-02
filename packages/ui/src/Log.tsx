@@ -2,8 +2,8 @@
 // and latest checkpoint from the audit statement of the whole log counted for
 // the viewer (POST /audit/export, card E9.15; unsigned, never content), the
 // log's growth as the viewer sees it, and every event the viewer may see in
-// the inspector's virtualised event table with whose act each was (POST
-// /events and /events/attestations). A log whose links do not follow answers
+// the inspector's virtualised event table with whose act each was, a page at a
+// time (POST /events and /events/attestations; timeline-pages.ts). A log whose links do not follow answers
 // the statement 400 with the code broken_chain, which the page shows as a
 // broken chain with what to run. Links that do follow are said to be
 // consistent and no more: the page cannot see a tail that was cut off, and
@@ -13,31 +13,24 @@
 // and the snapshot at open (cards GV18 and GV19) have no route yet: card
 // GV24c serves them.
 import {
-  attestationsByEvent,
   chainStatus,
   chainWords,
   checkedAsOf,
   checkpointLag,
   decisionSeries,
   growth,
-  NO_FILTER,
   plainText,
-  type TimelineFilter,
+  timesOf,
 } from "@engram/view";
 import { useEffect, useMemo, useState } from "react";
-import type { Actor, EngramClient, EventAttestation, MemoryEvent } from "./api/index.ts";
+import type { Actor, EngramClient, MemoryEvent } from "./api/index.ts";
 import { GrowthLine, Stat } from "./console/charts.tsx";
 import { useRefresh } from "./console/live.ts";
-import { Load, type Loaded, Page, Panel } from "./console/parts.tsx";
-import { fetchAttestations } from "./data.ts";
+import { Load, type Loaded, Page, Panel, Preparing } from "./console/parts.tsx";
 import { EventTable } from "./EventTable.tsx";
-import { type ChainProgress, fetchAudit, fetchEvents, loaded, OPERATOR } from "./govern-data.ts";
+import { type ChainProgress, fetchAudit, loaded, OPERATOR } from "./govern-data.ts";
 import { EventDetail } from "./parts.tsx";
-
-interface Timeline {
-  events: MemoryEvent[];
-  attestations: ReadonlyMap<string, EventAttestation>;
-}
+import { useTimeline } from "./timeline-pages.ts";
 
 export function Log({
   client,
@@ -52,47 +45,48 @@ export function Log({
   const [progress, setProgress] = useState<ChainProgress | null>(null);
   /** Whether a check is under way: what is shown of one before it is said to be the old one's. */
   const [checking, setChecking] = useState(true);
-  const [timeline, setTimeline] = useState<Loaded<Timeline>>({ state: "loading" });
-  const [filter, setFilter] = useState<TimelineFilter>(NO_FILTER);
   const [selected, setSelected] = useState<MemoryEvent | null>(null);
   const refresh = useRefresh();
+  // The events first (card GV59d4): the check reads the whole log, and a
+  // server answers one call at a time.
+  const [events, setEvents] = useState<{ here: unknown }>({ here: null });
+  const {
+    pages: timeline,
+    filter,
+    setFilter,
+    paged,
+    onShown,
+  } = useTimeline(client, viewer, refresh, () =>
+    setEvents((e) => (e.here === refresh ? e : { here: refresh })),
+  );
   useEffect(() => {
+    if (events.here === null) return;
     let live = true;
-    void refresh;
     setProgress(null);
     setChecking(true);
-    // The events first (card GV59d4): the check reads the whole log, and a
-    // server answers one call at a time.
     void loaded(
-      (async () => ({
-        events: await fetchEvents(client, viewer),
-        attestations: attestationsByEvent(await fetchAttestations(client, viewer)),
-      }))(),
-    )
-      .then((v) => {
-        if (live) setTimeline(v);
-        return loaded(
-          fetchAudit(
-            client,
-            viewer,
-            (p) => live && setProgress(p),
-            () => live,
-          ),
-          OPERATOR,
-        );
-      })
-      .then((v) => {
-        if (!live) return;
-        setAudit(v);
-        setChecking(false);
-      });
+      fetchAudit(
+        client,
+        viewer,
+        (p) => live && setProgress(p),
+        () => live,
+      ),
+      OPERATOR,
+    ).then((v) => {
+      if (!live) return;
+      setAudit(v);
+      setChecking(false);
+    });
     return () => {
       live = false;
     };
-  }, [client, viewer, refresh]);
+  }, [client, viewer, events]);
   const notes = audit.state === "ready" ? chainStatus(audit.data).notes : [];
-  const events = timeline.state === "ready" ? timeline.data.events : undefined;
-  const points = useMemo(() => growth(decisionSeries(events ?? [], null)), [events]);
+  const counts = timeline.state === "ready" ? timeline.data.counts : undefined;
+  const points = useMemo(
+    () => (counts === undefined ? [] : growth(decisionSeries(timesOf(counts, null)))),
+    [counts],
+  );
   return (
     <Page
       title="Event log and chain"
@@ -118,6 +112,7 @@ export function Log({
         next={{ invalid: "check the viewer in the header" }}
         ready={(t) => (
           <div className="panels">
+            <Preparing when={t.preparing === true} />
             <Panel
               title="Growth"
               note="Events you may see, running total."
@@ -132,22 +127,29 @@ export function Log({
               wide
               testid="log-events"
             >
+              {t.unattested !== undefined && (
+                <p className="panel-state" role="status" data-testid="log-unattested">
+                  {t.unattested}
+                </p>
+              )}
               <EventTable
                 events={t.events}
-                attestations={t.attestations}
+                {...(t.attestations === undefined ? {} : { attestations: t.attestations })}
                 viewer={viewer.id}
                 filter={filter}
                 onFilter={setFilter}
                 selected={selected}
                 onSelect={setSelected}
                 prefix="log-"
+                paged={paged}
+                onShown={onShown}
               />
               {selected !== null && (
                 <div data-testid="log-detail">
                   <EventDetail
                     event={selected}
-                    attestation={t.attestations.get(selected.id)}
-                    attested
+                    attestation={t.attestations?.get(selected.id)}
+                    attested={t.attestations !== undefined}
                     viewer={viewer.id}
                   />
                 </div>

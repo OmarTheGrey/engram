@@ -296,6 +296,11 @@ const PROJECTION_TABLES = new Set([
   "approval_events",
   "former_contents",
   "approval_fill",
+  // Card GV59d4: the timeline's lanes and totals, of scopes, ids, rules, days and numbers.
+  "timeline_lanes",
+  "timeline_apart",
+  "timeline_totals",
+  "timeline_marks",
 ]);
 
 /** A row's cells as the scan reads them: a projection snapshot's body decompressed, so its content is searched (card GV19). */

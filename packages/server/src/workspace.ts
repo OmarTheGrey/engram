@@ -51,6 +51,7 @@ import {
   digestKeyReport,
   durabilityReport,
   fillApprovals,
+  fillOnOpen,
   holdsWrappedKeys,
   ingestRoot,
   type KeyProvider,
@@ -87,9 +88,11 @@ import {
   recordPolicyNow,
   shredding,
   stampHandle,
+  startTimelineFill,
   storeMarksTable,
   syncBeforeRead,
   type TextIndexState,
+  type TimelineFill,
   takeWriterLease,
   textIndexState,
   useSealing,
@@ -1083,6 +1086,13 @@ export interface WorkspaceOptions extends StoreFlags {
   /** What repeats a server's fill of the approval queue's tables (card GV59d2); an unref'd setInterval when absent. */
   fill?: Pick<AdoptionClock, "every">;
   /**
+   * Card GV59d4 (ADR 0080): what this open does for the timeline's tables of a
+   * log written before them. A command gives them a moment (absent); a process
+   * that keeps the log open fills them behind its answers ("behind", what an
+   * opener with background `adoption` does too); a hook leaves them ("leave").
+   */
+  timeline?: "behind" | "leave";
+  /**
    * Card GV32b: record governance. The plane is built with `governance: {
    * record: true }`, so every event names the policy's sha256, and the open
    * records the policy (core's recordPolicyNow: one engram/policy/change
@@ -1478,6 +1488,13 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
             approvalsReady(db);
           }
         }
+        if (options.projectionAtOpen !== false && fillsBehind === undefined)
+          try {
+            fillOnOpen(db);
+          } catch {
+            // A handle that may not write leaves them: what is asked is answered
+            // the long way, and what is wrong with the log its own work meets.
+          }
         // Card GV32b: the policy the log is opened under, recorded against its
         // head, outside any request's context (the process's own record).
         if (governance !== undefined) {
@@ -1505,6 +1522,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       bare = raw.db;
       // Card GV1: the store's adoption, in the background from here on.
       if (adoption !== undefined) void adoption.start();
+      if (fillsBehind === true) timelineFill = startTimelineFill(() => db);
     }
     return log;
   };
@@ -1520,6 +1538,14 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db, wrap) }
       : opened;
   let digest: DigestKeyring | undefined;
+  /** Card GV59d4: true for an open that fills the timeline's tables behind its answers, false for one that leaves them. */
+  const fillsBehind =
+    options.timeline === "leave"
+      ? false
+      : options.timeline === "behind" || options.adoption !== undefined
+        ? true
+        : undefined;
+  let timelineFill: TimelineFill | undefined;
   /** Lets the writer lease go (its lock, and the row's released_at); a failure is the next holder's to see. */
   function letGo(): void {
     const held = lease;
@@ -1562,6 +1588,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     wanted?.();
     filling?.();
     filling = undefined;
+    timelineFill?.stop();
     letGo();
     log?.db.close();
   };

@@ -20,8 +20,11 @@ import { checkLogInChild } from "@engram/cli/tui/log-check";
 import {
   type Adapter,
   catchUpTextIndex,
+  clearTimeline,
   type Db,
   fillApprovals,
+  fillOnOpen,
+  fillStep,
   type MemoryItem,
   MIGRATIONS,
   migrate,
@@ -30,6 +33,7 @@ import {
   recordDigest,
   recordPolicyNow,
   syncBeforeRead,
+  timelineGap,
 } from "@engram/core";
 import { createKit } from "@engram/kit";
 import { createEngramExtension } from "@engram/pi-extension";
@@ -213,6 +217,28 @@ const TASKS: Readonly<Record<string, (w: World) => Promise<Prepared> | Prepared>
   "approval tables filled at open#whole": (w) => unfilled(w, (db) => fillApprovals(db)),
   "approval tables filled beside a server": (w) =>
     unfilled(w, (db) => fillApprovals(db, { pages: 1, rows: 100 })),
+  "timeline's tables, filled at open": (w) => {
+    const ws = opened(w);
+    const { db } = ws.deps;
+    clearTimeline(db);
+    const was = timelineGap(db);
+    return {
+      call: async () => fillOnOpen(db),
+      after: () => ({ moved: JSON.stringify(timelineGap(db)) !== JSON.stringify(was) }),
+      close: () => ws.close(),
+    };
+  },
+  "timeline's tables, filled behind the answers": (w) => {
+    const ws = opened(w);
+    const { db } = ws.deps;
+    clearTimeline(db);
+    const was = timelineGap(db);
+    return {
+      call: async () => fillStep(db),
+      after: () => ({ moved: JSON.stringify(timelineGap(db)) !== JSON.stringify(was) }),
+      close: () => ws.close(),
+    };
+  },
   "migrations at open": (w) => {
     // The world's log with its last migration undone: what that made is dropped, and its record.
     const at = String(w.values.db);

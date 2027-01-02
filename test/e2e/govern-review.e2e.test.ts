@@ -8,7 +8,7 @@
 // held write is never drawn as allowed; an unknown address reads nothing.
 // Then what every page owes a reader: a title, a main landmark, a refresh, a
 // time its figures are of, and no card or decision number in its words.
-import type { Page, Route } from "playwright";
+import type { Page, Request, Route } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   approvalsWorkspace,
@@ -51,6 +51,48 @@ const events = (n: number) =>
     item_ids: [],
     schema_version: 1,
   }));
+
+/** POST /events over `all`, as the server answers it: a page by its filter, order and limit, and the counts of all (card GV59d4). */
+const served = (all: ReturnType<typeof events>) => async (route: Route) => {
+  const { limit, order, filter, event_ids, counts } = route.request().postDataJSON() as {
+    limit?: number;
+    order?: string;
+    filter?: { decisions?: string[] };
+    event_ids?: string[];
+    counts?: boolean;
+  };
+  const kept = all.filter(
+    (e) =>
+      (filter?.decisions === undefined || filter.decisions.includes(e.decision)) &&
+      (event_ids === undefined || event_ids.includes(e.id)),
+  );
+  if (order === "newest") kept.reverse();
+  const tally = (keyOf: (e: (typeof all)[number]) => object) => {
+    const rows = new Map<string, { n: number }>();
+    for (const e of all) {
+      const key = JSON.stringify(keyOf(e));
+      rows.set(key, { ...JSON.parse(key), n: (rows.get(key)?.n ?? 0) + 1 });
+    }
+    return [...rows.values()];
+  };
+  await route.fulfill(
+    json({
+      events: kept.slice(0, limit ?? kept.length),
+      ...(limit === undefined ? {} : { more: kept.length > limit }),
+      ...(counts !== true
+        ? {}
+        : {
+            counts: {
+              total: all.length,
+              rows: tally(({ scope_from, scope_to, op, decision, policy_id, actor }) => ({
+                ...{ scope_from, scope_to, op, decision, policy_id, actor },
+              })),
+              days: tally(({ ts, op, decision }) => ({ day: ts.slice(0, 10), op, decision })),
+            },
+          }),
+    }),
+  );
+};
 
 describe.skipIf(skip !== undefined)("the Govern console's review", () => {
   const { browser } = launched as Exclude<typeof launched, { skip: string }>;
@@ -253,7 +295,7 @@ describe.skipIf(skip !== undefined)("the Govern console's review", () => {
     const many = events(20_000);
     const p = await browser.newPage({ viewport: { width: 1360, height: 900 } });
     p.on("pageerror", (e) => suite.failures.push(String(e)));
-    await p.route(`${API}/events`, (r) => r.fulfill(json({ events: many })));
+    await p.route(`${API}/events`, served(many));
     await p.route(`${API}/events/attestations`, (r) => r.fulfill(json({ attestations: [] })));
     await p.goto(`${at.url}/#/govern/decisions`);
     await p.getByTestId("key-input").fill(at.key);
@@ -262,7 +304,12 @@ describe.skipIf(skip !== undefined)("the Govern console's review", () => {
     await table.locator("tbody tr[data-key]").first().waitFor();
     const drawn = () => table.locator("tbody tr[data-key]").count();
     expect(await drawn()).toBeLessThan(200);
-    expect(await table.locator("table").getAttribute("aria-rowcount")).toBe("5001");
+    // The newest first, and every one once it is asked for.
+    await p.getByTestId("decisions-flagged-table-rest").click();
+    await expect
+      .poll(() => table.locator("table").getAttribute("aria-rowcount"), { timeout: 10_000 })
+      .toBe("5001");
+    expect(await drawn()).toBeLessThan(200);
     await table.locator("tbody tr[data-key]").first().focus();
     await p.keyboard.press("End");
     // Newest first, so the last is the first denial, reached and focused.
@@ -294,7 +341,8 @@ describe.skipIf(skip !== undefined)("the Govern console's review", () => {
 
   it("finding 8: a page that fails to draw says so inside the shell, and the next page works", async () => {
     const p = await browser.newPage();
-    await p.route(`${API}/events`, (r) => r.fulfill(json({ events: [{ op: 1 }, null] })));
+    const counts = { total: 2, rows: [{ op: 1, n: 1 }, null], days: [] };
+    await p.route(`${API}/events`, (r) => r.fulfill(json({ events: [{ op: 1 }, null], counts })));
     await p.goto(`${at.url}/#/govern/decisions`);
     await p.getByTestId("key-input").fill(at.key);
     await p.getByTestId("key-apply").click();
@@ -485,8 +533,9 @@ describe.skipIf(skip !== undefined)("the Govern console's review", () => {
     await go(page, "#/govern/decisions", "decisions-rule-table");
     const before = fixture.workspace.plane.events().length;
     let asked = 0;
-    const count = (r: { url(): string }) => {
-      if (r.url().endsWith("/api/v1/events")) asked++;
+    // Its counts are asked for once; the writes the queue holds are asked for by their ids beside them.
+    const count = (r: Request) => {
+      if (r.url().endsWith("/api/v1/events") && r.postDataJSON().counts === true) asked++;
     };
     page.on("request", count);
     await page.getByTestId("refresh").click();

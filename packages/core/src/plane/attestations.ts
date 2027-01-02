@@ -80,14 +80,12 @@
 // later card adds does not move this answer.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
-import { allEvents, currentItems } from "../events.ts";
-import { type AttestationRecord, readAttestations } from "../log/chain.ts";
+import { type AttestationRecord, attestationsOf } from "../log/chain.ts";
 import { type MemoryEvent, type Policy, ProvenanceKind } from "../schema.ts";
 import { keptForms } from "../text.ts";
 import { type EventView, visibleEvents } from "../visible.ts";
 import { ADOPT_NARROWED_ID, ADOPTION_PREFIX } from "./commit.ts";
-import { accessTime } from "./read.ts";
-import { withholdLookup } from "./withheld.ts";
+import { type TimelineEntry, timeline } from "./timeline.ts";
 
 type Kind = (typeof ProvenanceKind.options)[number];
 
@@ -129,6 +127,9 @@ export interface AttestationQuery {
   after?: number;
   /** Only the events with these seqs; a seq the viewer may not see, or the log never held, gives nothing. */
   seqs?: readonly number[];
+  /** Only those after this event of the viewer's timeline, and only those with these ids (plane/timeline.ts). */
+  after_id?: string;
+  event_ids?: readonly string[];
   /**
    * Whether the viewer was verified, so its own credential's issuer and
    * subject may be shown it; false for a self-asserted actor (the loopback
@@ -269,6 +270,20 @@ export function attestationsShownTo(
   const after = query.after ?? -1;
   const asked = query.seqs === undefined ? undefined : new Set(query.seqs);
   const made = new Map(events.map((e) => [e.seq, e]));
+  return visibleEvents(viewer, events, view)
+    .filter((e) => e.seq > after && (asked === undefined || asked.has(e.seq)))
+    .map((shown) =>
+      attestationShown(viewer, { stored: made.get(shown.seq) ?? shown, shown }, rows, query),
+    );
+}
+
+/** The attestation of one event `viewer` is shown as `shown`, from its row in `rows`, by seq. */
+function attestationShown(
+  viewer: Actor,
+  { stored: original, shown }: TimelineEntry,
+  rows: ReadonlyMap<number, AttestationRecord>,
+  query: Pick<AttestationQuery, "credentials" | "acts">,
+): EventAttestation {
   // A self-asserted viewer, and a model-sourced one (an agent under its
   // person's id: the MCP server's content actor, or a key marked for
   // delegation on a content route), see no credential identifier (review of
@@ -276,46 +291,42 @@ export function attestationsShownTo(
   const verified = query.credentials !== false && viewer.source !== "model";
   // The act claim is gated apart: hidden only from a self-asserted viewer.
   const acts = query.acts ?? query.credentials !== false;
-  return visibleEvents(viewer, events, view)
-    .filter((e) => e.seq > after && (asked === undefined || asked.has(e.seq)))
-    .map((shown) => {
-      const original = made.get(shown.seq) ?? shown;
-      const found = rows.get(shown.seq);
-      const kept = found !== undefined && found.event_id === shown.id ? found : undefined;
-      // The row's column may keep the actor's own id as another's (card GV72).
-      const row =
-        kept !== undefined && keptForms(original.actor).includes(kept.actor)
-          ? { ...kept, actor: original.actor }
-          : kept;
-      // An adoption's events are the reader's to see attested, whoever owns the store.
-      if (original.reason.startsWith(ADOPTION_PREFIX) && row?.actor !== viewer.id)
-        return none(shown, "withheld");
-      // Unattested, never a person's; a write's own note still states its source.
-      if (row === undefined) return { ...none(shown, "unattested"), ...attestedSource(shown, row) };
-      if (row.actor !== original.actor && row.actor !== viewer.id) return none(shown, "withheld");
-      const own = row.actor === viewer.id;
-      return {
-        seq: shown.seq,
-        event_id: shown.id,
-        status: "attested",
-        surface: row.surface,
-        method: row.method,
-        delegated: row.method === "delegated",
-        requester: row.actor,
-        own,
-        issuer: own && verified ? row.issuer : null,
-        subject: own && verified ? row.subject : null,
-        act: acts ? (row.act ?? null) : null,
-        ...attestedSource(shown, row),
-      };
-    });
+  const found = rows.get(shown.seq);
+  const kept = found !== undefined && found.event_id === shown.id ? found : undefined;
+  // The row's column may keep the actor's own id as another's (card GV72).
+  const row =
+    kept !== undefined && keptForms(original.actor).includes(kept.actor)
+      ? { ...kept, actor: original.actor }
+      : kept;
+  // An adoption's events are the reader's to see attested, whoever owns the store.
+  if (original.reason.startsWith(ADOPTION_PREFIX) && row?.actor !== viewer.id)
+    return none(shown, "withheld");
+  // Unattested, never a person's; a write's own note still states its source.
+  if (row === undefined) return { ...none(shown, "unattested"), ...attestedSource(shown, row) };
+  if (row.actor !== original.actor && row.actor !== viewer.id) return none(shown, "withheld");
+  const own = row.actor === viewer.id;
+  return {
+    seq: shown.seq,
+    event_id: shown.id,
+    status: "attested",
+    surface: row.surface,
+    method: row.method,
+    delegated: row.method === "delegated",
+    requester: row.actor,
+    own,
+    issuer: own && verified ? row.issuer : null,
+    subject: own && verified ? row.subject : null,
+    act: acts ? (row.act ?? null) : null,
+    ...attestedSource(shown, row),
+  };
 }
 
 /**
  * The attestation of each event the actor may see over a plane's log (the
  * route's and the CLI's entry; not a Plane method, as it reads only the log),
- * judged as POST /events judges the timeline (the whole log, so a move out is
- * found from the item's earlier version; items at the read's access time).
+ * judged as POST /events judges the timeline (plane/timeline.ts, card GV59d4:
+ * the events asked about alone, and their rows by key; items at the read's
+ * access time).
  * Decides nothing and appends no event. An invalid actor, time or query is
  * refused with InvalidCallError.
  */
@@ -335,16 +346,11 @@ export function eventAttestations(
     throw new InvalidCallError(
       "Plane.eventAttestations: invalid seqs; expected event seqs (whole numbers, 0 or more)",
     );
-  const items = new Map(currentItems(deps.db).map((i) => [i.id, i]));
-  const when = accessTime(deps.db, at);
-  const withheld = withholdLookup(deps.db, when, deps.policy);
-  const view: EventView = {
-    policy: deps.policy,
-    // Never before the log's head (card RV5, RV-CORE-3), as /events judges it.
-    at: when,
-    current: (id) => items.get(id),
-    // What a withhold keeps from the viewer is shown as the read filter would (card TW11).
-    ...(withheld === undefined ? {} : { withheld }),
-  };
-  return attestationsShownTo(actor, allEvents(deps.db), view, readAttestations(deps.db), query);
+  const { credentials: _c, acts: _a, ...which } = query;
+  const { entries } = timeline(deps, actor, at, which);
+  const rows = attestationsOf(
+    deps.db,
+    entries.map((e) => e.stored.seq),
+  );
+  return entries.map((e) => attestationShown(actor, e, rows, query));
 }

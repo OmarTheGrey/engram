@@ -2266,6 +2266,18 @@ const afterId = z.string().optional().meta({
   description:
     "Only the events after the one with this id among the events the actor may see; an id the actor may not see, or the log never held, is refused (400) alike. It names no position of the log, so a server under --noninterference takes it where it refuses after.",
 });
+/**
+ * Which of the events an actor may see (card GV59d4, core's TimelineFilter):
+ * each field as the event is shown, so a move out is found by the scope it left.
+ */
+export const EventsFilter = z.strictObject({
+  scope: z.string().optional().meta({ description: "Its source or its target scope." }),
+  op: z.string().optional(),
+  actor: z.string().optional(),
+  decisions: z.array(MemoryEvent.shape.decision).max(3).optional().meta({
+    description: "One of these: deny and ask are the refusals and the questions.",
+  }),
+});
 export const EventsRequest = z.strictObject({
   actor: Actor,
   after: z.int().nonnegative().optional().meta({
@@ -2277,8 +2289,77 @@ export const EventsRequest = z.strictObject({
     description:
       "Only the events naming this item, of those the actor may see; an id that names nothing the actor may see gives none, held or never held alike.",
   }),
+  before: z.int().nonnegative().optional().meta({
+    description: "Only events with a seq below this one.",
+  }),
+  before_id: z.string().optional().meta({
+    description:
+      "Only the events before the one with this id among the events the actor may see, refused as after_id is; the next page of the newest first.",
+  }),
+  limit: z.int().positive().max(1000).optional().meta({
+    description: "The most events of the page; every one when absent.",
+  }),
+  order: z.enum(["oldest", "newest"]).optional().meta({
+    description: "The log's own order, oldest first (the default), or the newest first.",
+  }),
+  filter: EventsFilter.optional(),
+  event_ids: z.array(z.string()).max(10_000).optional().meta({
+    description:
+      "Only the events with these ids; an id the actor may not see, or the log never held, gives nothing.",
+  }),
+  counts: z.boolean().optional().meta({
+    description:
+      "Also how many events the actor may see, by kind and by day: of all of them, whatever the page and its filter.",
+  }),
 });
-export const EventsResponse = z.strictObject({ events: z.array(MemoryEvent) });
+
+/** How many of the events an actor may see are alike in all of these (card GV59d4, core's TimelineCount). */
+export const EventsCount = z.strictObject({
+  scope_from: z.string().nullable(),
+  scope_to: z.string().nullable(),
+  op: MemoryEvent.shape.op,
+  decision: MemoryEvent.shape.decision,
+  policy_id: z.string(),
+  actor: z.string(),
+  guard: z.enum(["given", "nothing"]).optional().meta({
+    description: "Set on the actor's own guards: whether they were given an item.",
+  }),
+  n: z.int().positive(),
+});
+export const EventsCounts = z.strictObject({
+  total: z.int().nonnegative(),
+  rows: z.array(EventsCount),
+  days: z.array(
+    z.strictObject({
+      day: z.string().meta({ description: "The day they were recorded on, as 2026-12-29, UTC." }),
+      op: MemoryEvent.shape.op,
+      decision: MemoryEvent.shape.decision,
+      n: z.int().positive(),
+    }),
+  ),
+  hours: z
+    .array(
+      z.strictObject({
+        hour: z.string().meta({ description: "As 2026-12-29T09, UTC." }),
+        op: MemoryEvent.shape.op,
+        decision: MemoryEvent.shape.decision,
+        n: z.int().positive(),
+      }),
+    )
+    .optional()
+    .meta({ description: "The same by the hour, when all of them lie on two days or fewer." }),
+});
+export const EventsResponse = z.strictObject({
+  events: z.array(MemoryEvent),
+  more: z.boolean().optional().meta({
+    description: "With a limit: whether the page ends before what was asked for does.",
+  }),
+  counts: EventsCounts.optional(),
+  preparing: z.literal(true).optional().meta({
+    description:
+      "With a limit or counts, on a log an earlier Engram wrote: the totals pages and counts are read by are still being made, so this answer was made from the log itself. It is as right, and slower; absent once they are made.",
+  }),
+});
 
 /**
  * Whose act each event was (card TW4, ADR 0066): the request names the

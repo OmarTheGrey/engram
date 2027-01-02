@@ -540,19 +540,49 @@ export function visibleEvents(
   view: EventView,
 ): MemoryEvent[] {
   const moves = moveSources(events);
-  const reads = (scope: string | null) =>
-    scope !== null && readableScope(view.policy, viewer, scope);
   // Card GV31's sixth fix pass: the timeline's own predicate (shownInLogOrder),
   // the one the audit export and the scope diff count by too.
   const shown = shownInLogOrder(viewer, view);
-  return events.filter(shown).map((event) => {
-    const left = moves.get(event.id);
-    // Seen only as a move out of a scope the viewer reads (V-1).
-    if (left !== undefined && !reads(event.scope_from) && !reads(event.scope_to))
-      return movedOutEvent(event, left);
-    if (!event.item || itemVisibleTo(viewer, event.item, view))
-      return disclosedEvent(viewer, event, view);
-    const { item: _withheld, ...rest } = event;
-    return disclosedEvent(viewer, rest, view);
-  });
+  return events.filter(shown).map((event) => asShown(viewer, event, moves.get(event.id), view));
+}
+
+/** An event `viewer` may see as it is shown it; `left` is the scope it moved an item out of, if any. */
+function asShown(
+  viewer: Actor,
+  event: MemoryEvent,
+  left: string | undefined,
+  view: EventView,
+): MemoryEvent {
+  const reads = (scope: string | null) =>
+    scope !== null && readableScope(view.policy, viewer, scope);
+  // Seen only as a move out of a scope the viewer reads (V-1).
+  if (left !== undefined && !reads(event.scope_from) && !reads(event.scope_to))
+    return movedOutEvent(event, left);
+  if (!event.item || itemVisibleTo(viewer, event.item, view))
+    return disclosedEvent(viewer, event, view);
+  const { item: _withheld, ...rest } = event;
+  return disclosedEvent(viewer, rest, view);
+}
+
+/**
+ * One event as visibleEvents shows it, or null when it shows none of it, for a
+ * caller that read the event alone and knows the scope it moved an item out of
+ * (`left`) from elsewhere (card GV59d4, plane/timeline.ts).
+ */
+export function shownEvent(
+  viewer: Actor,
+  event: MemoryEvent,
+  left: string | undefined,
+  view: EventView,
+): MemoryEvent | null {
+  if (!eventVisibleTo(viewer, event, view.policy, left) || droppedFor(viewer, event, view))
+    return null;
+  return asShown(viewer, event, left, view);
+}
+
+/** The ids showing `event` asks of beside its own item's and lineage's: a promotion's new version, which its source's retire names (successorShown). */
+export function successorNamed(event: MemoryEvent): string[] {
+  if (event.op !== "retire" || !event.policy_id.endsWith("/promotion/superseded")) return [];
+  const m = SUPERSEDED.exec(event.reason);
+  return m === null ? [] : [m[1] as string];
 }

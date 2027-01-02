@@ -290,7 +290,20 @@ export const ROUTES: Readonly<Record<string, Spec>> = {
   "POST /who-can-read/item": served(["grants", "rules"], { actor: dana, item_id: "$shared" }),
   "POST /who-can-read/scope": served(["rules"], { actor: dana, scope: "team:x" }),
   "POST /retain": served(["items", "events", "rules"], { actor: dana, scope: "person:dana" }),
-  "POST /events": served(["events", "scopes", "results"], { actor: dana }),
+  "POST /events": served(
+    ["events", "scopes", "results"],
+    { actor: dana },
+    {
+      note: "every event the actor may see, which no surface of Engram's own asks for any more",
+      variants: {
+        page: { run: request({ actor: dana, limit: 200, order: "newest" }) },
+        counts: {
+          run: request({ actor: dana, limit: 1, counts: true }),
+          note: "what the console's first page and its charts are drawn from",
+        },
+      },
+    },
+  ),
   "POST /events/attestations": served(["events", "scopes", "results"], { actor: dana }),
   "POST /diff": served(["events", "items", "results"], { actor: dana, scope: "person:dana" }),
   "POST /export": whole(["items", "events", "bytes"], { actor: dana }),

@@ -25,6 +25,12 @@ import {
 } from "./plane/approval-events.ts";
 import { formerOf, saysShredded } from "./plane/former-contents.ts";
 import { clearTextIndex } from "./plane/text-index.ts";
+import {
+  addToTimeline,
+  beginTimeline,
+  clearTimeline,
+  timelineTables,
+} from "./plane/timeline-table.ts";
 import { clauseIn } from "./policy/person-acts.ts";
 import { WITHHOLD_PAUSE_ID, WITHHOLD_SET_ID } from "./policy/withhold.ts";
 import { stampedPolicy } from "./policy-stamp.ts";
@@ -221,6 +227,7 @@ const emptyHead = (db: Db, key: string | null = null): ProjectionHead => ({
   ...EMPTY_HEAD,
   key,
   ...(approvalTables(db) ? { approvals: "" } : {}),
+  ...(timelineTables(db) ? { timeline: "" } : {}),
 });
 
 /** The next seq's statement (appendEvent); a guard prefetches it (card GV21). */
@@ -429,7 +436,7 @@ export function ownTtlExpiry(item: Pick<MemoryItem, "valid_from" | "ttl">): stri
  * form too; `plain` is the item's content as its writer gave it, for the
  * keyed digest (undefined when it does not open on this handle). Returns
  * the change in the number of projected items, and in those that hold no
- * content digest.
+ * content digest, and the scope the item was in before the event.
  */
 function projectItem(
   db: Db,
@@ -437,16 +444,17 @@ function projectItem(
   event: MemoryEvent,
   plain: MemoryItem["content"] | undefined,
   key: string | null,
-): { items: number; unkeyed: number } {
-  const none = { items: 0, unkeyed: 0 };
+): { items: number; unkeyed: number; scope?: string } {
   // checkConsistency guarantees an event carrying an item names it in item_id.
-  if (!event.item_id) return none;
+  if (!event.item_id) return { items: 0, unkeyed: 0 };
   // Only an allowed event changes its item (applyEvent, erases), so any other
   // reads no row: a refusal that names an item then costs what one naming an
   // id the log never held does (card GV59d2).
-  if (event.decision !== "allow") return none;
+  if (event.decision !== "allow") return { items: 0, unkeyed: 0 };
   const row = rows.row(event.item_id);
   const before = row?.item;
+  const was_in = before === undefined ? {} : { scope: before.scope };
+  const none = { items: 0, unkeyed: 0, ...was_in };
   const was = row?.unkeyed === true ? 1 : 0;
   if (erases(event)) {
     if (!before) return none;
@@ -454,7 +462,7 @@ function projectItem(
     // Card GV59d2: and the digests of what it said before.
     rows.dropFormer(event.item_id);
     rows.count(before, -1);
-    return { items: -1, unkeyed: -was };
+    return { items: -1, unkeyed: -was, ...was_in };
   }
   const after = applyEvent(before, event);
   if (!after || after === before) return none;
@@ -493,7 +501,7 @@ function projectItem(
     if (before) rows.count(before, -1);
     rows.count(after, 1);
   }
-  return { items: before ? 0 : 1, unkeyed };
+  return { items: before ? 0 : 1, unkeyed, ...was_in };
 }
 
 /**
@@ -522,8 +530,10 @@ function project(
   const behind = head.seq !== stored.seq - 1;
   if (behind) {
     rows.write();
-    const { approvals } = head;
-    head = { ...countedHead(db, stored.seq - 1, head.key, log), approvals };
+    // What the tables of cards GV59d2 and GV59d4 hold is as it was, short of the
+    // events between or of others than these.
+    const { approvals, timeline } = head;
+    head = { ...countedHead(db, stored.seq - 1, head.key, log), approvals, timeline };
   }
   // The reach epoch (card GV4) moves to an event that can change reach, and
   // to any event after rows written outside appendEvent, which may have; a
@@ -556,8 +566,14 @@ function project(
   // Card GV59d2: the approval queue's tables hold this event's rows now, and are
   // complete to it when they were to the one before; otherwise their mark stays.
   const approvals = head.approvals === head.id ? stored.id : head.approvals;
+  // Card GV59d4: an appended event goes into the timeline's tables while they
+  // reach the one before it. A replay leaves them as they are, to be filled after it.
+  const reaches = rows.appends && head.timeline === head.id;
+  if (reaches && stored.seq === 0) beginTimeline(db);
+  if (reaches) addToTimeline(db, stored, delta.scope);
+  const timeline = reaches ? stored.id : head.timeline;
   const items = head.items + delta.items;
-  rows.keepHead({ ...headAfter(head, stored), items, unkeyed, approvals });
+  rows.keepHead({ ...headAfter(head, stored), items, unkeyed, approvals, timeline });
 }
 
 /**
@@ -822,6 +838,9 @@ export interface RebuildOptions {
 export function rebuild(db: Db, options: RebuildOptions = {}): RebuildReport {
   const report = db.transaction(() => rebuildLocked(db, options));
   reachMoved(db, "rebuild");
+  // Card GV59d4: the timeline's tables, emptied with the rest, are the caller's
+  // to fill (fillTimeline), or whoever opens the log next: in transactions of
+  // their own, and no failure of the rebuild, which stands.
   return report;
 }
 
@@ -836,6 +855,7 @@ function rebuildLocked(db: Db, options: RebuildOptions): RebuildReport {
   db.exec("DELETE FROM items; DELETE FROM item_grants; DELETE FROM item_counts;");
   db.exec("DELETE FROM read_counts; DELETE FROM projection_head;");
   clearTextIndex(db);
+  clearTimeline(db);
   let replayed: number;
   if (choice.chosen !== null) {
     restoreProjection(db, choice.chosen.payload);
@@ -888,6 +908,7 @@ export function openProjection(db: Db): RebuildReport | null {
   // which looks behind; a rebuild then would move the generation for
   // nothing, so every handle's principal snapshots would be dropped.
   const report = db.transaction(() => (headAgrees(db) ? null : rebuildLocked(db, {})));
+  // The timeline's tables, emptied with the rest, are the opener's to fill (card GV59d4).
   if (report !== null) reachMoved(db, "rebuild");
   return report;
 }
@@ -972,7 +993,7 @@ function replayInto(db: Db, after: number, log: Db = db, given: Partial<HeldBoun
         // Only in a log edited by hand: projected as an append would, and
         // failing where an append would, beside what is held.
         held.write();
-        project(db, stored, plain, log);
+        project(db, stored, plain, log, rowsNow(db, false));
         held.again();
       } else project(db, stored, plain, log, held);
       n++;

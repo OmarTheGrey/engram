@@ -240,6 +240,25 @@ export function someReached(a: Asker, ids: readonly string[]): Map<string, Memor
   return new Map(opened(a, rows).map((i) => [i.id, i]));
 }
 
+/** The items under `ids` as they stand, wherever they are, but one hidden from the asker: it returns no row, as an id never held does not. */
+export function standing(a: Asker, ids: readonly string[]): Map<string, MemoryItem> {
+  const { db } = a;
+  const asked = JSON.stringify(plain([...new Set(ids)]));
+  const from = pg(db)
+    ? `jsonb_array_elements_text(CAST(? AS text)::jsonb) AS t(value) CROSS JOIN LATERAL (SELECT * FROM items WHERE id = t.value COLLATE "C" OFFSET 0) i WHERE 1 = 1`
+    : `items i WHERE i.id IN ${valueList(db)}`;
+  const which = notHidden(a, {
+    sql: `SELECT DISTINCT i.owner AS person FROM ${from} AND i.scope = i.owner`,
+    params: [asked],
+  });
+  const rows = db
+    .prepare(
+      `WITH ${which.held.with.sql} SELECT i.id, i.body, ${which.held.facets} AS facets FROM ${from}${which.sql}`,
+    )
+    .all(...which.held.with.params, asked, ...which.params);
+  return new Map(opened(a, rows).map((i) => [i.id, i]));
+}
+
 /** visible.ts's view of the projection for one asker, read by id. */
 export interface ReachedView extends EventView {
   /**
@@ -262,22 +281,46 @@ export function reachedView(
   at: string,
   whole: readonly string[] = [],
 ): ReachedView {
-  const when = accessTime(db, at);
-  const asker = asking({ db, policy, actor, at: when });
+  const asker = asking({ db, policy, actor, at: accessTime(db, at) });
   const known = new Map<string, MemoryItem | undefined>();
+  if (whole.length > 0) {
+    const found = itemsById(db, whole);
+    for (const id of whole) known.set(id, found.get(id));
+    const view = viewKnowing(asker, known);
+    view.prime([...found.values()].flatMap((i) => i.lineage));
+    return view;
+  }
+  return viewKnowing(asker, known);
+}
+
+/**
+ * The view that shows events (card GV59d4, plane/timeline.ts): `ids`, their own
+ * items, as they stand (standing), and `named`, what they name beside, as far as
+ * the asker reaches it; in two statements, whatever there is of either.
+ */
+export function eventsView(
+  asker: Asker,
+  ids: readonly string[],
+  named: readonly string[],
+): EventView {
+  const found = standing(asker, ids);
+  const known = new Map<string, MemoryItem | undefined>(ids.map((id) => [id, found.get(id)]));
+  const missing = [...new Set(named)].filter((id) => !known.has(id));
+  const reached = someReached(asker, missing);
+  for (const id of missing) known.set(id, reached.get(id));
+  return viewKnowing(asker, known);
+}
+
+/** The view over what `known` holds, reading any other id as it is asked about. */
+function viewKnowing(asker: Asker, known: Map<string, MemoryItem | undefined>): ReachedView {
   const read = (ids: readonly string[]) => {
     const missing = ids.filter((id) => !known.has(id));
     const found = someReached(asker, missing);
     for (const id of missing) known.set(id, found.get(id));
   };
-  if (whole.length > 0) {
-    const found = itemsById(db, whole);
-    for (const id of whole) known.set(id, found.get(id));
-    read([...found.values()].flatMap((i) => i.lineage));
-  }
   return {
-    policy,
-    at: when,
+    policy: asker.policy,
+    at: asker.at,
     withheld: keptFrom(asker),
     current: (id) => {
       if (!known.has(id)) read([id]);
